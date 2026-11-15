@@ -9,12 +9,18 @@ if TYPE_CHECKING:
     from apps.accounts.models import User
 
 
+def normalize_email_address(email: str) -> str:
+    """Return the canonical form used for storage and uniqueness."""
+    return email.strip().lower()
+
+
 class UserManager(BaseUserManager[Any]):
     """Manager for the custom email-based user model."""
 
     use_in_migrations = True
 
     def _create_user(self, email: str, password: str | None, **extra_fields: Any) -> "User":
+        email = normalize_email_address(email or "")
         if not email:
             raise ValueError(_("The email address must be set."))
         email = self.normalize_email(email)
