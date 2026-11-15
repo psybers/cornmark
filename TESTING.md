@@ -1,0 +1,121 @@
+# Gradely testing
+
+## Purpose and status
+
+This document defines verification methods and required evidence. [PLAN.md](PLAN.md), especially its phase gates, remains authoritative. [ARCHITECTURE.md](ARCHITECTURE.md) describes boundaries; [DEVELOPMENT.md](DEVELOPMENT.md) will track executable commands. No test configuration or application exists yet; this is the testing specification, not a report of passing checks.
+
+## Test layers
+
+| Layer | Planned tools | Responsibility |
+|---|---|---|
+| Backend domain | pytest | Pure Decimal scoring, status/eligibility rules, identity normalization and split calculations |
+| Database/API integration | pytest-django + PostgreSQL | Constraints, permissions, transactions, CSRF/session behavior, job processing, API errors |
+| Broker/worker integration | Real RabbitMQ + Celery workers with Django/PostgreSQL | Post-commit dispatch, duplicate delivery, worker loss, retries, cancellation, and recovery |
+| Frontend components | Vitest + React Testing Library | Input/save states, accessibility interactions, matching controls, conflict preservation |
+| Browser | Playwright | Real React + Django + PostgreSQL workflows with fake Canvas and deterministic OCR |
+| Contract | OpenAPI validation and generated-type drift checks | API/client agreement, decimal representation, error schema, documented pagination |
+| Live integration | Authorized Canvas test course; local OCR engine smoke/evaluation | Provider and engine behavior that test doubles cannot verify |
+
+Use focused tests for changed behavior and all checks required by the current gate. Do not add tests that merely mirror implementation details. No coverage percentage is specified; critical behavioral evidence is mandatory.
+
+## Deterministic fixtures and isolation
+
+Use only synthetic student identities, PDFs, OCR crops, and comments. Demo seed/reset must be idempotent, preserve stable fixture identities, refuse production databases, and use normal authentication/authorization. Demo is disabled by default and must never perform live Canvas writes.
+
+Cover instructor, TA, unrelated user, and Django superadmin without ordinary course membership. Include multiple courses to detect cross-course leaks. Keep account users separate from roster learners.
+
+Fixtures evolve with the phases: missing work, multi-file PDFs, multiple pages, replacement attempts, zero scores, import failures; then two exam batches, duplicate uploads/names, an ID with leading zeros, missing SIS IDs, wrong/ambiguous OCR, blank pages, and incomplete packets. Do not require future-phase schemas to seed earlier gates.
+
+Offline workflows use fake LMS and stub OCR adapters with controlled errors/pagination. Local-engine OCR evaluation is a separate evidence set; do not mix nondeterministic recognition quality into deterministic browser assertions. Tests must not depend on a live account or download student data.
+
+## Required behavioral coverage
+
+### Authorization and security
+
+- Reject unauthorized list/detail access, mutations, job actions, PDF/crop downloads, and cross-course IDs. Test server rejection directly, not just hidden UI controls.
+- Superadmin-only account creation; no signup/account-creation invitations; instructor membership management only among existing users; final-instructor protection; no TA promotion or setup/export permissions.
+- Session expiry/logout/revocation, secure deployment cookie settings, CSRF on login and other unsafe endpoints, throttling, and safe error responses.
+- LMS host restrictions, redirect/download destination validation, credential forwarding boundaries, and sanitized errors/logs.
+- PDF content/signature and byte/page limits, encrypted/unprocessable files, path traversal prevention, private file/crop delivery, and processing time/resource limits.
+- Untrusted names/comments remain text. CSV spreadsheet-formula escaping is verified with hostile-looking fixture values.
+
+### Sync and jobs
+
+- Course roster sync is independent of assignment import; missing institutional IDs permit manual matches; no learner account creation.
+- Pagination, throttling/backoff, revoked tokens, partial reconciliation, duplicate requests, source URL expiry, and immutable replacement versions.
+- Real Celery/RabbitMQ dispatch after database commit, rolled-back job creation, failed publication and dispatch recovery, duplicate/redelivered messages, concurrent duplicate guards, worker/broker restart, bounded retries, cancellation between units, and idempotency. Inject failure after partial processing and retry.
+- Verify configured acknowledgment/redelivery, durable queue/message and publisher-confirm behavior under failures; preserve progress/audit in PostgreSQL rather than relying on Celery result state. Test database commit followed by publication failure/crash explicitly.
+- Assert task messages contain record IDs rather than files, credentials, or OCR identity text. Exercise worker-side authorization/eligibility checks and separate heavy-work routing with bounded resources.
+- Eager/in-process Celery execution is useful for focused tests but does not prove serialization, broker routing, redelivery, or worker recovery. Phase 0 needs a real broker/worker smoke task; Phase 2 needs the reliability integration checks. Offline means no live LMS/external OCR, not no local RabbitMQ service.
+- Successful items survive failed siblings without duplicated downloads/submissions. Do not treat a partial provider response as a complete deletion list.
+
+### Exams and matching
+
+- Split by template page count, preserve blank pages and source-page order, reject non-divisible batches, and never carry leftovers across batches.
+- Preview/correct packet boundaries with fixed size and retain source provenance across batches/reprocessing.
+- Validate normalized identity regions and rotation/alignment previews. Confirm all-candidate visibility, including already verified and unmatched packets.
+- Wrong OCR, duplicate names/IDs, conflicting name/ID evidence, absent identifiers, manual fallback, manual override, and bulk-confirm revision conflicts.
+- Transactional student assignment and duplicate-student collision handling. Unverified packets stay out of grading.
+- A later batch reopens verification. Confirmed packets remain gradable, while assignment-wide review approval/export is blocked until every candidate is confirmed or explicitly excluded.
+- Post-grading correction keeps scores/history with the packet, rejects unresolved target collisions, audits identity changes, and invalidates review/export. Test this integration once grading exists, not solely with an earlier-phase placeholder.
+
+### Scoring and configuration
+
+Use independent expected values rather than calling the production calculation to obtain test expectations.
+
+| Case | Expected behavior |
+|---|---|
+| Additive, maximum 10, nothing selected | Score 0; status depends on explicit draft/graded state |
+| Deductive, maximum 10, nothing selected | Score 10 |
+| Deductive, penalties -2 and -1, adjustment +0.50 | Score 7.50 |
+| Additive awards 12, maximum 10 | Score 10 by default; 12 only with over-max policy |
+| Manual 0 | Valid numeric score; can be marked graded |
+| Input 1.235 | Reject as more than two decimal places; do not silently round grading input |
+| Calculated value 1.235 requiring rounding | 1.24 with half-up rounding to two decimals |
+| Empty eligible population | Show no submissions; never 100% completion or misleading statistics |
+
+Also test bounds/negative policy, malformed/nonfinite numeric values, mode/sign consistency, item ownership, manual-selection exclusion, parent totals, cycles/reparenting, publish validation, configuration lock after first save, and replacement-attempt eligibility. Client payload scores must not override server calculations.
+
+### Concurrency
+
+Use real PostgreSQL transactions and independent connections for races. Do not substitute SQLite or wrapping tests that hide commit/locking behavior. Coordinate competing writes so the race is exercised rather than accidentally serialized by the test harness.
+
+Prove that:
+
+- Two writes with the same expected result revision yield one success and one conflict.
+- Concurrent first-result creation produces one current result and consistent history.
+- Writes to separate questions both succeed.
+- Publication/editing cannot race the first grading save.
+- Competing match confirmations cannot assign conflicting packets silently.
+- Audit records and current state commit together or both roll back.
+
+A separate two-browser-session test verifies conflict display, preserved local input, comparison/reload/reapply, and refreshed progress. Merely showing a conflict API response does not verify that UI behavior.
+
+### Review/export
+
+Independently verify totals, mean, median, population standard deviation, histogram inputs, minimum/maximum, and denominators. Only fully graded eligible active submissions contribute; missing work does not become zero. UI, CSV, and payload totals agree.
+
+Test instructor-only explicit export, selected Canvas assignment/user targets, approved snapshots, stale review rejection, per-student outcomes, failed-item retries, and uncertain remote outcomes. Unverified/ambiguous exam packets block the whole assignment's approval/export. A new batch or correction blocks remaining queued writes. Simulated timeout tests must distinguish a definite failure from a potentially accepted remote write.
+
+Already completed remote writes cannot be rolled back by a local transaction. The reconciliation policies listed in ARCHITECTURE.md need explicit resolution and tests before live passback.
+
+## Browser workflows and accessibility
+
+Maintain both golden paths as their phases become available:
+
+1. Superadmin-created instructor logs in → connects fake Canvas → syncs roster/imports PDFs → publishes outline/rubrics → TA grades → instructor reviews → previews/exports to fake Canvas.
+2. Instructor selects existing Canvas assignment → configures template/identity regions → uploads two batches → verifies/overrides/resolves matches → grades → reviews/exports.
+
+Exercise saved PDF views, file/page navigation, graded zero, reload/resume, failed save/retry, typing shortcuts inside comments, session expiry, next-ungraded exhaustion, and independent grader sessions. Include keyboard-only navigation, move alternatives to drag/drop, focus handling, labels, status announcements, non-color states, and narrow-screen usability. Target WCAG 2.2 AA for core flows; tooling does not replace manual interaction review.
+
+## ADR verification
+
+For a significant architecture change, review its [ADR](docs/decisions/README.md) against PLAN.md and identify tests/evidence for its security, authorization, integrity, recovery, and operational consequences as applicable. Keep tests aligned with the current accepted decision, including superseding ADRs. A decision marked Accepted is not evidence that its implementation passes checks. Record actual commands/results in progress records; do not invent evaluation results in an ADR. This review requirement does not select an additional automated documentation tool.
+
+## Phase gates, CI, and evidence
+
+Do not reproduce phase checklists here: use PLAN.md §6 for the current gate and §7 for milestone evidence. CI grows with implementation and ultimately runs Python/frontend lint/typechecks, pytest/PostgreSQL integration tests, component tests, schema/type drift checks, browser workflows, Django deployment checks with production configuration, and the frontend build, plus the Celery/RabbitMQ integration checks required by the implemented phases.
+
+For each completed task/gate record exact commands, environment, results, relevant fixture/demo steps, and checks not run with reasons in `docs/PROGRESS.md` once created. Never mark a gate complete on a screenshot, mock-only result, or unrun test. An unavailable tool/credential is a verification limitation, not a pass.
+
+Before production, verify consistent database/file restoration, interrupted jobs, volume persistence, and representative 100-student × 10-leaf workloads with multi-page PDFs and OCR. Record measurements before choosing performance budgets. Live Canvas read/passback verification needs an instructor-authorized test assignment and remains a live-deployment blocker until recorded.

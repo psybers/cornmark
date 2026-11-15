@@ -1,0 +1,97 @@
+# Gradely development
+
+## Purpose and current state
+
+This is the contributor setup and change-workflow guide. [PLAN.md](PLAN.md) controls scope and phase gates; [ARCHITECTURE.md](ARCHITECTURE.md) explains design; [TESTING.md](TESTING.md) defines verification; [AGENTS.md](AGENTS.md) gives coding-agent instructions.
+
+The repository is in pre-implementation planning. Backend/frontend projects, lockfiles, Compose services, settings, package scripts, CI, and management commands do not yet exist. The instructions below describe Phase 0 responsibilities and later workflows. Do not represent planned commands as tested or executable. Phase 0 must update this document and README.md with actual setup instructions.
+
+## Toolchain and setup requirements
+
+Use the plan's tools: Python with uv, Node with pnpm for frontend work, PostgreSQL, Celery with RabbitMQ, and Docker Compose. Select compatible runtime/dependency versions in Phase 0, record them, and commit Python/frontend lockfiles. The production application is Django plus Celery workers, RabbitMQ, and built frontend assets, not a Node application server.
+
+Phase 0 must establish this reproducible setup sequence:
+
+1. Install the recorded runtimes/package managers and Docker Compose.
+2. Install backend/frontend dependencies from committed lockfiles.
+3. Copy documented environment examples into ignored local configuration and create development secrets. Never copy production credentials or student records into local development.
+4. Start PostgreSQL and RabbitMQ and configure private file storage/broker persistence. Record actual Compose service names, volumes, and permissions.
+5. Create the custom user model before initial migrations, run Django migrations, and document the first-superadmin bootstrap.
+6. Start Django and Vite with same-origin API proxying. Document the Celery application/worker invocation and queue routing once implemented; verify a real broker/worker smoke task.
+7. Run current smoke checks and document expected URLs/results. Add demo seed/reset instructions in Phase 1.
+
+No exact application command aliases, ports, service names, or minimum runtime versions are selected by this document.
+
+### Command register to fill during implementation
+
+| Operation | Plan-selected mechanism | When to document the exact invocation |
+|---|---|---|
+| Backend install/run | uv-managed Django project | Phase 0 |
+| Frontend install/dev/build | pnpm-managed Vite project | Phase 0 |
+| Database/broker services | Docker Compose + PostgreSQL + RabbitMQ | Phase 0 |
+| Migrations and superadmin | Django management commands | Phases 0–1 |
+| Lint/format/typechecks | Ruff, mypy/django-stubs, ESLint, TypeScript, selected formatter | Phase 0 |
+| Backend/frontend tests | pytest/pytest-django, Vitest/React Testing Library | Phase 0 onward |
+| Browser tests | Playwright | Phase 0 setup; expand with features |
+| API artifacts | drf-spectacular plus selected TypeScript generator | Phase 0 |
+| Job workers | Celery workers with RabbitMQ; application progress in PostgreSQL | Real worker/broker smoke in Phase 0; processing/reliable dispatch in Phase 2 |
+| Demo seed/reset | Guarded idempotent Django management commands | Phase 1 |
+| Production checks/deployment | Django checks + frontend build + Docker Compose | Establish in Phase 0; verify fully in Phase 10 |
+
+Read configured project files and CI before running a command. Do not invent a package script or report success for a command that has not been created.
+
+## Configuration and secrets
+
+Create `.env.example` and document actual variable names, required/optional status, safe defaults, and development/production differences. The plan requires configuration for database access, Django secret key, hosts, CSRF trusted origins, app origin, TLS/proxy/cookie behavior, LMS token encryption key, approved LMS hosts, private file root, file/page limits, RabbitMQ credentials/connection, worker routing/concurrency/time limits, and demo mode. Numerical limits and session/throttle settings remain to be selected.
+
+Keep local environment files ignored. Do not put secrets into frontend-prefixed/public variables, generated schema examples, test output, CI artifacts, or logs. Session identifiers, LMS tokens, credential-bearing URLs, identity OCR, PDFs, and comments must not leak through diagnostic output. Document encryption-key rotation and credential reconnect procedures before release.
+
+## Development data and account access
+
+Only the Django superadmin creates login accounts through protected admin. Initial credentials must use the documented handoff/reset procedure; do not commit default production passwords. Instructors manage course membership among existing users. Do not add signup or account-creating invitations. Canvas student records remain independent of login users.
+
+Use synthetic fixtures and fake Canvas for routine development. Demo mode must retain normal session/course checks, be off by default, and prohibit live LMS writes. Seed/reset commands must refuse production databases. Add fixtures only as the corresponding schema/features become available; later-phase fixture descriptions are not permission to implement later features early.
+
+Live Canvas read and passback tests are separate, explicit tests against an authorized test course/assignment. Do not use real student submissions as convenient development fixtures.
+
+## Implementing a change
+
+1. Identify the earliest incomplete phase and its acceptance gate in PLAN.md. Inspect repository state and `docs/PROGRESS.md` if present.
+2. Define a reviewable task within that phase, including impacted authorization, domain invariants, API/schema, and tests.
+3. Implement domain/services and migrations where needed, validated API behavior, schema/generated types, and the React interaction as a coherent slice.
+4. Run focused checks and then the current gate checks using TESTING.md. Diagnose failures; do not weaken constraints or tests to pass a gate.
+5. Review the diff for unrelated edits, secrets, generated artifacts, migration safety, and documentation drift.
+6. Record exact verification, limitations, demo steps, and the next task. Commit only when requested/authorized, with small phase-scoped commits.
+
+Do not silently introduce new infrastructure or dependencies outside the plan. Record consequential implementation choices as numbered ADRs using the [ADR index and template](docs/decisions/README.md). Include context/problem, actual options considered, decision, rationale, and consequences/tradeoffs. Propose unresolved choices before implementation; accepted ADRs must conform to PLAN.md. Update the index and affected docs/tests in the same change, and supersede past decisions by linked replacement records rather than erasing history. Ask about unresolved behavior before implementing the dependent behavior; continue independent work where possible.
+
+## Database and API changes
+
+Use Django migrations and PostgreSQL integration tests. Preserve data/history; do not rewrite shared migration history or use destructive resets to avoid migration issues. Document data migration and recovery implications. Apply constraints and authorization on the server, not just in forms/admin widgets.
+
+Use Decimal point storage and string API representations. Preserve immutable submission/configuration versions and audit entries. Do not move grades between students through generic admin edits; use the confirmed packet-correction workflow.
+
+Generate the OpenAPI schema and TypeScript types when API contracts change, review the artifacts, and run the drift check. Document pagination, decimal serialization, validation errors, revisions, and auth/CSRF errors. Do not manually patch generated types to conceal disagreement.
+
+## Operational preparation
+
+Docker Compose must preserve PostgreSQL, RabbitMQ broker data, and private file volumes across ordinary restarts. The reverse proxy serves built frontend assets and forwards API/private files to Django; configure fallback so API errors remain API errors. Confirm allowed hosts, TLS/proxy trust, secure cookies, CSRF origins, and disabled debug mode for production.
+
+Bulk work executes in Celery via RabbitMQ, with authoritative PostgreSQL job records. Publish after commit, preserve recoverable dispatch intent, and test publication failure, duplicate delivery, worker/broker restarts, retries, and cooperative cancellation. Keep broker credentials private and broker access restricted; use record IDs in messages. Configure durable delivery and acknowledgment settings explicitly. Separate PDF/OCR routing from routine work and document bounded worker resources. Do not hold a database transaction open during Canvas network requests. Upload/PDF/OCR limits apply at the proxy, application, and processing boundaries. Actual Celery/RabbitMQ versions/settings, dispatch recovery mechanism, proxy, web-server, PDF/OCR implementations, and limits remain open in ARCHITECTURE.md.
+
+Before production, document and verify coordinated database/file backup and restore, migration/rollback strategy, token-key rotation, job recovery, data retention/deletion, and storage cleanup. Assign operational owners and recovery targets. Protect templates, original batches, derived files, crops, and audit metadata together. Do not claim a database-only backup restores complete submissions.
+
+## Documentation maintenance
+
+| Document | Owns |
+|---|---|
+| PLAN.md | Product requirements, confirmed policies, phases, gates, milestones |
+| ARCHITECTURE.md | Boundaries, flows, integrity strategy, open architecture questions |
+| TESTING.md | Test layers, critical behavior coverage, verification evidence requirements |
+| DEVELOPMENT.md | Setup, executable command register, change workflow, operational preparation |
+| AGENTS.md | Concise agent instructions and completion/reporting rules |
+| README.md (Phase 0) | Quick entry point and verified path from checkout to demo |
+| docs/PROGRESS.md (Phase 0) | Actual phase/task state, commands/results, blockers, demo steps, next work |
+| [docs/decisions/](docs/decisions/README.md) | Numbered ADRs, statuses, rationale/tradeoffs, supersession history, and index |
+
+Update affected documents in the same change as behavior, API, schema, or command changes. Link to the owning document instead of copying large requirements/checklists. Keep this guide's command register accurate as tooling appears. Flag any conflict with PLAN.md instead of treating supporting prose as a scope override.

@@ -1,0 +1,440 @@
+# Gradely — Product and Implementation Plan
+
+**Status:** Planning; implementation has not started.
+
+Gradely is a web application for instructors and teaching assistants to grade PDF submissions, including scanned handwritten work, with question-based rubrics. It imports Canvas course rosters and submissions, processes uploaded exam scans into student-matched submissions, supports coordinated grading, and exports reviewed totals.
+
+This document defines the product scope, default decisions, dependencies, and acceptance gates for implementation by humans and AI agents. Defaults are actionable unless explicitly marked **blocking**. Do not treat an unanswered preference as a reason to stop independent work.
+
+## 1. Product scope and release milestones
+
+The primary workflow is **connect → sync course roster → import LMS PDFs or upload/split/match exam scans → outline → rubric → grade → review → export**.
+
+- **Instructor:** connects an LMS account, manages course membership among existing users, syncs the student roster, configures exams/templates, uploads and matches scans, edits rubrics, grades, reviews, and exports.
+- **Teaching assistant (TA):** accesses assigned courses, views PDFs, grades, and reviews course results. Cannot manage members, change assignment structure/rubrics, or export grades.
+- **Operator / Django superadmin:** deploys and maintains the Docker Compose installation and creates all login users through Django admin. Staff course access remains explicitly course-scoped; imported students do not become login users.
+
+| Milestone | Phases | Demoable outcome |
+|---|---|---|
+| M0: Reproducible foundation | 0–1 | A fresh checkout supports authenticated instructor/TA demo accounts and reproducible PDF fixtures. |
+| M1: Assignment preparation | 2–5 | An instructor syncs a roster, imports LMS PDFs or splits/matches exam batches, and publishes a valid outline and rubrics. |
+| M2: Grading MVP | 6–8 | Multiple graders safely grade, resume work, and resolve conflicting edits. |
+| M3: Release candidate | 9–10 | An instructor reviews and exports verified totals; deployment and recovery are documented and tested. |
+
+M2 is a usable internal grading pilot. M3 is required before production use. Security and accessibility are requirements throughout, not tasks deferred until release.
+
+### Included in the first release
+
+- Canvas REST API v1 through an LMS adapter; one institution per deployment.
+- Desktop-first web UI; responsive navigation and usable narrow-screen layouts.
+- PDF submissions from Canvas and instructor-uploaded scanned-exam PDFs in multiple batches.
+- Course-level Canvas roster sync before exam matching; blank exam templates with instructor-marked name/ID regions; template-based splitting, OCR-assisted roster matching, and a review/override page.
+- Nested question outlines, additive or deductive rubrics, rubric groups and copying.
+- Question-by-question grading, manual scores, adjustments, comments, saved views, revision history, and progress.
+- Course-scoped instructor/TA membership, review statistics, CSV export, and instructor-triggered LMS total-score export.
+- A fully offline demo/test path that never calls a live LMS.
+
+### Explicitly deferred
+
+- Scanner hardware integration and non-PDF image uploads. Scanners produce PDFs uploaded by instructors.
+- Recognition of answer content, automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals. OCR is limited to identity assistance; handwriting recognition quality is not guaranteed.
+- Non-PDF submissions, anonymous grading, multiple independent assessments of the same answer, and grader-score aggregation.
+- Live collaborative text editing, automatic work claiming, WebSockets, and automatic export.
+- Multi-institution tenancy, institutional SSO, additional LMS implementations, LMS rubric passback, and localized interfaces.
+
+## 2. Architecture and implementation defaults
+
+**Confirmed stack:** Django backend and React frontend. Keep both in one repository, with an explicit HTTP API between them. Python owns business rules, persistence, authorization, LMS access, and background work; React owns browser interactions.
+
+Choose compatible stable versions during Phase 0, record them, and commit both dependency lockfiles. This is a proposed stack, not a claim that any particular dependency version is current.
+
+| Concern | Default |
+|---|---|
+| Backend | Django with Django REST Framework (DRF) |
+| Frontend | React + TypeScript + Vite; React Router for application navigation |
+| Persistence | PostgreSQL, Django ORM, and Django migrations |
+| UI | Tailwind CSS with shared accessible React components |
+| PDFs | PDF.js through `react-pdf`; rendered in the browser |
+| Outline/rubric ordering | `@dnd-kit/core` and `@dnd-kit/sortable`, plus keyboard/button alternatives |
+| Authentication | Django authentication, database-backed sessions, and Argon2id password hashing |
+| Background work | Celery workers with RabbitMQ as the message broker; PostgreSQL Job/JobItem records remain authoritative for application progress, outcomes, and audit |
+| Backend tests | pytest + pytest-django; PostgreSQL for database integration/concurrency tests |
+| Frontend tests | Vitest + React Testing Library; Playwright for browser workflows |
+| Tooling | uv for Python dependencies; pnpm for frontend dependencies; Ruff, mypy with django-stubs, ESLint, formatter, CI |
+| API contract | Versioned REST API, OpenAPI schema via drf-spectacular, generated TypeScript API types |
+| Exam processing | Python PDF processing and an OCR adapter in the worker; private source PDFs, derived PDFs, and identity crops; local processing by default |
+| Initial deployment | Reverse proxy serving built React assets and routing API/private files to Django; Django web process + Celery workers + RabbitMQ + PostgreSQL + persistent private PDF volume; user-managed server with Docker Compose (confirmed deployment target) |
+
+Use Django's session and password facilities; do not hand-roll session cryptography. Create a custom Django user model before the first migration. Keep course roles in course membership, independent of Django staff/superuser flags. Privileged administrative tools must not bypass domain invariants or provide ordinary course access implicitly.
+
+Node is needed for frontend development/builds, not as a production application server. A different hosting target may require object storage and a managed worker; isolate those concerns behind interfaces.
+
+### Repository and service boundaries
+
+- `backend/config/`: Django settings, URL configuration, and web entry points.
+- `backend/apps/accounts/`: custom user, superadmin-only user creation, authentication endpoints, and session lifecycle.
+- `backend/apps/courses/`: course membership and shared course authorization policies.
+- `backend/apps/lms/adapter.py`: typed Python adapter protocol and normalized data structures.
+- `backend/apps/lms/canvas.py`: provider pagination, mapping, throttling, and errors; fake adapter beside it.
+- `backend/apps/storage/`: private PDF storage interface and local-volume implementation.
+- `backend/apps/jobs/`: persisted application jobs/job items, Celery tasks/routing, recoverable dispatch, and progress/retry/cancellation services.
+- `backend/apps/assignments/`: submission versions, outline/rubric configuration, publication, and eligibility.
+- `backend/apps/exams/`: template revisions, upload batches, page provenance/splitting, identity crops, OCR adapters, and roster match review.
+- `backend/apps/grading/`: pure Python score calculations using `Decimal`, transactional saves, audit, review, and export services.
+- `frontend/src/`: React routes, shared UI, feature components, and a centralized API client/generated types.
+- `tests/e2e/`: Playwright tests against the real frontend, Django API, PostgreSQL, and fake LMS.
+
+DRF serializers validate transport input, permission policies enforce access, and services enforce business rules inside appropriate transactions. Scope list querysets as well as detail/object access; object permissions alone do not secure list results. ORM constraints backstop uniqueness and referential integrity. UI components never call Canvas directly or compute authoritative grades.
+
+Keep these as modules in one repository; no separate microservices are needed.
+
+### API, session, and frontend contract
+
+- Serve the browser app and backend under one origin: React routes at `/`, JSON API at `/api/v1/`, and authenticated PDF streaming through Django endpoints. SPA fallback must never intercept API/file errors. In development, Vite proxies backend paths to Django.
+- Use Django sessions with DRF session authentication; do not introduce browser-stored bearer tokens. The session cookie is HttpOnly and secure in production. Provide a CSRF bootstrap flow and send Django's CSRF token on unsafe requests, including login/logout. Explicitly protect unauthenticated login endpoints against CSRF; do not assume DRF's authenticated-session checks cover them.
+- Default API permissions require authentication. Exceptions such as login are explicit and still validated/throttled. All course data requires course authorization.
+- Generate and validate an OpenAPI schema and TypeScript types from the backend contract. Commit the schema/types and check for drift in CI. Add contract changes before wiring a dependent frontend feature; do not duplicate model definitions by hand.
+- Use consistent snake_case JSON fields, opaque string IDs, UTC ISO-8601 timestamps, decimal strings for points, integer revisions, and paginated collections with documented ordering/filter parameters. Convert naming only at a deliberate client boundary if needed.
+- Standardize errors as `{code, detail, field_errors?, request_id}`. Grading saves include `expected_revision`; stale writes return HTTP 409 with the current authorized result/revision. Document authentication/CSRF failure codes so the UI handles expired sessions without discarding input.
+- The API returns authoritative scores and states. Keep editable decimal values as strings in React; do not use JavaScript floating-point calculations for persisted/exported grades.
+- Implement compare-and-swap updates and audit writes in Django `transaction.atomic()` blocks with conditional updates and appropriate locking. Handle concurrent first-result creation under a database unique constraint. Serialize configuration locking and first grading saves to prevent publication/edit races.
+- Use Celery with RabbitMQ for task delivery/execution. Keep PostgreSQL Job/JobItem records authoritative for user-visible progress, attempts, cancellation, outcomes, and audit; Celery task state is not the application record. A separate Celery result backend is not required for this workflow and is not selected.
+- Publish task messages only after the related database transaction commits. Persist dispatch intent with the application job so failed/missed publication can be detected and recovered after process/broker failure; a post-commit callback alone does not make database commit and message publication atomic. Select/document the dispatch recovery mechanism during Phase 2.
+- Assume duplicate delivery/execution is possible. Use idempotent bounded tasks, database-backed duplicate/concurrent-execution guards, bounded retries/backoff, and explicit worker-loss recovery. Configure/test acknowledgment, redelivery, publisher confirmation, durable queue/message persistence, and shutdown behavior; none provides exactly-once external effects.
+- Route expensive PDF/OCR work separately from routine sync/export work so long tasks do not consume all worker capacity. Pass internal record IDs, not PDFs, credentials, or student identity text, in task messages; load current authorized state and private files within workers. Apply task/process resource/time limits and bounded concurrency.
+- Cancellation is an application state checked between work units, not a promise that forcefully terminating a worker undoes side effects. Recheck authorization/configuration and export eligibility before external writes. Do not start background threads from HTTP views or hold database transactions open during LMS network calls.
+
+### LMS contract and sync behavior
+
+The adapter supports `get_self`, paginated course/assignment/roster/submission listing, authorized file retrieval, and total-grade updates. Include provider, external course/assignment/user IDs, attempt number, timestamps, score scale, and typed errors in normalized data. Scope calls with their connection and external course/assignment IDs rather than assuming IDs are globally unique.
+
+- A connection belongs to one instructor. Courses have their own membership and are not visible to every installation user.
+- Deduplicate provider courses within the configured institution. Persist the course's designated sync connection; another instructor's token must not silently replace it.
+- Canvas teacher and TA enrollments may identify courses, but importing a course requires an instructor connection. Gradely TA membership is managed by an instructor, not inferred from a global account role.
+- Sync explicitly on connect and on request; login reads cached data. Opening an assignment may offer a refresh but must not trigger duplicate jobs.
+- Use persisted, idempotent jobs with bounded concurrency, pagination, retries/backoff, cancellation between items, and visible progress/errors. Honor provider throttling. Retry only suitable transient failures.
+- An incomplete sync must not delete records absent from a partially fetched response. Mark stale/deleted external records only after a successful full reconciliation; preserve grading history.
+- Provide course-level roster sync independently of assignments/files, with last successful sync time and actionable missing-identifier warnings. A successful roster sync is required before confirming exam matches; refreshing it preserves confirmed matches and flags enrollment/identity changes for review. Imported learners never create application login accounts.
+- Import roster rows independently of files so missing submissions appear in management views. Empty rosters and assignments are valid states. Preserve Canvas user IDs and available institutional/SIS identifiers separately; absent IDs must not block manual matching.
+- Separate metadata refresh from file download status. Cache immutable PDF versions; do not depend on expiring LMS URLs after import.
+- Credentials remain server-side and encrypted at rest. Revoked/expired tokens produce a reconnect state, not data loss.
+
+## 3. Domain rules and data model
+
+Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes, and database uniqueness constraints. The following is a conceptual schema; refine field types and relations in migrations without weakening the invariants.
+
+| Entity | Required responsibilities / key fields |
+|---|---|
+| User | Custom Django user model; normalized unique email, name, framework-managed password hash, active flag; no global instructor/TA role |
+| Session | Django-managed database session and opaque session cookie; user association, expiry, logout/revocation; never expose session IDs through APIs/logs |
+| LmsConnection | Owner, provider, normalized approved base URL, encrypted token/key version, connection status |
+| Course / CourseMember | External course identity, designated connection; unique `(courseId, userId)` membership with instructor/TA role |
+| Assignment | External identity within course, name, external points, configuration state/version, active grading revision |
+| Student / Enrollment | Canvas user ID, available institutional/SIS ID, display/sortable name, enrollment state, roster sync metadata; independent of login accounts |
+| ExamTemplate / TemplateRevision | Assignment, blank PDF, page count/dimensions, identity-region page and normalized rectangles, processing settings/version |
+| ScanBatch / ScanPage | Assignment, uploader, immutable source PDF/checksum, source page index, processing state; preserve original ordering/provenance |
+| ExamCandidate / CandidatePage | Unmatched candidate packet, ordered references to source pages, template revision, split revision/status; exists before student assignment |
+| IdentityRead / MatchDecision | Private name/ID crop keys, OCR raw/normalized text and confidence when available, engine version, suggested enrollment/reasons, confirmation/override actor/time/revision |
+| Question | Assignment configuration revision, parent, title, position, leaf maximum points, scoring mode, bounds policy |
+| RubricGroup / RubricItem | Question revision, ordered group/standalone placement, title/description, signed points; optional group ID on item |
+| Submission | Unique `(assignmentId, studentId)` logical record with missing/submitted/excluded state |
+| SubmissionVersion / SubmissionFile | Source type (Canvas or uploaded exam), nullable external attempt/file IDs, exam candidate provenance, timestamps, immutable private object key, checksum, byte/page count, import status; ordered files per attempt |
+| GradingResult | Unique `(submissionVersionId, questionId)` current result, selected items, manual score, adjustment, comment, status, computed score, revision, first/last grader and timestamps |
+| GradingResultItem | Relational selected-item links; enforce that items belong to the result's question revision |
+| GradingResultEntry | Append-only audit of each save: actor, before/after values or snapshots, revision, timestamp |
+| ViewerState | User + submission version + question, file/page, zoom, normalized viewport anchor; separate user + file rotation preference |
+| SavedComment | Course + question + author, text, usage metadata; course-authorized suggestions only |
+| Job / JobItem | Sync/download/export status, attempts, progress, deduplication key, sanitized errors |
+| ExportBatch / ExportItem | Actor, approved score snapshot, external target, result, retry state, timestamps |
+
+### Exam ingestion and identity matching
+
+**Confirmed requirements:** course-level Canvas roster sync, blank-template-based splitting, multi-batch PDF uploads, instructor-marked name/ID regions, and a match-review page showing the cropped images and suggested student with manual override. OCR-assisted matching is a first-release goal; manual matching must remain fully usable when recognition fails.
+
+- Exam assignments have an ingestion mode: Canvas submissions or uploaded scans. Uploaded exams still link to a Canvas assignment for points and grade passback; no external submission ID is required. **Confirmed:** the instructor selects an existing Canvas assignment; creating Canvas assignments from Gradely is out of scope.
+- The instructor uploads a blank PDF template and marks name/ID rectangles on specific pages. Store normalized coordinates, page dimensions, and template version. Preview extracted regions on an actual scan and allow rotation/alignment adjustment; template crops must not silently use invalid coordinates.
+- **Confirmed fixed-length splitting:** every student's ordered packet has exactly the blank template's page count, including intentionally blank pages. Split each batch into consecutive packets of that size; batches must contain complete packets and cannot silently carry leftover pages into another batch. A page count not divisible by the template count blocks finalizing that batch until corrected/reuploaded. Never discard blank pages automatically. Preview boundaries and allow page-order/boundary correction while preserving the fixed packet size and source provenance; variable-length exams are out of scope. Divisible counts alone do not establish correct boundaries, so provide packet previews for detecting misordered/missing scans.
+- Multiple batches append candidates to the same exam. Preserve original PDFs and a mapping from every derived page to batch/source page. Detect exact duplicate uploads and student collisions across all batches; a new batch never overwrites an earlier submission.
+- Run PDF validation/rendering, splitting, crops, and OCR as retry-safe jobs with progress, cancellation, per-candidate failures, resource limits, and recovery after worker restart. Pin processing versions and record results. Template changes create a revision; reprocessing produces reviewable proposals rather than replacing confirmed work.
+- Keep OCR behind a typed adapter. Evaluate and select a local engine using representative printed/handwritten identity crops during the exam phase; record accuracy/latency limitations. Do not promise reliable handwriting recognition. External OCR services require a separately approved privacy/deployment decision; never send student images outside the server by default.
+- Match only against the course roster. Prefer a unique exact normalized institutional ID; use names as supporting evidence/suggestions. Preserve leading zeros in IDs. Duplicate names/IDs, conflicting name/ID evidence, low confidence, and unknown students remain unresolved. OCR-engine confidence and roster-match confidence are separate concepts.
+- **Confirmed verification workflow:** a dedicated **Verify Matches** page appears in the exam grading flow before grading. It shows all candidates across batches, including suggested, unmatched, ambiguous, and already confirmed matches. OCR suggestions require instructor verification, individually or through an explicit bulk action; a high-confidence suggestion alone never makes a packet eligible for grading. Show name/ID crop images, OCR text, suggested student, match reason/confidence, warning state, and a searchable roster override. Include full-packet preview and unmatched/ambiguous/confirmed filters.
+- Unmatched candidates remain separate from student submissions and cannot be graded/exported. Confirmation transactionally links a candidate to an enrollment and creates a submission version. A uniqueness check prevents two packets silently mapping to the same student's active exam; require an explicit replacement/duplicate resolution.
+- Confirmed identity changes are audited and invalidate review/export snapshots. After grading starts, block ordinary reassignment; require a dedicated instructor correction flow with an impact preview, preserved history, and explicit confirmation. Confirmed decision: existing scores follow the corrected packet to the corrected student; preserve the packet, grading inputs/results, and history. Block conflicting active student submissions until explicitly resolved. Apply the identity correction and review/export invalidation atomically; never silently overwrite another student's work.
+- Instructors manage templates, uploads, splitting, and matches by default; TAs can grade confirmed submissions. Delegating ingestion/matching permissions remains a separate decision.
+
+### Outline, rubric, and scoring invariants
+
+1. Only **leaf questions** are graded. Parent points are the sum of descendants and cannot be edited independently. Reparenting must prevent cycles and cross-assignment references.
+2. Use Python `Decimal` and Django `DecimalField` for points with up to two decimal places; represent points as decimal strings in JSON and avoid floating-point score drift. Reject grading inputs with more than two decimal places. Round calculated values requiring rounding, including displayed statistics, half up to two decimal places (`ROUND_HALF_UP`); export the authoritative decimal total.
+3. A published outline has at least one positive-point leaf, valid ordering, and a leaf total equal to the LMS assignment maximum. A mismatch blocks publishing/export. Rescaling LMS totals is deferred.
+4. Each leaf uses one explicit mode: **additive** starts at zero with nonnegative rubric awards; **deductive** starts at the leaf maximum with nonpositive penalties. Groups organize items only; they do not score or enforce exclusivity. An empty selection is valid in both modes.
+5. A leaf must have at least one rubric item or be explicitly configured for manual scoring. Manual mode requires a numeric base score and disables rubric selection for that result.
+6. Score = mode base plus selected item values (or manual base) plus signed adjustment. Clamp to `[0, leaf maximum]` by default. Separate instructor-configured `allowNegative` and `allowOverMax` policies relax the corresponding bound.
+7. A zero score is not an ungraded result. `draft` and `graded` are explicit states. Autosave persists drafts; **Mark graded** validates and finalizes the question. Later edits to a graded result preserve its status after successful validation. **Reopen** returns it to draft.
+8. Persist score inputs, computed score, and audit entry atomically. The server recomputes scores; reject unknown items, invalid decimals, stale revisions, and unauthorized fields.
+
+### Configuration and submission versioning
+
+- Outline and rubrics are editable drafts until **Publish grading setup** validates the whole assignment.
+- Before any grading exists, an instructor can unpublish and edit. After grading begins, structural/point/item changes are locked for the first release. Copying the assignment configuration to a new assignment remains possible; automatic regrading is deferred.
+- Keep published configuration immutable so saved scores and audit entries retain their meaning. Fixing this restriction later requires an explicit migration/regrade workflow.
+- Import resubmissions as new immutable versions. Never overwrite PDFs or transfer scores silently. Show the new attempt as needing grading; retain old results and require instructor acknowledgment of the active attempt change.
+- Review and export use only the active acknowledged version. A pending attempt change blocks export for that student.
+- For multiple PDF attachments, preserve their order and provide a file picker. Show unsupported/missing/corrupt file errors explicitly; never silently grade only an arbitrary first file.
+
+### Concurrency and progress
+
+- Every grading mutation supplies an integer expected revision. A transactional compare-and-swap updates only a matching revision and appends history. Return a conflict response on mismatch; never silently overwrite another grader.
+- Different questions can save independently. On a same-question conflict, preserve local input and offer comparison with the current server state, reload, or explicit reapplication against its latest revision.
+- Update progress after saves and on focus/periodic refresh; live push is unnecessary. Progress responses include when they were refreshed.
+- Define the grading denominator as eligible active submitted versions × published leaf questions. Missing submissions are shown separately and never silently receive zero. Instructor exclusions require a recorded reason and are visible in review/export.
+- Counts distinguish draft, graded, missing, excluded, import failed, and pending replacement. Zero eligible submissions displays “No submissions,” never a misleading 100% complete.
+
+## 4. Security, privacy, and usability requirements
+
+These apply from the first relevant phase.
+
+- Authorize every server read, mutation, PDF request, job action, and export against course membership. Inaccessible IDs must not reveal other courses' records. Never rely on hidden buttons for authorization.
+- Only the Django superadmin creates application users, through protected Django admin; provide the standard superuser bootstrap command and documented initial-credential handoff/reset procedure. No signup, invitations that create accounts, or instructor-created users. Instructors may add existing users to their courses; TAs cannot self-promote. Prevent removal of the final course instructor. Test admin access separately from course access.
+- Use secure, HttpOnly, SameSite cookies, session expiry/revocation, login throttling, CSRF/origin protection on mutations, and schema-based input validation. Configure and test Django/DRF session, CSRF, origin, proxy, and cookie settings rather than assuming defaults cover every endpoint.
+- Validate LMS hosts against deployment configuration. Block private/loopback/link-local destinations for remote LMS connections and revalidate redirect/download destinations to prevent server-side request forgery. Never forward tokens to arbitrary file hosts.
+- Stream PDFs through authenticated same-origin routes with appropriate private caching/content headers. Validate file signature and configured byte/page limits, not just extension. Store files outside the public web directory using opaque keys; prevent path traversal.
+- Apply upload limits at the reverse proxy and application, verify PDF signatures/content, reject encrypted/unprocessable documents with clear errors, and run PDF/OCR processing with CPU/memory/time limits. Private identity crops and OCR text have the same course access and retention protections as exam PDFs; keep them out of logs.
+- Encrypt LMS tokens using a managed deployment key and documented rotation procedure. Never log passwords, tokens, file URLs with credentials, PDF contents, or student comments. Sanitize provider errors.
+- Treat names and comments as untrusted text. Do not render arbitrary HTML from LMS data.
+- Document data retention, user/course deletion, audit retention, and PDF cleanup. Cleanup must respect retained submission versions and active jobs. Back up database and files consistently; verify restoration before release.
+- Keyboard access, visible focus, semantic labels, accessible validation/status announcements, and non-color-only state indicators are required. Target WCAG 2.2 AA for core workflows; localization is deferred.
+- Provide loading, empty, retry, permission, expired-session, offline, and partial-failure states. Failed saves preserve local input and visibly distinguish unsaved/saving/saved/failed/conflict.
+
+## 5. UI and interaction contract
+
+### Navigation and completion
+
+Global navigation contains Courses, Settings, and account controls. Assignment navigation shows the following steps; **Verify Matches** is an additional required step for uploaded exams and is omitted for Canvas-imported submissions. Completion is derived from data:
+
+| Step | Completion rule |
+|---|---|
+| Edit Outline | Valid leaf structure and points total |
+| Create Rubric | All leaves configured and grading setup published |
+| Manage Submissions | At least one PDF/complete exam packet imported; no unresolved file-import, splitting, or attempt issues unless explicitly excluded with a recorded reason |
+| Verify Matches (uploaded exams only) | At least one confirmed student packet; every candidate across all batches is instructor-confirmed or explicitly excluded with a recorded reason; no unresolved duplicate-student conflicts |
+| Grade Submissions | Every eligible leaf result marked graded; nonempty denominator |
+| Review Grades | Instructor reviewed the current results revision; any later score/attempt change invalidates review |
+
+For uploaded exams, unresolved, unverified, or conflicting match candidates block instructor review approval and all grade export for the assignment until confirmed or explicitly excluded with a recorded reason. Read-only review remains available; confirmed packets can still be graded. A new batch or corrected identity invalidates review approval and pending export eligibility. Export status is separate from review completion. Show numerical progress and blockers; allow useful navigation to incomplete steps without enabling invalid mutations.
+
+### Course roster and exam preparation screens
+
+- Course roster page: last sync, sync progress/errors, Canvas/institutional IDs where available, enrollment changes, and counts; accessible without importing assignment submissions.
+- Exam setup: choose a Canvas assignment, upload/preview blank template, mark labeled name/ID regions, preview alignment/crops, and version settings.
+- Manage Submissions includes exam batch uploads/progress, page/boundary previews and corrections, and a link to the dedicated Verify Matches page. Show original batch/page provenance and unresolved/duplicate counts.
+- The Verify Matches page defaults to all candidates across all batches, with pagination and filters rather than hiding strong suggestions or already verified matches. Cards/table show actual name/ID crop images, OCR text, suggested/confirmed student, explanation/warnings, roster search, confirm/override, and full submission preview. Allow an instructor to verify or override any match and manually assign any unmatched packet. Bulk confirmation must identify the exact reviewed candidate set and skip conflicts/stale revisions. New batches add unverified candidates and make this step incomplete again without invalidating unchanged confirmed matches; grading remains available for confirmed packets while unresolved candidates remain blocked.
+
+### Grading workspace
+
+- Header: course/assignment breadcrumb, student/submission position, current question, save state, help, previous/next submission, next ungraded, and **Mark graded**.
+- Left pane: one PDF page at a time, file picker, page controls, zoom, pan, rotate, and **Save view**. Maintain a useful minimum pane width; stack panes on narrow screens.
+- Right pane: leaf-question picker, authoritative score/max, rubric groups/items, manual score when configured, adjustment, comment, and recent comment suggestions.
+- Status strip: per-leaf grading status and progress. Instructor-only configuration controls respect the published-configuration lock; TAs never receive editable rubric controls.
+- Save view stores file/page, zoom, and a normalized viewport anchor per user/version/question. Rotation is per user/file, not a shared modification of the PDF. Restore safely across viewport sizes.
+- Autosave after a short debounce, with an explicit Save/retry control. Flush pending changes before navigation; if saving fails, keep the user on the current work or ask whether to leave with unsaved changes. Never indicate “Saved” before server acknowledgment.
+
+### Keyboard map
+
+| Shortcut | Action |
+|---|---|
+| Left / Right arrow | Previous / next submission |
+| PageUp / PageDown | Previous / next PDF page |
+| `z` | Next ungraded submission for current leaf question |
+| `,` / `.` | Previous / next leaf question |
+| `1`–`9` | Toggle the corresponding visible rubric item |
+| `?` | Open shortcut help |
+
+Groups are not numbered toggle targets. Show shortcuts next to the first nine selectable items. Disable application shortcuts in text inputs, editable content, modal dialogs, and conflicting focused controls. Preserve normal browser and assistive-technology behavior. Provide buttons for every shortcut action.
+
+## 6. Phases and acceptance gates
+
+Phases are ordered dependency gates, not promises of single-session completion. Split a large phase into small reviewable tasks; finish and verify its gate before starting a dependent phase. All acceptance workflows must run without live credentials unless specifically labeled live integration.
+
+### Phase 0 — Repository and reproducible tooling
+
+**Depends on:** Nothing.
+
+Tasks:
+- Initialize `backend/` with Django/DRF and `frontend/` with React/TypeScript/Vite. Configure uv/pnpm lockfiles, PostgreSQL, Celery application/worker entry points, RabbitMQ Compose service, and the custom user model before initial migrations.
+- Create `.env.example`, `.gitignore`, CI, Django migration commands, Python/frontend lint/typecheck/test commands, frontend production build, and the initial responsive shell. Configure the Vite API proxy and production same-origin routing.
+- Establish the API error envelope, OpenAPI generation, generated TypeScript types, and a typed frontend API client using a health endpoint as the first contract smoke test.
+- Document environment variables including database URL, Django secret key, allowed hosts, trusted CSRF origins, secure-cookie/proxy settings, app origin, token encryption key, LMS host allowlist, PDF storage root, file/page limits, RabbitMQ connection credentials, worker routing/concurrency/time-limit configuration, and demo mode.
+- Create `AGENTS.md`, `README.md`, and `docs/PROGRESS.md` with reproducible commands and milestone tracking.
+
+**Gate:** From a fresh checkout, documented uv/pnpm install, Django migrate, and backend/frontend dev commands work. Python/frontend lint and typechecks, health API contract/shell smoke tests, schema/type drift check, Django system checks, and frontend production build pass. Production routing serves React deep links and preserves API 404 responses. A harmless task traverses a real RabbitMQ broker and Celery worker; unit/eager execution alone does not satisfy this smoke check. No secrets or generated PDFs are committed accidentally.
+
+### Phase 1 — Authentication, course authorization, and offline fixtures
+
+**Depends on:** Phase 0.
+
+Tasks:
+- Implement Django users/sessions, CSRF bootstrap, login/logout/current-user endpoints, Django-superadmin-only user creation, existing-user course membership management, and instructor/TA restrictions; connect React account screens through the typed API client.
+- Add idempotent Django management commands for demo seed/reset and a fake Python LMS adapter with deterministic courses, assignments, instructor/TA accounts, and actual multi-page PDF fixtures.
+- Include missing submissions, two PDF files, a replacement attempt, zero scores, and an import-error fixture; keep fixtures small and entirely synthetic.
+- Demo mode uses normal authentication/authorization, is disabled by default, and refuses live LMS writes. Seed/reset commands must refuse production databases.
+
+**Gate:** Instructor/TA login and logout work across React and Django; expired/revoked sessions fail. Missing/invalid CSRF tokens are rejected on unsafe endpoints, including login; session identifiers are not exposed to JavaScript. Only a Django superadmin can create users; public signup/invitation account creation is unavailable. A TA cannot change membership and an unrelated user cannot read course data. A documented reset reproduces fixture identities and data without network access.
+
+### Phase 2 — LMS connection, jobs, and submission import
+
+**Depends on:** Phase 1.
+
+Tasks:
+- Implement Python LMS adapters, encrypted connection management, host validation, persisted Django Job/JobItem records, Celery task execution/routing, and recoverable post-commit dispatch. Implement/test duplicate-execution guards and broker/worker restart handling. Expose authorized job creation/status/cancel endpoints; generate their client types.
+- Build course/assignment browsing, a course-level roster page/sync independent of assignments, and manual sync controls with progress, stale-data indicators, and retry states.
+- Import roster/submission versions; download and validate PDF attachments into private storage; serve authorized files.
+- Handle pagination, throttling, token revocation, unsupported files, interrupted downloads, and retry-safe reconciliation.
+
+**Gate:** pytest tests with a fake adapter prove pagination, retry, deduplication, resubmission preservation, partial-failure behavior, and recovery after worker/broker restart. Real RabbitMQ/Celery integration tests prove post-commit visibility, dispatch-failure recovery, duplicate-delivery safety, acknowledgment/redelivery behavior, and cancellation between units. Repeating course roster sync produces no duplicate students/enrollments or login users and preserves identity data needed for manual matching. Repeating submission sync produces no duplicates. Imported PDFs load after simulated source URL expiry. Cross-course file access is denied. A live Canvas read smoke test is documented and optional until credentials are available.
+
+### Phase 3 — Exam templates, batch splitting, and roster matching
+
+**Depends on:** Phase 2.
+
+Implement in reviewable substeps:
+- **3A — Manual ingestion:** exam mode, private blank-template and batch upload, region-marking UI, fixed-template-page-count splitting/preview/correction with incomplete-batch rejection, page provenance, multi-batch deduplication, and manual roster matching.
+- **3B — OCR assistance:** local OCR adapter evaluation, queued crop recognition, roster suggestions with ambiguity handling, and the dedicated Verify Matches page showing all candidates with image-based review, override, unmatched resolution, and bulk confirmation. Manual workflow stays available if OCR fails.
+- **3C — Integrity and recovery:** concurrent match confirmation, duplicate-student resolution, audited corrections, template revision/reprocessing, worker recovery, and authorization/resource limits.
+- Extend deterministic demo fixtures with two exam batches, an incomplete packet, repeated upload, duplicate names, an ID with leading zeros, a wrong/ambiguous OCR suggestion, and a missing institutional ID. Use stub OCR in deterministic tests and real local-engine smoke tests separately.
+
+**Gate:** An instructor syncs a course roster, marks identity regions on a blank template, uploads two batches, verifies fixed-size packet boundaries, opens Verify Matches to see all candidates, reviews crop images and OCR suggestions, overrides an incorrect match, manually resolves an unmatched packet, and confirms unique student submissions ready for grading. Ambiguous/unmatched work stays out of grading/export. Repeated uploads/jobs create no duplicate packets/submissions. Tests cover preservation of blank pages, non-divisible batch rejection, all-candidate visibility, re-opening verification after another batch upload, page provenance, batch collisions, stale concurrent matches, denied TA/cross-course access, OCR failure with manual fallback, and worker restart. Record local OCR evaluation evidence without claiming guaranteed handwriting accuracy.
+
+### Phase 4 — Outline configuration
+
+**Depends on:** Phase 3.
+
+Tasks:
+- Add assignment draft configuration and leaf/parent outline rules.
+- Support create/edit/delete, reorder, reparent, keyboard alternatives, and totals with actionable validation.
+- Guard deletion of parent subtrees with an explicit impact confirmation.
+
+**Gate:** A nested outline survives reload; cycles, invalid points, cross-assignment parents, and TA edits are rejected on the server. Parent totals are correct; an LMS-total mismatch is visible and cannot be published.
+
+### Phase 5 — Rubric builder and publication
+
+**Depends on:** Phase 4.
+
+Tasks:
+- Build additive/deductive/manual modes, signed item validation, bounds policy, group ordering, and accessible move controls.
+- Support copying rubrics only from courses the instructor can access. Copy structure into new IDs; reject incompatible scoring settings until resolved.
+- Add whole-assignment publication validation and immutable published revisions.
+
+**Gate:** Grouped/standalone items retain order after reload and copying. Mode/sign mismatches fail validation. Valid configuration publishes; incomplete leaves fail. Unauthorized copying fails. Unpublish/edit is allowed only before grading begins.
+
+### Phase 6 — Transactional grading engine
+
+**Depends on:** Phase 5.
+
+Tasks:
+- Implement Python result services, `Decimal` score math, bounds, selections, comments, transactional revision checks/audit entries, and progress queries; expose validated DRF endpoints and update generated frontend types.
+- Add submission-version eligibility and explicit acknowledgment of replacement attempts.
+- Lock published configuration after the first saved grading result.
+
+**Gate:** Domain tests cover additive/deductive empty selections, manual zero, adjustments, decimal bounds, draft vs graded, exclusions/missing work, unmatched exam candidates, confirmed scan submissions without external submission IDs, and replacement attempts. PostgreSQL transaction tests using independent connections prove atomic audit writes, safe first-result creation, and that two same-revision writes yield one success/one HTTP 409 conflict; different-question writes both succeed. Do not substitute SQLite or transaction-wrapped tests that mask real concurrency.
+
+### Phase 7 — PDF grading interface
+
+**Depends on:** Phase 6.
+
+Tasks:
+- Build the React grading route and split panes, file/page navigation, zoom/pan/rotation, saved views, question picker, rubric controls, comments, adjustments, and manual scoring, integrated with the Django API and private PDF endpoints.
+- Add debounced save states, explicit retry, **Mark graded**, **Reopen**, and navigation protection.
+- Implement keyboard map/help and permission-aware controls.
+
+**Gate:** A TA grades an answer including zero points, reloads, and sees identical inputs and status. Multi-file/multi-page navigation and saved views work. Network/save failures retain input. Typing shortcuts in comments does not navigate or toggle items. A core workflow is operable by keyboard.
+
+### Phase 8 — Multi-grader coordination and management
+
+**Depends on:** Phase 7.
+
+Tasks:
+- Build paginated submission/question status matrix with filters, missing/import-error states, exclusions, and next-ungraded navigation.
+- Add progress refresh and same-question conflict comparison/reload/reapply UX.
+- Show first/last grader and authorized audit history. Keep “next ungraded” advisory; it does not reserve work.
+
+**Gate:** A two-session browser test proves separate questions save independently and competing edits cannot silently overwrite each other. Local edits survive a conflict. Progress updates after refresh, and next-ungraded reports exhaustion clearly. Missing and excluded submissions remain distinct.
+
+### Phase 9 — Review, statistics, and controlled export
+
+**Depends on:** Phase 8.
+
+Tasks:
+- Build student totals, question breakdowns, histogram, mean/median/population standard deviation/min/max, and CSV export with spreadsheet-formula escaping.
+- Compute statistics only for fully graded eligible active submissions; label the denominator and excluded/missing/incomplete counts. Use the same authoritative totals in UI, CSV, and LMS payloads.
+- Add instructor review acknowledgment tied to a results revision and export preview with destination, score snapshot, eligible students, and blockers. For uploaded exams, enforce assignment-wide match completion before review approval or export; recheck before each remote write and block remaining writes if a new batch or identity correction invalidates eligibility.
+- Export total scores only, on explicit instructor confirmation. Do not send comments by default or overwrite unrelated LMS feedback. Never export a zero for missing work automatically.
+- Persist per-student outcomes, retry only failed items, and detect result changes since preview/review. Before each remote write, verify the item still matches the approved revision. Report provider/network ambiguity and support reconciliation before retrying uncertain writes.
+
+**Gate:** Fixture aggregates match independently calculated expectations; incomplete work is not treated as zero. A grade change or identity correction invalidates review/preview. An unresolved or unverified exam packet blocks assignment-wide review approval/export; a new batch blocks remaining queued export writes. Identity correction preserves packet scores and rejects unresolved student collisions. Fake-adapter tests prove correct Canvas user/assignment targets for both LMS imports and uploaded exams, rejection of unconfirmed identities, no TA export, partial-success reporting, and safe retries. Demo export records payloads and cannot contact a live LMS. Live passback remains a release verification item until tested against an instructor-authorized test assignment.
+
+### Phase 10 — Release verification and operations
+
+**Depends on:** Phase 9.
+
+Tasks:
+- Complete accessibility and core workflow checks; fix outstanding loading/error/empty states.
+- Verify authorization across routes/jobs/files, request throttling, CSRF protections, secret redaction, host restrictions, and PDF limits.
+- Document reverse-proxy/static asset routing, Django web/Celery worker/RabbitMQ deployment and broker credential/persistence/recovery procedures, migrations/rollback strategy, backup/restore, encryption-key rotation, retention/deletion, job recovery, and storage cleanup. Run Django deployment checks against production settings; verify debug is disabled, secrets are external, and proxy/TLS/host settings are correct.
+- Measure representative workloads: 100 students × 10 leaf questions and multi-page PDFs. Paginate management tables, avoid loading all PDFs/results into browser memory, and record measured timings/environment before setting release budgets.
+- Verify Compose volume persistence and backup/restore of original batches, templates, derived submissions, identity crops, and OCR/match audit data; include PDF/OCR resource usage in workload measurements.
+- Run both LMS-import and uploaded-exam offline golden paths and record live Canvas read/passback results when an authorized test environment is available.
+
+**Gate:** CI passes Python/frontend lint and typechecks, pytest domain/PostgreSQL integration tests, Vitest component tests, OpenAPI/type drift checks, Playwright workflows, real Celery/RabbitMQ integration checks, Django deployment checks with production configuration, and the frontend build. A fresh developer can launch the documented demo. Backup restoration and interrupted-job recovery succeed. Record remaining risks and verification evidence; absent live integration verification must be reported as a release blocker for live LMS deployment, not hidden by passing mocks.
+
+## 7. Verification and agent execution protocol
+
+### Required working procedure
+
+1. Read `PLAN.md`, `AGENTS.md`, and `docs/PROGRESS.md` if present. Identify the earliest incomplete phase and inspect existing implementation before changing it.
+2. State the task scope, dependencies, relevant invariants, API/schema changes, and acceptance checks. Break work into reviewable tasks; avoid unrelated dependency upgrades or future-phase features.
+3. Implement a vertical slice with Django migrations/services/API, generated client types, and React UI as relevant, using the real persistence and permission boundaries required by the phase. Label mocks explicitly; never substitute placeholders for a completed acceptance gate.
+4. Run checks appropriate to the change, then all phase-gate checks. Record exact commands, outcomes, and unrun checks with reasons. Do not claim mocked tests verify live provider behavior.
+5. Update `docs/PROGRESS.md` with completed tasks, known defects, decisions, next task, and demo steps. Mark a phase complete only when all its gate criteria pass; otherwise use “in progress” or “blocked” with the concrete dependency.
+6. Report changed behavior, verification, limitations, and the next milestone. Commit only when requested or authorized; keep any commits small and phase-scoped.
+
+### Decision and change control
+
+- This plan defines product intent; repository instructions define development procedures. Surface material contradictions rather than silently weakening acceptance criteria.
+- Resolve routine implementation details using the documented defaults. Record consequential architecture decisions as numbered ADRs in [docs/decisions/](docs/decisions/README.md), following its template and lifecycle. Each ADR must include context/problem, actual options considered, decision, rationale, consequences/tradeoffs, status, and impacted phases/gates. Accepted ADRs must agree with this plan; a proposed ADR does not authorize a scope change. Preserve superseded decisions and link replacements. Update the ADR index and affected documentation with architecture changes.
+- Ask for clarification only when a missing decision materially changes required behavior or a dependent task cannot safely proceed. Continue independent authorized work while waiting.
+- Scope changes must update affected domain rules, schema/migrations, tests, and phase gates together.
+- Never reset user work, delete unrelated data, commit secrets, or declare a phase complete based only on a UI screenshot.
+
+### Minimum evidence by milestone
+
+| Milestone | Evidence |
+|---|---|
+| M0 | Fresh setup commands, auth/authorization checks, deterministic seed/reset |
+| M1 | Course roster sync, multi-batch split/match demo, OCR/manual fallback evidence, private PDF/crop access checks, published configuration demo |
+| M2 | Score edge-case tests, transactional conflict tests, two-session grading workflow |
+| M3 | Independently verified totals, export failure/retry tests, accessibility checks, recovery record, release checklist |
+
+## 8. Decisions to confirm when relevant
+
+The defaults below permit implementation to begin. Record any user overrides and revise affected gates.
+
+| Decision | Working default | Needed by |
+|---|---|---|
+| Application stack | Confirmed: Django/DRF backend + React/TypeScript/Vite frontend | Phase 0 |
+| LMS scope | Canvas only, Python adapter boundary for future providers | Phase 2 |
+| Deployment | Confirmed: user-managed server with Docker Compose; same-origin React assets + Django API/Celery workers/RabbitMQ/PostgreSQL/private volumes | Phase 0 |
+| Account onboarding | Confirmed: Django superadmin creates all login users; no public signup or account-creation invitations | Phase 1 |
+| TA membership | Default: instructors add existing superadmin-created users to courses; no roster-based staff access | Phase 1 |
+| Background execution | Confirmed: Celery with RabbitMQ; PostgreSQL application job records remain authoritative | Phases 0, 2 |
+| Grade passback | Reviewed assignment total only; manual explicit export | Phase 9 |
+| Scanned exams | Confirmed: course roster sync, blank template/identity regions, multi-batch upload/splitting, OCR-assisted match review and override | Phase 3 |
+| Split policy | Confirmed: fixed template page count per student; consecutive complete packets per batch; no automatic blank-page removal | Phase 3 |
+| OCR confirmation | Confirmed: dedicated Verify Matches step shows all matches/unmatched packets; instructor verifies or overrides; explicit bulk confirmation supported | Phase 3 |
+| Canvas exam assignment | Confirmed: instructor selects an existing Canvas assignment; no assignment creation from Gradely | Phase 3 |
+| Identity correction after grading | Confirmed: scores follow the corrected packet; audited instructor confirmation; reject unresolved student collisions | Phases 3, 6, 9 |
+| Score precision | Confirmed: grading inputs up to two decimals; calculated rounding half up to two decimals | Phase 6 |
+| Unresolved exam matches | Confirmed: block assignment-wide review approval/export until confirmed or explicitly excluded | Phase 9 |
+| Retention and operational ownership | Document a deployment-specific policy before production | Phase 10; production blocker until assigned |
+| Live integration credentials | Use offline adapter until an authorized test course is available | Live release verification only |

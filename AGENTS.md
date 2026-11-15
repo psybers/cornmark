@@ -1,0 +1,66 @@
+# Gradely agent instructions
+
+These repository instructions apply to Codex, Devin, GitHub Copilot, and other coding agents. This is a pre-implementation repository; do not assume application code, scripts, commands, or services already exist.
+
+## Start here
+
+1. Read [PLAN.md](PLAN.md), the authoritative requirements, phases, milestones, and acceptance gates.
+2. Read [ARCHITECTURE.md](ARCHITECTURE.md) for boundaries/open decisions, [DEVELOPMENT.md](DEVELOPMENT.md) for current setup/commands, and [TESTING.md](TESTING.md) for verification.
+3. Inspect files and existing changes. Read `docs/PROGRESS.md` if present. It records implementation state; document existence does not mean a phase is complete.
+4. Identify the earliest incomplete phase and work within its scope. Finish its gate before starting a dependent phase. Break large phases into reviewable tasks.
+
+If documents conflict, PLAN.md governs product intent. Surface material contradictions; do not silently choose a weaker rule. Do not modify requirements merely to fit your implementation. User-approved decisions must be reflected in PLAN.md and affected supporting documents.
+
+## Work protocol
+
+- State the task, relevant gate, dependencies, and intended verification before making substantial changes.
+- Inspect existing code/configuration before choosing paths or commands. DEVELOPMENT.md distinguishes planned mechanisms from executable commands. Never invent successful tool output.
+- Use documented defaults for routine implementation choices. For an unresolved consequential decision, ask before implementing dependent behavior; continue independent authorized tasks. Record significant architecture choices as numbered ADRs following [docs/decisions/README.md](docs/decisions/README.md) and its template. Include context/problem, actual options considered, decision, rationale, consequences/tradeoffs, status, and affected gates. Do not invent historical evaluations or mark unresolved proposals accepted. Update the index and affected documentation; preserve old decisions with supersession links. An ADR cannot override PLAN.md or authorize its own scope change.
+- Implement a coherent slice: migrations/domain services, API contract, generated client types, UI, and meaningful tests as applicable. Do not add future-phase features, unrelated refactors, or unapproved infrastructure.
+- Keep mocks explicit. A UI placeholder, screenshot, or passing mock does not complete a persistence/integration acceptance gate.
+- Preserve unrelated user changes. Do not reset work, delete unrelated data, expose secrets, or run production seed/reset operations. Commit only when requested or authorized; keep commits small and phase-scoped.
+
+## Architecture guardrails
+
+Use only the stack and boundaries established in PLAN.md: Django/DRF, PostgreSQL/Django migrations, React/TypeScript/Vite, the selected UI/PDF tools, and Celery workers with RabbitMQ and PostgreSQL-backed application job/progress/audit records. Python owns authoritative rules; React consumes the versioned API.
+
+- Create the custom user model before initial migrations.
+- Use DRF validation, scoped querysets/course permissions, service-layer invariants, and database constraints together.
+- Use Django sessions/CSRF including login; no browser-stored bearer tokens or hand-rolled session cryptography.
+- Update OpenAPI and generated TypeScript types with API changes; run the drift check. Do not manually repair generated files to hide a contract mismatch.
+- Use Python Decimal/Django DecimalField and decimal strings in API/client edits. Inputs allow at most two decimal places; calculated rounding is half-up to two decimals.
+- Bulk sync/download/PDF/OCR/export runs as Celery tasks through RabbitMQ; keep application job state authoritative in PostgreSQL. Publish after commit with recoverable dispatch intent, guard duplicate/concurrent execution, and check cancellation/permissions/eligibility within workers. Route heavy PDF/OCR separately; task messages contain record IDs, not secrets or documents. No request-spawned threads or database transactions held over external network calls.
+
+## Security and authorization requirements
+
+- Only the Django superadmin creates users. No signup/account-creation invitations; instructors may add existing users to courses. Staff flags do not imply ordinary course access. Learner roster records are not login users.
+- Authorize every course list/detail/mutation, job action, PDF/crop request, and export server-side. TAs cannot edit setup/membership, manage exam ingestion/matching, or export. Preserve the final instructor.
+- Keep PDFs/crops private and tokens encrypted/server-side. Enforce host/redirect restrictions, file validation/limits, safe paths, processing resource bounds, CSRF, secure sessions, and throttling as required by PLAN.md.
+- Do not log/commit secrets, credential-bearing URLs, student PDFs, identity OCR, or comments. Use synthetic data; demo mode never writes to live Canvas.
+- Treat names/comments/provider text as untrusted. Keep course data out of unauthorized errors and generated examples.
+
+## Data-integrity requirements
+
+Use PLAN.md §3 for complete rules; these are high-risk reminders:
+
+- Preserve source page provenance, blank pages, immutable versions, and append-only history. Split complete packets by template page count; reject incomplete batches.
+- OCR only suggests identity. Instructors verify all matches, can override, and resolve unmatched packets. Unconfirmed packets are not gradable.
+- Confirmed packets can be graded while other candidates await verification, but unresolved/unverified/conflicting candidates block assignment-wide review approval/export until confirmed or explicitly excluded.
+- Scores follow the packet after an audited instructor identity correction. Block unresolved student collisions; preserve history and invalidate review/export. Do not reassign through generic record editing.
+- Only leaf questions score. Enforce publication totals and lock setup after grading begins. Draft, graded zero, missing, and excluded are distinct.
+- Save results and audit entries atomically with revision checks; stale same-question edits return conflicts. Preserve local edits for explicit resolution; never silently overwrite.
+- Export only approved current totals on explicit instructor action to the selected existing Canvas assignment. Recheck eligibility before writes; record partial/uncertain outcomes. Do not silently zero missing work or retry potentially accepted writes without reconciliation.
+
+## Verification and code quality
+
+- Follow TESTING.md and the current PLAN.md gate. Run focused checks, then required gate checks. Use PostgreSQL independent-connection transaction tests for races; SQLite/mocked races are insufficient. Use real RabbitMQ/Celery tests for broker delivery, publication failures, duplicate processing, and worker recovery; eager execution alone is insufficient.
+- Test rejection paths for permissions, invalid data, stale revisions, partial failures, and recovery, as applicable. Use independently calculated score expectations.
+- Maintain typing, lint/format checks, readable service boundaries, migrations, API artifacts, accessible keyboard interactions, and tests appropriate to the change. Do not bypass failing checks or loosen domain constraints to satisfy a test.
+- Record unrun checks with reasons. No test credential/tool access means unverified, not passed. Mock Canvas/OCR evidence does not establish live compatibility or recognition accuracy.
+- Do not mark a phase complete until its gate passes. Phase 3's post-grading correction dependency is flagged in ARCHITECTURE.md; do not claim later grading/export integration is complete early.
+
+## Handoff and documentation
+
+Update `docs/PROGRESS.md` once created with task/phase status, exact commands and outcomes, blockers, decisions, demo steps, and the next task. Maintain relevant architecture/development/testing guidance when behavior or tooling changes. For architecture changes, include the applicable ADR link and record implementation/verification status separately from the ADR’s decision status. Keep requirements in PLAN.md rather than duplicating them throughout the repository.
+
+End a work report with implemented behavior, changed files, verification results, limitations/open decisions, and the next actionable task. Distinguish code complete, verified, and blocked. Do not publish, deploy, or perform live LMS actions merely because the corresponding implementation exists; follow the user's authorization and explicit export controls.
