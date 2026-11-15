@@ -4,7 +4,7 @@
 - Source: [PLAN.md](../../PLAN.md), sections 2–4 and 6–8; established user decisions reflected there.
 - Affected phases: 0 onward.
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: [ADR 0012](0012-api-contract-and-types.md), for the TypeScript generator selection only; the REST/OpenAPI contract direction stands.
 
 ## Context and problem
 
@@ -25,3 +25,5 @@ The explicit contract keeps frontend/backend behavior aligned and preserves serv
 ## Consequences and tradeoffs
 
 Contract artifacts must evolve with API changes. Vite proxies backend paths in development; production SPA fallback must preserve API errors. The TypeScript generator remains open.
+
+Clarification: ADR 0012 subsequently selected openapi-typescript for TypeScript type generation; the remainder of this decision is unchanged.
