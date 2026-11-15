@@ -148,6 +148,9 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Gradely grading application API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "POSTPROCESSING_HOOKS": [
+        "config.api_schema.add_standard_error_responses",
+    ],
 }
 
 # Cookies are Secure by default outside debug mode (PLAN.md requires secure

@@ -37,7 +37,7 @@ Backend and frontend commands are documented in the register below; Compose serv
 | Lint/format/typechecks | Ruff, mypy/django-stubs, ESLint, TypeScript, selected formatter | Backend: `cd backend && uv run ruff check . && uv run ruff format .` and `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` |
 | Backend/frontend tests | pytest/pytest-django, Vitest/React Testing Library | Backend: `cd backend && uv run pytest` |
 | Browser tests | Playwright | Phase 0 setup; expand with features |
-| API artifacts | drf-spectacular → `contracts/openapi.json`; openapi-typescript → `frontend/src/api/schema.d.ts`; drift check `scripts/check-api-drift.sh` | Regenerate: `cd backend && DJANGO_DEBUG=1 uv run python manage.py spectacular --file ../contracts/openapi.json --validate` then `cd frontend && pnpm api:types` |
+| API artifacts | drf-spectacular → `contracts/openapi.json` (JSON); openapi-typescript → `frontend/src/api/schema.d.ts`; error envelope `ErrorEnvelope` component + standard error responses on all operations; drift check `scripts/check-api-drift.sh` | Regenerate: `cd backend && DJANGO_DEBUG=1 uv run python manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` then `cd frontend && pnpm api:types` |
 | Job workers | Celery workers with RabbitMQ; application progress in PostgreSQL | Real worker/broker smoke in Phase 0 (P00-04); processing/reliable dispatch in Phase 2 |
 | Demo seed/reset | Guarded idempotent Django management commands | Phase 1 |
 | Production checks/deployment | Django checks + frontend build + Docker Compose | Establish in Phase 0; verify fully in Phase 10 |
