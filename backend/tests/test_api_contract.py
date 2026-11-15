@@ -1,0 +1,78 @@
+"""API contract tests: health endpoint, error envelope, request IDs."""
+
+from decimal import Decimal
+from typing import Any, cast
+
+import pytest
+from django.test import Client
+from rest_framework import exceptions, serializers, status
+from rest_framework.renderers import JSONRenderer
+from rest_framework.request import Request
+from rest_framework.test import APIRequestFactory
+
+from config.exceptions import exception_handler
+
+
+@pytest.fixture
+def api_client() -> Client:
+    return Client()
+
+
+def test_health_endpoint_is_public_and_minimal(api_client: Client) -> None:
+    response = api_client.get("/api/v1/health/")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    assert response["X-Request-ID"]
+
+
+def test_unauthenticated_error_uses_envelope(api_client: Client) -> None:
+    response = api_client.get("/api/v1/schema/")
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    body = response.json()
+    assert body["code"] == "unauthenticated"
+    assert body["detail"]
+    assert body["request_id"] == response["X-Request-ID"]
+    assert "field_errors" not in body
+
+
+def _request_with_id(request_id: str) -> Request:
+    factory = APIRequestFactory()
+    request = Request(factory.get("/api/v1/"))
+    cast(Any, request).id = request_id
+    return request
+
+
+def _handle(exc: exceptions.APIException) -> dict[str, Any]:
+    response = exception_handler(exc, {"request": _request_with_id("test-request-id")})
+    assert response is not None
+    return cast(dict[str, Any], response.data)
+
+
+def test_validation_error_envelope_has_field_errors() -> None:
+    exc = exceptions.ValidationError({"email": ["Enter a valid email."]})
+    body = _handle(exc)
+    assert body["code"] == "validation_error"
+    assert body["field_errors"] == {"email": ["Enter a valid email."]}
+    assert body["request_id"] == "test-request-id"
+
+
+def test_csrf_permission_denied_maps_to_csrf_failed() -> None:
+    exc = exceptions.PermissionDenied("CSRF Failed: CSRF token missing.")
+    body = _handle(exc)
+    assert body["code"] == "csrf_failed"
+
+
+def test_throttled_error_code_and_status() -> None:
+    response = exception_handler(exceptions.Throttled(), {"request": _request_with_id("rid")})
+    assert response is not None
+    assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+    assert response.data["code"] == "throttled"
+
+
+def test_decimal_field_serializes_as_string() -> None:
+    class PointsSerializer(serializers.Serializer[Any]):
+        points = serializers.DecimalField(max_digits=10, decimal_places=2)
+
+    data = PointsSerializer({"points": Decimal("12.34")}).data
+    assert data == {"points": "12.34"}
+    assert JSONRenderer().render(data) == b'{"points":"12.34"}'
