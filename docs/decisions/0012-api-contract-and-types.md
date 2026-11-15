@@ -3,7 +3,7 @@
 - Status: Accepted; contract artifacts verified locally, not yet through the Phase 0 gate.
 - Source: [PLAN.md](../../PLAN.md) sections 2–3 and 6 Phase 0; [ARCHITECTURE.md](../../ARCHITECTURE.md) browser/API contract; issue [#3 (P00-03)](https://github.com/psybers/gradely/issues/3).
 - Affected phases: 0 onward; every API change must keep artifacts in sync.
-- Supersedes: None.
+- Supersedes: [ADR 0006](0006-api-contract.md) for the TypeScript generator selection only; the REST/OpenAPI contract direction is retained.
 - Superseded by: None.
 
 ## Context and problem

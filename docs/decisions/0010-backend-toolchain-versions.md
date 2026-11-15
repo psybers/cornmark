@@ -31,4 +31,4 @@ Django 5.2 is the current long-term-support line and supports Python 3.13. Minim
 - mypy requires environment variables at plugin init; the documented command sets dev-only values.
 - Celery is declared now but its application entry point, broker settings, and worker routing are Phase 0 P00-04 / Phase 2 work; no broker behavior is implied by the dependency alone.
 - Numeric point-field capacity remains undecided by design: it must be resolved before the first schema that stores LMS or grading points (per ARCHITECTURE.md open decisions), and upstream Canvas scores more precise than two decimals must not be silently rounded.
-- Other open runtime choices (Python PDF library, TypeScript generator, formatter for frontend, reverse proxy/web server) remain open for their first affected issues.
+- Other open runtime choices (Python PDF library, TypeScript generator, formatter for frontend, reverse proxy/web server) remain open for their first affected issues. (The TypeScript generator was subsequently selected as openapi-typescript by ADR 0012.)
