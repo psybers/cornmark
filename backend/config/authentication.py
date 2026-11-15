@@ -16,7 +16,7 @@ class GradelySessionAuthentication(SessionAuthentication):
         return "Session"
 
 
-class GradelySessionAuthenticationScheme(OpenApiAuthenticationExtension):
+class GradelySessionAuthenticationScheme(OpenApiAuthenticationExtension):  # type: ignore[no-untyped-call]
     """OpenAPI scheme for cookie-session auth (sessionid cookie + CSRF)."""
 
     target_class = "config.authentication.GradelySessionAuthentication"

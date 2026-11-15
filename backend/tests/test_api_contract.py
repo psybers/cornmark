@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Any, cast
 
 import pytest
+from django.http import Http404
 from django.test import Client
 from rest_framework import exceptions, serializers, status
 from rest_framework.renderers import JSONRenderer
@@ -67,6 +68,29 @@ def test_throttled_error_code_and_status() -> None:
     assert response is not None
     assert response.status_code == status.HTTP_429_TOO_MANY_REQUESTS
     assert response.data["code"] == "throttled"
+
+
+def test_unhandled_exception_returns_safe_500_envelope(caplog: pytest.LogCaptureFixture) -> None:
+    request = _request_with_id("rid-500")
+    with caplog.at_level("ERROR", logger="config.exceptions"):
+        response = exception_handler(RuntimeError("boom"), {"request": request})
+    assert response is not None
+    assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+    assert response.data == {
+        "code": "internal_error",
+        "detail": "An unexpected error occurred.",
+        "request_id": "rid-500",
+    }
+    assert "boom" not in str(response.data)
+    assert "RuntimeError" in caplog.text
+
+
+def test_http404_uses_error_envelope() -> None:
+    response = exception_handler(Http404(), {"request": _request_with_id("rid-404")})
+    assert response is not None
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    assert response.data["code"] == "not_found"
+    assert response.data["request_id"] == "rid-404"
 
 
 def test_decimal_field_serializes_as_string() -> None:
