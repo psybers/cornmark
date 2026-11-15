@@ -41,6 +41,20 @@ def test_debug_mode_keeps_cookies_non_secure_for_local_dev() -> None:
     assert _run_probe({"DJANGO_DEBUG": "1"}) == "True False False True False"
 
 
+def test_blank_flag_values_fall_back_to_production_defaults() -> None:
+    """Blank env values (as in .env.example) must not override secure defaults."""
+    assert (
+        _run_probe(
+            {
+                "DJANGO_SESSION_COOKIE_SECURE": "",
+                "DJANGO_CSRF_COOKIE_SECURE": "  ",
+                "DJANGO_SECURE_SSL_REDIRECT": "",
+            }
+        )
+        == "False True True True True"
+    )
+
+
 def test_explicit_cookie_override_is_respected() -> None:
     """An operator may explicitly disable Secure cookies (e.g. non-TLS proxy)."""
     assert (
