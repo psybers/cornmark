@@ -17,6 +17,14 @@ def test_create_user_normalizes_email() -> None:
 
 
 @pytest.mark.django_db
+def test_whitespace_only_email_is_rejected() -> None:
+    for blank in ("", "   ", " \t\n "):
+        with pytest.raises(ValueError, match="email address must be set"):
+            User.objects.create_user(email=blank, password="pw")
+    assert User.objects.count() == 0
+
+
+@pytest.mark.django_db
 def test_email_is_unique_after_normalization() -> None:
     User.objects.create_user(email="dup@example.com", password="pw")
     with pytest.raises(IntegrityError):

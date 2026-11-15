@@ -10,12 +10,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from apps.accounts.managers import UserManager
-
-
-def normalize_email_address(email: str) -> str:
-    """Return the canonical form used for storage and uniqueness."""
-    return email.strip().lower()
+from apps.accounts.managers import UserManager, normalize_email_address
 
 
 class User(AbstractUser):
