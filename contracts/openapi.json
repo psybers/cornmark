@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: Gradely API
+  version: 1.0.0
+  description: Gradely grading application API
+paths:
+  /api/v1/health/:
+    get:
+      operationId: health_retrieve
+      description: Liveness probe. Intentionally unauthenticated and minimal.
+      tags:
+      - health
+      security:
+      - sessionCookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+          description: ''
+components:
+  schemas:
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+      - status
+  securitySchemes:
+    sessionCookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
+      description: Django session cookie. Unsafe requests must also send the CSRF
+        token in the X-CSRFToken header (see /api/v1/ contract).
