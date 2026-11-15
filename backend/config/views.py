@@ -4,8 +4,13 @@ Only infrastructure endpoints live here; feature endpoints are added by
 their owning apps under /api/v1/.
 """
 
+from pathlib import Path
 from typing import Any
 
+from django.conf import settings
+from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
+from django.views import defaults
+from django.views.decorators.http import require_GET
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
 from rest_framework.permissions import AllowAny
@@ -28,3 +33,36 @@ class HealthView(APIView):
     @extend_schema(responses={200: HealthSerializer, 401: ErrorEnvelopeSerializer})
     def get(self, request: Request) -> Response:
         return Response({"status": "ok"})
+
+
+@require_GET
+def spa_index(request: HttpRequest) -> HttpResponse:
+    """Serve the built React app for client-side routes (ADR 0013).
+
+    The catch-all URL pattern excludes ``/api/`` and ``/admin/`` so API and
+    admin errors are never intercepted by the SPA fallback. The response is
+    never cached so a rebuilt frontend is picked up without a restart.
+    """
+    index_path = Path(settings.FRONTEND_DIST_DIR) / "index.html"
+    if not index_path.is_file():
+        raise Http404("Frontend build not found; run `pnpm build` in frontend/.")
+    response = HttpResponse(index_path.read_bytes(), content_type="text/html; charset=utf-8")
+    response["Cache-Control"] = "no-cache"
+    return response
+
+
+def handler404(request: HttpRequest, exception: Exception) -> HttpResponse:
+    """Return the JSON error envelope for unmatched API paths.
+
+    Non-API misses (e.g. admin typos) keep Django's default 404 page.
+    """
+    if request.path == "/api" or request.path.startswith("/api/"):
+        return JsonResponse(
+            {
+                "code": "not_found",
+                "detail": "Not found.",
+                "request_id": getattr(request, "id", ""),
+            },
+            status=404,
+        )
+    return defaults.page_not_found(request, exception)

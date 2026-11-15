@@ -1,0 +1,87 @@
+# Gradely reference deployment (ADR 0008/0013, issue P00-04).
+#
+# Self-contained development/reference stack: Django web, Celery worker,
+# PostgreSQL, and RabbitMQ with persistent volumes. This is NOT the
+# production deployment — TLS termination, backups, and operating policy
+# are Phase 10 scope. Copy .env.example to .env and set the required
+# secrets before `docker compose up`.
+
+x-backend-env: &backend-env
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+  DJANGO_DEBUG: "0"
+  DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+  DATABASE_URL: postgres://${POSTGRES_USER:-gradely}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-gradely}
+  CELERY_BROKER_URL: amqp://${RABBITMQ_DEFAULT_USER:-gradely}:${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST:-gradely}
+  DJANGO_FRONTEND_DIST: /app/frontend-dist
+  DJANGO_PRIVATE_FILE_ROOT: /data/private-files
+  # Plain-HTTP localhost reference deployment: disable the production
+  # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
+  DJANGO_SESSION_COOKIE_SECURE: "0"
+  DJANGO_CSRF_COOKIE_SECURE: "0"
+  DJANGO_SECURE_SSL_REDIRECT: "0"
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gradely}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-gradely}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-gradely}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST:-gradely}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    ports:
+      # Management UI bound to localhost only; broker itself stays internal.
+      - "127.0.0.1:15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment: *backend-env
+    volumes:
+      - private-files:/data/private-files
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["celery", "-A", "config", "worker", "--loglevel=info", "--concurrency=2"]
+    environment: *backend-env
+    volumes:
+      - private-files:/data/private-files
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  rabbitmq-data:
+  private-files:

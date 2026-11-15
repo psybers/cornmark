@@ -11,6 +11,8 @@ dependencies = [
     "psycopg[binary]>=3.2",
     "argon2-cffi>=23.1",
     "dj-database-url>=2.3",
+    "whitenoise>=6.12.0",
+    "gunicorn>=27.0.1",
 ]
 
 [dependency-groups]
@@ -58,4 +60,5 @@ testpaths = ["apps", "tests"]
 env = [
     "DJANGO_DEBUG=1",
     "DJANGO_SECRET_KEY=pytest-only-secret-key",
+    "CELERY_TASK_ALWAYS_EAGER=1",
 ]
