@@ -28,6 +28,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0008](0008-deployment.md) | Self-managed Docker Compose deployment | Accepted (planning) |
 | [0009](0009-celery-rabbitmq.md) | Celery workers with RabbitMQ | Accepted (planning) |
 | [0010](0010-backend-toolchain-versions.md) | Backend runtime and dependency versions | Accepted |
+| [0011](0011-frontend-toolchain-versions.md) | Frontend toolchain and dependency versions | Accepted |
 
 ## Pending decisions
 
