@@ -20,21 +20,23 @@ Phase 0 must establish this reproducible setup sequence:
 6. Start Django and Vite with same-origin API proxying. Document the Celery application/worker invocation and queue routing once implemented; verify a real broker/worker smoke task.
 7. Run current smoke checks and document expected URLs/results. Add demo seed/reset instructions in Phase 1.
 
-No exact application command aliases, ports, service names, or minimum runtime versions are selected by this document.
+Backend commands are documented in the register below; frontend commands, Compose service names, and remaining environment settings land with P00-02/P00-04/P00-06.
 
 ### Command register to fill during implementation
 
-| Operation | Plan-selected mechanism | When to document the exact invocation |
+| Operation | Plan-selected mechanism | Documented invocation |
 |---|---|---|
-| Backend install/run | uv-managed Django project | Phase 0 |
-| Frontend install/dev/build | pnpm-managed Vite project | Phase 0 |
-| Database/broker services | Docker Compose + PostgreSQL + RabbitMQ | Phase 0 |
-| Migrations and superadmin | Django management commands | Phases 0–1 |
-| Lint/format/typechecks | Ruff, mypy/django-stubs, ESLint, TypeScript, selected formatter | Phase 0 |
-| Backend/frontend tests | pytest/pytest-django, Vitest/React Testing Library | Phase 0 onward |
+| Backend install | uv-managed Django project in `backend/` (Python 3.13, committed `uv.lock`) | `cd backend && uv sync` |
+| Backend run | Django dev server | `cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver` |
+| Frontend install/dev/build | pnpm-managed Vite project | Phase 0 (P00-02) |
+| Database/broker services | Docker Compose + PostgreSQL + RabbitMQ | Phase 0 (P00-04); interim PostgreSQL: `docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gradely -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine` |
+| Migrations | `uv run python manage.py makemigrations` / `migrate` (from `backend/`, with `DJANGO_DEBUG=1`) | Phase 0 |
+| First superadmin | `DJANGO_SUPERUSER_PASSWORD=... uv run python manage.py createsuperuser --noinput --email <email>` | Phase 0–1 |
+| Lint/format/typechecks | Ruff, mypy/django-stubs, ESLint, TypeScript, selected formatter | Backend: `cd backend && uv run ruff check . && uv run ruff format .` and `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` |
+| Backend/frontend tests | pytest/pytest-django, Vitest/React Testing Library | Backend: `cd backend && uv run pytest` |
 | Browser tests | Playwright | Phase 0 setup; expand with features |
-| API artifacts | drf-spectacular plus selected TypeScript generator | Phase 0 |
-| Job workers | Celery workers with RabbitMQ; application progress in PostgreSQL | Real worker/broker smoke in Phase 0; processing/reliable dispatch in Phase 2 |
+| API artifacts | drf-spectacular plus selected TypeScript generator | Phase 0 (P00-03) |
+| Job workers | Celery workers with RabbitMQ; application progress in PostgreSQL | Real worker/broker smoke in Phase 0 (P00-04); processing/reliable dispatch in Phase 2 |
 | Demo seed/reset | Guarded idempotent Django management commands | Phase 1 |
 | Production checks/deployment | Django checks + frontend build + Docker Compose | Establish in Phase 0; verify fully in Phase 10 |
 

@@ -1,0 +1,61 @@
+[project]
+name = "gradely-backend"
+version = "0.1.0"
+description = "Gradely Django/DRF backend"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "django>=5.2,<6.0",
+    "djangorestframework>=3.16",
+    "drf-spectacular>=0.28",
+    "celery>=5.5",
+    "psycopg[binary]>=3.2",
+    "argon2-cffi>=23.1",
+    "dj-database-url>=2.3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-django>=4.11",
+    "pytest-env>=1.1",
+    "django-stubs>=5.2",
+    "djangorestframework-stubs>=3.16",
+    "mypy>=1.15",
+    "ruff>=0.11",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = ["."]
+extend-exclude = ["**/migrations/**"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.13"
+plugins = ["mypy_django_plugin.main"]
+strict = true
+disallow_untyped_defs = true
+warn_unused_ignores = true
+exclude = ["migrations/"]
+
+[[tool.mypy.overrides]]
+module = ["celery.*", "kombu.*"]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "config.settings"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["tests.py", "test_*.py", "*_tests.py"]
+testpaths = ["apps", "tests"]
+env = [
+    "DJANGO_DEBUG=1",
+    "DJANGO_SECRET_KEY=pytest-only-secret-key",
+]
