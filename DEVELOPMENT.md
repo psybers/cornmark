@@ -20,7 +20,7 @@ Phase 0 must establish this reproducible setup sequence:
 6. Start Django and Vite with same-origin API proxying. Document the Celery application/worker invocation and queue routing once implemented; verify a real broker/worker smoke task.
 7. Run current smoke checks and document expected URLs/results. Add demo seed/reset instructions in Phase 1.
 
-Backend commands are documented in the register below; frontend commands, Compose service names, and remaining environment settings land with P00-02/P00-04/P00-06.
+Backend and frontend commands are documented in the register below; Compose service names and remaining environment settings land with P00-04/P00-06.
 
 ### Command register to fill during implementation
 
@@ -28,7 +28,9 @@ Backend commands are documented in the register below; frontend commands, Compos
 |---|---|---|
 | Backend install | uv-managed Django project in `backend/` (Python 3.13, committed `uv.lock`) | `cd backend && uv sync` |
 | Backend run | Django dev server | `cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver` |
-| Frontend install/dev/build | pnpm-managed Vite project | Phase 0 (P00-02) |
+| Frontend install | pnpm-managed Vite project in `frontend/` | `cd frontend && pnpm install` |
+| Frontend dev/build | Vite dev server proxies `/api` to `GRADELY_API_ORIGIN` (default `http://localhost:8000`) | `cd frontend && pnpm dev` / `pnpm build` |
+| Frontend checks | ESLint flat config, `tsc --noEmit`, Vitest + React Testing Library | `cd frontend && pnpm lint && pnpm typecheck && pnpm test` |
 | Database/broker services | Docker Compose + PostgreSQL + RabbitMQ | Phase 0 (P00-04); interim PostgreSQL: `docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gradely -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine` |
 | Migrations | `uv run python manage.py makemigrations` / `migrate` (from `backend/`, with `DJANGO_DEBUG=1`) | Phase 0 |
 | First superadmin | `DJANGO_SUPERUSER_PASSWORD=... uv run python manage.py createsuperuser --noinput --email <email>` | Phase 0–1 |
