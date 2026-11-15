@@ -8,24 +8,19 @@
  * the bootstrap endpoint — see ADR 0006/0012).
  */
 
-import type { paths } from "./schema";
+import type { components, paths } from "./schema";
 
 export type HealthResponse =
   paths["/api/v1/health/"]["get"]["responses"][200]["content"]["application/json"];
 
 /** Error envelope returned by the API: {code, detail, field_errors?, request_id}. */
-export interface ApiErrorBody {
-  code: string;
-  detail: string;
-  field_errors?: Record<string, unknown>;
-  request_id: string;
-}
+export type ApiErrorBody = components["schemas"]["ErrorEnvelope"];
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
   readonly requestId: string;
-  readonly fieldErrors?: Record<string, unknown>;
+  readonly fieldErrors?: ApiErrorBody["field_errors"];
 
   constructor(status: number, body: ApiErrorBody) {
     super(body.detail);

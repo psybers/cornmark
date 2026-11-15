@@ -9,7 +9,7 @@ cd "$ROOT"
 (
   cd backend
   DJANGO_DEBUG=1 uv run python manage.py spectacular \
-    --file ../contracts/openapi.json --validate
+    --file ../contracts/openapi.json --format openapi-json --validate
 )
 
 (

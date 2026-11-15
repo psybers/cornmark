@@ -13,6 +13,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config.api_schema import ErrorEnvelopeSerializer
+
 
 class HealthSerializer(serializers.Serializer[Any]):
     status = serializers.CharField()
@@ -23,6 +25,6 @@ class HealthView(APIView):
 
     permission_classes = (AllowAny,)
 
-    @extend_schema(responses={200: HealthSerializer})
+    @extend_schema(responses={200: HealthSerializer, 401: ErrorEnvelopeSerializer})
     def get(self, request: Request) -> Response:
         return Response({"status": "ok"})
