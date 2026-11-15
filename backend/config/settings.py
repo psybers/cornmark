@@ -23,9 +23,13 @@ if not SECRET_KEY:
 
 
 def _env_flag(name: str, default: bool = False) -> bool:
-    """Parse a boolean environment variable; unset falls back to `default`."""
+    """Parse a boolean environment variable.
+
+    Unset or blank values fall back to `default`; explicit ``0``/``false``
+    disable and ``1``/``true``/``yes`` enable.
+    """
     raw = os.environ.get(name)
-    if raw is None:
+    if raw is None or not raw.strip():
         return default
     return raw.strip().lower() in {"1", "true", "yes"}
 
