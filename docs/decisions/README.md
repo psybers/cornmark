@@ -1,0 +1,33 @@
+# Architecture Decision Records
+
+This directory records important architectural decisions for Gradely. [PLAN.md](../../PLAN.md) remains authoritative for product requirements, phases, milestones, and intended functionality. ADRs record decision context and rationale; they do not independently change scope. [ARCHITECTURE.md](../../ARCHITECTURE.md) describes the current architecture and open questions.
+
+## Recording a decision
+
+- Use the next unused four-digit sequence and a descriptive kebab-case filename: `NNNN-short-decision-title.md`. Keep identifiers stable; do not renumber existing records.
+- Start from [TEMPLATE.md](TEMPLATE.md). Include context/problem, options considered, decision, rationale, and consequences/tradeoffs, plus status, source, affected phases, and supersession links.
+- Record significant choices about boundaries, dependencies/infrastructure, persistence, authentication/authorization, contracts, concurrency, storage, processing, or deployment. Routine local coding choices do not need an ADR.
+- Write a proposed ADR before implementing a consequential unresolved choice. A proposal is not authorization to depart from PLAN.md. Use established defaults for routine choices; obtain clarification for material unresolved behavior as required by the plan.
+- Use statuses Proposed, Accepted, Superseded, or Rejected. Accepted means chosen, not implemented or tested. The initial records capture confirmed decisions and actionable plan defaults; they do not assert a historical evaluation beyond the available discussion/plan.
+- Do not invent alternatives considered, benchmark evidence, or decision dates. Say explicitly when only an established default is recorded. Document newly considered alternatives as new evaluation, not past history.
+- Include implications for security, authorization, data integrity, tests, migration/recovery, and operations when applicable. Identify remaining questions without silently selecting answers.
+- Update this index, affected documentation, and relevant tests/contracts/migrations in the implementing change. Update PLAN.md only for authorized changes to its requirements/defaults/gates.
+- Preserve historical decisions. A replacement decision gets a new ADR; mark/link the old record as superseded and link the replacement back. Clarifications may be added without rewriting the original rationale as if it had always been known.
+
+## Index
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-frontend-framework.md) | React and TypeScript frontend | Accepted (planning) |
+| [0002](0002-database-selection.md) | PostgreSQL and Django ORM | Accepted (planning) |
+| [0003](0003-authentication-strategy.md) | Django sessions and course-scoped authorization | Accepted (planning) |
+| [0004](0004-file-storage.md) | Private persistent PDF storage | Accepted (planning) |
+| [0005](0005-grading-data-model.md) | Versioned question results with optimistic concurrency | Accepted (planning) |
+| [0006](0006-api-contract.md) | Same-origin REST API and generated client types | Accepted (planning) |
+| [0007](0007-exam-processing.md) | Template-based exam ingestion and verified identity | Accepted (planning) |
+| [0008](0008-deployment.md) | Self-managed Docker Compose deployment | Accepted (planning) |
+| [0009](0009-celery-rabbitmq.md) | Celery workers with RabbitMQ | Accepted (planning) |
+
+## Pending decisions
+
+The open-decision register in [ARCHITECTURE.md](../../ARCHITECTURE.md) owns the outstanding questions, including dependency/tool selections, local OCR evaluation, numeric capacity, remote-export reconciliation/races, and deployment policies. Do not create accepted ADRs for those choices until resolved. Phase evidence belongs in `docs/PROGRESS.md` once created, not in an ADR status.
