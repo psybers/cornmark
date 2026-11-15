@@ -13,7 +13,8 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `cd backend && uv sync` — resolved and installed locked deps.
 - `docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gradely -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine` — interim PostgreSQL for development (Compose service is P00-04).
 - `cd backend && DJANGO_DEBUG=1 uv run python manage.py makemigrations && uv run python manage.py migrate && uv run python manage.py check` — migration created/applied, system check clean.
-- `cd backend && uv run pytest -q` — 4 passed.
+- `cd backend && uv run pytest -q` — 7 passed (user model + production cookie/TLS settings probes).
+- Session/CSRF cookies are Secure by default when `DJANGO_DEBUG` is off; `DJANGO_SESSION_COOKIE_SECURE`/`DJANGO_CSRF_COOKIE_SECURE`/`DJANGO_SECURE_SSL_REDIRECT` override. Covered by `backend/tests/test_production_settings.py`.
 - `cd backend && uv run ruff check . && uv run ruff format --check .` — clean.
 - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (env vars required: django-stubs plugin imports settings).
 - `createsuperuser --noinput --email` verified against the dev database.
