@@ -9,6 +9,8 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - **P00-01 (#1)** — Backend foundation: uv-managed Django 5.2/DRF project in `backend/`, committed `uv.lock`, Python 3.13, custom email-based user model (`apps.accounts.User`) migrated before any other app, initial migration `accounts.0001_initial`, pytest/pytest-django tests for user normalization/uniqueness/superuser/auth, admin restricted to superadmins, secure-cookie defaults outside debug, blank-env-flag handling, Ruff lint+format, strict mypy with django-stubs. ADR [0010](decisions/0010-backend-toolchain-versions.md) records versions/tooling. Numeric point-field capacity deliberately undecided — required before the first schema storing LMS/grading points (ARCHITECTURE.md open decisions).
 - **P00-02 (#2)** — Frontend foundation: pnpm-managed Vite + React 19/TypeScript app in `frontend/` with committed `pnpm-lock.yaml`, React Router, Tailwind CSS 4, accessible app shell (skip link, labeled nav, landmarks), shared `LoadingState`/`EmptyState`/`ErrorState` components, `/api` dev proxy to `GRADELY_API_ORIGIN` (default `http://localhost:8000`), Vitest + React Testing Library tests, ESLint flat config, strict `tsc`. ADR [0011](decisions/0011-frontend-toolchain-versions.md) records versions; TypeScript pinned to 5.9.x because typescript-eslint lacks TS 7 support.
 
+- **P00-03 (#3)** — API contract: `/api/v1/` mounted with public `health/` endpoint, authenticated `schema/` + Swagger UI; error envelope `{code, detail, field_errors?, request_id}` via `config.exceptions` (codes incl. `unauthenticated`/`csrf_failed`/`validation_error`/`throttled`, always JSON); `RequestIDMiddleware` (`X-Request-ID`); session auth returns 401 unauthenticated; decimal points serialize as strings; committed `contracts/openapi.json` (true JSON via `--format openapi-json`) with `ErrorEnvelope` component + standard error responses on every operation + generated `frontend/src/api/schema.d.ts` (openapi-typescript 7.13.0) + typed client `src/api/client.ts` (`getHealth`, `apiFetch`, `ApiError`, `ApiErrorBody` derived from generated schema); drift check `scripts/check-api-drift.sh`. ADR [0012](decisions/0012-api-contract-and-types.md).
+
 ### Verified commands (run 2026-11-15, macOS, uv 0.13.0)
 
 - `cd backend && uv sync` — resolved and installed locked deps.
@@ -21,13 +23,14 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (env vars required: django-stubs plugin imports settings).
 - `createsuperuser --noinput --email` verified against the dev database.
 - `cd frontend && pnpm install` — lockfile install clean (pnpm 12.21.0).
-- `cd frontend && pnpm typecheck` (`tsc --noEmit`), `pnpm lint` (ESLint), `pnpm test` (Vitest: 5 passed), `pnpm build` (`tsc` + `vite build`) — all clean.
+- `./scripts/check-api-drift.sh` — regenerates `contracts/openapi.json` and `frontend/src/api/schema.d.ts`, reports up to date.
+- `cd frontend && pnpm typecheck` (`tsc --noEmit`), `pnpm lint` (ESLint), `pnpm test` (Vitest: 7 passed), `pnpm build` (`tsc` + `vite build`) — all clean.
 - `pnpm dev` smoke: `/` and a deep link return 200 with `index.html`; `/api/v1/health` proxies toward Django (502 while backend is not running — proxy path verified).
 
 ### Not yet done / next
 
-- P00-03 API contract/health endpoint and typed client — next.
 - P00-04 Compose+Celery smoke, P00-05 CI, P00-06 docs consolidation, P00-GATE — pending.
+- CSRF bootstrap/login endpoints are Phase 1 (P01-01); the typed client sends cookies but does not yet send `X-CSRFToken` on unsafe requests.
 - `.env` files are not loaded automatically; export variables or use the documented command prefixes. Docker Compose services do not exist yet; production same-origin routing/SPA fallback is P00-04.
 - Email login lookup is case-sensitive on the stored lowercase value; login normalization belongs to Phase 1 (P01-01).
-- Frontend has no API client or feature routes yet; `LoadingState`/`ErrorState` are unused until real data flows arrive.
+- The typed client (`src/api/client.ts`) is not yet consumed by any UI; `LoadingState`/`ErrorState` remain unused until feature flows arrive.

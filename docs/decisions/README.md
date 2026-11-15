@@ -23,12 +23,13 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0003](0003-authentication-strategy.md) | Django sessions and course-scoped authorization | Accepted (planning) |
 | [0004](0004-file-storage.md) | Private persistent PDF storage | Accepted (planning) |
 | [0005](0005-grading-data-model.md) | Versioned question results with optimistic concurrency | Accepted (planning) |
-| [0006](0006-api-contract.md) | Same-origin REST API and generated client types | Accepted (planning) |
+| [0006](0006-api-contract.md) | Same-origin REST API and generated client types | Accepted (planning); TypeScript generator selection superseded by [0012](0012-api-contract-and-types.md) |
 | [0007](0007-exam-processing.md) | Template-based exam ingestion and verified identity | Accepted (planning) |
 | [0008](0008-deployment.md) | Self-managed Docker Compose deployment | Accepted (planning) |
 | [0009](0009-celery-rabbitmq.md) | Celery workers with RabbitMQ | Accepted (planning) |
 | [0010](0010-backend-toolchain-versions.md) | Backend runtime and dependency versions | Accepted |
 | [0011](0011-frontend-toolchain-versions.md) | Frontend toolchain and dependency versions | Accepted |
+| [0012](0012-api-contract-and-types.md) | API contract conventions and TypeScript type generation | Accepted |
 
 ## Pending decisions
 
