@@ -52,7 +52,7 @@ DRF serializers validate transport input. Permission policies and scoped queryse
 - Use Django database-backed sessions, HttpOnly session cookies, DRF session authentication, and explicit Django CSRF protection, including unauthenticated login. No browser-stored bearer tokens.
 - Use snake_case JSON, opaque string IDs, UTC ISO-8601 timestamps, decimal strings, integer revisions, and documented pagination/filter ordering.
 - Errors follow `{code, detail, field_errors?, request_id}`. Grading writes carry `expected_revision`; stale edits return HTTP 409 with the current authorized result/revision.
-- Generate an OpenAPI schema using drf-spectacular and TypeScript types from that schema. Commit both artifacts and detect drift in CI. The TypeScript generator remains unselected.
+- Generate an OpenAPI schema using drf-spectacular and TypeScript types from that schema with openapi-typescript (ADR 0012). Commit both artifacts and detect drift in CI.
 - Preserve unsaved local edits on session expiry, failed requests, and revision conflicts. Only server acknowledgment warrants the saved indicator.
 
 ## Authorization and trust boundaries
@@ -126,7 +126,7 @@ These are not new defaults. Resolve them when the affected implementation begins
 
 | Topic | Unresolved detail / needed by |
 |---|---|
-| Runtime and dependencies | Compatible versions, Python PDF library, TypeScript generator, formatter, web server and reverse-proxy implementations; Phase 0 or first affected phase |
+| Runtime and dependencies | Compatible versions, Python PDF library, formatter, web server and reverse-proxy implementations; Phase 0 or first affected phase |
 | Task execution settings | Celery/RabbitMQ versions, acknowledgment/redelivery and retry settings, queue routing/capacity, and recoverable dispatch mechanism; Phase 0 setup / Phase 2 reliability gate |
 | Local OCR | Engine/model, normalization/alignment method, confidence rules, evaluation data/targets; Phase 3 |
 | Numeric storage | Maximum point magnitude/field capacity and treatment of upstream Canvas points more precise than two decimals; before affected import/schema/scoring work |
