@@ -1,0 +1,65 @@
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { describe, expect, it } from "vitest";
+
+import App from "./App";
+import { EmptyState, ErrorState, LoadingState } from "./components/states";
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+describe("AppShell", () => {
+  it("renders the shell with primary navigation and home content", () => {
+    renderAt("/");
+    expect(
+      screen.getByRole("heading", { name: "Welcome to Gradely" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
+    expect(screen.getByRole("main")).toBeInTheDocument();
+  });
+
+  it("renders the not-found page for unknown deep links", () => {
+    renderAt("/no-such-page");
+    expect(
+      screen.getByRole("heading", { name: "Page not found" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to home" })).toBeInTheDocument();
+  });
+});
+
+describe("state components", () => {
+  it("LoadingState exposes a status region", () => {
+    render(<LoadingState label="Fetching courses" />);
+    expect(screen.getByRole("status")).toHaveTextContent("Fetching courses");
+  });
+
+  it("EmptyState renders title and description", () => {
+    render(<EmptyState title="Nothing here" description="Add items to begin" />);
+    expect(
+      screen.getByRole("heading", { name: "Nothing here" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Add items to begin")).toBeInTheDocument();
+  });
+
+  it("ErrorState exposes an alert region and retry action", () => {
+    let retried = false;
+    render(
+      <ErrorState
+        title="Load failed"
+        detail="Network error"
+        onRetry={() => {
+          retried = true;
+        }}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Load failed");
+    screen.getByRole("button", { name: "Try again" }).click();
+    expect(retried).toBe(true);
+  });
+});

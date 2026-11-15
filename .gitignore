@@ -226,3 +226,8 @@ __marimo__/
 staticfiles/
 media/
 private-files/
+
+# Frontend (Node/pnpm)
+node_modules/
+dist/
+coverage/
