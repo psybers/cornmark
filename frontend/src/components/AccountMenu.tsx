@@ -1,0 +1,70 @@
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
+
+import { ApiError, getMe, logout } from "../api/client";
+import type { CurrentUser } from "../api/client";
+
+/**
+ * Shows the signed-in user with a logout control, or a log-in link when the
+ * session is absent/expired (401 from /api/v1/auth/me/).
+ */
+export function AccountMenu() {
+  const navigate = useNavigate();
+  const [user, setUser] = useState<CurrentUser | null>(null);
+  const [checked, setChecked] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMe()
+      .then((me) => {
+        if (!cancelled) setUser(me);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled && !(err instanceof ApiError && err.status === 401)) {
+          // Transient failures leave the menu in the logged-out state rather
+          // than fabricating a session.
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setChecked(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function onLogout() {
+    try {
+      await logout();
+    } finally {
+      setUser(null);
+      navigate("/login", { replace: true });
+    }
+  }
+
+  if (!checked) {
+    return null;
+  }
+  if (!user) {
+    return (
+      <Link to="/login" className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+        Log in
+      </Link>
+    );
+  }
+  const displayName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email;
+  return (
+    <div className="flex items-center gap-3">
+      <span className="text-sm text-slate-600" title={user.email}>
+        {displayName}
+      </span>
+      <button
+        type="button"
+        onClick={onLogout}
+        className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+      >
+        Log out
+      </button>
+    </div>
+  );
+}
