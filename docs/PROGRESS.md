@@ -61,7 +61,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Email login lookup is now normalized (strip + lowercase) in P01-01.
 - `LoadingState`/`ErrorState` remain available for feature flows; the typed client is consumed by the login page and account menu.
 
-## Phase 1 — Authentication, course authorization, and offline fixtures (complete — all phase issues merged; gate evidence below)
+## Phase 1 — Authentication, course authorization, and offline fixtures (complete — gate passed via #12)
 
 ### Completed
 
@@ -104,12 +104,32 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 ### Phase 1 gate evidence
 
-- Instructor/TA login and logout across React and Django; expired/revoked sessions fail — P01-01 tests + live smoke.
+- Instructor/TA login and logout across React and Django; expired/revoked sessions fail — P01-01 tests, live smoke, and the live-backend Playwright spec `frontend/e2e/demo-login.spec.ts` (see gate run below).
 - Missing/invalid CSRF rejected on unsafe endpoints incl. login; session IDs never in API bodies — P01-01 tests (`sessionid` absence also asserted in the P01-04 API test).
 - Only Django superadmin creates users; no signup/invitations — P01-01 admin/API tests.
 - TA cannot change membership; unrelated user cannot read course data — P01-02 tests (403/404 paths).
 - Documented reset reproduces fixture identities/data without network — `reset_demo` + DEVELOPMENT.md/README demo steps; verified above.
 
+### Phase 1 gate run — P01-GATE (#12) (run 2026-11-16, macOS, branch `p01-gate` at merged main `3fbab1f`)
+
+Full acceptance workflow re-run end to end; every command below was actually executed.
+
+- `cd backend && uv sync --frozen && uv run pytest -q` — **86 passed** (includes auth/session/CSRF/throttle, course authorization, fake-adapter, and demo seed/reset suites).
+- `uv run ruff check .` / `uv run ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (58 files); `manage.py check` — 0 issues; `makemigrations --check --dry-run` — no changes.
+- `cd frontend && pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test` — **15 passed**; `pnpm build` clean; `pnpm test:e2e` — **3 Playwright tests passed** (Vite proxy 502 noise expected with no backend running).
+- Browser evidence — React↔Django login/logout (new `frontend/e2e/demo-login.spec.ts`, gated on `GRADELY_E2E_LIVE=1` so CI's backend-less e2e job skips it): with `runserver` on :8000 serving the seeded demo DB and `pnpm dev` on :5173, `GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/demo-login.spec.ts` → **3 passed**: instructor and TA each log in through the real `/login` form (account menu shows their name), `GET /api/v1/auth/me/` through the Vite proxy returns 200 with their email, Log out navigates to `/login` and `me/` then returns **401** (server-side revocation, not just hidden UI); a wrong-password attempt stays on `/login` with a visible `role=alert` error. Without `GRADELY_E2E_LIVE` the spec reports 3 skipped.
+- `./scripts/check-api-drift.sh` — "API contract artifacts are up to date".
+- Demo workflow (dev DB, `manage.py migrate` clean — no pending migrations): `seed_demo` and `reset_demo` under `GRADELY_DEMO_MODE=1` both report users 2 / courses 2 / memberships 4 / students 6 / enrollments 7 / assignments 2 / submissions 7 / files 7; documented reset reproduces identical fixture identities without network access.
+- Live API smoke (`runserver` + curl, cookie jars per client):
+  - `POST auth/login/` without CSRF token → **403 `csrf_failed`** envelope.
+  - Instructor login with mixed-case email + fresh token → 200 user JSON (no `sessionid` in body); `GET auth/me/` → 200; `GET courses/` → both demo courses with `role: instructor`.
+  - TA login → courses list shows `role: ta` on both courses; `POST courses/{id}/members/` with valid CSRF → **403 `permission_denied`**.
+  - `POST auth/logout/` → 204; subsequent `GET auth/me/` → **401 `unauthenticated`** (session revoked server-side).
+  - Temporary non-member user (`gate-outsider@example.com`, created then deleted after the check): `GET courses/` → empty list; `GET courses/{id}/` → **404** (no existence leak).
+  - `POST auth/register/` → **404** — no public signup/account-creation endpoint exists.
+- Unrun checks: none for the Phase 1 gate scope. Live Canvas/OCR verification is out of Phase 1 scope (Phase 2+).
+- Blockers: none. Next task: Phase 2 (P02-01, LMS connection/jobs/submission import) per PLAN.md §6.
+
 ### Not yet done / next
 
-- Phase 1 complete. Next: Phase 2 (LMS connection, jobs, submission import) per PLAN.md §6 — builds on the `apps.lms` models/adapter seam and extends demo fixtures per TESTING.md.
+- Phase 1 complete and gate-verified. Next: Phase 2 (LMS connection, jobs, submission import) per PLAN.md §6 — builds on the `apps.lms` models/adapter seam and extends demo fixtures per TESTING.md.
