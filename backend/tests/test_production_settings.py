@@ -122,3 +122,36 @@ def test_explicit_urls_win_over_components() -> None:
         }
     ).partition("|")
     assert broker_url == "amqp://u:p@other:5672/v"
+
+
+_AGE_PROBE = "import config.settings as s; print(s.SESSION_COOKIE_AGE)"
+
+
+def _run_age_probe(value: str | None) -> str:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("DJANGO_") and k != "DJANGO_SESSION_COOKIE_AGE"
+    }
+    env["DJANGO_SECRET_KEY"] = "test-secret"
+    if value is not None:
+        env["DJANGO_SESSION_COOKIE_AGE"] = value
+    result = subprocess.run(
+        [sys.executable, "-c", _AGE_PROBE],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def test_blank_session_cookie_age_falls_back_to_default() -> None:
+    """A blank .env value must not crash settings import (P00-GATE finding)."""
+    assert _run_age_probe("") == str(60 * 60 * 8)
+    assert _run_age_probe("   ") == str(60 * 60 * 8)
+
+
+def test_explicit_session_cookie_age_is_respected() -> None:
+    assert _run_age_probe("3600") == "3600"
