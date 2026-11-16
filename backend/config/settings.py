@@ -315,6 +315,12 @@ LMS_ALLOWED_HOSTS = [
 ]
 # Cached LMS metadata older than this is flagged stale in the UI (P02-03).
 LMS_SYNC_STALE_SECONDS = _env_int("GRADELY_LMS_SYNC_STALE_SECONDS", 24 * 60 * 60)
+# Imported submission-PDF limits enforced by the file-import job (P02-06).
+# Byte cap bounds worker memory (the adapter returns whole files); the page
+# cap bounds downstream PDF/OCR processing. Both are configurable because
+# scanned exam packets vary widely by institution.
+LMS_MAX_FILE_BYTES = _env_int("GRADELY_LMS_MAX_FILE_BYTES", 50 * 1024 * 1024)
+LMS_MAX_FILE_PAGES = _env_int("GRADELY_LMS_MAX_FILE_PAGES", 200)
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
