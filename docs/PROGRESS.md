@@ -88,7 +88,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 ### Verified commands — P01-03 (run 2026-11-16, macOS)
 
-- `cd backend && uv run pytest -q` — 74 passed (11 new fake-adapter tests: protocol conformance, determinism, pagination, all submission scenarios, PDF validity/page counts, learner/login separation, failure injection, grade-payload recording).
+- `cd backend && uv run pytest -q` — 76 passed (13 fake-adapter tests: protocol conformance, determinism, pagination, all submission scenarios, Decimal point values, course-scoped ambiguous IDs, PDF validity/page counts, learner/login separation, failure injection, grade-payload recording).
 - `uv run ruff check .` / `ruff format --check .` — clean; strict `mypy` — no issues (50 files).
 - `gs -o /dev/null -sDEVICE=nullpage` on a generated fixture PDF — all 3 pages rendered successfully.
 
