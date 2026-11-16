@@ -24,10 +24,13 @@ export function AccountMenu() {
         if (!cancelled) setUser(me);
       })
       .catch((err: unknown) => {
-        if (!cancelled && !(err instanceof ApiError && err.status === 401)) {
-          // Transient failures leave the menu in the logged-out state rather
-          // than fabricating a session.
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 401) {
+          // Session expired or was revoked — drop the stale user.
+          setUser(null);
         }
+        // Transient failures keep the current state rather than
+        // fabricating a session change.
       })
       .finally(() => {
         if (!cancelled) setChecked(true);
