@@ -87,4 +87,34 @@ describe("AccountMenu", () => {
     expect(screen.getByText("Sam Instructor")).toBeInTheDocument();
     expect(meCalls).toBeGreaterThanOrEqual(2);
   });
+
+  it("clears the user when a later /me/ probe returns 401 (expired session)", async () => {
+    let meCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/auth/me/") {
+          meCalls += 1;
+          return Promise.resolve(
+            meCalls === 1
+              ? jsonResponse(CURRENT_USER)
+              : jsonResponse({ code: "unauthenticated", detail: "expired", request_id: "r" }, 401),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+
+    renderShell();
+    expect(await screen.findByRole("button", { name: "Log out" })).toBeInTheDocument();
+
+    // Session expires between navigations; the next probe must clear the menu.
+    fireEvent.click(screen.getByRole("link", { name: "Navigate" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "Log in" })).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: "Log out" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Sam Instructor")).not.toBeInTheDocument();
+  });
 });
