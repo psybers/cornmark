@@ -408,6 +408,48 @@ def test_sanitize_error_redacts_secrets(
 
 
 @pytest.mark.django_db
+def test_redelivery_finishes_failed_when_prior_delivery_failed_item(
+    course: Course, instructor: User
+) -> None:
+    """A redelivery skips items another delivery already failed; final
+    job status must derive from persisted item states, not the local
+    any-failed flag of whichever delivery happens to finish."""
+
+    def _flaky(item: JobItem, _job: Job) -> None:
+        if item.key == "u0":
+            raise RuntimeError("boom")
+
+    registry.register_job_kind("test.flaky", _flaky)
+    try:
+        job, _ = services.create_job(course=course, kind="test.flaky", actor=instructor)
+        JobItem.objects.create(job=job, key="u0", position=0)
+        item1 = JobItem.objects.create(job=job, key="u1", position=1)
+        # Delivery 1: u0 fails, u1 is claimed by another live worker, so
+        # this delivery reports unfinished work and returns without
+        # finishing the job.
+        JobItem.objects.filter(pk=item1.pk).update(
+            status=JobItem.Status.RUNNING, claimed_at=timezone.now()
+        )
+        assert _run_job_body(job.pk) is False
+        job.refresh_from_db()
+        assert job.status == Job.Status.RUNNING
+        # Delivery 2 (redelivery/reschedule): u1's claim is now stale, so
+        # it is reclaimed and succeeds; u0 stays failed. The job must
+        # finish FAILED, not SUCCEEDED.
+        JobItem.objects.filter(pk=item1.pk).update(
+            claimed_at=timezone.now() - timedelta(minutes=20)
+        )
+        assert _run_job_body(job.pk) is True
+    finally:
+        registry.unregister_job_kind("test.flaky")
+    job.refresh_from_db()
+    assert job.status == Job.Status.FAILED
+    assert "1 job item(s) failed" in job.error
+    statuses = dict(JobItem.objects.filter(job=job).values_list("key", "status"))
+    assert statuses == {"u0": JobItem.Status.FAILED, "u1": JobItem.Status.SUCCEEDED}
+
+
+@pytest.mark.django_db
 def test_run_job_cancelled_before_start_does_nothing(
     course: Course, instructor: User, kind: str
 ) -> None:
