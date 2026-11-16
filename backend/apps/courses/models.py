@@ -26,6 +26,11 @@ class Course(models.Model):
         blank=True,
     )
     external_course_id = models.CharField(max_length=255, null=True, blank=True)
+    # Last successful LMS metadata/roster sync; last_sync_error holds
+    # sanitized partial-failure detail (empty when clean). Powers the
+    # stale/sync-state indicators in cached navigation (P02-03).
+    last_sync_at = models.DateTimeField(null=True, blank=True)
+    last_sync_error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

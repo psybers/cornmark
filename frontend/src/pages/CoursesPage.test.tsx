@@ -1,0 +1,157 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "../App";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "c1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  last_sync_at: null,
+  last_sync_error: "",
+};
+
+const JOB = {
+  id: "j1",
+  kind: "lms.course_metadata",
+  status: "pending",
+  total_items: 1,
+  completed_items: 0,
+  error: "",
+  created_at: "2026-01-01T00:00:00Z",
+  started_at: null,
+  finished_at: null,
+};
+
+function stubApi(overrides: Record<string, unknown> = {}) {
+  const routes: Record<string, unknown> = {
+    "/api/v1/auth/me/": { detail: "unauthenticated", code: "unauthenticated", request_id: "t" },
+    "/api/v1/courses/": { count: 1, next: null, previous: null, results: [COURSE] },
+    "/api/v1/lms/connections/": { count: 0, next: null, previous: null, results: [] },
+    "/api/v1/courses/c1/jobs/": { count: 0, next: null, previous: null, results: [] },
+    "/api/v1/courses/c1/assignments/": {
+      count: 1,
+      next: null,
+      previous: null,
+      results: [
+        {
+          id: "a1",
+          name: "Quiz 1",
+          points_possible: "10.00",
+          published: true,
+          external_assignment_id: "ext-1",
+        },
+      ],
+    },
+    "/api/v1/courses/c1/": { ...COURSE },
+    ...overrides,
+  };
+  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+    const url = String(input);
+    const key = Object.keys(routes).find((k) => url === k || url.startsWith(`${k}?`) || url.startsWith(`${k}/`));
+    const body = key ? routes[key] : { detail: "not found", code: "not_found", request_id: "t" };
+    const isError = typeof body === "object" && body !== null && "code" in body && body.code === "unauthenticated";
+    return Promise.resolve(jsonResponse(body, isError ? 401 : 200));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function renderApp(path = "/") {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  stubApi();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("CoursesPage", () => {
+  it("renders cached courses with sync state on load", async () => {
+    renderApp("/");
+    expect(await screen.findByRole("link", { name: "Bio 101" })).toBeInTheDocument();
+    expect(screen.getByText("Never synced")).toBeInTheDocument();
+  });
+
+  it("shows empty state when no courses", async () => {
+    stubApi({ "/api/v1/courses/": { count: 0, next: null, previous: null, results: [] } });
+    renderApp("/");
+    expect(await screen.findByText("No courses yet")).toBeInTheDocument();
+  });
+
+  it("explicit sync posts a job; active job disables repeat sync", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi({
+      "/api/v1/courses/c1/jobs/": { count: 0, next: null, previous: null, results: [] },
+    });
+    renderApp("/");
+    const button = await screen.findByRole("button", { name: /sync assignments/i });
+    await user.click(button);
+    await waitFor(() =>
+      expect(
+        (fetchMock.mock.calls as unknown as [string, RequestInit?][]).some(
+          ([url, init]) =>
+            url === "/api/v1/courses/c1/jobs/" && init?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("does not create a duplicate job while one is active", async () => {
+    const fetchMock = stubApi({
+      "/api/v1/courses/c1/jobs/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ ...JOB, status: "running", total_items: 4, completed_items: 2 }],
+      },
+    });
+    renderApp("/");
+    const button = await screen.findByRole("button", { name: /syncing/i });
+    expect(button).toBeDisabled();
+    const posts = (fetchMock.mock.calls as unknown as [string, RequestInit?][]).filter(
+      ([url, init]) => url.includes("/jobs/") && init?.method === "POST",
+    );
+    expect(posts.length).toBe(0);
+  });
+
+  it("shows progress for an active sync job", async () => {
+    stubApi({
+      "/api/v1/courses/c1/jobs/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ ...JOB, status: "running", total_items: 4, completed_items: 2 }],
+      },
+    });
+    renderApp("/");
+    expect(await screen.findByText(/Syncing… 2\/4/)).toBeInTheDocument();
+  });
+});
+
+describe("CourseDetailPage", () => {
+  it("renders the cached assignment table", async () => {
+    renderApp("/courses/c1");
+    expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Published" })).toBeInTheDocument();
+  });
+});

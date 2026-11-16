@@ -107,19 +107,33 @@ def _claim_item(item: JobItem) -> bool:
     return True
 
 
-def _still_authorized(job: Job) -> bool:
-    """Recheck that the requester retains instructor access to the course.
+class JobAborted(Exception):
+    """Raised by a handler when the job was cancelled mid-unit; the item
+    is marked skipped rather than failed."""
 
-    Jobs created by a user must not continue after that user is removed
-    or demoted; system-created jobs (``requested_by`` unset) are exempt.
+
+def _still_authorized(job: Job) -> bool:
+    """Recheck that the requester retains access for the job's scope.
+
+    Course-scoped jobs require instructor membership; connection-scoped
+    jobs require ownership of the LMS connection. System-created jobs
+    (``requested_by`` unset) are exempt.
     """
     if job.requested_by_id is None:
         return True
-    return CourseMember.objects.filter(
-        course_id=job.course_id,
-        user_id=job.requested_by_id,
-        role=CourseMember.Role.INSTRUCTOR,
-    ).exists()
+    if job.course_id is not None:
+        return CourseMember.objects.filter(
+            course_id=job.course_id,
+            user_id=job.requested_by_id,
+            role=CourseMember.Role.INSTRUCTOR,
+        ).exists()
+    if job.lms_connection_id is not None:
+        from apps.lms.models import LmsConnection
+
+        return LmsConnection.objects.filter(
+            pk=job.lms_connection_id, owner_id=job.requested_by_id
+        ).exists()
+    return False
 
 
 def _revoke(job: Job) -> None:
@@ -186,6 +200,12 @@ def _run_job_body(job_id: int) -> bool:
         try:
             with _ClaimHeartbeat(locked.pk):
                 handler(locked, job)
+        except JobAborted:
+            JobItem.objects.filter(pk=locked.pk).update(
+                status=JobItem.Status.SKIPPED,
+                claimed_at=None,
+                updated_at=timezone.now(),
+            )
         except Exception as exc:  # per-item failure is data, not crash
             JobItem.objects.filter(pk=locked.pk).update(
                 status=JobItem.Status.FAILED,

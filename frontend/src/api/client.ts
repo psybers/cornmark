@@ -128,3 +128,67 @@ export async function login(email: string, password: string): Promise<LoginRespo
 export function logout(): Promise<void> {
   return apiFetch<void>("/api/v1/auth/logout/", { method: "POST" });
 }
+
+// --- Courses / LMS sync (P02-03) -------------------------------------------
+
+export type Course =
+  paths["/api/v1/courses/"]["get"]["responses"][200]["content"]["application/json"]["results"][number];
+
+export type CourseListResponse =
+  paths["/api/v1/courses/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type Assignment = components["schemas"]["Assignment"];
+
+export type AssignmentListResponse =
+  paths["/api/v1/courses/{course_id}/assignments/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type Job = components["schemas"]["Job"];
+
+export type CourseJobListResponse =
+  paths["/api/v1/courses/{course_id}/jobs/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type Connection = components["schemas"]["LmsConnection"];
+export type ConnectionListResponse =
+  paths["/api/v1/lms/connections/"]["get"]["responses"][200]["content"]["application/json"];
+
+export function listCourses(): Promise<CourseListResponse> {
+  return apiFetch<CourseListResponse>("/api/v1/courses/");
+}
+
+export type CourseDetail =
+  paths["/api/v1/courses/{course_id}/"]["get"]["responses"][200]["content"]["application/json"];
+
+export function getCourse(courseId: string): Promise<CourseDetail> {
+  return apiFetch<CourseDetail>(`/api/v1/courses/${courseId}/`);
+}
+
+export function listAssignments(courseId: string): Promise<AssignmentListResponse> {
+  return apiFetch<AssignmentListResponse>(`/api/v1/courses/${courseId}/assignments/`);
+}
+
+/** Start (or return the active) assignment-metadata sync for a course. */
+export function syncCourseMetadata(courseId: string): Promise<Job> {
+  return apiFetch<Job>(`/api/v1/courses/${courseId}/jobs/`, {
+    method: "POST",
+    body: JSON.stringify({ kind: "lms.course_metadata" }),
+  });
+}
+
+export function listCourseJobs(courseId: string): Promise<CourseJobListResponse> {
+  return apiFetch<CourseJobListResponse>(`/api/v1/courses/${courseId}/jobs/`);
+}
+
+export function listConnections(): Promise<ConnectionListResponse> {
+  return apiFetch<ConnectionListResponse>("/api/v1/lms/connections/");
+}
+
+/** Start (or return the active) connection metadata sync. */
+export function syncConnectionMetadata(connectionId: string): Promise<Job> {
+  return apiFetch<Job>(`/api/v1/lms/connections/${connectionId}/sync/`, {
+    method: "POST",
+  });
+}
+
+export function listConnectionJobs(connectionId: string): Promise<CourseJobListResponse> {
+  return apiFetch<CourseJobListResponse>(`/api/v1/lms/connections/${connectionId}/jobs/`);
+}

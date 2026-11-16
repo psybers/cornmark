@@ -9,6 +9,7 @@ between JobItems.
 
 import logging
 import re
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 from django.db import IntegrityError, transaction
@@ -20,6 +21,9 @@ from apps.courses.models import Course
 from apps.jobs.models import Job
 from apps.jobs.registry import registered_kinds
 from config.exceptions import ConflictError
+
+if TYPE_CHECKING:
+    from apps.lms.models import LmsConnection
 
 logger = logging.getLogger(__name__)
 
@@ -61,15 +65,48 @@ def sanitize_error(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {text[:MAX_ERROR_LEN]}"
 
 
-def create_job(*, course: Course, kind: str, actor: User | None) -> tuple[Job, bool]:
-    """Create a job (or return the active duplicate). Returns (job, created)."""
+def create_job(
+    *,
+    kind: str,
+    actor: User | None,
+    course: Course | None = None,
+    lms_connection: "LmsConnection | None" = None,
+) -> tuple[Job, bool]:
+    """Create a job (or return the active duplicate). Returns (job, created).
+
+    Exactly one scope is required: ``course`` for course-scoped work or
+    ``lms_connection`` for connection-scoped work (e.g. provider course
+    discovery). ``lms.*`` course kinds additionally require the course
+    to be linked to an LMS connection.
+    """
     if kind not in registered_kinds():
         raise exceptions.ValidationError({"kind": "Unknown job kind."})
-    dedup_key = f"{kind}:{course.pk}"
+    if (course is None) == (lms_connection is None):
+        raise exceptions.ValidationError(
+            {"kind": "Exactly one of course or lms_connection scope is required."}
+        )
+    if (
+        kind.startswith("lms.")
+        and course is not None
+        and not (course.lms_connection_id and course.external_course_id)
+    ):
+        raise exceptions.ValidationError(
+            {"kind": "This course is not linked to an LMS connection."}
+        )
+    if course is not None:
+        scope = f"course:{course.pk}"
+    else:
+        assert lms_connection is not None
+        scope = f"conn:{lms_connection.pk}"
+    dedup_key = f"{kind}:{scope}"
     try:
         with transaction.atomic():
             job = Job.objects.create(
-                course=course, kind=kind, dedup_key=dedup_key, requested_by=actor
+                course=course,
+                lms_connection=lms_connection,
+                kind=kind,
+                dedup_key=dedup_key,
+                requested_by=actor,
             )
     except IntegrityError:
         existing = (
