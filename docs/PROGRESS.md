@@ -15,6 +15,8 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 - **P00-05 (#5)** — CI + quality commands: `.github/workflows/ci.yml` with jobs `backend` (ruff check/format, strict mypy, pytest against a postgres:17 service, `manage.py check`), `frontend` (tsc, ESLint, Vitest, build), `contract` (regenerates OpenAPI + TS types, fails on drift), `broker-smoke` (real RabbitMQ service; dispatches `core.smoke`, correlates the task id's success line with a 30s bound), `e2e` (Playwright chromium against the Vite dev server). Playwright entry points: `frontend/playwright.config.ts`, `frontend/e2e/smoke.spec.ts` (shell landmarks, deep link, skip link), `pnpm test:e2e`; Vitest excludes `e2e/`. Test prerequisites documented in DEVELOPMENT.md.
 
+- **P00-06 (#6)** — Docs consolidation: created `README.md` (quick start for dev mode and Compose stack, checks, doc map); reconciled stale claims — AGENTS.md "pre-implementation" intro, DEVELOPMENT.md status/setup-sequence preamble, ARCHITECTURE.md "planned, not existing" layout note, TESTING.md status line (P00-05); `.env.example` now documents the Compose-derived `DB_*`/`AMQP_*` credential components and URL-encoding behavior; `.gitignore` already covers `.env`, `private-files/`, `dist/`, `node_modules/`, Playwright output.
+
 ### Verified commands (run 2026-11-15, macOS, uv 0.13.0, Docker)
 
 - `cd backend && uv sync` — resolved and installed locked deps.
@@ -38,7 +40,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 ### Not yet done / next
 
-- P00-06 docs consolidation, P00-GATE — pending.
+- P00-GATE — pending. P00-06 docs consolidation is implemented on branch `p00-06-docs` (PR pending review); it does not complete the gate.
 - CI workflow verified: PR #68 run 43778734518 — all 5 jobs green (backend 46s incl. pytest on postgres service, frontend 32s, contract drift 33s, broker-smoke 33s on real RabbitMQ service, e2e 37s/3 Playwright tests). Historical note: the first run failed because `setup-node`'s `cache: pnpm` ran before pnpm was installed; resolved by running `pnpm/action-setup` first (commit `1404f10`).
 - CSRF bootstrap/login endpoints are Phase 1 (P01-01); the typed client sends cookies but does not yet send `X-CSRFToken` on unsafe requests.
 - `.env` files are not loaded automatically; export variables or use the documented command prefixes. Host-run dev still uses `manage.py runserver` + `pnpm dev`; the Compose stack is the production-style path (ADR 0013).
