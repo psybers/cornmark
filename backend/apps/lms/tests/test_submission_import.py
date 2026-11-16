@@ -421,6 +421,51 @@ def test_known_provider_id_changing_attempt_is_a_conflict(
 
 
 @pytest.mark.django_db
+def test_reimport_never_downgrades_file_status(
+    linked_course: Course,
+    connection: LmsConnection,
+    assignment: Assignment,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Status records our pipeline state, not provider metadata: a file
+    already cached by P02-06 stays IMPORTED even if the provider later
+    reports a non-PDF content type."""
+    s1 = _student(connection, "u1")
+    _enrollment(linked_course, s1)
+    adapter = _FakeSubmissionAdapter(
+        [[_provider_submission("ps-1", "u1", files=(_provider_file("f-a"),))]]
+    )
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    cached = SubmissionFile.objects.get()
+    # Simulate the P02-06 byte cache having completed for this file.
+    SubmissionFile.objects.filter(pk=cached.pk).update(
+        status=SubmissionFile.Status.IMPORTED,
+        object_key="cached/f-a.pdf",
+        sha256="ab" * 32,
+    )
+
+    adapter.set_pages(
+        [
+            [
+                _provider_submission(
+                    "ps-1",
+                    "u1",
+                    files=(_provider_file("f-a", content_type="text/plain"),),
+                )
+            ]
+        ]
+    )
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+
+    cached.refresh_from_db()
+    assert cached.status == SubmissionFile.Status.IMPORTED
+    assert cached.object_key == "cached/f-a.pdf"
+    assert cached.sha256 == "ab" * 32
+    # Provider metadata still refreshes.
+    assert cached.content_type == "text/plain"
+
+
+@pytest.mark.django_db
 def test_pagination_fetches_all_pages(
     linked_course: Course,
     connection: LmsConnection,
