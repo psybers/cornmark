@@ -46,6 +46,17 @@ def _env_int(name: str, default: int) -> int:
     return int(raw.strip())
 
 
+def _env_str(name: str, default: str) -> str:
+    """Return a string environment variable.
+
+    Unset or blank values fall back to `default`.
+    """
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip()
+
+
 DEBUG = _env_flag("DJANGO_DEBUG")
 
 ALLOWED_HOSTS = [
@@ -221,7 +232,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "config.exceptions.exception_handler",
     # Login throttling: attempts per minute per IP (see .env.example).
     "DEFAULT_THROTTLE_RATES": {
-        "login": os.environ.get("DJANGO_LOGIN_THROTTLE_RATE", "10/min"),
+        "login": _env_str("DJANGO_LOGIN_THROTTLE_RATE", "10/min"),
     },
     # Decimal points serialize as strings in JSON (PLAN.md API contract).
     "COERCE_DECIMAL_TO_STRING": True,
