@@ -10,6 +10,7 @@ from urllib.parse import quote
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
+from kombu import Exchange, Queue  # type: ignore[attr-defined]
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -84,6 +85,7 @@ INSTALLED_APPS = [
     "apps.courses",
     "apps.core",
     "apps.lms",
+    "apps.jobs",
 ]
 
 MIDDLEWARE = [
@@ -217,6 +219,36 @@ CELERY_TIMEZONE = TIME_ZONE
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
+
+# Job execution policy (ADR 0017): late acks + reject-on-worker-lost give
+# at-least-once redelivery; prefetch 1 keeps cancellation checks frequent.
+# Job tasks route to the "sync" queue; a "heavy" queue is reserved for
+# Phase 3 PDF/OCR work. Beat republishes jobs whose dispatch intent was
+# never acknowledged (recoverable dispatch, ADR 0017).
+CELERY_TASK_ROUTES = {"jobs.*": {"queue": "sync"}}
+CELERY_TASK_DEFAULT_DELIVERY_MODE = "persistent"
+CELERY_TASK_QUEUES = (
+    Queue(  # type: ignore[no-untyped-call]
+        "sync",
+        Exchange("sync", type="direct"),  # type: ignore[no-untyped-call]
+        routing_key="sync",
+    ),
+    # Reserved for Phase 3 PDF/OCR work; no tasks route here yet.
+    Queue(  # type: ignore[no-untyped-call]
+        "heavy",
+        Exchange("heavy", type="direct"),  # type: ignore[no-untyped-call]
+        routing_key="heavy",
+    ),
+)
+CELERY_TASK_ACKS_LATE = True
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+CELERY_BEAT_SCHEDULE = {
+    "sweep-undispatched-jobs": {
+        "task": "jobs.sweep_dispatch",
+        "schedule": 30.0,
+    }
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
