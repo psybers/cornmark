@@ -20,7 +20,7 @@ from typing import Any
 from django.db import IntegrityError
 from django.utils import timezone
 
-from apps.courses.models import Course, CourseMember
+from apps.courses.models import Course, CourseMember, CourseMemberRemoval
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.jobs.services import create_job, sanitize_error
@@ -227,10 +227,17 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
                     Course.objects.filter(pk=course.pk).update(
                         last_sync_at=timezone.now(), last_sync_error=""
                     )
+                # An instructor's explicit removal is preserved: sync must
+                # not silently re-grant access (PLAN.md). Only an explicit
+                # in-app re-add clears the tombstone.
+                explicitly_removed = (
+                    actor is not None
+                    and CourseMemberRemoval.objects.filter(course=course, user=actor).exists()
+                )
                 # Only provider-verified staff get membership; an instructor
                 # membership is never assumed. Existing memberships are left
                 # alone — in-app role management wins after first sync.
-                if member_role is not None:
+                if member_role is not None and not explicitly_removed:
                     CourseMember.objects.get_or_create(
                         course=course,
                         user=actor,
@@ -238,7 +245,7 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
                     )
                 # Assignment sync requires instructor membership (API + worker
                 # authorization), so only fan out for verified instructors.
-                if member_role == CourseMember.Role.INSTRUCTOR:
+                if member_role == CourseMember.Role.INSTRUCTOR and not explicitly_removed:
                     create_job(kind=KIND_COURSE, actor=actor, course=course)
             except Exception as exc:  # per-course failure is data, not crash
                 errors.append(sanitize_error(exc))

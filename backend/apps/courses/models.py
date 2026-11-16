@@ -79,3 +79,25 @@ class CourseMember(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.email} ({self.role}) in {self.course.name}"
+
+
+class CourseMemberRemoval(models.Model):
+    """Tombstone recording an instructor's explicit membership removal.
+
+    LMS sync must not silently re-grant access a instructor revoked —
+    ``get_or_create``-style membership restoration would undermine
+    instructor-managed course access (PLAN.md). The tombstone is cleared
+    only when an instructor explicitly re-adds the user.
+    """
+
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="member_removals")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="course_removals")
+    removed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("course", "user"), name="unique_course_member_removal"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.user.email} removed from {self.course.name}"

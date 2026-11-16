@@ -668,3 +668,68 @@ def test_ta_sync_does_not_mutate_existing_course_fields(
     assert course.last_sync_error == "prior error"
     # The TA still gets their own membership row.
     assert CourseMember.objects.filter(course=course, user=ta, role=CourseMember.Role.TA).exists()
+
+
+@pytest.mark.django_db
+def test_sync_preserves_explicit_membership_removal(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An instructor's remove_member must survive LMS resyncs: the removed
+    user's own connection cannot recreate their membership."""
+    from apps.courses import services as course_services
+    from apps.courses.models import CourseMemberRemoval
+
+    removed_ta = User.objects.create_user(email="gone@example.com", password="pw")
+    conn_ta = LmsConnection.objects.create(
+        owner=removed_ta,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    course = Course.objects.create(
+        name="Shared",
+        lms_connection=conn_ta,
+        external_course_id="shared-1",
+        lms_provider="fake",
+        lms_institution="fake://offline",
+    )
+    # TA starts as a member, then an instructor removes them.
+    member = CourseMember.objects.create(course=course, user=removed_ta, role=CourseMember.Role.TA)
+    course_services.remove_member(member=member)
+    assert CourseMemberRemoval.objects.filter(course=course, user=removed_ta).exists()
+
+    class _GoneAdapter(_FakeSyncAdapter):
+        def get_self(self) -> ProviderSelf:
+            return ProviderSelf(provider="fake", provider_user_id="u7", name="Gone")
+
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _GoneAdapter(
+            courses=[[ProviderCourse("shared-1", "Shared")]],
+            rosters={"shared-1": [ProviderUser(provider_user_id="u7", name="Gone", role="ta")]},
+        ),
+    )
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_ta,
+        requested_by=removed_ta,
+        dedup_key="t-gone",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job, key="d", position=0), job)
+
+    # Resync must not recreate the membership.
+    assert not CourseMember.objects.filter(course=course, user=removed_ta).exists()
+
+    # An explicit instructor re-add clears the tombstone; the next sync
+    # may manage membership again.
+    course_services.add_member(course=course, email="gone@example.com", role="ta")
+    assert not CourseMemberRemoval.objects.filter(course=course, user=removed_ta).exists()
+    job2 = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_ta,
+        requested_by=removed_ta,
+        dedup_key="t-gone2",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job2, key="d", position=0), job2)
+    assert CourseMember.objects.filter(course=course, user=removed_ta).exists()
