@@ -10,6 +10,7 @@ from apps.accounts.api import (
     LogoutView,
     MeView,
 )
+from apps.courses.api_urls import urlpatterns as course_urlpatterns
 from config.views import HealthView
 
 urlpatterns = [
@@ -18,6 +19,7 @@ urlpatterns = [
     path("auth/login/", LoginView.as_view(), name="auth-login"),
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("auth/me/", MeView.as_view(), name="auth-me"),
+    *course_urlpatterns,
     path(
         "schema/",
         SpectacularAPIView.as_view(permission_classes=[IsAuthenticated]),
