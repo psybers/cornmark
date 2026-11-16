@@ -213,6 +213,23 @@ export interface paths {
         patch: operations["courses_members_partial_update"];
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/roster/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List cached roster enrollments for a course (any member). */
+        get: operations["courses_roster_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -344,6 +361,8 @@ export interface components {
             /** Format: date-time */
             readonly last_sync_at: string | null;
             readonly last_sync_error: string;
+            /** Format: date-time */
+            readonly last_roster_sync_at: string | null;
             readonly sync_stale: boolean;
         };
         CourseMember: {
@@ -560,6 +579,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["LmsConnection"][];
         };
+        PaginatedRosterEnrollmentList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["RosterEnrollment"][];
+        };
         PatchedConnectionUpdate: {
             base_url?: string;
             token?: string;
@@ -571,6 +605,23 @@ export interface components {
              * @enum {string}
              */
             role?: "instructor" | "ta";
+        };
+        /** @description Cached roster row for the course roster page (P02-04). */
+        RosterEnrollment: {
+            readonly id: string;
+            readonly student_name: string;
+            readonly provider_user_id: string;
+            readonly sis_user_id: string;
+            readonly login_id: string;
+            /**
+             * @description * `active` - Active
+             *     * `inactive` - Inactive
+             * @enum {string}
+             */
+            readonly state: "active" | "inactive";
+            readonly needs_review: boolean;
+            /** Format: date-time */
+            readonly last_synced_at: string | null;
         };
     };
     responses: never;
@@ -1761,6 +1812,75 @@ export interface operations {
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_roster_list: {
+        parameters: {
+            query?: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+            };
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedRosterEnrollmentList"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

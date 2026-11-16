@@ -75,6 +75,12 @@ export function CourseDetailPage() {
         </Link>
         <div className="mt-2 flex items-center justify-between">
           <h1 className="text-2xl font-bold">Assignments</h1>
+          <Link
+            to={`/courses/${courseId}/roster`}
+            className="text-sm text-sky-700 hover:underline"
+          >
+            View roster →
+          </Link>
           {canSync ? (
             <button
               type="button"

@@ -2,6 +2,7 @@ import { Route, Routes } from "react-router";
 
 import { AppShell } from "./components/AppShell";
 import { CourseDetailPage } from "./pages/CourseDetailPage";
+import { RosterPage } from "./pages/RosterPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -12,6 +13,7 @@ export default function App() {
       <Route element={<AppShell />}>
         <Route index element={<HomePage />} />
         <Route path="courses/:courseId" element={<CourseDetailPage />} />
+        <Route path="courses/:courseId/roster" element={<RosterPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
