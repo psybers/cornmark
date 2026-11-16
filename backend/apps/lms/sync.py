@@ -351,9 +351,10 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
         ).exclude(student__provider_user_id__in=roster.keys()).update(
             state=Enrollment.State.INACTIVE, needs_review=True
         )
-        Course.objects.filter(pk=course.pk).update(
-            last_roster_sync_at=now, last_sync_at=now, last_sync_error=""
-        )
+        # Roster freshness is tracked separately — assignment-metadata
+        # last_sync_at/last_sync_error must not be refreshed or cleared by
+        # a roster sync.
+        Course.objects.filter(pk=course.pk).update(last_roster_sync_at=now)
 
 
 register_job_kind(KIND_COURSE, sync_course_metadata)

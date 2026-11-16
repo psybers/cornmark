@@ -915,6 +915,31 @@ def test_roster_sync_identity_change_flags_enrollments_in_other_courses(
 
 
 @pytest.mark.django_db
+def test_roster_sync_does_not_touch_assignment_metadata_sync_state(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from datetime import timedelta
+
+    from django.utils import timezone as tz
+
+    old_sync = tz.now() - timedelta(hours=48)
+    Course.objects.filter(pk=linked_course.pk).update(
+        last_sync_at=old_sync, last_sync_error="assignment sync failed"
+    )
+    adapter = _FakeSyncAdapter(rosters={"c1": [[_student("s1", "Ada")]]})
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    linked_course.refresh_from_db()
+    assert linked_course.last_roster_sync_at is not None
+    # Assignment-metadata freshness/error state is untouched: roster sync
+    # must not make stale metadata look fresh or erase its error.
+    assert linked_course.last_sync_at == old_sync
+    assert linked_course.last_sync_error == "assignment sync failed"
+
+
+@pytest.mark.django_db
 def test_roster_sync_empty_roster_reconciles_all_inactive(
     linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
