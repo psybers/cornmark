@@ -90,6 +90,39 @@ describe("RosterPage", () => {
     expect(screen.getByText(/Last synced/)).toBeInTheDocument();
   });
 
+  it("fetches all roster pages, not just the first", async () => {
+    const page1 = {
+      count: 2,
+      next: "http://localhost/api/v1/courses/c1/roster/?page=2",
+      previous: null,
+      results: [ENROLLMENT],
+    };
+    const page2 = {
+      count: 2,
+      next: null,
+      previous: "http://localhost/api/v1/courses/c1/roster/",
+      results: [{ ...ENROLLMENT, id: "e2", student_name: "Grace Hopper" }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        const body = url.includes("page=2")
+          ? page2
+          : url.includes("/roster/")
+            ? page1
+            : url.includes("/jobs/")
+              ? { count: 0, next: null, previous: null, results: [] }
+              : { ...COURSE, role: "instructor" };
+        return Promise.resolve(jsonResponse(body));
+      }),
+    );
+    renderApp("/courses/c1/roster");
+    expect(await screen.findByText("Ada Lovelace")).toBeInTheDocument();
+    expect(screen.getByText("Grace Hopper")).toBeInTheDocument();
+    expect(screen.getByText(/2 active/)).toBeInTheDocument();
+  });
+
   it("shows empty state when roster is empty", async () => {
     stubApi({
       "/api/v1/courses/c1/roster/": { count: 0, next: null, previous: null, results: [] },

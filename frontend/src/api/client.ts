@@ -189,6 +189,19 @@ export function listRoster(courseId: string): Promise<RosterListResponse> {
   return apiFetch<RosterListResponse>(`/api/v1/courses/${courseId}/roster/`);
 }
 
+/** Fetch every roster page; the API paginates at 50 rows. */
+export async function listAllRoster(courseId: string): Promise<RosterEnrollment[]> {
+  const all: RosterEnrollment[] = [];
+  let url: string | null = `/api/v1/courses/${courseId}/roster/`;
+  while (url) {
+    const page: RosterListResponse = await apiFetch<RosterListResponse>(url);
+    all.push(...page.results);
+    const next = page.next;
+    url = next ? `${new URL(next, window.location.origin).pathname}${new URL(next, window.location.origin).search}` : null;
+  }
+  return all;
+}
+
 /** Start (or return the active) roster sync for a course. */
 export function syncCourseRoster(courseId: string): Promise<Job> {
   return apiFetch<Job>(`/api/v1/courses/${courseId}/jobs/`, {
