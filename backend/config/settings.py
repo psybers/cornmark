@@ -228,6 +228,13 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_ROUTES = {"jobs.*": {"queue": "sync"}}
 CELERY_TASK_DEFAULT_DELIVERY_MODE = "persistent"
 CELERY_TASK_QUEUES = (
+    # Default queue for unrouted tasks (e.g. core.smoke); plain
+    # `celery worker` consumes all declared queues.
+    Queue(  # type: ignore[no-untyped-call]
+        "celery",
+        Exchange("celery", type="direct"),  # type: ignore[no-untyped-call]
+        routing_key="celery",
+    ),
     Queue(  # type: ignore[no-untyped-call]
         "sync",
         Exchange("sync", type="direct"),  # type: ignore[no-untyped-call]
