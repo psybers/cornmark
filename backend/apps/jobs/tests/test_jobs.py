@@ -198,7 +198,7 @@ def test_run_job_skips_fresh_claim_concurrent_delivery(course: Course, instructo
             claimed_at=timezone.now(),
             attempts=1,
         )
-        _run_job_body(job.pk)
+        assert _run_job_body(job.pk) is False  # unfinished: caller reschedules
     finally:
         registry.unregister_job_kind("test.claim")
     item.refresh_from_db()
@@ -208,6 +208,43 @@ def test_run_job_skips_fresh_claim_concurrent_delivery(course: Course, instructo
     assert item.attempts == 1
     # Job must not be marked finished while a live claim is outstanding.
     assert job.status == Job.Status.RUNNING
+
+
+@pytest.mark.django_db
+def test_immediate_redelivery_recovers_after_worker_loss(course: Course, instructor: User) -> None:
+    """Realistic worker-loss path: redelivery arrives while the dead
+    worker's claim is still fresh → reschedules; once the lease expires
+    a later delivery reclaims the item and the job finishes."""
+    calls: list[str] = []
+
+    def _recording(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+
+    registry.register_job_kind("test.recovery", _recording)
+    try:
+        job, _ = services.create_job(course=course, kind="test.recovery", actor=instructor)
+        item = JobItem.objects.create(job=job, key="u0", position=0)
+        # Worker claimed the item, then died mid-handler.
+        JobItem.objects.filter(pk=item.pk).update(
+            status=JobItem.Status.RUNNING,
+            claimed_at=timezone.now(),
+            attempts=1,
+        )
+        # Immediate redelivery (reject_on_worker_lost): claim still fresh,
+        # so nothing runs — but the delivery reports unfinished work.
+        assert _run_job_body(job.pk) is False
+        assert calls == []
+        # Claim lease expires; the rescheduled/redelivered task reclaims.
+        JobItem.objects.filter(pk=item.pk).update(claimed_at=timezone.now() - timedelta(minutes=20))
+        assert _run_job_body(job.pk) is True
+    finally:
+        registry.unregister_job_kind("test.recovery")
+    item.refresh_from_db()
+    job.refresh_from_db()
+    assert calls == ["u0"]
+    assert item.status == JobItem.Status.SUCCEEDED
+    assert item.attempts == 2
+    assert job.status == Job.Status.SUCCEEDED
 
 
 @pytest.mark.django_db
@@ -383,6 +420,35 @@ def test_create_job_rollback_publishes_nothing(
         raise RuntimeError("rollback")
     assert Job.objects.count() == 0
     assert published == []
+
+
+@pytest.mark.django_db
+def test_sweep_republishes_stalled_running_job(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A running job with no item activity past the lease is republished
+    (worker-loss backstop); a fresh in-flight claim is not."""
+    stalled = Job.objects.create(
+        course=course, kind=kind, dedup_key="stall:1", status=Job.Status.RUNNING
+    )
+    stalled_item = JobItem.objects.create(job=stalled, key="u0", position=0)
+    old = timezone.now() - timedelta(minutes=20)
+    JobItem.objects.filter(pk=stalled_item.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=old, updated_at=old
+    )
+
+    active = Job.objects.create(
+        course=course, kind=kind, dedup_key="active:1", status=Job.Status.RUNNING
+    )
+    active_item = JobItem.objects.create(job=active, key="u0", position=0)
+    JobItem.objects.filter(pk=active_item.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=timezone.now()
+    )
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [stalled.pk]
 
 
 @pytest.mark.django_db
