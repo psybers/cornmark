@@ -1,0 +1,283 @@
+"""Celery tasks for application jobs (P02-02, ADR 0017).
+
+``run_job`` executes a persisted Job: it acknowledges dispatch, guards
+against duplicate/terminal delivery, then processes JobItems in order —
+checking cancellation between units and recording sanitized per-item
+outcomes. Delivery is at-least-once; all state transitions are guarded
+DB writes so redelivery is safe.
+
+``sweep_dispatch`` is the beat-driven recovery for missed publication:
+it republishes jobs whose dispatch intent is still pending past a grace
+period.
+"""
+
+import logging
+import threading
+from datetime import timedelta
+from typing import Any
+
+from celery import shared_task
+from django.db import connections, transaction
+from django.utils import timezone
+
+from apps.courses.models import CourseMember
+from apps.jobs.models import Job, JobItem
+from apps.jobs.registry import get_handler
+from apps.jobs.services import sanitize_error
+
+logger = logging.getLogger(__name__)
+
+# Jobs younger than this are assumed to be mid-publish/queued; the
+# sweeper only republishes older pending dispatches.
+DISPATCH_GRACE = timedelta(seconds=60)
+
+# A RUNNING item whose claim is older than this is presumed abandoned
+# (worker loss) and may be reclaimed by a redelivered task. While a
+# handler runs, a heartbeat thread renews the claim every
+# CLAIM_RENEW_INTERVAL, so the lease bounds dead-worker detection — not
+# handler duration.
+ITEM_CLAIM_LEASE = timedelta(minutes=15)
+CLAIM_RENEW_INTERVAL = ITEM_CLAIM_LEASE / 3
+
+
+def _renew_claim(item_id: int, interval: timedelta, stop: threading.Event) -> None:
+    try:
+        while not stop.wait(interval.total_seconds()):
+            JobItem.objects.filter(pk=item_id, status=JobItem.Status.RUNNING).update(
+                claimed_at=timezone.now(), updated_at=timezone.now()
+            )
+    finally:
+        connections.close_all()
+
+
+class _ClaimHeartbeat:
+    """Daemon thread renewing an item's claim lease during handler execution.
+
+    If the worker process dies, the thread dies with it and the claim
+    goes stale after ITEM_CLAIM_LEASE — preserving worker-loss recovery
+    without bounding how long a legitimate handler may run.
+    """
+
+    def __init__(self, item_id: int, interval: timedelta | None = None) -> None:
+        self._stop = threading.Event()
+        self._thread = threading.Thread(
+            target=_renew_claim,
+            args=(item_id, interval or CLAIM_RENEW_INTERVAL, self._stop),
+            daemon=True,
+        )
+
+    def __enter__(self) -> "_ClaimHeartbeat":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._stop.set()
+        self._thread.join(timeout=5)
+
+
+TERMINAL_ITEM_STATUSES = (
+    JobItem.Status.SUCCEEDED,
+    JobItem.Status.FAILED,
+    JobItem.Status.SKIPPED,
+)
+
+
+def _claim_item(item: JobItem) -> bool:
+    """Claim an item for execution under a row lock.
+
+    Returns True when this worker may run the handler: pending items and
+    stale-running items (worker loss) are claimed; fresh-running items
+    belong to another live worker and are skipped, as are terminal items.
+    """
+    with transaction.atomic():
+        locked = JobItem.objects.select_for_update().get(pk=item.pk)
+        if locked.status in TERMINAL_ITEM_STATUSES:
+            return False
+        now = timezone.now()
+        if (
+            locked.status == JobItem.Status.RUNNING
+            and locked.claimed_at is not None
+            and now - locked.claimed_at < ITEM_CLAIM_LEASE
+        ):
+            return False
+        locked.status = JobItem.Status.RUNNING
+        locked.attempts += 1
+        locked.claimed_at = now
+        locked.save(update_fields=["status", "attempts", "claimed_at", "updated_at"])
+    return True
+
+
+def _still_authorized(job: Job) -> bool:
+    """Recheck that the requester retains instructor access to the course.
+
+    Jobs created by a user must not continue after that user is removed
+    or demoted; system-created jobs (``requested_by`` unset) are exempt.
+    """
+    if job.requested_by_id is None:
+        return True
+    return CourseMember.objects.filter(
+        course_id=job.course_id,
+        user_id=job.requested_by_id,
+        role=CourseMember.Role.INSTRUCTOR,
+    ).exists()
+
+
+def _revoke(job: Job) -> None:
+    Job.objects.filter(pk=job.pk, status=Job.Status.RUNNING).update(
+        status=Job.Status.FAILED,
+        error="Requester is no longer authorized for this course.",
+        finished_at=timezone.now(),
+    )
+    _skip_remaining(job)
+    job.refresh_from_db()
+
+
+def _finish(job: Job, status: str) -> None:
+    Job.objects.filter(pk=job.pk, status=Job.Status.RUNNING).update(
+        status=status, finished_at=timezone.now()
+    )
+    job.refresh_from_db()
+
+
+def _skip_remaining(job: Job) -> None:
+    JobItem.objects.filter(job=job, status=JobItem.Status.PENDING).update(
+        status=JobItem.Status.SKIPPED, updated_at=timezone.now()
+    )
+
+
+def _run_job_body(job_id: int) -> bool:
+    """Execute one job delivery. Returns True when no further delivery is
+    needed; False when items remain non-terminal (claimed by another
+    worker or awaiting lease expiry) so the caller can reschedule."""
+    with transaction.atomic():
+        try:
+            job = Job.objects.select_for_update().get(pk=job_id)
+        except Job.DoesNotExist:
+            return True
+        if job.status in Job.TERMINAL_STATUSES:
+            return True
+        job.dispatch_pending = False
+        if job.status == Job.Status.PENDING:
+            job.status = Job.Status.RUNNING
+            job.started_at = timezone.now()
+            job.save(update_fields=["status", "started_at", "dispatch_pending"])
+        else:
+            job.save(update_fields=["dispatch_pending"])
+
+    handler = get_handler(job.kind)
+    if handler is None:
+        job.error = f"Unknown job kind '{job.kind}'."
+        _finish(job, Job.Status.FAILED)
+        return True
+
+    items = list(JobItem.objects.filter(job=job).order_by("position", "id"))
+    for item in items:
+        job.refresh_from_db(fields=["status"])
+        if job.status == Job.Status.CANCELLED:
+            _skip_remaining(job)
+            return True
+        if not _still_authorized(job):
+            _revoke(job)
+            return True
+        if not _claim_item(item):
+            # Terminal, or claimed by another live worker — skip.
+            continue
+        locked = JobItem.objects.get(pk=item.pk)
+        try:
+            with _ClaimHeartbeat(locked.pk):
+                handler(locked, job)
+        except Exception as exc:  # per-item failure is data, not crash
+            JobItem.objects.filter(pk=locked.pk).update(
+                status=JobItem.Status.FAILED,
+                error=sanitize_error(exc),
+                claimed_at=None,
+                updated_at=timezone.now(),
+            )
+        else:
+            JobItem.objects.filter(pk=locked.pk).update(
+                status=JobItem.Status.SUCCEEDED,
+                claimed_at=None,
+                updated_at=timezone.now(),
+            )
+        Job.objects.filter(pk=job.pk).update(
+            completed_items=JobItem.objects.filter(job=job)
+            .exclude(status=JobItem.Status.PENDING)
+            .count()
+        )
+
+    job.refresh_from_db(fields=["status"])
+    if job.status == Job.Status.CANCELLED:
+        _skip_remaining(job)
+        return True
+    # Do not finish while items are still claimed by another live worker;
+    # report unfinished work so the caller reschedules. Once the claim
+    # lease expires, a later delivery reclaims the item and completes.
+    if JobItem.objects.filter(job=job).exclude(status__in=TERMINAL_ITEM_STATUSES).exists():
+        return False
+    # Final status derives from persisted item states, not this
+    # delivery's local view: a redelivery skips items another delivery
+    # already failed, and must still finish the job as failed.
+    failed_items = JobItem.objects.filter(job=job, status=JobItem.Status.FAILED).count()
+    if failed_items:
+        Job.objects.filter(pk=job.pk, status=Job.Status.RUNNING).update(
+            error=f"{failed_items} job item(s) failed."
+        )
+    _finish(job, Job.Status.FAILED if failed_items else Job.Status.SUCCEEDED)
+    return True
+
+
+# How long run_job waits before rescheduling when items are still claimed
+# elsewhere. Bounded retries are unnecessary: claims expire after
+# ITEM_CLAIM_LEASE, after which a delivery reclaims and finishes the job.
+INFLIGHT_RETRY_COUNTDOWN = 60
+
+
+@shared_task(  # type: ignore[untyped-decorator]
+    name="jobs.run_job",
+    bind=True,
+    acks_late=True,
+    reject_on_worker_lost=True,
+    max_retries=None,
+)
+def run_job(self: Any, job_id: int) -> None:
+    """Execute one persisted job. Safe under duplicate/redelivered messages."""
+    if not _run_job_body(job_id):
+        # Items are claimed elsewhere (or their claim awaits expiry).
+        # Reschedule rather than acking-and-forgetting: if the claiming
+        # worker died, its fresh claim goes stale and a later delivery
+        # reclaims it; if it is alive, it finishes the job itself.
+        self.retry(countdown=INFLIGHT_RETRY_COUNTDOWN)
+
+
+@shared_task(name="jobs.sweep_dispatch")  # type: ignore[untyped-decorator]
+def sweep_dispatch() -> int:
+    """Republish jobs needing recovery.
+
+    Two cases: (1) pending jobs whose dispatch intent outlived the grace
+    period (missed publication), and (2) running jobs whose non-terminal
+    items have seen no activity for longer than the claim lease — the
+    signature of a worker that died after claiming but whose redelivery
+    was itself lost. Republished deliveries are safe: fresh claims are
+    skipped and stale claims reclaimed.
+    """
+    now = timezone.now()
+    stale = list(
+        Job.objects.filter(
+            dispatch_pending=True,
+            status=Job.Status.PENDING,
+            created_at__lt=now - DISPATCH_GRACE,
+        ).values_list("pk", flat=True)
+    )
+    stalled_cutoff = now - ITEM_CLAIM_LEASE
+    for job in Job.objects.filter(status=Job.Status.RUNNING):
+        items = JobItem.objects.filter(job=job).exclude(status__in=TERMINAL_ITEM_STATUSES)
+        if items.exists() and not items.filter(updated_at__gte=stalled_cutoff).exists():
+            stale.append(job.pk)
+    count = 0
+    for job_id in stale:
+        try:
+            run_job.delay(int(job_id))
+            count += 1
+        except Exception:
+            logger.exception("Dispatch sweep failed to republish job %s", job_id)
+    return count
