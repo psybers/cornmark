@@ -143,39 +143,36 @@ def _owner_course_role(
         page = result.next_page
 
 
-def _find_or_create_course(connection: LmsConnection, provider_course: Any) -> tuple[Course, bool]:
-    """Find the institution-scoped course or create it under this connection.
-
-    Dedup is by ``(provider, institution, external_course_id)`` — not by
-    connection — so two instructors syncing the same provider course share
-    one Gradely course (PLAN.md). The first syncer's connection becomes the
-    designated ``lms_connection``; a later connection never replaces it
-    (explicit ``replace=True`` designation remains the only swap path).
-    """
-    external_id = provider_course.provider_course_id
-    course = Course.objects.filter(
+def _find_course(connection: LmsConnection, external_id: str) -> Course | None:
+    """Institution-scoped lookup: dedup is by provider identity, not by
+    connection, so two instructors syncing the same provider course share
+    one Gradely course (PLAN.md)."""
+    return Course.objects.filter(
         lms_provider=connection.provider,
         lms_institution=connection.base_url,
         external_course_id=external_id,
     ).first()
-    if course is not None:
-        return course, False
+
+
+def _create_course(connection: LmsConnection, provider_course: Any) -> Course:
+    """Create the course under this connection as designated sync
+    connection. Only called for provider-verified instructors — importing
+    a course requires an instructor connection (PLAN.md), and a later
+    connection never silently replaces an existing designation."""
     try:
         return Course.objects.create(
             name=provider_course.name,
             lms_connection=connection,
-            external_course_id=external_id,
+            external_course_id=provider_course.provider_course_id,
             lms_provider=connection.provider,
             lms_institution=connection.base_url,
-        ), True
+        )
     except IntegrityError:
         # Concurrent sync created it first; the unique constraint won.
-        course = Course.objects.get(
-            lms_provider=connection.provider,
-            lms_institution=connection.base_url,
-            external_course_id=external_id,
-        )
-        return course, False
+        course = _find_course(connection, provider_course.provider_course_id)
+        if course is None:
+            raise
+        return course
 
 
 def sync_connection_metadata(item: JobItem, job: Job) -> None:
@@ -198,12 +195,6 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
         for provider_course in result.items:
             _ensure_not_cancelled(job)
             try:
-                course, _created = _find_or_create_course(connection, provider_course)
-                if course.name != provider_course.name:
-                    Course.objects.filter(pk=course.pk).update(name=provider_course.name)
-                Course.objects.filter(pk=course.pk).update(
-                    last_sync_at=timezone.now(), last_sync_error=""
-                )
                 member_role = (
                     _PROVIDER_ROLE_MAP.get(
                         _owner_course_role(
@@ -217,10 +208,25 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
                     if actor is not None
                     else None
                 )
+                course = _find_course(
+                    connection, provider_course.provider_course_id
+                )
+                if course is None:
+                    # Importing a course requires an instructor connection —
+                    # a TA-visible or unverified course is not created and
+                    # this connection never becomes its designated sync
+                    # connection (PLAN.md).
+                    if member_role != CourseMember.Role.INSTRUCTOR:
+                        continue
+                    course = _create_course(connection, provider_course)
+                if course.name != provider_course.name:
+                    Course.objects.filter(pk=course.pk).update(name=provider_course.name)
+                Course.objects.filter(pk=course.pk).update(
+                    last_sync_at=timezone.now(), last_sync_error=""
+                )
                 # Only provider-verified staff get membership; an instructor
-                # membership is never assumed (a TA-visible course must not
-                # gain setup/membership permissions). Existing memberships are
-                # left alone — in-app role management wins after first sync.
+                # membership is never assumed. Existing memberships are left
+                # alone — in-app role management wins after first sync.
                 if member_role is not None:
                     CourseMember.objects.get_or_create(
                         course=course,
