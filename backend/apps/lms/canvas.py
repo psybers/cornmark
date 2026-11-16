@@ -476,9 +476,7 @@ class CanvasAdapter:
                         # Mid-stream transport/read failures surface as raw
                         # httpx errors; normalize so callers see a retryable
                         # LMSProviderError instead of an unhandled exception.
-                        raise LMSProviderError(
-                            f"Canvas file download interrupted: {exc}"
-                        ) from exc
+                        raise LMSProviderError(f"Canvas file download interrupted: {exc}") from exc
                 finally:
                     response.close()
             raise LMSProviderError("Too many redirects downloading Canvas file.")
