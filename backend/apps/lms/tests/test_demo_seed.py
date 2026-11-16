@@ -171,6 +171,7 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
         content = fixtures.PDF_FILES[submission_file.provider_file_id]
         assert submission_file.sha256 == hashlib.sha256(content).hexdigest()
         assert submission_file.size_bytes == len(content)
+        assert submission_file.object_key is not None
         assert (demo_env / submission_file.object_key).read_bytes() == content
 
 
@@ -261,6 +262,7 @@ def test_reset_replaces_private_pdf_files(db: None, demo_env: Path) -> None:
     assert stray.relative_to(demo_env).as_posix() not in written
     assert len(written) == expected
     for submission_file in SubmissionFile.objects.all():
+        assert submission_file.object_key is not None
         assert (demo_env / submission_file.object_key).read_bytes() == fixtures.PDF_FILES[
             submission_file.provider_file_id
         ]
