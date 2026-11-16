@@ -208,9 +208,7 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
                     if actor is not None
                     else None
                 )
-                course = _find_course(
-                    connection, provider_course.provider_course_id
-                )
+                course = _find_course(connection, provider_course.provider_course_id)
                 if course is None:
                     # Importing a course requires an instructor connection —
                     # a TA-visible or unverified course is not created and
@@ -219,11 +217,16 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
                     if member_role != CourseMember.Role.INSTRUCTOR:
                         continue
                     course = _create_course(connection, provider_course)
-                if course.name != provider_course.name:
-                    Course.objects.filter(pk=course.pk).update(name=provider_course.name)
-                Course.objects.filter(pk=course.pk).update(
-                    last_sync_at=timezone.now(), last_sync_error=""
-                )
+                # Course mutations (name, sync freshness) require a
+                # provider-verified instructor — a TA or unverified sync must
+                # not alter shared course metadata or make cached data look
+                # fresh (PLAN.md authorization rules).
+                if member_role == CourseMember.Role.INSTRUCTOR:
+                    if course.name != provider_course.name:
+                        Course.objects.filter(pk=course.pk).update(name=provider_course.name)
+                    Course.objects.filter(pk=course.pk).update(
+                        last_sync_at=timezone.now(), last_sync_error=""
+                    )
                 # Only provider-verified staff get membership; an instructor
                 # membership is never assumed. Existing memberships are left
                 # alone — in-app role management wins after first sync.
