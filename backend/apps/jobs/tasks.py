@@ -104,14 +104,17 @@ def _skip_remaining(job: Job) -> None:
     )
 
 
-def _run_job_body(job_id: int) -> None:
+def _run_job_body(job_id: int) -> bool:
+    """Execute one job delivery. Returns True when no further delivery is
+    needed; False when items remain non-terminal (claimed by another
+    worker or awaiting lease expiry) so the caller can reschedule."""
     with transaction.atomic():
         try:
             job = Job.objects.select_for_update().get(pk=job_id)
         except Job.DoesNotExist:
-            return
+            return True
         if job.status in Job.TERMINAL_STATUSES:
-            return
+            return True
         job.dispatch_pending = False
         if job.status == Job.Status.PENDING:
             job.status = Job.Status.RUNNING
@@ -124,7 +127,7 @@ def _run_job_body(job_id: int) -> None:
     if handler is None:
         job.error = f"Unknown job kind '{job.kind}'."
         _finish(job, Job.Status.FAILED)
-        return
+        return True
 
     any_failed = False
     items = list(JobItem.objects.filter(job=job).order_by("position", "id"))
@@ -132,10 +135,10 @@ def _run_job_body(job_id: int) -> None:
         job.refresh_from_db(fields=["status"])
         if job.status == Job.Status.CANCELLED:
             _skip_remaining(job)
-            return
+            return True
         if not _still_authorized(job):
             _revoke(job)
-            return
+            return True
         if not _claim_item(item):
             # Terminal, or claimed by another live worker — skip.
             continue
@@ -165,30 +168,63 @@ def _run_job_body(job_id: int) -> None:
     job.refresh_from_db(fields=["status"])
     if job.status == Job.Status.CANCELLED:
         _skip_remaining(job)
-        return
+        return True
     # Do not finish while items are still claimed by another live worker;
-    # that worker's delivery will complete the job (or redelivery after
-    # worker loss reclaims stale claims).
+    # report unfinished work so the caller reschedules. Once the claim
+    # lease expires, a later delivery reclaims the item and completes.
     if JobItem.objects.filter(job=job).exclude(status__in=TERMINAL_ITEM_STATUSES).exists():
-        return
+        return False
     _finish(job, Job.Status.FAILED if any_failed else Job.Status.SUCCEEDED)
+    return True
 
 
-@shared_task(name="jobs.run_job", bind=True, acks_late=True, reject_on_worker_lost=True)  # type: ignore[untyped-decorator]
+# How long run_job waits before rescheduling when items are still claimed
+# elsewhere. Bounded retries are unnecessary: claims expire after
+# ITEM_CLAIM_LEASE, after which a delivery reclaims and finishes the job.
+INFLIGHT_RETRY_COUNTDOWN = 60
+
+
+@shared_task(  # type: ignore[untyped-decorator]
+    name="jobs.run_job",
+    bind=True,
+    acks_late=True,
+    reject_on_worker_lost=True,
+    max_retries=None,
+)
 def run_job(self: Any, job_id: int) -> None:
     """Execute one persisted job. Safe under duplicate/redelivered messages."""
-    _run_job_body(job_id)
+    if not _run_job_body(job_id):
+        # Items are claimed elsewhere (or their claim awaits expiry).
+        # Reschedule rather than acking-and-forgetting: if the claiming
+        # worker died, its fresh claim goes stale and a later delivery
+        # reclaims it; if it is alive, it finishes the job itself.
+        self.retry(countdown=INFLIGHT_RETRY_COUNTDOWN)
 
 
 @shared_task(name="jobs.sweep_dispatch")  # type: ignore[untyped-decorator]
 def sweep_dispatch() -> int:
-    """Republish jobs whose dispatch intent outlived the grace period."""
-    cutoff = timezone.now() - DISPATCH_GRACE
-    stale = Job.objects.filter(
-        dispatch_pending=True,
-        status=Job.Status.PENDING,
-        created_at__lt=cutoff,
-    ).values_list("pk", flat=True)
+    """Republish jobs needing recovery.
+
+    Two cases: (1) pending jobs whose dispatch intent outlived the grace
+    period (missed publication), and (2) running jobs whose non-terminal
+    items have seen no activity for longer than the claim lease — the
+    signature of a worker that died after claiming but whose redelivery
+    was itself lost. Republished deliveries are safe: fresh claims are
+    skipped and stale claims reclaimed.
+    """
+    now = timezone.now()
+    stale = list(
+        Job.objects.filter(
+            dispatch_pending=True,
+            status=Job.Status.PENDING,
+            created_at__lt=now - DISPATCH_GRACE,
+        ).values_list("pk", flat=True)
+    )
+    stalled_cutoff = now - ITEM_CLAIM_LEASE
+    for job in Job.objects.filter(status=Job.Status.RUNNING):
+        items = JobItem.objects.filter(job=job).exclude(status__in=TERMINAL_ITEM_STATUSES)
+        if items.exists() and not items.filter(updated_at__gte=stalled_cutoff).exists():
+            stale.append(job.pk)
     count = 0
     for job_id in stale:
         try:
