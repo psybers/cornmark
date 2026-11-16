@@ -1,0 +1,179 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    name: Backend (ruff, mypy, pytest/PostgreSQL)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: gradely
+          POSTGRES_PASSWORD: gradely
+          POSTGRES_DB: gradely
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gradely -d gradely"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+      rabbitmq:
+        image: rabbitmq:3.13-management
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://gradely:gradely@localhost:5432/gradely
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: ci-only-secret-key
+      CELERY_BROKER_URL: amqp://guest:guest@localhost:5672//
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy .
+      - run: uv run pytest -q
+      - run: uv run python manage.py check
+
+  frontend:
+    name: Frontend (tsc, ESLint, Vitest, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
+  contract:
+    name: API contract drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --frozen
+      - name: Install frontend deps
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: Regenerate artifacts and fail on drift
+        env:
+          DJANGO_DEBUG: "1"
+          DJANGO_SECRET_KEY: ci-only-secret-key
+        run: ./scripts/check-api-drift.sh
+
+  broker-smoke:
+    name: Celery/RabbitMQ broker smoke
+    runs-on: ubuntu-latest
+    services:
+      rabbitmq:
+        image: rabbitmq:3.13-management
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: ci-only-secret-key
+      CELERY_BROKER_URL: amqp://guest:guest@localhost:5672//
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - name: Dispatch core.smoke through the real broker
+        run: |
+          set -euo pipefail
+          uv run celery -A config worker --loglevel=info > worker.log 2>&1 &
+          WORKER_PID=$!
+          trap 'kill $WORKER_PID 2>/dev/null || true' EXIT
+          # Wait for the worker to finish booting.
+          for i in $(seq 1 30); do
+            grep -q "ready" worker.log && break
+            sleep 1
+          done
+          CALL_OUTPUT="$(uv run celery -A config call core.smoke)"
+          echo "$CALL_OUTPUT"
+          TASK_ID="$(printf '%s\n' "$CALL_OUTPUT" | grep -oE '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}' | tail -n 1)"
+          test -n "$TASK_ID"
+          DEADLINE=$((SECONDS + 30))
+          while (( SECONDS < DEADLINE )); do
+            if grep -q "core\.smoke\[$TASK_ID\].*succeeded" worker.log; then
+              echo "PASS: core.smoke[$TASK_ID] succeeded via RabbitMQ + Celery worker."
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "FAIL: task $TASK_ID did not succeed within 30s" >&2
+          tail -50 worker.log >&2
+          exit 1
+
+  e2e:
+    name: Browser smoke (Playwright)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
