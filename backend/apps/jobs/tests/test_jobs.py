@@ -128,6 +128,8 @@ def test_request_cancel_and_terminal_conflict(course: Course, instructor: User, 
 @pytest.mark.django_db
 def test_run_job_processes_items(course: Course, instructor: User, kind: str) -> None:
     job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    # Drop the default single item; this test drives a custom item set.
+    JobItem.objects.filter(job=job, key="main").delete()
     for i in range(3):
         JobItem.objects.create(job=job, key=f"u{i}", position=i)
     Job.objects.filter(pk=job.pk).update(total_items=3)
@@ -155,6 +157,7 @@ def test_run_job_cancellation_between_items(
     course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    JobItem.objects.filter(job=job, key="main").delete()
     for i in range(3):
         JobItem.objects.create(job=job, key=f"u{i}", position=i)
 
@@ -223,6 +226,7 @@ def test_immediate_redelivery_recovers_after_worker_loss(course: Course, instruc
     registry.register_job_kind("test.recovery", _recording)
     try:
         job, _ = services.create_job(course=course, kind="test.recovery", actor=instructor)
+        JobItem.objects.filter(job=job, key="main").delete()
         item = JobItem.objects.create(job=job, key="u0", position=0)
         # Worker claimed the item, then died mid-handler.
         JobItem.objects.filter(pk=item.pk).update(
@@ -299,6 +303,7 @@ def test_claim_heartbeat_renews_lease_during_long_handler(
     monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: None)
     try:
         job, _ = services.create_job(course=course, kind="test.beat", actor=instructor)
+        JobItem.objects.filter(job=job, key="main").delete()
         JobItem.objects.create(job=job, key="u0", position=0)
         _run_job_body(job.pk)
     finally:
@@ -323,6 +328,7 @@ def test_run_job_aborts_when_requester_revoked(course: Course, instructor: User)
     registry.register_job_kind("test.revoke", _revoke_midway)
     try:
         job, _ = services.create_job(course=course, kind="test.revoke", actor=instructor)
+        JobItem.objects.filter(job=job, key="main").delete()
         for i in range(3):
             JobItem.objects.create(job=job, key=f"u{i}", position=i)
         _run_job_body(job.pk)
@@ -422,6 +428,7 @@ def test_redelivery_finishes_failed_when_prior_delivery_failed_item(
     registry.register_job_kind("test.flaky", _flaky)
     try:
         job, _ = services.create_job(course=course, kind="test.flaky", actor=instructor)
+        JobItem.objects.filter(job=job, key="main").delete()
         JobItem.objects.create(job=job, key="u0", position=0)
         item1 = JobItem.objects.create(job=job, key="u1", position=1)
         # Delivery 1: u0 fails, u1 is claimed by another live worker, so
@@ -575,7 +582,8 @@ def test_job_api_create_list_detail_cancel(
     assert len(listing["results"]) == 1
 
     detail = _json(csrf_client.get(f"{url}{body['id']}/"))
-    assert detail["items"] == []
+    # create_job expands kinds without a resolver into one default item.
+    assert [i["key"] for i in detail["items"]] == ["main"]
 
     cancel = _send(csrf_client, "POST", f"{url}{body['id']}/cancel/")
     assert cancel.status_code == 200

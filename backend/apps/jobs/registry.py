@@ -6,23 +6,37 @@ unit of work; the worker owns item status transitions, attempt
 counting, cancellation checks, and progress. Handlers must not hold
 database transactions across network calls and must be safe to re-run
 after worker loss (at-least-once delivery).
+
+Kinds may also register an ``item_keys`` resolver: ``create_job`` calls
+it to expand the job into one JobItem per unit of work (e.g. one item
+per assignment for submission import). Kinds without a resolver get a
+single default ``main`` item.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from apps.courses.models import Course
     from apps.jobs.models import Job, JobItem
+    from apps.lms.models import LmsConnection
 
 # (job_item, job) -> None; raises on failure (error is sanitized/stored).
 JobItemHandler = Callable[["JobItem", "Job"], None]
+# (course, lms_connection) -> item keys; exactly one scope arg is set.
+ItemKeyResolver = Callable[["Course | None", "LmsConnection | None"], Sequence[str]]
 
-_JOB_HANDLERS: dict[str, JobItemHandler] = {}
+_JOB_HANDLERS: dict[str, tuple[JobItemHandler, ItemKeyResolver | None]] = {}
 
 
-def register_job_kind(kind: str, handler: JobItemHandler) -> None:
+def register_job_kind(
+    kind: str,
+    handler: JobItemHandler,
+    *,
+    item_keys: ItemKeyResolver | None = None,
+) -> None:
     """Register (or replace, for tests) a job kind handler."""
-    _JOB_HANDLERS[kind] = handler
+    _JOB_HANDLERS[kind] = (handler, item_keys)
 
 
 def unregister_job_kind(kind: str) -> None:
@@ -34,7 +48,22 @@ def registered_kinds() -> list[str]:
 
 
 def get_handler(kind: str) -> JobItemHandler | None:
-    return _JOB_HANDLERS.get(kind)
+    entry = _JOB_HANDLERS.get(kind)
+    return entry[0] if entry is not None else None
+
+
+def resolve_item_keys(
+    kind: str,
+    *,
+    course: "Course | None",
+    lms_connection: "LmsConnection | None",
+) -> list[str] | None:
+    """Return the JobItem keys for a new job of ``kind``, or None when the
+    kind has no resolver (caller substitutes the single default item)."""
+    entry = _JOB_HANDLERS.get(kind)
+    if entry is None or entry[1] is None:
+        return None
+    return list(entry[1](course, lms_connection))
 
 
 def _selftest_item(_item: "JobItem", _job: "Job") -> None:
