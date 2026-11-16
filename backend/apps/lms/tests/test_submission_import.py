@@ -388,6 +388,39 @@ def test_late_arriving_score_updates_existing_version(
 
 
 @pytest.mark.django_db
+def test_known_provider_id_changing_attempt_is_a_conflict(
+    linked_course: Course,
+    connection: LmsConnection,
+    assignment: Assignment,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A provider submission ID must keep its attempt number; a changed
+    attempt on a known ID is a per-record conflict, not a silent update."""
+    s1 = _student(connection, "u1")
+    _enrollment(linked_course, s1)
+    adapter = _FakeSubmissionAdapter(
+        [[_provider_submission("ps-1", "u1", attempt=1, files=(_provider_file("f-v1"),))]]
+    )
+    _run_import(linked_course, assignment, adapter, monkeypatch)
+    version = SubmissionVersion.objects.get()
+    assert version.attempt == 1
+
+    adapter.set_pages(
+        [[_provider_submission("ps-1", "u1", attempt=2, files=(_provider_file("f-v2"),))]]
+    )
+    item = _run_import(linked_course, assignment, adapter, monkeypatch)
+
+    version.refresh_from_db()
+    assert version.attempt == 1  # immutable — never rewritten
+    assert SubmissionVersion.objects.count() == 1
+    assert version.files.get().provider_file_id == "f-v1"
+    sub = Submission.objects.get()
+    assert sub.import_error is not None
+    assert "changed attempt" in sub.import_error
+    assert "changed attempt" in item.error
+
+
+@pytest.mark.django_db
 def test_pagination_fetches_all_pages(
     linked_course: Course,
     connection: LmsConnection,

@@ -534,6 +534,20 @@ def _import_provider_submission(
                 submission=submission, provider_submission_id=provider_submission_id
             )
     else:
+        # A known provider submission ID must keep its attempt number —
+        # attempts are immutable history, so a changed attempt is a
+        # per-record conflict, not an update.
+        if version.attempt != provider_submission.attempt:
+            _mark_import_error(
+                submission,
+                LMSProviderError(
+                    f"Provider submission {provider_submission_id[:64]} changed "
+                    f"attempt from {version.attempt} to {provider_submission.attempt}."
+                ),
+                errors,
+                failed_submissions,
+            )
+            return
         # Attempts are immutable, but provider metadata can arrive late
         # (e.g. score appears when the submission is graded). Refresh
         # mutable fields only — files and history are never rewritten.
