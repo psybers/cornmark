@@ -413,9 +413,12 @@ def _import_provider_file(version: SubmissionVersion, provider_file: Any, positi
     Bytes are not downloaded in this slice (P02-06 owns caching, PDF
     validation, checksums, and serving), so ``object_key``/``sha256``
     stay null and PDF files are PENDING. Non-PDF attachments are
-    UNSUPPORTED and are never downloaded. Re-imports refresh mutable
-    provider metadata but never downgrade an existing status or clear
-    stored object/checksum fields.
+    UNSUPPORTED and are never downloaded. ``status`` is set once at
+    creation and never changed by re-import — it records our pipeline
+    state, not provider metadata, so a refreshed content type cannot
+    downgrade an already-imported or failed file. Re-imports refresh
+    mutable provider metadata only and never clear stored
+    object/checksum fields.
     """
     unsupported = not _is_pdf(provider_file.content_type)
     submission_file, created = SubmissionFile.objects.get_or_create(
@@ -433,15 +436,12 @@ def _import_provider_file(version: SubmissionVersion, provider_file: Any, positi
     )
     if created:
         return
-    updates: dict[str, Any] = {
-        "position": position,
-        "filename": provider_file.filename[:255],
-        "content_type": provider_file.content_type[:255],
-        "size_bytes": provider_file.size_bytes,
-    }
-    if unsupported:
-        updates["status"] = SubmissionFile.Status.UNSUPPORTED
-    SubmissionFile.objects.filter(pk=submission_file.pk).update(**updates)
+    SubmissionFile.objects.filter(pk=submission_file.pk).update(
+        position=position,
+        filename=provider_file.filename[:255],
+        content_type=provider_file.content_type[:255],
+        size_bytes=provider_file.size_bytes,
+    )
 
 
 def _mark_import_error(
