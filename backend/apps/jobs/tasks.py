@@ -12,11 +12,12 @@ period.
 """
 
 import logging
+import threading
 from datetime import timedelta
 from typing import Any
 
 from celery import shared_task
-from django.db import transaction
+from django.db import connections, transaction
 from django.utils import timezone
 
 from apps.courses.models import CourseMember
@@ -31,8 +32,48 @@ logger = logging.getLogger(__name__)
 DISPATCH_GRACE = timedelta(seconds=60)
 
 # A RUNNING item whose claim is older than this is presumed abandoned
-# (worker loss) and may be reclaimed by a redelivered task.
+# (worker loss) and may be reclaimed by a redelivered task. While a
+# handler runs, a heartbeat thread renews the claim every
+# CLAIM_RENEW_INTERVAL, so the lease bounds dead-worker detection — not
+# handler duration.
 ITEM_CLAIM_LEASE = timedelta(minutes=15)
+CLAIM_RENEW_INTERVAL = ITEM_CLAIM_LEASE / 3
+
+
+def _renew_claim(item_id: int, interval: timedelta, stop: threading.Event) -> None:
+    try:
+        while not stop.wait(interval.total_seconds()):
+            JobItem.objects.filter(pk=item_id, status=JobItem.Status.RUNNING).update(
+                claimed_at=timezone.now(), updated_at=timezone.now()
+            )
+    finally:
+        connections.close_all()
+
+
+class _ClaimHeartbeat:
+    """Daemon thread renewing an item's claim lease during handler execution.
+
+    If the worker process dies, the thread dies with it and the claim
+    goes stale after ITEM_CLAIM_LEASE — preserving worker-loss recovery
+    without bounding how long a legitimate handler may run.
+    """
+
+    def __init__(self, item_id: int, interval: timedelta | None = None) -> None:
+        self._stop = threading.Event()
+        self._thread = threading.Thread(
+            target=_renew_claim,
+            args=(item_id, interval or CLAIM_RENEW_INTERVAL, self._stop),
+            daemon=True,
+        )
+
+    def __enter__(self) -> "_ClaimHeartbeat":
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._stop.set()
+        self._thread.join(timeout=5)
+
 
 TERMINAL_ITEM_STATUSES = (
     JobItem.Status.SUCCEEDED,
@@ -144,7 +185,8 @@ def _run_job_body(job_id: int) -> bool:
             continue
         locked = JobItem.objects.get(pk=item.pk)
         try:
-            handler(locked, job)
+            with _ClaimHeartbeat(locked.pk):
+                handler(locked, job)
         except Exception as exc:  # per-item failure is data, not crash
             JobItem.objects.filter(pk=locked.pk).update(
                 status=JobItem.Status.FAILED,

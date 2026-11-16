@@ -276,6 +276,40 @@ def test_run_job_reclaims_stale_claim(course: Course, instructor: User) -> None:
     assert job.status == Job.Status.SUCCEEDED
 
 
+# transaction=True: the heartbeat runs on its own DB connection and can
+# only see committed rows, matching production autocommit behavior.
+@pytest.mark.django_db(transaction=True)
+def test_claim_heartbeat_renews_lease_during_long_handler(
+    course: Course, instructor: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A handler running past a single lease interval keeps its claim
+    fresh via heartbeat, so it cannot be reclaimed mid-execution."""
+    import time
+
+    seen: list[Any] = []
+
+    def _slow(item: JobItem, _job: Job) -> None:
+        seen.append(JobItem.objects.get(pk=item.pk).claimed_at)  # ~claim time
+        time.sleep(0.4)
+        seen.append(JobItem.objects.get(pk=item.pk).claimed_at)  # after renewals
+
+    registry.register_job_kind("test.beat", _slow)
+    monkeypatch.setattr("apps.jobs.tasks.CLAIM_RENEW_INTERVAL", timedelta(milliseconds=50))
+    # on_commit fires for real under transaction=True; don't hit a broker.
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: None)
+    try:
+        job, _ = services.create_job(course=course, kind="test.beat", actor=instructor)
+        JobItem.objects.create(job=job, key="u0", position=0)
+        _run_job_body(job.pk)
+    finally:
+        registry.unregister_job_kind("test.beat")
+    assert len(seen) == 2 and all(t is not None for t in seen)
+    # The claim observed late in the handler was renewed during execution.
+    assert seen[1] > seen[0]
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+
+
 @pytest.mark.django_db
 def test_run_job_aborts_when_requester_revoked(course: Course, instructor: User) -> None:
     """Removing/demoting the requester mid-job stops further units."""
