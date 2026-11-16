@@ -18,8 +18,8 @@ from rest_framework import exceptions
 
 from apps.accounts.models import User
 from apps.courses.models import Course
-from apps.jobs.models import Job
-from apps.jobs.registry import registered_kinds
+from apps.jobs.models import Job, JobItem
+from apps.jobs.registry import registered_kinds, resolve_item_keys
 from config.exceptions import ConflictError
 
 if TYPE_CHECKING:
@@ -99,6 +99,13 @@ def create_job(
         assert lms_connection is not None
         scope = f"conn:{lms_connection.pk}"
     dedup_key = f"{kind}:{scope}"
+    # Expand the job into its work items in the same transaction as the
+    # Job row: a worker can only see the job after commit, so items are
+    # guaranteed to exist before dispatch. Kinds without a resolver get
+    # one default item; a resolver may legitimately return zero items
+    # (e.g. no synced assignments), which finishes as a no-op success.
+    resolved = resolve_item_keys(kind, course=course, lms_connection=lms_connection)
+    item_keys = resolved if resolved is not None else ["main"]
     try:
         with transaction.atomic():
             job = Job.objects.create(
@@ -107,7 +114,10 @@ def create_job(
                 kind=kind,
                 dedup_key=dedup_key,
                 requested_by=actor,
+                total_items=len(item_keys),
             )
+            for position, key in enumerate(item_keys):
+                JobItem.objects.create(job=job, key=key, position=position)
     except IntegrityError:
         existing = (
             Job.objects.filter(dedup_key=dedup_key, status__in=Job.ACTIVE_STATUSES)

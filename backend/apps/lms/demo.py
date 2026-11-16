@@ -228,7 +228,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             for position, provider_file in enumerate(attempt.files):
                 content = fixtures.PDF_FILES[provider_file.provider_file_id]
                 object_key = f"{_DEMO_FILE_PREFIX}/{provider_file.provider_file_id}.pdf"
-                submission_file, _ = SubmissionFile.objects.get_or_create(
+                SubmissionFile.objects.get_or_create(
                     version=version,
                     provider_file_id=provider_file.provider_file_id,
                     defaults={
@@ -241,7 +241,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
                         "status": SubmissionFile.Status.IMPORTED,
                     },
                 )
-                _write_fixture_file(submission_file.object_key, content)
+                _write_fixture_file(object_key, content)
 
     # Enrolled students with no provider submission record are missing work.
     for (course_id, user_id), enrollment in enrollments.items():

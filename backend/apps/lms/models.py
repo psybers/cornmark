@@ -149,6 +149,12 @@ class Submission(models.Model):
     assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="submissions")
     enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name="submissions")
     state = models.CharField(max_length=20, choices=State.choices, default=State.MISSING)
+    # Set when import records a newer attempt alongside existing history;
+    # the active-attempt acknowledgment flow (P06) owns clearing it.
+    pending_replacement = models.BooleanField(default=False)
+    # Sanitized per-submission import failure; distinguishes import-failed
+    # work from missing/excluded. Cleared on the next successful import.
+    import_error = models.CharField(max_length=500, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -209,7 +215,12 @@ class SubmissionFile(models.Model):
     """
 
     class Status(models.TextChoices):
+        # PENDING: provider metadata imported; bytes/checksum are stored by
+        # the file-caching job (P02-06), so object_key/sha256 stay null.
+        PENDING = "pending", _("Pending download")
         IMPORTED = "imported", _("Imported")
+        # UNSUPPORTED: non-PDF attachment; never downloaded or graded.
+        UNSUPPORTED = "unsupported", _("Unsupported")
         FAILED = "failed", _("Failed")
 
     version = models.ForeignKey(SubmissionVersion, on_delete=models.CASCADE, related_name="files")
@@ -218,8 +229,8 @@ class SubmissionFile(models.Model):
     filename = models.CharField(max_length=255)
     content_type = models.CharField(max_length=255)
     size_bytes = models.PositiveIntegerField()
-    object_key = models.CharField(max_length=512)
-    sha256 = models.CharField(max_length=64)
+    object_key = models.CharField(max_length=512, null=True, blank=True)
+    sha256 = models.CharField(max_length=64, null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.IMPORTED)
     created_at = models.DateTimeField(auto_now_add=True)
 
