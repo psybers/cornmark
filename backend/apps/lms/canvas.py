@@ -16,7 +16,7 @@ from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 import httpx
 from django.conf import settings
@@ -66,23 +66,19 @@ def _resolve_addresses(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6
             continue
     if not addresses:
         raise LMSProviderError(f"Cannot resolve LMS host '{host}'.")
-    return addresses
+    return list(dict.fromkeys(addresses))
 
 
-def _assert_public_destination(host: str) -> None:
+def _assert_public_addresses(
+    addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address], host: str
+) -> None:
     """Reject non-public destinations (PLAN.md §network egress rules).
 
     Blocks loopback, private, link-local, multicast, reserved, and
     unspecified addresses — whether given as an IP literal or reached
     through a hostname that resolves to one (e.g. cloud metadata
-    endpoints). Fails closed when the name cannot be resolved.
+    endpoints).
     """
-    try:
-        addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [
-            ipaddress.ip_address(host)
-        ]
-    except ValueError:
-        addresses = _resolve_addresses(host)
     for addr in addresses:
         if (
             addr.is_unspecified
@@ -95,6 +91,30 @@ def _assert_public_destination(host: str) -> None:
             raise LMSProviderError(
                 f"Refusing LMS destination '{host}': resolves to a non-public address."
             )
+
+
+def _validated_addresses(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    """Resolve ``host`` and return its addresses after the public-IP check.
+
+    These are the exact addresses requests are bound to, closing the
+        DNS-rebinding window between validation and connect.
+    """
+    try:
+        addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [
+            ipaddress.ip_address(host)
+        ]
+    except ValueError:
+        addresses = _resolve_addresses(host)
+    _assert_public_addresses(addresses, host)
+    return addresses
+
+
+def _assert_public_destination(host: str) -> None:
+    """Resolve ``host`` and reject it if any address is non-public.
+
+    Fails closed when the name cannot be resolved.
+    """
+    _validated_addresses(host)
 
 
 def validate_base_url(base_url: str) -> str:
@@ -113,14 +133,63 @@ def validate_base_url(base_url: str) -> str:
     return f"https://{host}"
 
 
-def _validate_download_url(url: str) -> str:
-    """Validate a provider-supplied download URL against the allowlist."""
+def _validated_download_target(
+    url: str,
+) -> tuple[str, list[ipaddress.IPv4Address | ipaddress.IPv6Address]]:
+    """Validate a provider-supplied download URL; return (host, addresses)."""
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
     if parsed.scheme != "https" or host not in _approved_hosts():
         raise LMSProviderError(f"Refusing download from unapproved URL host '{host}'.")
-    _assert_public_destination(host)
-    return url
+    return host, _validated_addresses(host)
+
+
+def _ip_literal(addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
+    text = str(addr)
+    return f"[{text}]" if ":" in text else text
+
+
+def _rebind_url(url: str, addr: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
+    """Rewrite ``url`` to dial ``addr`` directly, preserving port/path."""
+    parsed = urlparse(url)
+    netloc = _ip_literal(addr)
+    if parsed.port:
+        netloc = f"{netloc}:{parsed.port}"
+    return urlunparse(parsed._replace(netloc=netloc))
+
+
+def _bound_request(
+    client: httpx.Client,
+    method: str,
+    url: str,
+    host: str,
+    addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address],
+    **kwargs: Any,
+) -> httpx.Response:
+    """Send a request bound to a pre-validated IP address.
+
+    The TCP/TLS connection goes to the validated address literal (no
+    second DNS resolution), while the ``Host`` header and TLS SNI still
+    carry the original hostname so certificates verify normally. Tries
+    each validated address in turn on transport errors.
+    """
+    headers = dict(kwargs.pop("headers", None) or {})
+    headers["Host"] = host
+    extensions = dict(kwargs.pop("extensions", None) or {})
+    extensions["sni_hostname"] = host
+    last_exc: httpx.HTTPError | None = None
+    for addr in addresses:
+        try:
+            return client.request(
+                method,
+                _rebind_url(url, addr),
+                headers=headers,
+                extensions=extensions,
+                **kwargs,
+            )
+        except httpx.HTTPError as exc:
+            last_exc = exc
+    raise LMSProviderError(f"Canvas request failed: {last_exc}") from last_exc
 
 
 def _next_page_from_link(link_header: str | None) -> int | None:
@@ -155,9 +224,12 @@ class CanvasAdapter:
     ) -> None:
         self.connection_id = connection_id
         self.base_url = validate_base_url(base_url)
+        # Bind every request to the addresses validated above so DNS
+        # cannot change between validation and connect (rebinding).
+        self._host = (urlparse(self.base_url).hostname or "").lower()
+        self._addresses = _validated_addresses(self._host)
         self._transport = transport
         self._client = httpx.Client(
-            base_url=self.base_url,
             headers={"Authorization": f"Bearer {token}"},
             timeout=_TIMEOUT,
             follow_redirects=False,
@@ -171,10 +243,8 @@ class CanvasAdapter:
         self._client.close()
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
-        try:
-            response = self._client.request(method, f"{_API_PREFIX}{path}", **kwargs)
-        except httpx.HTTPError as exc:
-            raise LMSProviderError(f"Canvas request failed: {exc}") from exc
+        url = f"{self.base_url}{_API_PREFIX}{path}"
+        response = _bound_request(self._client, method, url, self._host, self._addresses, **kwargs)
         if response.status_code in (401, 403):
             raise LMSAuthError(f"Canvas rejected credentials ({response.status_code}).")
         if response.status_code == 404:
@@ -320,20 +390,19 @@ class CanvasAdapter:
         url = self._file_urls.get(file_id)
         if url is None:
             raise LMSNotFoundError(f"Unknown file '{file_id}'; call list_submissions first.")
-        current = _validate_download_url(url)
+        host, addresses = _validated_download_target(url)
+        current_url = url
         # Download without the Authorization header: Canvas file URLs are
         # pre-authenticated and credentials must not leak to redirect
-        # targets. Every hop is re-validated against the host allowlist.
+        # targets. Every hop is re-validated and IP-bound like API calls.
         client = httpx.Client(timeout=_TIMEOUT, follow_redirects=False, transport=self._transport)
         try:
             for _ in range(_MAX_DOWNLOAD_REDIRECTS + 1):
-                try:
-                    response = client.get(current)
-                except httpx.HTTPError as exc:
-                    raise LMSProviderError(f"Canvas file download failed: {exc}") from exc
+                response = _bound_request(client, "GET", current_url, host, addresses)
                 if response.is_redirect:
                     location = response.headers.get("Location", "")
-                    current = _validate_download_url(location)
+                    host, addresses = _validated_download_target(location)
+                    current_url = location
                     continue
                 if response.status_code == 404:
                     raise LMSNotFoundError(f"Canvas file not found: {file_id}")

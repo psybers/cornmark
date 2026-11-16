@@ -160,6 +160,23 @@ class TestRequests:
         assert self_.name == "Ada Instructor"
         assert seen["auth"] == "Bearer secret-token"
 
+    def test_requests_bind_to_validated_ip_preserving_host_and_sni(self) -> None:
+        seen: dict[str, Any] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen["url_host"] = request.url.host
+            seen["host_header"] = request.headers.get("host")
+            seen["sni"] = request.extensions.get("sni_hostname")
+            return httpx.Response(200, json={"id": 1, "name": "X"})
+
+        adapter = make_adapter(handler)
+        adapter.get_self()
+        # TCP goes to the validated IP literal; Host header and TLS SNI
+        # still carry the original hostname.
+        assert seen["url_host"] == PUBLIC_IP
+        assert seen["host_header"] == "canvas.test.edu"
+        assert seen["sni"] == "canvas.test.edu"
+
     @pytest.mark.parametrize(
         ("status", "exc"),
         [
@@ -418,7 +435,7 @@ class TestSubmissionsAndFiles:
                         }
                     ],
                 )
-            if request.url.host == "canvas.test.edu":
+            if request.headers.get("host") == "canvas.test.edu":
                 return httpx.Response(302, headers={"Location": "https://cdn.test.edu/files/9"})
             return httpx.Response(200, content=b"pdf-bytes")
 
