@@ -25,7 +25,22 @@ class Job(models.Model):
     ACTIVE_STATUSES = (Status.PENDING, Status.RUNNING)
     TERMINAL_STATUSES = (Status.SUCCEEDED, Status.FAILED, Status.CANCELLED)
 
-    course = models.ForeignKey("courses.Course", on_delete=models.CASCADE, related_name="jobs")
+    # Null for connection-scoped jobs (e.g. LMS course discovery, P02-03);
+    # course-scoped jobs always set it.
+    course = models.ForeignKey(
+        "courses.Course",
+        on_delete=models.CASCADE,
+        related_name="jobs",
+        null=True,
+        blank=True,
+    )
+    lms_connection = models.ForeignKey(
+        "lms.LmsConnection",
+        on_delete=models.CASCADE,
+        related_name="jobs",
+        null=True,
+        blank=True,
+    )
     # Registered handler key (apps/jobs/registry.py); domain issues
     # (P02-03+) register roster/submission kinds here.
     kind = models.CharField(max_length=64)

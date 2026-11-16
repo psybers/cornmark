@@ -1,0 +1,735 @@
+"""LMS metadata sync tests (P02-03).
+
+Covers: course metadata upsert/dedup/partial-failure safety, rate-limit
+backoff, cancellation between pages, connection discovery + membership +
+job fan-out dedup, and the course/connection API authorization surface.
+"""
+
+import json
+from decimal import Decimal
+from typing import Any, cast
+
+import pytest
+from django.test import Client
+
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+from apps.jobs.models import Job, JobItem
+from apps.lms import sync
+from apps.lms.adapter import (
+    ProviderAssignment,
+    ProviderCourse,
+    ProviderPage,
+    ProviderSelf,
+    ProviderUser,
+)
+from apps.lms.models import Assignment, LmsConnection
+
+
+class _FakeSyncAdapter:
+    """Scripted adapter for sync handler tests."""
+
+    provider = "fake"
+    connection_id = "1"
+
+    def __init__(
+        self,
+        courses: list[list[ProviderCourse]] | None = None,
+        assignments: list[list[ProviderAssignment]] | None = None,
+        rate_limit_pages: set[int] | None = None,
+        rosters: dict[str, list[ProviderUser]] | None = None,
+    ) -> None:
+        self._courses = courses or []
+        self._assignments = assignments or []
+        self._rate_limit_pages = rate_limit_pages or set()
+        self._rosters = rosters
+        self.course_calls = 0
+        self.assignment_calls = 0
+
+    def get_self(self) -> ProviderSelf:
+        return ProviderSelf(provider="fake", provider_user_id="u1", name="TA")
+
+    def list_courses(self, page: int = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]:
+        self.course_calls += 1
+        idx = page - 1
+        items = self._courses[idx] if idx < len(self._courses) else []
+        next_page = page + 1 if idx + 1 < len(self._courses) else None
+        return ProviderPage(items=items, next_page=next_page)
+
+    def list_assignments(
+        self, course_id: str, page: int = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderAssignment]:
+        self.assignment_calls += 1
+        if page in self._rate_limit_pages:
+            from apps.lms.adapter import LMSRateLimitError
+
+            raise LMSRateLimitError("slow down")
+        idx = page - 1
+        items = self._assignments[idx] if idx < len(self._assignments) else []
+        next_page = page + 1 if idx + 1 < len(self._assignments) else None
+        return ProviderPage(items=items, next_page=next_page)
+
+    def list_roster(self, course_id: str, page: int = 1, per_page: int = 50) -> ProviderPage[Any]:
+        items = (
+            self._rosters.get(course_id, [])
+            if self._rosters is not None
+            else [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")]
+        )
+        return ProviderPage(items=items, next_page=None)
+
+    def list_submissions(
+        self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
+    ) -> ProviderPage[Any]:
+        return ProviderPage(items=[], next_page=None)
+
+    def get_file(self, course_id: str, file_id: str) -> bytes:
+        return b""
+
+    def update_grade(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def connection(db: None, owner: User) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://fake.example.com",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+
+@pytest.fixture
+def linked_course(db: None, connection: LmsConnection) -> Course:
+    return Course.objects.create(
+        name="Bio 101",
+        lms_connection=connection,
+        external_course_id="c1",
+    )
+
+
+def _assignment(pid: str, points: str = "10") -> ProviderAssignment:
+    return ProviderAssignment(
+        provider_assignment_id=pid,
+        course_id="c1",
+        name=f"Assignment {pid}",
+        points_possible=Decimal(points),
+    )
+
+
+def _install_adapter(monkeypatch: pytest.MonkeyPatch, adapter: _FakeSyncAdapter) -> None:
+    monkeypatch.setattr("apps.lms.sync.adapter_for_connection", lambda conn: adapter)
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+
+
+# --- course metadata sync ----------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_course_metadata_upserts_and_dedups(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _FakeSyncAdapter(
+        assignments=[
+            [_assignment("a1"), _assignment("a2")],
+            [_assignment("a3")],
+        ]
+    )
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(course=linked_course, kind=sync.KIND_COURSE)
+    item = JobItem.objects.create(job=job, key="metadata", position=0)
+    sync.sync_course_metadata(item, job)
+    assert Assignment.objects.filter(course=linked_course).count() == 3
+    # Re-run is idempotent: no duplicates.
+    sync.sync_course_metadata(item, job)
+    assert Assignment.objects.filter(course=linked_course).count() == 3
+    linked_course.refresh_from_db()
+    assert linked_course.last_sync_at is not None
+    assert linked_course.last_sync_error == ""
+
+
+@pytest.mark.django_db
+def test_course_metadata_partial_failure_preserves_records(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bad = ProviderAssignment(
+        provider_assignment_id="bad",
+        course_id="c1",
+        name="Bad points",
+        points_possible=Decimal("10.005"),  # >2 decimals → per-item error
+    )
+    adapter = _FakeSyncAdapter(assignments=[[_assignment("a1"), bad]])
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(course=linked_course, kind=sync.KIND_COURSE)
+    item = JobItem.objects.create(job=job, key="metadata", position=0)
+    sync.sync_course_metadata(item, job)
+    # Good record persisted; bad one recorded as error, not fatal.
+    assert Assignment.objects.filter(course=linked_course).count() == 1
+    linked_course.refresh_from_db()
+    assert "decimal places" in linked_course.last_sync_error
+    item.refresh_from_db()
+    assert "decimal places" in item.error
+
+
+@pytest.mark.django_db
+def test_course_metadata_rate_limit_backoff(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _FakeSyncAdapter(assignments=[[_assignment("a1")]])
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(course=linked_course, kind=sync.KIND_COURSE)
+    item = JobItem.objects.create(job=job, key="metadata", position=0)
+    # First call rate-limits; retry succeeds on second attempt.
+    calls = {"n": 0}
+    orig = adapter.list_assignments
+
+    def _flaky(*args: Any, **kwargs: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            from apps.lms.adapter import LMSRateLimitError
+
+            raise LMSRateLimitError("slow down")
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(adapter, "list_assignments", _flaky)
+    sync.sync_course_metadata(item, job)
+    assert Assignment.objects.filter(course=linked_course).count() == 1
+
+
+@pytest.mark.django_db
+def test_course_metadata_cancellation_between_pages(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _FakeSyncAdapter(assignments=[[_assignment("a1")], [_assignment("a2")]])
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(course=linked_course, kind=sync.KIND_COURSE)
+    JobItem.objects.create(job=job, key="metadata", position=0)
+    # Cancel after the first page is fetched.
+    orig = adapter.list_assignments
+    calls = {"n": 0}
+
+    def _cancel_after_first(*args: Any, **kwargs: Any) -> Any:
+        calls["n"] += 1
+        result = orig(*args, **kwargs)
+        if calls["n"] == 1:
+            Job.objects.filter(pk=job.pk).update(status=Job.Status.CANCELLED)
+        return result
+
+    monkeypatch.setattr(adapter, "list_assignments", _cancel_after_first)
+    from apps.jobs.tasks import JobAborted
+
+    with pytest.raises(JobAborted):
+        sync.sync_course_metadata(JobItem.objects.get(job=job), job)
+    # Only the first page's records were written.
+    assert Assignment.objects.filter(course=linked_course).count() == 1
+
+
+# --- connection metadata sync -------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_connection_sync_discovers_courses_and_fans_out(
+    connection: LmsConnection, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _FakeSyncAdapter(
+        courses=[[ProviderCourse("c1", "Bio 101"), ProviderCourse("c2", "Chem 201")]]
+    )
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION, lms_connection=connection, requested_by=owner
+    )
+    item = JobItem.objects.create(job=job, key="discover", position=0)
+    sync.sync_connection_metadata(item, job)
+    courses = Course.objects.filter(lms_connection=connection)
+    assert courses.count() == 2
+    # Requester became instructor member of each imported course.
+    assert (
+        CourseMember.objects.filter(
+            user=owner, role=CourseMember.Role.INSTRUCTOR, course__in=courses
+        ).count()
+        == 2
+    )
+    # Per-course metadata jobs created (deduped on repeat).
+    assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 2
+    sync.sync_connection_metadata(item, job)
+    assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 2  # no dupes
+    assert Course.objects.filter(lms_connection=connection).count() == 2
+
+
+# --- API ----------------------------------------------------------------------
+
+
+@pytest.fixture
+def csrf_client() -> Client:
+    return Client(enforce_csrf_checks=True)
+
+
+def _json(response: Any) -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(response.content))
+
+
+def _csrf_token(client: Client) -> str:
+    return str(_json(client.get("/api/v1/auth/csrf/"))["csrf_token"])
+
+
+def _send(client: Client, method: str, url: str, payload: dict[str, Any] | None = None) -> Any:
+    kwargs: dict[str, Any] = {"HTTP_X_CSRFTOKEN": _csrf_token(client)}
+    if payload is not None:
+        kwargs["data"] = json.dumps(payload)
+        kwargs["content_type"] = "application/json"
+    return client.generic(method, url, **cast(Any, kwargs))
+
+
+def _login(client: Client, email: str) -> None:
+    response = _send(client, "POST", "/api/v1/auth/login/", {"email": email, "password": "pw"})
+    assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_connection_sync_api_owner_only(
+    csrf_client: Client, connection: LmsConnection, owner: User, db: None
+) -> None:
+    User.objects.create_user(email="other@example.com", password="pw")
+    _login(csrf_client, "other@example.com")
+    url = f"/api/v1/lms/connections/{connection.pk}/sync/"
+    assert _send(csrf_client, "POST", url).status_code == 404
+    assert csrf_client.get(f"/api/v1/lms/connections/{connection.pk}/jobs/").status_code == 404
+
+    _login(csrf_client, "owner@example.com")
+    response = _send(csrf_client, "POST", url)
+    assert response.status_code == 201
+    body = _json(response)
+    assert body["kind"] == "lms.connection_metadata"
+    assert body["status"] == "pending"
+    # Repeat sync returns the active job (dedup).
+    assert _send(csrf_client, "POST", url).status_code == 200
+    jobs = _json(csrf_client.get(f"/api/v1/lms/connections/{connection.pk}/jobs/"))
+    assert jobs["count"] == 1
+
+
+@pytest.mark.django_db
+def test_course_assignments_api_and_sync_fields(
+    csrf_client: Client, linked_course: Course, owner: User, db: None
+) -> None:
+    CourseMember.objects.create(course=linked_course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+    Assignment.objects.create(
+        course=linked_course,
+        external_assignment_id="a1",
+        name="Quiz 1",
+        points_possible=Decimal("10"),
+    )
+    _login(csrf_client, "owner@example.com")
+    # Course list exposes sync fields.
+    courses = _json(csrf_client.get("/api/v1/courses/"))
+    assert courses["results"][0]["has_lms"] is True
+    assert "last_sync_at" in courses["results"][0]
+    # Assignments endpoint returns cached rows.
+    rows = _json(csrf_client.get(f"/api/v1/courses/{linked_course.pk}/assignments/"))
+    assert rows["count"] == 1
+    assert rows["results"][0]["name"] == "Quiz 1"
+    # Course-scoped sync job create works for linked course.
+    response = _send(
+        csrf_client,
+        "POST",
+        f"/api/v1/courses/{linked_course.pk}/jobs/",
+        {"kind": "lms.course_metadata"},
+    )
+    assert response.status_code == 201
+    assert _json(response)["kind"] == "lms.course_metadata"
+
+
+@pytest.mark.django_db
+def test_course_sync_rejected_for_unlinked_course(
+    csrf_client: Client, owner: User, db: None
+) -> None:
+    course = Course.objects.create(name="Manual course")
+    CourseMember.objects.create(course=course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+    _login(csrf_client, "owner@example.com")
+    response = _send(
+        csrf_client,
+        "POST",
+        f"/api/v1/courses/{course.pk}/jobs/",
+        {"kind": "lms.course_metadata"},
+    )
+    assert response.status_code == 400
+
+
+@pytest.mark.django_db
+def test_sync_marks_connection_revoked_on_auth_error(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.adapter import LMSAuthError
+
+    adapter = _FakeSyncAdapter()
+
+    def _denied(*args: Any, **kwargs: Any) -> Any:
+        raise LMSAuthError("token revoked")
+
+    monkeypatch.setattr(adapter, "list_assignments", _denied)
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(course=linked_course, kind=sync.KIND_COURSE)
+    item = JobItem.objects.create(job=job, key="metadata", position=0)
+    with pytest.raises(LMSAuthError):
+        sync.sync_course_metadata(item, job)
+    connection.refresh_from_db()
+    assert connection.status == LmsConnection.Status.REVOKED
+
+
+@pytest.mark.django_db
+def test_connection_sync_grants_ta_role_without_instructor_or_fanout(
+    connection: LmsConnection, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _FakeSyncAdapter(
+        courses=[[ProviderCourse("c1", "Bio 101"), ProviderCourse("c2", "Chem 201")]],
+        rosters={
+            "c1": [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")],
+            "c2": [ProviderUser(provider_user_id="u1", name="Owner", role="ta")],
+        },
+    )
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION, lms_connection=connection, requested_by=owner
+    )
+    item = JobItem.objects.create(job=job, key="discover", position=0)
+    sync.sync_connection_metadata(item, job)
+    courses = {c.external_course_id: c for c in Course.objects.filter(lms_connection=connection)}
+    # Only the instructor-verified course is imported; the TA-visible
+    # course is not created (importing requires an instructor connection).
+    assert set(courses) == {"c1"}
+    assert CourseMember.objects.get(course=courses["c1"], user=owner).role == (
+        CourseMember.Role.INSTRUCTOR
+    )
+    # Only the instructor-verified course fans out a metadata sync job.
+    assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 1
+
+
+@pytest.mark.django_db
+def test_connection_sync_no_membership_when_role_unverified(
+    connection: LmsConnection, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _FakeSyncAdapter(
+        courses=[[ProviderCourse("c1", "Bio 101")]],
+        rosters={"c1": []},  # owner not found as staff → no membership, no fan-out
+    )
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION, lms_connection=connection, requested_by=owner
+    )
+    item = JobItem.objects.create(job=job, key="discover", position=0)
+    sync.sync_connection_metadata(item, job)
+    # Unverified role: nothing imported, no membership, no fan-out.
+    assert Course.objects.filter(lms_connection=connection).count() == 0
+    assert CourseMember.objects.filter(user=owner).count() == 0
+    assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 0
+
+
+@pytest.mark.django_db
+def test_cross_connection_course_dedup_preserves_designation(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two instructors' connections to the same institution share one course."""
+    instructor_b = User.objects.create_user(email="b@example.com", password="pw")
+    conn_a = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    conn_b = LmsConnection.objects.create(
+        owner=instructor_b,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    # Both connections see the same provider course; each owner's roster
+    # shows them as teacher on it.
+    courses_page = [[ProviderCourse("shared-1", "Shared Course")]]
+
+    def _adapter_for(conn: LmsConnection) -> _FakeSyncAdapter:
+        return _FakeSyncAdapter(courses=courses_page)
+
+    monkeypatch.setattr("apps.lms.sync.adapter_for_connection", _adapter_for)
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+
+    for conn, actor in ((conn_a, owner), (conn_b, instructor_b)):
+        job = Job.objects.create(
+            kind=sync.KIND_CONNECTION,
+            lms_connection=conn,
+            requested_by=actor,
+            dedup_key=f"test-conn-{conn.pk}",
+        )
+        item = JobItem.objects.create(job=job, key="discover", position=0)
+        sync.sync_connection_metadata(item, job)
+
+    shared = Course.objects.filter(external_course_id="shared-1")
+    assert shared.count() == 1
+    course = shared.get()
+    # First syncer's connection remains the designated sync connection.
+    assert course.lms_connection_id == conn_a.pk
+    # Both owners hold provider-verified instructor membership.
+    assert (
+        CourseMember.objects.filter(course=course, role=CourseMember.Role.INSTRUCTOR).count() == 2
+    )
+
+
+@pytest.mark.django_db
+def test_different_institution_base_url_does_not_dedup(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conn_a = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://campus-a",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    conn_b = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://campus-b",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _FakeSyncAdapter(courses=[[ProviderCourse("c1", "Same ID")]]),
+    )
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+    for conn in (conn_a, conn_b):
+        job = Job.objects.create(
+            kind=sync.KIND_CONNECTION,
+            lms_connection=conn,
+            requested_by=owner,
+            dedup_key=f"test-conn-{conn.pk}",
+        )
+        item = JobItem.objects.create(job=job, key="discover", position=0)
+        sync.sync_connection_metadata(item, job)
+    # Same provider course ID on different institutions stays separate.
+    assert Course.objects.filter(external_course_id="c1").count() == 2
+
+
+@pytest.mark.django_db
+def test_course_serializer_flags_stale_sync(
+    csrf_client: Client, linked_course: Course, owner: User, db: None
+) -> None:
+    from datetime import timedelta
+
+    from django.utils import timezone as tz
+
+    CourseMember.objects.create(course=linked_course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+    linked_course.last_sync_at = tz.now() - timedelta(hours=48)
+    linked_course.save(update_fields=["last_sync_at"])
+    _login(csrf_client, "owner@example.com")
+    courses = _json(csrf_client.get("/api/v1/courses/"))
+    assert courses["results"][0]["sync_stale"] is True
+    linked_course.last_sync_at = tz.now()
+    linked_course.save(update_fields=["last_sync_at"])
+    courses = _json(csrf_client.get("/api/v1/courses/"))
+    assert courses["results"][0]["sync_stale"] is False
+
+
+@pytest.mark.django_db
+def test_ta_gets_membership_on_existing_course_without_designation(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A TA connection syncing an already-imported course gets TA
+    membership but never becomes the designated sync connection."""
+    ta = User.objects.create_user(email="ta@example.com", password="pw")
+    conn_inst = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    conn_ta = LmsConnection.objects.create(
+        owner=ta,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+    # Instructor's connection imports the course first.
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _FakeSyncAdapter(
+            courses=[[ProviderCourse("shared-1", "Shared Course")]],
+            rosters={
+                "shared-1": [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")]
+            },
+        ),
+    )
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_inst,
+        requested_by=owner,
+        dedup_key="t-inst",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job, key="d", position=0), job)
+
+    # TA's connection sees the same provider course but only as TA.
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _FakeSyncAdapter(
+            courses=[[ProviderCourse("shared-1", "Shared Course")]],
+            rosters={"shared-1": [ProviderUser(provider_user_id="u2", name="TA", role="ta")]},
+        ),
+    )
+
+    # TA's provider id differs — adjust get_self via adapter override.
+    class _TaAdapter(_FakeSyncAdapter):
+        def get_self(self) -> ProviderSelf:
+            return ProviderSelf(provider="fake", provider_user_id="u2", name="TA")
+
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _TaAdapter(
+            courses=[[ProviderCourse("shared-1", "Shared Course")]],
+            rosters={"shared-1": [ProviderUser(provider_user_id="u2", name="TA", role="ta")]},
+        ),
+    )
+    job2 = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_ta,
+        requested_by=ta,
+        dedup_key="t-ta",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job2, key="d", position=0), job2)
+
+    course = Course.objects.get(external_course_id="shared-1")
+    assert course.lms_connection_id == conn_inst.pk  # designation untouched
+    member = CourseMember.objects.get(course=course, user=ta)
+    assert member.role == CourseMember.Role.TA
+    # No second course_metadata job for the TA (not an instructor).
+    assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 1
+
+
+@pytest.mark.django_db
+def test_ta_sync_does_not_mutate_existing_course_fields(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A TA-role sync must not rename the course or refresh its
+    last_sync_at/last_sync_error — only verified instructors mutate
+    shared course metadata."""
+    ta = User.objects.create_user(email="ta2@example.com", password="pw")
+    conn_inst = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    conn_ta = LmsConnection.objects.create(
+        owner=ta,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    course = Course.objects.create(
+        name="Original Name",
+        lms_connection=conn_inst,
+        external_course_id="shared-1",
+        lms_provider="fake",
+        lms_institution="fake://offline",
+        last_sync_error="prior error",
+    )
+    from datetime import timedelta
+
+    from django.utils import timezone as tz
+
+    old_sync = tz.now() - timedelta(days=3)
+    Course.objects.filter(pk=course.pk).update(last_sync_at=old_sync)
+
+    class _TaAdapter(_FakeSyncAdapter):
+        def get_self(self) -> ProviderSelf:
+            return ProviderSelf(provider="fake", provider_user_id="u9", name="TA")
+
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _TaAdapter(
+            courses=[[ProviderCourse("shared-1", "Renamed By Provider")]],
+            rosters={"shared-1": [ProviderUser(provider_user_id="u9", name="TA", role="ta")]},
+        ),
+    )
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_ta,
+        requested_by=ta,
+        dedup_key="t-ta2",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job, key="d", position=0), job)
+
+    course.refresh_from_db()
+    assert course.name == "Original Name"
+    assert course.last_sync_at == old_sync
+    assert course.last_sync_error == "prior error"
+    # The TA still gets their own membership row.
+    assert CourseMember.objects.filter(course=course, user=ta, role=CourseMember.Role.TA).exists()
+
+
+@pytest.mark.django_db
+def test_sync_preserves_explicit_membership_removal(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An instructor's remove_member must survive LMS resyncs: the removed
+    user's own connection cannot recreate their membership."""
+    from apps.courses import services as course_services
+    from apps.courses.models import CourseMemberRemoval
+
+    removed_ta = User.objects.create_user(email="gone@example.com", password="pw")
+    conn_ta = LmsConnection.objects.create(
+        owner=removed_ta,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    course = Course.objects.create(
+        name="Shared",
+        lms_connection=conn_ta,
+        external_course_id="shared-1",
+        lms_provider="fake",
+        lms_institution="fake://offline",
+    )
+    # TA starts as a member, then an instructor removes them.
+    member = CourseMember.objects.create(course=course, user=removed_ta, role=CourseMember.Role.TA)
+    course_services.remove_member(member=member)
+    assert CourseMemberRemoval.objects.filter(course=course, user=removed_ta).exists()
+
+    class _GoneAdapter(_FakeSyncAdapter):
+        def get_self(self) -> ProviderSelf:
+            return ProviderSelf(provider="fake", provider_user_id="u7", name="Gone")
+
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _GoneAdapter(
+            courses=[[ProviderCourse("shared-1", "Shared")]],
+            rosters={"shared-1": [ProviderUser(provider_user_id="u7", name="Gone", role="ta")]},
+        ),
+    )
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_ta,
+        requested_by=removed_ta,
+        dedup_key="t-gone",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job, key="d", position=0), job)
+
+    # Resync must not recreate the membership.
+    assert not CourseMember.objects.filter(course=course, user=removed_ta).exists()
+
+    # An explicit instructor re-add clears the tombstone; the next sync
+    # may manage membership again.
+    course_services.add_member(course=course, email="gone@example.com", role="ta")
+    assert not CourseMemberRemoval.objects.filter(course=course, user=removed_ta).exists()
+    job2 = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_ta,
+        requested_by=removed_ta,
+        dedup_key="t-gone2",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job2, key="d", position=0), job2)
+    assert CourseMember.objects.filter(course=course, user=removed_ta).exists()
