@@ -39,8 +39,12 @@ COURSES_URL = "/api/v1/courses/"
 
 @pytest.fixture
 def demo_env(tmp_path: Path) -> Iterator[Path]:
-    """Enable demo mode with an isolated private file root."""
-    with override_settings(DEMO_MODE=True, PRIVATE_FILE_ROOT=tmp_path / "private"):
+    """Enable demo mode in a debug configuration with isolated file storage.
+
+    pytest-django forces ``DEBUG=False`` (production posture); the demo
+    commands require it on, so tests opt back in explicitly.
+    """
+    with override_settings(DEMO_MODE=True, DEBUG=True, PRIVATE_FILE_ROOT=tmp_path / "private"):
         yield tmp_path / "private"
 
 
@@ -68,6 +72,16 @@ def test_seed_refuses_without_demo_mode(db: None) -> None:
         call_command("seed_demo")
     with pytest.raises(CommandError, match="Demo mode is disabled"):
         call_command("reset_demo")
+
+
+def test_seed_refuses_in_production(db: None, demo_env: Path) -> None:
+    """Demo mode alone must not unlock seed/reset on a production config."""
+    with override_settings(DEMO_MODE=True, DEBUG=False):
+        with pytest.raises(CommandError, match="DEBUG disabled"):
+            call_command("seed_demo")
+        with pytest.raises(CommandError, match="DEBUG disabled"):
+            call_command("reset_demo")
+    assert not User.objects.exists()
 
 
 def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
