@@ -13,6 +13,8 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 - **P00-04 (#4)** — Compose + Celery smoke: `docker-compose.yml` (db postgres:17-alpine, rabbitmq:3.13-management, web, worker; volumes `pgdata`/`rabbitmq-data`/`private-files`), multi-stage `backend/Dockerfile` (Node/pnpm frontend build → locked `uv sync --frozen --no-dev` → gunicorn + WhiteNoise), Celery app `config/celery.py` (`celery -A config`), harmless `core.smoke` task, `DJANGO_PRIVATE_FILE_ROOT`/`DJANGO_FRONTEND_DIST`/`CELERY_*` settings, same-origin routing (Vite `base=/static/` on build, SPA catch-all excluding `/api/`+`/admin/`, JSON-envelope `handler404` for API misses), `.dockerignore`, `scripts/celery-broker-smoke.sh`. ADR [0013](decisions/0013-reference-deployment-and-routing.md).
 
+- **P00-05 (#5)** — CI + quality commands: `.github/workflows/ci.yml` with jobs `backend` (ruff check/format, strict mypy, pytest against a postgres:17 service, `manage.py check`), `frontend` (tsc, ESLint, Vitest, build), `contract` (regenerates OpenAPI + TS types, fails on drift), `broker-smoke` (real RabbitMQ service; dispatches `core.smoke`, correlates the task id's success line with a 30s bound), `e2e` (Playwright chromium against the Vite dev server). Playwright entry points: `frontend/playwright.config.ts`, `frontend/e2e/smoke.spec.ts` (shell landmarks, deep link, skip link), `pnpm test:e2e`; Vitest excludes `e2e/`. Test prerequisites documented in DEVELOPMENT.md.
+
 ### Verified commands (run 2026-11-15, macOS, uv 0.13.0, Docker)
 
 - `cd backend && uv sync` — resolved and installed locked deps.
@@ -32,10 +34,12 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — clean; build emits assets under `/static/`.
 - Compose stack (P00-04, real run): `.env` from `.env.example` with dev-only secrets → `docker compose up -d --build` → `docker compose exec web python manage.py migrate` + `check` clean → `GET /api/v1/health/` 200, `GET /courses/42/exams` 200 `text/html`, `GET /api/v1/nope/` 404 JSON envelope, `/static/assets/*.js` 200 → `./scripts/celery-broker-smoke.sh` PASS (`core.smoke` succeeded via real RabbitMQ + worker). `docker compose down` after verification.
 - Incidents fixed during verification: `.dockerignore` added after a host `.venv` leaked macOS-absolute shebangs into the Linux image; `CompressedManifestStaticFilesStorage` replaced with `CompressedStaticFilesStorage` so admin renders without collectstatic; Compose `$` interpolation in `.env` secrets documented; Compose now passes `DB_*`/`AMQP_*` credential components that settings percent-encodes into connection URLs (verified with passwords containing `/ ? # @ : & =` — migrate, health, and broker smoke all pass; `down -v` needed once because Postgres only applies `POSTGRES_PASSWORD` on volume init).
+- P00-05 local runs: `cd frontend && pnpm exec playwright install chromium && pnpm test:e2e` — 3 passed (shell landmarks, deep-link SPA render, skip-link focus); `pnpm test`/`typecheck`/`lint`/`build` clean after excluding `e2e/` from Vitest.
 
 ### Not yet done / next
 
-- P00-05 CI, P00-06 docs consolidation, P00-GATE — pending.
+- P00-06 docs consolidation, P00-GATE — pending.
+- CI workflow verified: PR #68 run 43778734518 — all 5 jobs green (backend 46s incl. pytest on postgres service, frontend 32s, contract drift 33s, broker-smoke 33s on real RabbitMQ service, e2e 37s/3 Playwright tests). Historical note: the first run failed because `setup-node`'s `cache: pnpm` ran before pnpm was installed; resolved by running `pnpm/action-setup` first (commit `1404f10`).
 - CSRF bootstrap/login endpoints are Phase 1 (P01-01); the typed client sends cookies but does not yet send `X-CSRFToken` on unsafe requests.
 - `.env` files are not loaded automatically; export variables or use the documented command prefixes. Host-run dev still uses `manage.py runserver` + `pnpm dev`; the Compose stack is the production-style path (ADR 0013).
 - Email login lookup is case-sensitive on the stored lowercase value; login normalization belongs to Phase 1 (P01-01).
