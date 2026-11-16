@@ -61,9 +61,17 @@ class CsrfTokenView(APIView):
 
 
 class LoginRateThrottle(AnonRateThrottle):
-    """Per-IP throttle on login attempts (rate from DRF settings)."""
+    """Per-IP throttle on login attempts (rate from DRF settings).
+
+    ``AnonRateThrottle`` skips authenticated requests, but login is
+    AllowAny — an existing session must not bypass the limit, so the
+    cache key is always the client IP.
+    """
 
     scope = "login"
+
+    def get_cache_key(self, request: Request, view: object) -> str | None:
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
 
 
 class LoginView(APIView):

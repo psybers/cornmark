@@ -182,3 +182,26 @@ def test_inactive_user_cannot_login(csrf_client: Client) -> None:
     User.objects.create_user(email="off@example.com", password="pw", is_active=False)
     response = _login(csrf_client, email="off@example.com", password="pw")
     assert response.status_code == 401
+
+
+@pytest.mark.django_db
+def test_authenticated_login_attempts_are_throttled(
+    csrf_client: Client, user: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An existing session must not bypass the per-IP login throttle."""
+    from django.core.cache import cache
+
+    from apps.accounts.api import LoginRateThrottle
+
+    cache.clear()
+    monkeypatch.setattr(LoginRateThrottle, "THROTTLE_RATES", {"login": "2/min"})
+    try:
+        assert _login(csrf_client).status_code == 200  # session now authenticated
+        # Second attempt while authenticated is still allowed (2/min)...
+        assert _login(csrf_client).status_code == 200
+        # ...but the third exceeds the limit.
+        response = _login(csrf_client)
+        assert response.status_code == 429
+        assert _json(response)["code"] == "throttled"
+    finally:
+        cache.clear()
