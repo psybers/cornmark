@@ -32,6 +32,28 @@ class LMSProviderError(LMSError):
     """Unclassified provider failure."""
 
 
+# Persisted point fields are DecimalField(max_digits=8, decimal_places=2)
+# (ADR 0014). Provider values with more fractional precision must be
+# rejected at import with a per-item error, never silently rounded
+# (ADR 0015).
+MAX_POINT_DECIMAL_PLACES = 2
+
+
+def ensure_point_precision(value: Decimal) -> Decimal:
+    """Return ``value`` if it fits two decimal places, else raise.
+
+    ``Decimal("10.0")`` and ``Decimal("10.00")`` pass; ``Decimal("10.005")``
+    raises ``LMSProviderError`` so the caller can record a per-item
+    rejection instead of corrupting the authoritative score.
+    """
+    exponent = value.as_tuple().exponent
+    if isinstance(exponent, int) and exponent < -MAX_POINT_DECIMAL_PLACES:
+        raise LMSProviderError(
+            f"Provider point value {value} exceeds {MAX_POINT_DECIMAL_PLACES} decimal places."
+        )
+    return value
+
+
 @dataclass(frozen=True)
 class ProviderPage[T]:
     """One page of provider results.

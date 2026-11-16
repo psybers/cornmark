@@ -32,6 +32,8 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0012](0012-api-contract-and-types.md) | API contract conventions and TypeScript type generation | Accepted |
 | [0013](0013-reference-deployment-and-routing.md) | Compose reference stack, Celery entry point, same-origin SPA serving | Accepted |
 | [0014](0014-decimal-point-capacity.md) | Decimal point-field capacity (max_digits=8, decimal_places=2) | Accepted |
+| [0015](0015-upstream-point-precision.md) | Reject upstream point values beyond two decimals | Accepted |
+| [0016](0016-lms-credential-storage.md) | LMS token encryption, host validation, connection lifecycle | Accepted |
 
 ## Pending decisions
 

@@ -262,6 +262,19 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = _env_int("DJANGO_SESSION_COOKIE_AGE", 60 * 60 * 8)
 
+# LMS connections (Phase 2). Fernet key encrypting provider tokens at
+# rest — generate with `uv run python -c "from cryptography.fernet import
+# Fernet; print(Fernet.generate_key().decode())"`. Only needed when a
+# credentialed (Canvas) connection is used; the fake provider needs none.
+LMS_TOKEN_KEY = _env_str("GRADELY_LMS_TOKEN_KEY", "")
+# Comma-separated approved LMS API hosts. A connection's base_url and any
+# file-download URL must resolve to one of these hosts over https.
+LMS_ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get("GRADELY_LMS_ALLOWED_HOSTS", "").split(",")
+    if host.strip()
+]
+
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
 # enabled where live LMS writes are possible.

@@ -16,9 +16,11 @@ class Course(models.Model):
     name = models.CharField(max_length=255)
     # External provider identity and designated sync connection (PLAN.md §3).
     # Null for manually created courses; populated by LMS sync/demo seed.
+    # PROTECT: deleting a connection must never cascade-delete imported
+    # courses and their grading data; the API refuses with 409 instead.
     lms_connection = models.ForeignKey(
         "lms.LmsConnection",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="courses",
         null=True,
         blank=True,
