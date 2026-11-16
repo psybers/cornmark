@@ -50,9 +50,9 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for the full command register, test prerequ
 ## Checks
 
 ```bash
-cd backend  && uv run pytest -q && uv run ruff check . && uv run ruff format --check . \
-             && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .
-cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e
+(cd backend && uv run pytest -q && uv run ruff check . && uv run ruff format --check . \
+  && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .)
+(cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e)
 ./scripts/check-api-drift.sh       # OpenAPI + generated TypeScript drift
 ```
 
