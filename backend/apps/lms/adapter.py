@@ -1,0 +1,150 @@
+"""Typed LMS adapter protocol and normalized data structures.
+
+Every provider (Canvas, the offline fake) returns these normalized records;
+callers never see provider-specific shapes (ARCHITECTURE.md LMS import,
+PLAN.md adapter contract). IDs are provider-scoped strings — external IDs
+are only unique within their provider/institution/course context.
+"""
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+from typing import Protocol
+
+
+class LMSError(Exception):
+    """Base class for typed provider failures."""
+
+
+class LMSAuthError(LMSError):
+    """Credentials rejected or revoked."""
+
+
+class LMSNotFoundError(LMSError):
+    """Requested provider object does not exist."""
+
+
+class LMSRateLimitError(LMSError):
+    """Provider throttled the request; callers should back off/retry."""
+
+
+class LMSProviderError(LMSError):
+    """Unclassified provider failure."""
+
+
+@dataclass(frozen=True)
+class ProviderPage[T]:
+    """One page of provider results.
+
+    ``next_page`` is the 1-based page number to request next, or ``None``
+    when the result set is exhausted.
+    """
+
+    items: list[T]
+    next_page: int | None
+
+
+@dataclass(frozen=True)
+class ProviderUser:
+    """A provider-side user (instructor, TA, or enrolled learner)."""
+
+    provider_user_id: str
+    name: str
+    sis_user_id: str | None = None
+    login_id: str | None = None
+    role: str = "student"
+
+
+@dataclass(frozen=True)
+class ProviderCourse:
+    provider_course_id: str
+    name: str
+    course_code: str | None = None
+
+
+@dataclass(frozen=True)
+class ProviderAssignment:
+    provider_assignment_id: str
+    course_id: str
+    name: str
+    points_possible: Decimal
+    published: bool = True
+
+
+@dataclass(frozen=True)
+class ProviderFile:
+    """Metadata for a downloadable submission attachment."""
+
+    provider_file_id: str
+    filename: str
+    content_type: str
+    size_bytes: int
+    attempt: int
+
+
+@dataclass(frozen=True)
+class ProviderSubmission:
+    provider_submission_id: str
+    course_id: str
+    assignment_id: str
+    user_id: str
+    attempt: int
+    workflow_state: str  # submitted | graded | pending | missing etc.
+    submitted_at: datetime | None
+    score: Decimal | None
+    excused: bool = False
+    files: tuple[ProviderFile, ...] = field(default_factory=tuple)
+
+
+@dataclass(frozen=True)
+class ProviderSelf:
+    provider: str
+    provider_user_id: str
+    name: str
+
+
+class LMSAdapter(Protocol):
+    """The seam every LMS provider implements (PLAN.md adapter contract).
+
+    Adapters are bound to one connection at construction
+    (``connection_id``); every call is implicitly scoped to it. External
+    IDs are only unique within their provider/institution context, so
+    course-scoped resources take an explicit ``course_id`` and
+    assignment-scoped resources take ``course_id`` + ``assignment_id``.
+    """
+
+    provider: str
+    connection_id: str
+
+    def get_self(self) -> ProviderSelf: ...
+
+    def list_courses(self, page: int = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]: ...
+
+    def list_assignments(
+        self, course_id: str, page: int = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderAssignment]: ...
+
+    def list_roster(
+        self, course_id: str, page: int = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderUser]: ...
+
+    def list_submissions(
+        self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderSubmission]: ...
+
+    def get_file(self, course_id: str, file_id: str) -> bytes: ...
+
+    def update_grade(
+        self,
+        course_id: str,
+        assignment_id: str,
+        user_id: str,
+        grade: Decimal,
+        comment: str | None = None,
+    ) -> None:
+        """Record/send a total-grade update.
+
+        Implementations must never perform live writes in demo mode; the
+        fake adapter records payloads for inspection instead.
+        """
+        ...

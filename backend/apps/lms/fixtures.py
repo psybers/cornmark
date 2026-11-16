@@ -1,0 +1,352 @@
+"""Deterministic fake-LMS fixture dataset (P01-03).
+
+Everything here is synthetic: provider ``"fake"`` identities, courses,
+assignments, roster learners, and submissions. Learner records are
+provider-side data only - they never become application login users
+(PLAN.md). Login identities for the demo are declared separately in
+``LOGIN_IDENTITIES`` for the seed command (P01-04) to consume.
+
+Scenario coverage required by PLAN.md Phase 1:
+- a normal multi-page PDF submission,
+- a missing submission (enrolled learner, no submission record),
+- a submission with two PDF files,
+- a replacement attempt (attempt 2 supersedes attempt 1),
+- a graded zero score,
+- import-error fixture *specifications* for scenarios whose import
+  schemas arrive in Phase 2 (unsupported type, encrypted PDF, oversized).
+"""
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from apps.lms.adapter import (
+    ProviderAssignment,
+    ProviderCourse,
+    ProviderFile,
+    ProviderSubmission,
+    ProviderUser,
+)
+from apps.lms.pdf_fixtures import PdfPage, build_pdf
+
+PROVIDER = "fake"
+
+# Stable external IDs keep fixture identity reproducible across resets.
+COURSE_ID = "fake-course-bio101"
+ASSIGNMENT_ID = "fake-assignment-exam1"
+
+# Second course deliberately reuses ASSIGNMENT_ID as its external ID: provider
+# IDs are not globally unique, so calls must be scoped by course (PLAN.md).
+COURSE2_ID = "fake-course-bio202"
+
+INSTRUCTOR_PROVIDER_ID = "fake-user-instructor"
+TA_PROVIDER_ID = "fake-user-ta"
+
+
+# Login identities the demo seed creates as Django users. Passwords are
+# set by the seed command, not stored here.
+@dataclass(frozen=True)
+class LoginIdentity:
+    email: str
+    first_name: str
+    last_name: str
+    role: str  # "instructor" | "ta" - becomes CourseMember.role at seed time
+
+
+LOGIN_IDENTITIES: tuple[LoginIdentity, ...] = (
+    LoginIdentity("instructor@demo.gradely.test", "Ada", "Instructor", "instructor"),
+    LoginIdentity("ta@demo.gradely.test", "Terry", "Assistant", "ta"),
+)
+
+# Provider-side staff identities (what the fake LMS reports for its users).
+STAFF_PROVIDER_USERS: tuple[ProviderUser, ...] = (
+    ProviderUser(
+        provider_user_id=INSTRUCTOR_PROVIDER_ID,
+        name="Ada Instructor",
+        sis_user_id="W0000001",
+        login_id="instructor@demo.gradely.test",
+        role="teacher",
+    ),
+    ProviderUser(
+        provider_user_id=TA_PROVIDER_ID,
+        name="Terry Assistant",
+        sis_user_id="W0000002",
+        login_id="ta@demo.gradely.test",
+        role="ta",
+    ),
+)
+
+# Enrolled learners - provider records only; never login users.
+ROSTER: tuple[ProviderUser, ...] = (
+    ProviderUser(
+        provider_user_id="fake-student-001",
+        name="Blake Student",
+        sis_user_id="S0001001",
+        role="student",
+    ),
+    ProviderUser(
+        provider_user_id="fake-student-002",
+        name="Casey Learner",
+        sis_user_id="S0001002",
+        role="student",
+    ),
+    ProviderUser(
+        provider_user_id="fake-student-003",
+        name="Drew Missing",
+        sis_user_id="S0001003",
+        role="student",
+    ),
+    ProviderUser(
+        provider_user_id="fake-student-004",
+        name="Emery Zero",
+        sis_user_id="S0001004",
+        role="student",
+    ),
+    ProviderUser(
+        provider_user_id="fake-student-005",
+        name="Frank Files",
+        sis_user_id="S0001005",
+        role="student",
+    ),
+    ProviderUser(
+        provider_user_id="fake-student-006",
+        name="Gray Retry",
+        sis_user_id="S0001006",
+        role="student",
+    ),
+)
+
+COURSES: tuple[ProviderCourse, ...] = (
+    ProviderCourse(
+        provider_course_id=COURSE_ID,
+        name="Biology 101 - Cells and Genetics",
+        course_code="BIOL-101",
+    ),
+    ProviderCourse(
+        provider_course_id=COURSE2_ID,
+        name="Biology 202 - Molecular Biology",
+        course_code="BIOL-202",
+    ),
+)
+
+ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
+    ProviderAssignment(
+        provider_assignment_id=ASSIGNMENT_ID,
+        course_id=COURSE_ID,
+        name="Exam 1 - Written",
+        points_possible=Decimal("100.0"),
+    ),
+    # Same external assignment ID as course 1's - only unique per course.
+    ProviderAssignment(
+        provider_assignment_id=ASSIGNMENT_ID,
+        course_id=COURSE2_ID,
+        name="Midterm - Written",
+        points_possible=Decimal("120.0"),
+    ),
+)
+
+_SUBMITTED = datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
+
+# PDF fixture bytes are generated deterministically at import time.
+EXAM_PDF_3PAGE = build_pdf(
+    [
+        PdfPage("Synthetic Exam - Page 1", ("Fixture content only.", "No real student data.")),
+        PdfPage("Synthetic Exam - Page 2", ("Second page of the fixture packet.",)),
+        PdfPage("Synthetic Exam - Page 3", ("Third page of the fixture packet.",)),
+    ]
+)
+WORK_PDF_A = build_pdf(
+    [PdfPage("Student Work - Part A", ("First file of a two-file submission.",))]
+)
+WORK_PDF_B = build_pdf(
+    [
+        PdfPage("Student Work - Part B", ("Second file of a two-file submission.",)),
+        PdfPage("Student Work - Part B (continued)", ("Continuation page.",)),
+    ]
+)
+RETRY_PDF_V1 = build_pdf([PdfPage("First Attempt", ("Superseded attempt.",))])
+RETRY_PDF_V2 = build_pdf(
+    [
+        PdfPage("Replacement Attempt", ("Current attempt after resubmission.",)),
+        PdfPage("Replacement Attempt - page 2", ("Additional work.",)),
+    ]
+)
+ZERO_SCORE_PDF = build_pdf([PdfPage("Attempted Exam", ("Submitted but scored zero.",))])
+
+PDF_FILES: dict[str, bytes] = {
+    "file-exam-scan-001": EXAM_PDF_3PAGE,
+    "file-work-a": WORK_PDF_A,
+    "file-work-b": WORK_PDF_B,
+    "file-retry-v1": RETRY_PDF_V1,
+    "file-retry-v2": RETRY_PDF_V2,
+    "file-zero-score": ZERO_SCORE_PDF,
+    "file-course2-scan": WORK_PDF_A,
+}
+
+SUBMISSIONS: tuple[ProviderSubmission, ...] = (
+    # Normal multi-page PDF submission, ungraded.
+    ProviderSubmission(
+        provider_submission_id="fake-sub-001",
+        course_id=COURSE_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-001",
+        attempt=1,
+        workflow_state="submitted",
+        submitted_at=_SUBMITTED,
+        score=None,
+        files=(
+            ProviderFile(
+                provider_file_id="file-exam-scan-001",
+                filename="exam-scan.pdf",
+                content_type="application/pdf",
+                size_bytes=len(EXAM_PDF_3PAGE),
+                attempt=1,
+            ),
+        ),
+    ),
+    # Graded zero score - distinct from missing/excused.
+    ProviderSubmission(
+        provider_submission_id="fake-sub-002",
+        course_id=COURSE_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-004",
+        attempt=1,
+        workflow_state="graded",
+        submitted_at=_SUBMITTED,
+        score=Decimal("0.0"),
+        files=(
+            ProviderFile(
+                provider_file_id="file-zero-score",
+                filename="exam-scan.pdf",
+                content_type="application/pdf",
+                size_bytes=len(ZERO_SCORE_PDF),
+                attempt=1,
+            ),
+        ),
+    ),
+    # Two PDF files on one submission.
+    ProviderSubmission(
+        provider_submission_id="fake-sub-003",
+        course_id=COURSE_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-005",
+        attempt=1,
+        workflow_state="submitted",
+        submitted_at=_SUBMITTED,
+        score=None,
+        files=(
+            ProviderFile(
+                provider_file_id="file-work-a",
+                filename="work-part-a.pdf",
+                content_type="application/pdf",
+                size_bytes=len(WORK_PDF_A),
+                attempt=1,
+            ),
+            ProviderFile(
+                provider_file_id="file-work-b",
+                filename="work-part-b.pdf",
+                content_type="application/pdf",
+                size_bytes=len(WORK_PDF_B),
+                attempt=1,
+            ),
+        ),
+    ),
+    # Replacement attempt: attempt 1 superseded by attempt 2.
+    ProviderSubmission(
+        provider_submission_id="fake-sub-004a",
+        course_id=COURSE_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-006",
+        attempt=1,
+        workflow_state="submitted",
+        submitted_at=_SUBMITTED,
+        score=None,
+        files=(
+            ProviderFile(
+                provider_file_id="file-retry-v1",
+                filename="exam-attempt-1.pdf",
+                content_type="application/pdf",
+                size_bytes=len(RETRY_PDF_V1),
+                attempt=1,
+            ),
+        ),
+    ),
+    ProviderSubmission(
+        provider_submission_id="fake-sub-004b",
+        course_id=COURSE_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-006",
+        attempt=2,
+        workflow_state="submitted",
+        submitted_at=datetime(2026, 1, 16, 9, 30, tzinfo=UTC),
+        score=None,
+        files=(
+            ProviderFile(
+                provider_file_id="file-retry-v2",
+                filename="exam-attempt-2.pdf",
+                content_type="application/pdf",
+                size_bytes=len(RETRY_PDF_V2),
+                attempt=2,
+            ),
+        ),
+    ),
+    # fake-student-002 has a pending (unsubmitted) placeholder; -003 has no
+    # submission record at all (missing submission fixture).
+    ProviderSubmission(
+        provider_submission_id="fake-sub-005",
+        course_id=COURSE_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-002",
+        attempt=1,
+        workflow_state="pending",
+        submitted_at=None,
+        score=None,
+    ),
+    # Course 2 submission reusing the same external assignment ID - resolves
+    # only when calls are scoped by course_id.
+    ProviderSubmission(
+        provider_submission_id="fake-sub-101",
+        course_id=COURSE2_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-001",
+        attempt=1,
+        workflow_state="submitted",
+        submitted_at=_SUBMITTED,
+        score=None,
+        files=(
+            ProviderFile(
+                provider_file_id="file-course2-scan",
+                filename="midterm-scan.pdf",
+                content_type="application/pdf",
+                size_bytes=len(WORK_PDF_A),
+                attempt=1,
+            ),
+        ),
+    ),
+)
+
+# Import-error fixture *specifications*. Phase 2's import pipeline defines
+# the schemas these scenarios exercise; they are declared here so the fake
+# adapter and demo data stay aligned with them.
+IMPORT_ERROR_FIXTURES: tuple[dict[str, str], ...] = (
+    {
+        "key": "unsupported-file-type",
+        "description": (
+            "Submission attachment is not a PDF (e.g. image/zip); "
+            "import must reject with a clear error."
+        ),
+        "expected_outcome": "rejected_with_error",
+    },
+    {
+        "key": "encrypted-pdf",
+        "description": "PDF requires a password; processing must fail safely and remain retryable.",
+        "expected_outcome": "rejected_with_error",
+    },
+    {
+        "key": "oversized-file",
+        "description": (
+            "Attachment exceeds configured file/page limits; rejected before processing."
+        ),
+        "expected_outcome": "rejected_with_error",
+    },
+)
