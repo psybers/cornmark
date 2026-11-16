@@ -48,3 +48,67 @@ describe("api client", () => {
     expect(apiError.message).toContain("credentials");
   });
 });
+
+describe("CSRF handling", () => {
+  function jsonResponse(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  async function freshClient() {
+    vi.resetModules();
+    return import("./client");
+  }
+
+  it("login fetches the CSRF token once, then posts with X-CSRFToken", async () => {
+    const { login } = await freshClient();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({ csrf_token: "csrf-123" }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ id: "1", email: "a@b.com", first_name: "", last_name: "", is_superuser: false }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await login("a@b.com", "pw");
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/auth/csrf/");
+    const [, loginInit] = fetchMock.mock.calls[1];
+    expect(loginInit.headers).toMatchObject({ "X-CSRFToken": "csrf-123" });
+    expect(JSON.parse(String(loginInit.body))).toEqual({ email: "a@b.com", password: "pw" });
+  });
+
+  it("GET requests do not fetch a CSRF token", async () => {
+    const { getHealth } = await freshClient();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: "ok" }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await getHealth();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/v1/health/");
+  });
+
+  it("retries once with a fresh token after a csrf_failed response", async () => {
+    const { login } = await freshClient();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ csrf_token: "stale" }))
+      .mockResolvedValueOnce(
+        jsonResponse({ code: "csrf_failed", detail: "CSRF verification failed.", request_id: "r1" }, 403),
+      )
+      .mockResolvedValueOnce(jsonResponse({ csrf_token: "fresh" }))
+      .mockResolvedValueOnce(
+        jsonResponse({ id: "1", email: "a@b.com", first_name: "", last_name: "", is_superuser: false }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await login("a@b.com", "pw");
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[3][1].headers).toMatchObject({ "X-CSRFToken": "fresh" });
+  });
+});

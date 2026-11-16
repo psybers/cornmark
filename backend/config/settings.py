@@ -46,6 +46,17 @@ def _env_int(name: str, default: int) -> int:
     return int(raw.strip())
 
 
+def _env_str(name: str, default: str) -> str:
+    """Return a string environment variable.
+
+    Unset or blank values fall back to `default`.
+    """
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    return raw.strip()
+
+
 DEBUG = _env_flag("DJANGO_DEBUG")
 
 ALLOWED_HOSTS = [
@@ -219,9 +230,16 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     "EXCEPTION_HANDLER": "config.exceptions.exception_handler",
+    # Login throttling: attempts per minute per IP (see .env.example).
+    "DEFAULT_THROTTLE_RATES": {
+        "login": _env_str("DJANGO_LOGIN_THROTTLE_RATE", "10/min"),
+    },
     # Decimal points serialize as strings in JSON (PLAN.md API contract).
     "COERCE_DECIMAL_TO_STRING": True,
 }
+
+# API CSRF failures return the JSON error envelope, not Django's HTML page.
+CSRF_FAILURE_VIEW = "config.views.csrf_failure"
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Gradely API",

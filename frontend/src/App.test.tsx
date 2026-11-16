@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import { EmptyState, ErrorState, LoadingState } from "./components/states";
@@ -12,6 +12,27 @@ function renderAt(path: string) {
     </MemoryRouter>,
   );
 }
+
+beforeEach(() => {
+  // AccountMenu probes /api/v1/auth/me/; unauthenticated by default.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          code: "unauthenticated",
+          detail: "Authentication credentials were not provided.",
+          request_id: "test",
+        }),
+        { status: 401, headers: { "Content-Type": "application/json" } },
+      ),
+    ),
+  );
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("AppShell", () => {
   it("renders the shell with primary navigation and home content", () => {

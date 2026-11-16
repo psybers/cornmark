@@ -10,6 +10,7 @@ from typing import Any
 from django.conf import settings
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.views import defaults
+from django.views.csrf import csrf_failure as django_csrf_failure
 from django.views.decorators.http import require_GET
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
@@ -66,3 +67,22 @@ def handler404(request: HttpRequest, exception: Exception) -> HttpResponse:
             status=404,
         )
     return defaults.page_not_found(request, exception)
+
+
+def csrf_failure(request: HttpRequest, reason: str = "") -> HttpResponse:
+    """Return the JSON error envelope for CSRF failures on API paths.
+
+    Django's CsrfViewMiddleware rejects unsafe requests before DRF runs,
+    so without this hook API clients would get Django's HTML 403 instead of
+    the documented error envelope. Non-API paths keep the default page.
+    """
+    if request.path == "/api" or request.path.startswith("/api/"):
+        return JsonResponse(
+            {
+                "code": "csrf_failed",
+                "detail": "CSRF verification failed.",
+                "request_id": getattr(request, "id", ""),
+            },
+            status=403,
+        )
+    return django_csrf_failure(request)
