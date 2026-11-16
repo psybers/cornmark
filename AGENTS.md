@@ -1,6 +1,6 @@
 # Gradely agent instructions
 
-These repository instructions apply to Codex, Devin, GitHub Copilot, and other coding agents. This is a pre-implementation repository; do not assume application code, scripts, commands, or services already exist.
+These repository instructions apply to Codex, Devin, GitHub Copilot, and other coding agents. Phase 0 foundation code exists (`backend/`, `frontend/`, `contracts/`, `docker-compose.yml`); do not assume later-phase modules, commands, or services exist — check `docs/PROGRESS.md` and the tree first.
 
 ## Start here
 

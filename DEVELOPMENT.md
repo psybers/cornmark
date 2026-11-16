@@ -4,13 +4,13 @@
 
 This is the contributor setup and change-workflow guide. [PLAN.md](PLAN.md) controls scope and phase gates; [ARCHITECTURE.md](ARCHITECTURE.md) explains design; [TESTING.md](TESTING.md) defines verification; [AGENTS.md](AGENTS.md) gives coding-agent instructions.
 
-The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, and the Docker Compose reference stack (ADR 0013) exist and are verified locally through Phase 0 issue P00-04. Remaining Phase 0 work is CI, consolidated docs, and the phase gate. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
+The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through Phase 0 issue P00-05. Remaining Phase 0 work is docs consolidation (P00-06) and the phase gate. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
 
 ## Toolchain and setup requirements
 
 Use the plan's tools: Python with uv, Node with pnpm for frontend work, PostgreSQL, Celery with RabbitMQ, and Docker Compose. Select compatible runtime/dependency versions in Phase 0, record them, and commit Python/frontend lockfiles. The production application is Django plus Celery workers, RabbitMQ, and built frontend assets, not a Node application server.
 
-Phase 0 must establish this reproducible setup sequence:
+The reproducible setup sequence established during Phase 0:
 
 1. Install the recorded runtimes/package managers and Docker Compose.
 2. Install backend/frontend dependencies from committed lockfiles.
@@ -62,7 +62,7 @@ Read configured project files and CI before running a command. Do not invent a p
 
 ## Configuration and secrets
 
-Create `.env.example` and document actual variable names, required/optional status, safe defaults, and development/production differences. The plan requires configuration for database access, Django secret key, hosts, CSRF trusted origins, app origin, TLS/proxy/cookie behavior, LMS token encryption key, approved LMS hosts, private file root, file/page limits, RabbitMQ credentials/connection, worker routing/concurrency/time limits, and demo mode. Numerical limits and session/throttle settings remain to be selected.
+`.env.example` documents actual variable names, required/optional status, and safe defaults (see the file for the full list). `.env` is not loaded automatically by host-run commands: export it with `set -a; . .env; set +a` before `manage.py`/`uv run`/`pnpm` commands, or rely on the documented defaults (`DJANGO_DEBUG=1` supplies a dev-only secret key; `DATABASE_URL` defaults to the local dev database). Docker Compose loads `.env` itself for interpolation. The plan additionally requires later-phase configuration for LMS token encryption key, approved LMS hosts, file/page limits, worker routing/concurrency/time limits, and demo mode; numerical limits and session/throttle settings remain to be selected.
 
 Keep local environment files ignored. Do not put secrets into frontend-prefixed/public variables, generated schema examples, test output, CI artifacts, or logs. Session identifiers, LMS tokens, credential-bearing URLs, identity OCR, PDFs, and comments must not leak through diagnostic output. Document encryption-key rotation and credential reconnect procedures before release.
 
