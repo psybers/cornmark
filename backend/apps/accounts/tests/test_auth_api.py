@@ -1,0 +1,184 @@
+"""Authentication API tests: CSRF bootstrap, login/logout/me, sessions."""
+
+import json
+from datetime import timedelta
+from typing import Any, cast
+
+import pytest
+from django.contrib.auth.hashers import identify_hasher
+from django.contrib.sessions.models import Session
+from django.test import Client
+from django.utils import timezone
+
+from apps.accounts.models import User
+
+LOGIN_URL = "/api/v1/auth/login/"
+LOGOUT_URL = "/api/v1/auth/logout/"
+ME_URL = "/api/v1/auth/me/"
+CSRF_URL = "/api/v1/auth/csrf/"
+
+
+@pytest.fixture
+def user(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="correct-horse")
+
+
+@pytest.fixture
+def csrf_client() -> Client:
+    """Client that enforces CSRF like a real browser."""
+    return Client(enforce_csrf_checks=True)
+
+
+def _json(response: Any) -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(response.content))
+
+
+def _csrf_token(client: Client) -> str:
+    response = client.get(CSRF_URL)
+    assert response.status_code == 200
+    assert "csrftoken" in response.cookies
+    return str(_json(response)["csrf_token"])
+
+
+def _post_json(
+    client: Client, url: str, payload: dict[str, str], csrf_token: str | None = None
+) -> Any:
+    kwargs: dict[str, Any] = {"HTTP_X_CSRFTOKEN": csrf_token} if csrf_token else {}
+    return client.post(
+        url,
+        data=json.dumps(payload),
+        content_type="application/json",
+        **cast(Any, kwargs),
+    )
+
+
+def _login(
+    client: Client, email: str = "instructor@example.com", password: str = "correct-horse"
+) -> Any:
+    return _post_json(
+        client,
+        LOGIN_URL,
+        {"email": email, "password": password},
+        csrf_token=_csrf_token(client),
+    )
+
+
+def test_csrf_bootstrap_sets_cookie_and_returns_token(csrf_client: Client) -> None:
+    response = csrf_client.get(CSRF_URL)
+    assert response.status_code == 200
+    assert _json(response)["csrf_token"]
+    assert "csrftoken" in response.cookies
+
+
+@pytest.mark.django_db
+def test_login_success_sets_session_and_returns_user(csrf_client: Client, user: User) -> None:
+    response = _login(csrf_client)
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["email"] == "instructor@example.com"
+    assert body["id"] == str(user.pk)
+    assert "sessionid" in response.cookies
+    # Session identifiers must never appear in response bodies.
+    assert response.cookies["sessionid"].value not in str(body)
+
+    me = csrf_client.get(ME_URL)
+    assert me.status_code == 200
+    assert _json(me)["email"] == "instructor@example.com"
+
+
+@pytest.mark.django_db
+def test_login_normalizes_email_case(csrf_client: Client, user: User) -> None:
+    response = _login(csrf_client, email="  INSTRUCTOR@Example.COM ")
+    assert response.status_code == 200
+
+
+@pytest.mark.django_db
+def test_login_wrong_password_is_401_envelope(csrf_client: Client, user: User) -> None:
+    response = _login(csrf_client, password="wrong")
+    assert response.status_code == 401
+    assert _json(response)["code"] == "authentication_failed"
+
+
+@pytest.mark.django_db
+def test_login_without_csrf_token_is_rejected(csrf_client: Client, user: User) -> None:
+    csrf_client.get(CSRF_URL)  # cookie present, but no token header sent
+    response = _post_json(
+        csrf_client, LOGIN_URL, {"email": "instructor@example.com", "password": "correct-horse"}
+    )
+    assert response.status_code == 403
+    assert _json(response)["code"] == "csrf_failed"
+
+
+@pytest.mark.django_db
+def test_login_with_invalid_csrf_token_is_rejected(csrf_client: Client, user: User) -> None:
+    csrf_client.get(CSRF_URL)
+    response = _post_json(
+        csrf_client,
+        LOGIN_URL,
+        {"email": "instructor@example.com", "password": "correct-horse"},
+        csrf_token="bogus-token",
+    )
+    assert response.status_code == 403
+    assert _json(response)["code"] == "csrf_failed"
+
+
+@pytest.mark.django_db
+def test_me_requires_authentication() -> None:
+    response = Client().get(ME_URL)
+    assert response.status_code == 401
+    assert _json(response)["code"] == "unauthenticated"
+
+
+@pytest.mark.django_db
+def test_logout_revokes_session(csrf_client: Client, user: User) -> None:
+    assert _login(csrf_client).status_code == 200
+    token = _csrf_token(csrf_client)
+    response = csrf_client.post(LOGOUT_URL, HTTP_X_CSRFTOKEN=token)
+    assert response.status_code == 204
+    assert csrf_client.get(ME_URL).status_code == 401
+
+
+@pytest.mark.django_db
+def test_expired_session_fails(csrf_client: Client, user: User) -> None:
+    assert _login(csrf_client).status_code == 200
+    session_key = csrf_client.cookies["sessionid"].value
+    session = Session.objects.get(session_key=session_key)
+    session.expire_date = timezone.now() - timedelta(seconds=1)
+    session.save()
+    assert csrf_client.get(ME_URL).status_code == 401
+
+
+@pytest.mark.django_db
+def test_login_is_throttled(db: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    from django.core.cache import cache
+
+    from apps.accounts.api import LoginRateThrottle
+
+    User.objects.create_user(email="t@example.com", password="pw")
+    client = Client(enforce_csrf_checks=False)
+    cache.clear()  # earlier tests' login attempts share the throttle history
+    # THROTTLE_RATES is bound at class definition, so patch it directly.
+    monkeypatch.setattr(LoginRateThrottle, "THROTTLE_RATES", {"login": "2/min"})
+    try:
+        for _ in range(2):
+            response = client.post(LOGIN_URL, {"email": "t@example.com", "password": "bad"})
+            assert response.status_code == 401
+        response = client.post(LOGIN_URL, {"email": "t@example.com", "password": "bad"})
+        assert response.status_code == 429
+        assert _json(response)["code"] == "throttled"
+    finally:
+        cache.clear()
+
+
+@pytest.mark.django_db
+def test_passwords_use_argon2id(user: User) -> None:
+    assert user.password is not None
+    algorithm = identify_hasher(user.password).algorithm
+    assert algorithm is not None and algorithm.startswith("argon2")
+
+
+@pytest.mark.django_db
+def test_inactive_user_cannot_login(csrf_client: Client) -> None:
+    User.objects.create_user(email="off@example.com", password="pw", is_active=False)
+    response = _login(csrf_client, email="off@example.com", password="pw")
+    assert response.status_code == 401

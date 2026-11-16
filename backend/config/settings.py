@@ -219,9 +219,16 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     "EXCEPTION_HANDLER": "config.exceptions.exception_handler",
+    # Login throttling: attempts per minute per IP (see .env.example).
+    "DEFAULT_THROTTLE_RATES": {
+        "login": os.environ.get("DJANGO_LOGIN_THROTTLE_RATE", "10/min"),
+    },
     # Decimal points serialize as strings in JSON (PLAN.md API contract).
     "COERCE_DECIMAL_TO_STRING": True,
 }
+
+# API CSRF failures return the JSON error envelope, not Django's HTML page.
+CSRF_FAILURE_VIEW = "config.views.csrf_failure"
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Gradely API",

@@ -2,7 +2,7 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
-## Phase 0 — Repository and reproducible tooling (gate verification in progress)
+## Phase 0 — Repository and reproducible tooling (complete — gate passed, issue #7 closed via PR #70)
 
 ### Completed
 
@@ -51,11 +51,30 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Secrets/generated-data audit: `git ls-files` shows only `.env.example` among env/private/generated patterns; no `.env`, `private-files/`, `node_modules/`, `.venv`, `dist/`, or Playwright output is tracked.
 - Backend suite on the gate branch: `uv run pytest -q` — 31 passed; `ruff check`/`ruff format --check` clean; strict `mypy` clean.
 
+### Phase 0 — not yet done / next
+
+- P00-GATE — passed; issue #7 closed after PR #70 merged. Phase 0 complete.
+- P01-01 (#8) implemented on branch `p01-01-auth`; remaining Phase 1 work: course membership/authorization model, instructor/TA restrictions, demo seed/reset commands and fake LMS fixtures (P01-02+).
+- CI workflow verified: PR #68 run 43778734518 — all 5 jobs green (backend 46s incl. pytest on postgres service, frontend 32s, contract drift 33s, broker-smoke 33s on real RabbitMQ service, e2e 37s/3 Playwright tests). Historical note: the first run failed because `setup-node`'s `cache: pnpm` ran before pnpm was installed; resolved by running `pnpm/action-setup` first (commit `1404f10`).
+- CSRF bootstrap/login/logout/me endpoints landed in P01-01 (Phase 1 section below); the typed client sends `X-CSRFToken` on unsafe requests.
+- `.env` files are not loaded automatically; export variables or use the documented command prefixes. Host-run dev still uses `manage.py runserver` + `pnpm dev`; the Compose stack is the production-style path (ADR 0013).
+- Email login lookup is now normalized (strip + lowercase) in P01-01.
+- `LoadingState`/`ErrorState` remain available for feature flows; the typed client is consumed by the login page and account menu.
+
+## Phase 1 — Authentication, course authorization, and offline fixtures (in progress)
+
+### Completed
+
+- **P01-01 (#8)** — Authentication and sessions (ADR 0003): `/api/v1/auth/` endpoints — `GET csrf/` bootstrap (cookie + token), `POST login/` (email normalized, Argon2id hashing, per-IP throttle `DJANGO_LOGIN_THROTTLE_RATE` default `10/min` → 429 `throttled`), `POST logout/` (session flush → revocation), `GET me/`. Explicit `SessionAuthentication.enforce_csrf` on the unauthenticated login endpoint (DRF exempts APIViews from CsrfViewMiddleware); `CSRF_FAILURE_VIEW` returns the JSON `csrf_failed` envelope for API paths. Current-user serializer emits opaque string IDs. Typed client caches the CSRF token, sends `X-CSRFToken` on unsafe requests, retries once on `csrf_failed`, and refetches after login (Django rotates the token on session-key cycle — verified live). React: `/login` page (accessible form, API error display) and `AccountMenu` in the shell (user display + logout, log-in link when unauthenticated). Session lifetime `DJANGO_SESSION_COOKIE_AGE` (8h default) and throttle rate recorded in `.env.example`/DEVELOPMENT.md; superadmin bootstrap and `changepassword` reset handoff documented.
+
+### Verified commands (run 2026-11-16, macOS)
+
+- `cd backend && uv run pytest -q` — 43 passed (14 new auth tests: CSRF bootstrap, login success/normalization/401, CSRF rejection on login, logout revocation, expired session, throttle 429, Argon2id, inactive user).
+- `uv run ruff check .` / `ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (31 files).
+- `manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` — 0 errors; `pnpm api:types` regenerated `schema.d.ts` (drift check passes once artifacts are committed).
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test` (12 passed: CSRF token fetch/header, csrf_failed retry, login page success/error) `&& pnpm build && pnpm test:e2e` (3 Playwright tests pass).
+- Live smoke (`runserver` + curl, dev DB): `GET auth/csrf/` → token+cookie; login without token → 403 `csrf_failed` envelope; login with token (mixed-case email) → 200 user JSON; `GET auth/me/` → 200; logout with the **pre-login** token → 403 (Django rotates CSRF on login — confirmed); fresh token → logout 204; `me/` → 401 `unauthenticated`.
+
 ### Not yet done / next
 
-- P00-GATE — verification executed and evidence recorded above; awaiting review/merge of the gate PR before the issue is closed. P00-06 (#6) merged via PR #69. Next phase: P01-01 (authentication, course authorization, offline fixtures) once the gate is accepted.
-- CI workflow verified: PR #68 run 43778734518 — all 5 jobs green (backend 46s incl. pytest on postgres service, frontend 32s, contract drift 33s, broker-smoke 33s on real RabbitMQ service, e2e 37s/3 Playwright tests). Historical note: the first run failed because `setup-node`'s `cache: pnpm` ran before pnpm was installed; resolved by running `pnpm/action-setup` first (commit `1404f10`).
-- CSRF bootstrap/login endpoints are Phase 1 (P01-01); the typed client sends cookies but does not yet send `X-CSRFToken` on unsafe requests.
-- `.env` files are not loaded automatically; export variables or use the documented command prefixes. Host-run dev still uses `manage.py runserver` + `pnpm dev`; the Compose stack is the production-style path (ADR 0013).
-- Email login lookup is case-sensitive on the stored lowercase value; login normalization belongs to Phase 1 (P01-01).
-- The typed client (`src/api/client.ts`) is not yet consumed by any UI; `LoadingState`/`ErrorState` remain unused until feature flows arrive.
+- Remaining Phase 1 issues: course membership/authorization model and instructor/TA restrictions, existing-user membership management, demo seed/reset commands and fake LMS adapter/fixtures (P01-02+ per PLAN.md Phase 1).
