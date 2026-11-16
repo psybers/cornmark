@@ -1,0 +1,135 @@
+"""Celery tasks for application jobs (P02-02, ADR 0017).
+
+``run_job`` executes a persisted Job: it acknowledges dispatch, guards
+against duplicate/terminal delivery, then processes JobItems in order —
+checking cancellation between units and recording sanitized per-item
+outcomes. Delivery is at-least-once; all state transitions are guarded
+DB writes so redelivery is safe.
+
+``sweep_dispatch`` is the beat-driven recovery for missed publication:
+it republishes jobs whose dispatch intent is still pending past a grace
+period.
+"""
+
+import logging
+from datetime import timedelta
+from typing import Any
+
+from celery import shared_task
+from django.db import transaction
+from django.utils import timezone
+
+from apps.jobs.models import Job, JobItem
+from apps.jobs.registry import get_handler
+from apps.jobs.services import sanitize_error
+
+logger = logging.getLogger(__name__)
+
+# Jobs younger than this are assumed to be mid-publish/queued; the
+# sweeper only republishes older pending dispatches.
+DISPATCH_GRACE = timedelta(seconds=60)
+
+
+def _finish(job: Job, status: str) -> None:
+    Job.objects.filter(pk=job.pk, status=Job.Status.RUNNING).update(
+        status=status, finished_at=timezone.now()
+    )
+    job.refresh_from_db()
+
+
+def _skip_remaining(job: Job) -> None:
+    JobItem.objects.filter(job=job, status=JobItem.Status.PENDING).update(
+        status=JobItem.Status.SKIPPED, updated_at=timezone.now()
+    )
+
+
+def _run_job_body(job_id: int) -> None:
+    with transaction.atomic():
+        try:
+            job = Job.objects.select_for_update().get(pk=job_id)
+        except Job.DoesNotExist:
+            return
+        if job.status in Job.TERMINAL_STATUSES:
+            return
+        job.dispatch_pending = False
+        if job.status == Job.Status.PENDING:
+            job.status = Job.Status.RUNNING
+            job.started_at = timezone.now()
+            job.save(update_fields=["status", "started_at", "dispatch_pending"])
+        else:
+            job.save(update_fields=["dispatch_pending"])
+
+    handler = get_handler(job.kind)
+    if handler is None:
+        job.error = f"Unknown job kind '{job.kind}'."
+        _finish(job, Job.Status.FAILED)
+        return
+
+    any_failed = False
+    items = list(JobItem.objects.filter(job=job).order_by("position", "id"))
+    for item in items:
+        job.refresh_from_db(fields=["status"])
+        if job.status == Job.Status.CANCELLED:
+            _skip_remaining(job)
+            return
+        with transaction.atomic():
+            locked = JobItem.objects.select_for_update().get(pk=item.pk)
+            if locked.status in (
+                JobItem.Status.SUCCEEDED,
+                JobItem.Status.FAILED,
+                JobItem.Status.SKIPPED,
+            ):
+                continue
+            locked.status = JobItem.Status.RUNNING
+            locked.attempts += 1
+            locked.save(update_fields=["status", "attempts", "updated_at"])
+        try:
+            handler(locked, job)
+        except Exception as exc:  # per-item failure is data, not crash
+            JobItem.objects.filter(pk=locked.pk).update(
+                status=JobItem.Status.FAILED,
+                error=sanitize_error(exc),
+                updated_at=timezone.now(),
+            )
+            any_failed = True
+        else:
+            JobItem.objects.filter(pk=locked.pk).update(
+                status=JobItem.Status.SUCCEEDED,
+                updated_at=timezone.now(),
+            )
+        Job.objects.filter(pk=job.pk).update(
+            completed_items=JobItem.objects.filter(job=job)
+            .exclude(status=JobItem.Status.PENDING)
+            .count()
+        )
+
+    job.refresh_from_db(fields=["status"])
+    if job.status == Job.Status.CANCELLED:
+        _skip_remaining(job)
+        return
+    _finish(job, Job.Status.FAILED if any_failed else Job.Status.SUCCEEDED)
+
+
+@shared_task(name="jobs.run_job", bind=True, acks_late=True, reject_on_worker_lost=True)  # type: ignore[untyped-decorator]
+def run_job(self: Any, job_id: int) -> None:
+    """Execute one persisted job. Safe under duplicate/redelivered messages."""
+    _run_job_body(job_id)
+
+
+@shared_task(name="jobs.sweep_dispatch")  # type: ignore[untyped-decorator]
+def sweep_dispatch() -> int:
+    """Republish jobs whose dispatch intent outlived the grace period."""
+    cutoff = timezone.now() - DISPATCH_GRACE
+    stale = Job.objects.filter(
+        dispatch_pending=True,
+        status=Job.Status.PENDING,
+        created_at__lt=cutoff,
+    ).values_list("pk", flat=True)
+    count = 0
+    for job_id in stale:
+        try:
+            run_job.delay(int(job_id))
+            count += 1
+        except Exception:
+            logger.exception("Dispatch sweep failed to republish job %s", job_id)
+    return count
