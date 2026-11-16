@@ -129,7 +129,7 @@ These are not new defaults. Resolve them when the affected implementation begins
 | Runtime and dependencies | Compatible versions, Python PDF library, formatter, web server and reverse-proxy implementations; Phase 0 or first affected phase |
 | Task execution settings | Celery/RabbitMQ versions, acknowledgment/redelivery and retry settings, queue routing/capacity, and recoverable dispatch mechanism; Phase 0 setup / Phase 2 reliability gate |
 | Local OCR | Engine/model, normalization/alignment method, confidence rules, evaluation data/targets; Phase 3 |
-| Numeric storage | Maximum point magnitude/field capacity and treatment of upstream Canvas points more precise than two decimals; before affected import/schema/scoring work |
+| Numeric storage | Field capacity resolved by [ADR 0014](docs/decisions/0014-decimal-point-capacity.md) (`DecimalField(max_digits=8, decimal_places=2)`); treatment of upstream Canvas points more precise than two decimals remains open before Phase 2 import |
 | Export reconciliation | Repair of a wrong-student grade already exported, remote concurrent changes, and outcome reconciliation after timeouts; before live export |
 | Export races | Handling edits/identity changes while a remote request is in flight; pre-write checks alone cannot guarantee remote consistency; before live export |
 | Deployment policy | Actual resource/upload limits, session lifetime/throttle settings, TLS/proxy arrangement, retention/deletion/audit periods, backup ownership/schedule and recovery targets; before production |
