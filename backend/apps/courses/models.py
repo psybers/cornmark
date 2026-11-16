@@ -26,6 +26,15 @@ class Course(models.Model):
         blank=True,
     )
     external_course_id = models.CharField(max_length=255, null=True, blank=True)
+    # Denormalized provider/institution identity for cross-connection
+    # deduplication (PLAN.md: deduplicate provider courses within the
+    # configured institution). ``lms_institution`` is the connection's
+    # normalized base URL — the institution identity within a
+    # one-institution deployment. ``lms_connection`` remains the
+    # *designated* sync connection and is never silently replaced by
+    # another instructor's connection.
+    lms_provider = models.CharField(max_length=32, null=True, blank=True)
+    lms_institution = models.CharField(max_length=2048, null=True, blank=True)
     # Last successful LMS metadata/roster sync; last_sync_error holds
     # sanitized partial-failure detail (empty when clean). Powers the
     # stale/sync-state indicators in cached navigation (P02-03).
@@ -40,6 +49,11 @@ class Course(models.Model):
                 fields=("lms_connection", "external_course_id"),
                 condition=models.Q(external_course_id__isnull=False),
                 name="unique_course_external_id",
+            ),
+            models.UniqueConstraint(
+                fields=("lms_provider", "lms_institution", "external_course_id"),
+                condition=models.Q(external_course_id__isnull=False, lms_provider__isnull=False),
+                name="unique_course_institution_external_id",
             ),
         )
 

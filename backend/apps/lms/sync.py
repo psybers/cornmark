@@ -17,6 +17,7 @@ Two kinds registered here:
 import time
 from typing import Any
 
+from django.db import IntegrityError
 from django.utils import timezone
 
 from apps.courses.models import Course, CourseMember
@@ -135,10 +136,46 @@ def _owner_course_role(
         )
         for user in result.items:
             if user.provider_user_id == provider_user_id:
-                return user.role
+                role: str = user.role
+                return role
         if result.next_page is None:
             return None
         page = result.next_page
+
+
+def _find_or_create_course(connection: LmsConnection, provider_course: Any) -> tuple[Course, bool]:
+    """Find the institution-scoped course or create it under this connection.
+
+    Dedup is by ``(provider, institution, external_course_id)`` — not by
+    connection — so two instructors syncing the same provider course share
+    one Gradely course (PLAN.md). The first syncer's connection becomes the
+    designated ``lms_connection``; a later connection never replaces it
+    (explicit ``replace=True`` designation remains the only swap path).
+    """
+    external_id = provider_course.provider_course_id
+    course = Course.objects.filter(
+        lms_provider=connection.provider,
+        lms_institution=connection.base_url,
+        external_course_id=external_id,
+    ).first()
+    if course is not None:
+        return course, False
+    try:
+        return Course.objects.create(
+            name=provider_course.name,
+            lms_connection=connection,
+            external_course_id=external_id,
+            lms_provider=connection.provider,
+            lms_institution=connection.base_url,
+        ), True
+    except IntegrityError:
+        # Concurrent sync created it first; the unique constraint won.
+        course = Course.objects.get(
+            lms_provider=connection.provider,
+            lms_institution=connection.base_url,
+            external_course_id=external_id,
+        )
+        return course, False
 
 
 def sync_connection_metadata(item: JobItem, job: Job) -> None:
@@ -149,9 +186,7 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
         raise LMSProviderError("Connection-scoped job has no LMS connection.")
     adapter = adapter_for_connection(connection)
     actor = job.requested_by
-    provider_user_id = _fetch_with_revocation_guard(
-        connection, adapter.get_self
-    ).provider_user_id
+    provider_user_id = _fetch_with_revocation_guard(connection, adapter.get_self).provider_user_id
     errors: list[str] = []
     page = 1
     while True:
@@ -163,11 +198,7 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
         for provider_course in result.items:
             _ensure_not_cancelled(job)
             try:
-                course, _created = Course.objects.get_or_create(
-                    lms_connection=connection,
-                    external_course_id=provider_course.provider_course_id,
-                    defaults={"name": provider_course.name},
-                )
+                course, _created = _find_or_create_course(connection, provider_course)
                 if course.name != provider_course.name:
                     Course.objects.filter(pk=course.pk).update(name=provider_course.name)
                 Course.objects.filter(pk=course.pk).update(

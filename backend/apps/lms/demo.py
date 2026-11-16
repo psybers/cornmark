@@ -125,7 +125,11 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         course, _ = Course.objects.get_or_create(
             lms_connection=connection,
             external_course_id=provider_course.provider_course_id,
-            defaults={"name": provider_course.name},
+            defaults={
+                "name": provider_course.name,
+                "lms_provider": connection.provider,
+                "lms_institution": connection.base_url,
+            },
         )
         courses[provider_course.provider_course_id] = course
 

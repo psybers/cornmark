@@ -401,9 +401,7 @@ def test_connection_sync_grants_ta_role_without_instructor_or_fanout(
     assert CourseMember.objects.get(course=courses["c1"], user=owner).role == (
         CourseMember.Role.INSTRUCTOR
     )
-    assert CourseMember.objects.get(course=courses["c2"], user=owner).role == (
-        CourseMember.Role.TA
-    )
+    assert CourseMember.objects.get(course=courses["c2"], user=owner).role == (CourseMember.Role.TA)
     # Only the instructor-verified course fans out a metadata sync job.
     assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 1
 
@@ -425,3 +423,86 @@ def test_connection_sync_no_membership_when_role_unverified(
     assert Course.objects.filter(lms_connection=connection).count() == 1
     assert CourseMember.objects.filter(user=owner).count() == 0
     assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 0
+
+
+@pytest.mark.django_db
+def test_cross_connection_course_dedup_preserves_designation(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two instructors' connections to the same institution share one course."""
+    instructor_b = User.objects.create_user(email="b@example.com", password="pw")
+    conn_a = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    conn_b = LmsConnection.objects.create(
+        owner=instructor_b,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    # Both connections see the same provider course; each owner's roster
+    # shows them as teacher on it.
+    courses_page = [[ProviderCourse("shared-1", "Shared Course")]]
+
+    def _adapter_for(conn: LmsConnection) -> _FakeSyncAdapter:
+        return _FakeSyncAdapter(courses=courses_page)
+
+    monkeypatch.setattr("apps.lms.sync.adapter_for_connection", _adapter_for)
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+
+    for conn, actor in ((conn_a, owner), (conn_b, instructor_b)):
+        job = Job.objects.create(
+            kind=sync.KIND_CONNECTION,
+            lms_connection=conn,
+            requested_by=actor,
+            dedup_key=f"test-conn-{conn.pk}",
+        )
+        item = JobItem.objects.create(job=job, key="discover", position=0)
+        sync.sync_connection_metadata(item, job)
+
+    shared = Course.objects.filter(external_course_id="shared-1")
+    assert shared.count() == 1
+    course = shared.get()
+    # First syncer's connection remains the designated sync connection.
+    assert course.lms_connection_id == conn_a.pk
+    # Both owners hold provider-verified instructor membership.
+    assert (
+        CourseMember.objects.filter(course=course, role=CourseMember.Role.INSTRUCTOR).count() == 2
+    )
+
+
+@pytest.mark.django_db
+def test_different_institution_base_url_does_not_dedup(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conn_a = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://campus-a",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    conn_b = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://campus-b",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _FakeSyncAdapter(courses=[[ProviderCourse("c1", "Same ID")]]),
+    )
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+    for conn in (conn_a, conn_b):
+        job = Job.objects.create(
+            kind=sync.KIND_CONNECTION,
+            lms_connection=conn,
+            requested_by=owner,
+            dedup_key=f"test-conn-{conn.pk}",
+        )
+        item = JobItem.objects.create(job=job, key="discover", position=0)
+        sync.sync_connection_metadata(item, job)
+    # Same provider course ID on different institutions stays separate.
+    assert Course.objects.filter(external_course_id="c1").count() == 2
