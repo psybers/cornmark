@@ -1,9 +1,11 @@
 """Deterministic offline LMS adapter (P01-03).
 
-Serves the fixture dataset with no network access. Pagination mirrors the
-provider contract; ``update_grade`` records payloads instead of writing so
-demo mode can never contact a live LMS. Tests can inject typed failures
-via ``fail_with``.
+Serves the fixture dataset with no network access. The adapter is bound
+to one connection at construction; course-scoped calls take an explicit
+``course_id`` because provider external IDs are not globally unique
+(PLAN.md). ``update_grade`` records payloads instead of writing so demo
+mode can never contact a live LMS. Tests inject typed failures via
+``fail_with``.
 """
 
 from collections.abc import Sequence
@@ -28,11 +30,12 @@ def _paginate[T](items: Sequence[T], page: int, per_page: int) -> ProviderPage[T
 
 
 class FakeLMSAdapter:
-    """In-memory adapter over ``apps.lms.fixtures``."""
+    """In-memory adapter over ``apps.lms.fixtures`` bound to a connection."""
 
     provider = fixtures.PROVIDER
 
-    def __init__(self) -> None:
+    def __init__(self, connection_id: str = "fake-connection") -> None:
+        self.connection_id = connection_id
         self.grade_updates: list[dict[str, object]] = []
         self._failure: Exception | None = None
 
@@ -68,27 +71,42 @@ class FakeLMSAdapter:
         self, course_id: str, page: int = 1, per_page: int = 50
     ) -> ProviderPage[ProviderUser]:
         self._check_failure()
-        if course_id != fixtures.COURSE_ID:
+        if course_id not in {c.provider_course_id for c in fixtures.COURSES}:
             return ProviderPage(items=[], next_page=None)
-        users = list(fixtures.STAFF_PROVIDER_USERS) + list(fixtures.ROSTER)
+        if course_id == fixtures.COURSE_ID:
+            users = list(fixtures.STAFF_PROVIDER_USERS) + list(fixtures.ROSTER)
+        else:
+            users = list(fixtures.STAFF_PROVIDER_USERS)
         return _paginate(users, page, per_page)
 
     def list_submissions(
-        self, assignment_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
     ) -> ProviderPage[ProviderSubmission]:
         self._check_failure()
-        items = [s for s in fixtures.SUBMISSIONS if s.assignment_id == assignment_id]
+        items = [
+            s
+            for s in fixtures.SUBMISSIONS
+            if s.course_id == course_id and s.assignment_id == assignment_id
+        ]
         return _paginate(items, page, per_page)
 
-    def get_file(self, file_id: str) -> bytes:
+    def _course_file_ids(self, course_id: str) -> set[str]:
+        return {
+            f.provider_file_id
+            for s in fixtures.SUBMISSIONS
+            if s.course_id == course_id
+            for f in s.files
+        }
+
+    def get_file(self, course_id: str, file_id: str) -> bytes:
         self._check_failure()
-        try:
-            return fixtures.PDF_FILES[file_id]
-        except KeyError:
-            raise LMSNotFoundError(f"Unknown file: {file_id}") from None
+        if file_id not in self._course_file_ids(course_id):
+            raise LMSNotFoundError(f"Unknown file: {file_id}")
+        return fixtures.PDF_FILES[file_id]
 
     def update_grade(
         self,
+        course_id: str,
         assignment_id: str,
         user_id: str,
         grade: float,
@@ -96,8 +114,16 @@ class FakeLMSAdapter:
     ) -> None:
         """Record the payload; never contacts a live LMS."""
         self._check_failure()
+        known = any(
+            a.course_id == course_id and a.provider_assignment_id == assignment_id
+            for a in fixtures.ASSIGNMENTS
+        )
+        if not known:
+            raise LMSNotFoundError(f"Unknown assignment {assignment_id} in course {course_id}")
         self.grade_updates.append(
             {
+                "connection_id": self.connection_id,
+                "course_id": course_id,
                 "assignment_id": assignment_id,
                 "user_id": user_id,
                 "grade": grade,

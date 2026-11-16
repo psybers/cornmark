@@ -84,6 +84,7 @@ class ProviderFile:
 @dataclass(frozen=True)
 class ProviderSubmission:
     provider_submission_id: str
+    course_id: str
     assignment_id: str
     user_id: str
     attempt: int
@@ -102,9 +103,17 @@ class ProviderSelf:
 
 
 class LMSAdapter(Protocol):
-    """The seam every LMS provider implements (PLAN.md adapter contract)."""
+    """The seam every LMS provider implements (PLAN.md adapter contract).
+
+    Adapters are bound to one connection at construction
+    (``connection_id``); every call is implicitly scoped to it. External
+    IDs are only unique within their provider/institution context, so
+    course-scoped resources take an explicit ``course_id`` and
+    assignment-scoped resources take ``course_id`` + ``assignment_id``.
+    """
 
     provider: str
+    connection_id: str
 
     def get_self(self) -> ProviderSelf: ...
 
@@ -119,13 +128,14 @@ class LMSAdapter(Protocol):
     ) -> ProviderPage[ProviderUser]: ...
 
     def list_submissions(
-        self, assignment_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
     ) -> ProviderPage[ProviderSubmission]: ...
 
-    def get_file(self, file_id: str) -> bytes: ...
+    def get_file(self, course_id: str, file_id: str) -> bytes: ...
 
     def update_grade(
         self,
+        course_id: str,
         assignment_id: str,
         user_id: str,
         grade: float,
