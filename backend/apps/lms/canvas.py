@@ -470,7 +470,15 @@ class CanvasAdapter:
                         raise LMSProviderError(
                             f"Canvas file download error {response.status_code}."
                         )
-                    return _read_bounded(response, max_bytes)
+                    try:
+                        return _read_bounded(response, max_bytes)
+                    except httpx.HTTPError as exc:
+                        # Mid-stream transport/read failures surface as raw
+                        # httpx errors; normalize so callers see a retryable
+                        # LMSProviderError instead of an unhandled exception.
+                        raise LMSProviderError(
+                            f"Canvas file download interrupted: {exc}"
+                        ) from exc
                 finally:
                     response.close()
             raise LMSProviderError("Too many redirects downloading Canvas file.")
