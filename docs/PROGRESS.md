@@ -2,7 +2,7 @@
 
 Tracks implementation state per PLAN.md phases and GitHub issues. Commands below were actually run; see DEVELOPMENT.md for the full command register.
 
-## Phase 0 — Repository and reproducible tooling (in progress)
+## Phase 0 — Repository and reproducible tooling (gate verification in progress)
 
 ### Completed
 
@@ -38,9 +38,22 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Incidents fixed during verification: `.dockerignore` added after a host `.venv` leaked macOS-absolute shebangs into the Linux image; `CompressedManifestStaticFilesStorage` replaced with `CompressedStaticFilesStorage` so admin renders without collectstatic; Compose `$` interpolation in `.env` secrets documented; Compose now passes `DB_*`/`AMQP_*` credential components that settings percent-encodes into connection URLs (verified with passwords containing `/ ? # @ : & =` — migrate, health, and broker smoke all pass; `down -v` needed once because Postgres only applies `POSTGRES_PASSWORD` on volume init).
 - P00-05 local runs: `cd frontend && pnpm exec playwright install chromium && pnpm test:e2e` — 3 passed (shell landmarks, deep-link SPA render, skip-link focus); `pnpm test`/`typecheck`/`lint`/`build` clean after excluding `e2e/` from Vitest.
 
+- **P00-GATE (#7)** — Fresh-checkout acceptance verification run 2026-11-16 on a clean `git clone` of `main` (`79ae041`) at `/tmp/gradely-gate`, following README.md/DEVELOPMENT.md exactly. **Two real defects found and fixed on this branch:** (1) exporting `.env.example` crashed settings import — blank `DJANGO_SESSION_COOKIE_AGE=` hit `int('')`; fixed with an `_env_int` helper treating blank as unset plus subprocess probe tests (`5f1f490`). (2) `manage.py migrate` warned that `accounts` had unreflected changes — `0001_initial` stored `ordering` as a list vs the model's tuple, so the autodetector perpetually flagged `AlterModelOptions`; committed the generated `0002_alter_user_options` (`76d284c`), `makemigrations --check` now clean. All gate commands below passed on the fixed tree.
+
+### Gate evidence (fresh clone, 2026-11-16, macOS, Docker)
+
+- `git clone` → `cd backend && uv sync` — locked deps installed clean.
+- `cp .env.example .env`, filled `DJANGO_SECRET_KEY`/`POSTGRES_PASSWORD`/`RABBITMQ_DEFAULT_PASS` with generated dev-only values, `set -a; . ../.env; set +a` → `DJANGO_DEBUG=1 uv run python manage.py migrate` — all migrations applied, no warnings; `manage.py check` — 0 issues.
+- `DJANGO_DEBUG=1 uv run python manage.py runserver` — `GET /api/v1/health/` → 200 `{"status":"ok"}` (`/` is 404 in dev mode by design; the SPA is served by Vite/Compose).
+- `cd frontend && pnpm install --frozen-lockfile` — clean; `pnpm typecheck`, `pnpm lint`, `pnpm test` (7 passed), `pnpm build`, `pnpm exec playwright install chromium && pnpm test:e2e` (3 passed — shell landmarks, deep-link SPA render, skip-link focus; Playwright drives the Vite dev server, covering the dev-command requirement).
+- `./scripts/check-api-drift.sh` — "API contract artifacts are up to date".
+- `docker compose up -d --build` (fresh project volumes) → `docker compose exec web python manage.py migrate` + `check` clean → `GET /` 200 `text/html`, `GET /courses/42/exams` 200 `text/html` (SPA deep link), `GET /api/v1/nope/` 404 JSON error envelope, `GET /api/v1/health/` 200, hashed `/static/assets/*.js` 200 → `./scripts/celery-broker-smoke.sh` PASS (`core.smoke[129c092a-…]` traversed real RabbitMQ and completed in the worker) → `docker compose down`.
+- Secrets/generated-data audit: `git ls-files` shows only `.env.example` among env/private/generated patterns; no `.env`, `private-files/`, `node_modules/`, `.venv`, `dist/`, or Playwright output is tracked.
+- Backend suite on the gate branch: `uv run pytest -q` — 31 passed; `ruff check`/`ruff format --check` clean; strict `mypy` clean.
+
 ### Not yet done / next
 
-- P00-GATE — pending. P00-06 docs consolidation is implemented on branch `p00-06-docs` (PR pending review); it does not complete the gate.
+- P00-GATE — verification executed and evidence recorded above; awaiting review/merge of the gate PR before the issue is closed. P00-06 (#6) merged via PR #69. Next phase: P01-01 (authentication, course authorization, offline fixtures) once the gate is accepted.
 - CI workflow verified: PR #68 run 43778734518 — all 5 jobs green (backend 46s incl. pytest on postgres service, frontend 32s, contract drift 33s, broker-smoke 33s on real RabbitMQ service, e2e 37s/3 Playwright tests). Historical note: the first run failed because `setup-node`'s `cache: pnpm` ran before pnpm was installed; resolved by running `pnpm/action-setup` first (commit `1404f10`).
 - CSRF bootstrap/login endpoints are Phase 1 (P01-01); the typed client sends cookies but does not yet send `X-CSRFToken` on unsafe requests.
 - `.env` files are not loaded automatically; export variables or use the documented command prefixes. Host-run dev still uses `manage.py runserver` + `pnpm dev`; the Compose stack is the production-style path (ADR 0013).
