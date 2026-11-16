@@ -13,7 +13,7 @@ from rest_framework import exceptions
 
 from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import User
-from apps.courses.models import Course, CourseMember
+from apps.courses.models import Course, CourseMember, CourseMemberRemoval
 from config.exceptions import ConflictError
 
 if TYPE_CHECKING:
@@ -44,6 +44,9 @@ def add_member(*, course: Course, email: str, role: str) -> CourseMember:
         raise exceptions.ValidationError({"email": "No account exists for this email address."})
     if CourseMember.objects.filter(course=course, user=user).exists():
         raise ConflictError("This user is already a member of the course.")
+    # An explicit instructor re-add clears any prior removal tombstone so
+    # LMS sync may manage this membership again.
+    CourseMemberRemoval.objects.filter(course=course, user=user).delete()
     return CourseMember.objects.create(course=course, user=user, role=role)
 
 
@@ -67,4 +70,7 @@ def remove_member(*, member: CourseMember) -> None:
         locked_member = CourseMember.objects.select_for_update().get(pk=member.pk)
         if locked_member.role == CourseMember.Role.INSTRUCTOR:
             _assert_instructor_remains(locked_course)
+        CourseMemberRemoval.objects.get_or_create(
+            course=locked_member.course, user=locked_member.user
+        )
         locked_member.delete()
