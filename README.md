@@ -1,0 +1,59 @@
+# Gradely
+
+PDF exam grading for instructors and TAs: connect a course roster from Canvas, import or scan-match exam submissions, build a rubric, grade, review, and export scores back to Canvas.
+
+**Authoritative docs:** [PLAN.md](PLAN.md) (requirements, phases, gates) · [ARCHITECTURE.md](ARCHITECTURE.md) (boundaries, open decisions) · [DEVELOPMENT.md](DEVELOPMENT.md) (setup/commands) · [TESTING.md](TESTING.md) (verification) · [docs/PROGRESS.md](docs/PROGRESS.md) (what's implemented) · [docs/decisions/](docs/decisions/README.md) (ADRs).
+
+## Status
+
+Phase 0 (repository and reproducible tooling) is nearly complete: Django/DRF backend, React/TypeScript frontend, versioned API contract with generated types, Docker Compose reference stack with a verified RabbitMQ/Celery smoke path, and CI. Most application features are not yet implemented — see PLAN.md for phases.
+
+## Prerequisites
+
+- Python 3.13 + [uv](https://docs.astral.sh/uv/)
+- Node 22 + pnpm 12 (via `corepack` or the pinned `packageManager`)
+- Docker with Compose (for the full stack and the broker smoke test)
+
+## Quick start — development mode
+
+```bash
+# Backend
+cd backend && uv sync
+cp ../.env.example ../.env   # fill in DJANGO_SECRET_KEY etc.
+DJANGO_DEBUG=1 uv run python manage.py migrate
+DJANGO_DEBUG=1 uv run python manage.py runserver   # http://localhost:8000
+
+# Frontend (separate terminal)
+cd frontend && pnpm install && pnpm dev             # http://localhost:5173, proxies /api
+```
+
+A PostgreSQL database is required (`DATABASE_URL`); a throwaway container works:
+
+```bash
+docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gradely \
+  -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine
+```
+
+## Quick start — full stack (production-style routing)
+
+```bash
+cp .env.example .env   # set DJANGO_SECRET_KEY, POSTGRES_PASSWORD, RABBITMQ_DEFAULT_PASS
+docker compose up -d --build
+# app: http://localhost:8000 — Django serves the built React app, /api/* and
+# /static/* included; RabbitMQ management UI on http://localhost:15672
+docker compose exec web python manage.py migrate
+./scripts/celery-broker-smoke.sh   # real RabbitMQ -> Celery worker smoke task
+```
+
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the full command register, test prerequisites, and operational notes.
+
+## Checks
+
+```bash
+cd backend  && uv run pytest -q && uv run ruff check . && uv run ruff format --check . \
+             && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .
+cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm test:e2e
+./scripts/check-api-drift.sh       # OpenAPI + generated TypeScript drift
+```
+
+CI (`.github/workflows/ci.yml`) runs all of the above plus a real-broker smoke job on every push/PR.

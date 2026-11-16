@@ -4,13 +4,13 @@
 
 This is the contributor setup and change-workflow guide. [PLAN.md](PLAN.md) controls scope and phase gates; [ARCHITECTURE.md](ARCHITECTURE.md) explains design; [TESTING.md](TESTING.md) defines verification; [AGENTS.md](AGENTS.md) gives coding-agent instructions.
 
-The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, and the Docker Compose reference stack (ADR 0013) exist and are verified locally through Phase 0 issue P00-04. Remaining Phase 0 work is CI, consolidated docs, and the phase gate. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
+The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through Phase 0 issue P00-05. Remaining Phase 0 work is docs consolidation (P00-06) and the phase gate. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
 
 ## Toolchain and setup requirements
 
 Use the plan's tools: Python with uv, Node with pnpm for frontend work, PostgreSQL, Celery with RabbitMQ, and Docker Compose. Select compatible runtime/dependency versions in Phase 0, record them, and commit Python/frontend lockfiles. The production application is Django plus Celery workers, RabbitMQ, and built frontend assets, not a Node application server.
 
-Phase 0 must establish this reproducible setup sequence:
+The reproducible setup sequence established during Phase 0:
 
 1. Install the recorded runtimes/package managers and Docker Compose.
 2. Install backend/frontend dependencies from committed lockfiles.
