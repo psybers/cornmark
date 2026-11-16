@@ -9,6 +9,7 @@ course, no silent replacement).
 """
 
 import json
+import socket
 from collections.abc import Iterator
 from typing import Any, cast
 
@@ -54,6 +55,18 @@ def course(db: None, instructor: User) -> Course:
 @pytest.fixture
 def csrf_client() -> Client:
     return Client(enforce_csrf_checks=True)
+
+
+@pytest.fixture(autouse=True)
+def public_dns(monkeypatch: pytest.MonkeyPatch) -> None:
+    # canvas.test.edu does not resolve; stub DNS to a public address so
+    # host validation passes without network access.
+    monkeypatch.setattr(
+        "apps.lms.canvas.socket.getaddrinfo",
+        lambda host, port, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
 
 
 @pytest.fixture

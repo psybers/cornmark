@@ -1,6 +1,8 @@
 """Canvas adapter tests using httpx.MockTransport (no network)."""
 
+import ipaddress
 import json
+import socket
 from collections.abc import Callable, Iterator
 from decimal import Decimal
 from typing import Any
@@ -33,8 +35,19 @@ def make_adapter(
     )
 
 
+PUBLIC_IP = "93.184.216.34"
+
+
+def _public_getaddrinfo(host: str, port: Any, **kwargs: Any) -> list[Any]:
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, 443))]
+
+
 @pytest.fixture(autouse=True)
-def allowed_hosts() -> Iterator[None]:
+def allowed_hosts(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # Test hostnames do not resolve; stub DNS to a public address by
+    # default so the real _resolve_addresses/_assert_public_destination
+    # code runs. Individual tests may patch _resolve_addresses directly.
+    monkeypatch.setattr("apps.lms.canvas.socket.getaddrinfo", _public_getaddrinfo)
     with override_settings(LMS_ALLOWED_HOSTS=ALLOWED, DEMO_MODE=False):
         yield
 
@@ -54,6 +67,83 @@ class TestBaseUrlValidation:
     def test_rejects_empty(self) -> None:
         with pytest.raises(LMSProviderError):
             validate_base_url("not a url")
+
+
+class TestPublicDestination:
+    """PLAN.md: private/loopback/link-local destinations are blocked,
+    including hostnames that resolve to them."""
+
+    @pytest.mark.parametrize(
+        "ip",
+        ["10.0.0.5", "192.168.1.1", "127.0.0.1", "169.254.169.254", "::1", "0.0.0.0"],
+    )
+    def test_ip_literal_non_public_rejected(self, ip: str, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr("apps.lms.canvas._approved_hosts", lambda: {ip, "canvas.test.edu"})
+        url = f"https://[{ip}]" if ":" in ip else f"https://{ip}"
+        with pytest.raises(LMSProviderError, match="non-public"):
+            validate_base_url(url)
+
+    @pytest.mark.parametrize(
+        "ip",
+        ["10.1.2.3", "192.168.0.9", "127.0.0.1", "169.254.169.254"],
+    )
+    def test_hostname_resolving_private_rejected(
+        self, ip: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(
+            "apps.lms.canvas._resolve_addresses",
+            lambda host: [ipaddress.ip_address(ip)],
+        )
+        with pytest.raises(LMSProviderError, match="non-public"):
+            validate_base_url("https://canvas.test.edu")
+
+    def test_hostname_mixed_resolution_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(
+            "apps.lms.canvas._resolve_addresses",
+            lambda host: [ipaddress.ip_address(PUBLIC_IP), ipaddress.ip_address("10.0.0.1")],
+        )
+        with pytest.raises(LMSProviderError, match="non-public"):
+            validate_base_url("https://canvas.test.edu")
+
+    def test_unresolvable_host_fails_closed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        def _boom(host: str, port: int, proto: int) -> list[Any]:
+            raise socket.gaierror("no such host")
+
+        monkeypatch.setattr("apps.lms.canvas.socket.getaddrinfo", _boom)
+        from apps.lms.canvas import _resolve_addresses
+
+        with pytest.raises(LMSProviderError, match="Cannot resolve"):
+            _resolve_addresses("canvas.test.edu")
+
+    def test_download_url_resolving_private_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        def _resolve(host: str) -> list[Any]:
+            if host == "cdn.test.edu":
+                return [ipaddress.ip_address("169.254.169.254")]
+            return [ipaddress.ip_address(PUBLIC_IP)]
+
+        monkeypatch.setattr("apps.lms.canvas._resolve_addresses", _resolve)
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 1,
+                        "user_id": 2,
+                        "submissions": [
+                            {
+                                "id": 9,
+                                "url": "https://cdn.test.edu/files/9",
+                            }
+                        ],
+                    }
+                ],
+            )
+
+        adapter = make_adapter(handler)
+        adapter.list_submissions("c", "a")
+        with pytest.raises(LMSProviderError, match="non-public"):
+            adapter.get_file("c", "9")
 
 
 class TestRequests:
