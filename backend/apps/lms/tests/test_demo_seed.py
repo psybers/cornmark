@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, cast
 
 import pytest
+from django.conf import settings
 from django.contrib.sessions.models import Session
 from django.core.management import call_command
 from django.core.management.base import CommandError
@@ -80,6 +81,23 @@ def test_seed_refuses_in_production(db: None, demo_env: Path) -> None:
         with pytest.raises(CommandError, match="DEBUG disabled"):
             call_command("seed_demo")
         with pytest.raises(CommandError, match="DEBUG disabled"):
+            call_command("reset_demo")
+    assert not User.objects.exists()
+
+
+@pytest.mark.filterwarnings("ignore:Overriding setting DATABASES")
+def test_seed_refuses_remote_database(db: None, demo_env: Path) -> None:
+    """Demo mode + debug must not unlock seed/reset on a remote DB host."""
+    remote_databases = {
+        "default": {
+            **settings.DATABASES["default"],
+            "HOST": "db.production.internal",
+        }
+    }
+    with override_settings(DATABASES=remote_databases):
+        with pytest.raises(CommandError, match="local development database"):
+            call_command("seed_demo")
+        with pytest.raises(CommandError, match="local development database"):
             call_command("reset_demo")
     assert not User.objects.exists()
 
