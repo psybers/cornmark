@@ -483,6 +483,19 @@ class TestSubmissionsAndFiles:
         self._seed_file_url(adapter)
         assert adapter.get_file("c", "9", max_bytes=100) == b"small-pdf"
 
+    def test_get_file_mid_stream_error_is_retryable_provider_error(self) -> None:
+        def body() -> Any:
+            yield b"partial"
+            raise httpx.ReadError("connection reset")
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=body())
+
+        adapter = make_adapter(handler)
+        self._seed_file_url(adapter)
+        with pytest.raises(LMSProviderError, match="interrupted"):
+            adapter.get_file("c", "9", max_bytes=100)
+
 
 class TestUpdateGrade:
     def test_update_grade_payload(self) -> None:
