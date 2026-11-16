@@ -63,6 +63,7 @@ class _FakeFileAdapter:
         self._pages = submission_pages or [[]]
         self.file_calls: list[str] = []
         self.submission_calls = 0
+        self.last_max_bytes: int | None = None
 
     def get_self(self) -> Any:
         raise NotImplementedError
@@ -85,8 +86,9 @@ class _FakeFileAdapter:
         next_page = page + 1 if idx + 1 < len(self._pages) else None
         return ProviderPage(items=items, next_page=next_page)
 
-    def get_file(self, course_id: str, file_id: str) -> bytes:
+    def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes:
         self.file_calls.append(file_id)
+        self.last_max_bytes = max_bytes
         result = self._files[file_id]
         if isinstance(result, Exception):
             raise result
@@ -383,6 +385,73 @@ def test_byte_and_page_limits(
     pending2.refresh_from_db()
     assert pending2.status == SubmissionFile.Status.FAILED
     assert "page limit" in (pending2.import_error or "")
+
+
+@pytest.mark.django_db
+def test_download_byte_cap_is_passed_and_oversize_fails(
+    private_root: Path,
+    linked_course: Course,
+    assignment: Assignment,
+    monkeypatch: pytest.MonkeyPatch,
+    settings: Any,
+) -> None:
+    """The adapter enforces the byte cap *during* download; an oversized
+    file is a permanent FAILED, never buffered-then-validated."""
+    from apps.lms.adapter import LMSFileTooLargeError
+
+    pending = _pending_file(assignment)
+    adapter = _FakeFileAdapter({"f-1": LMSFileTooLargeError("Download exceeds the 10-byte limit.")})
+    settings.LMS_MAX_FILE_BYTES = 10
+    _run_file_import(linked_course, assignment, adapter, monkeypatch)
+    pending.refresh_from_db()
+    assert pending.status == SubmissionFile.Status.FAILED
+    assert "byte limit" in (pending.import_error or "")
+    # The configured limit was handed to the adapter, not applied after
+    # the fact.
+    assert adapter.last_max_bytes == 10
+
+
+@pytest.mark.django_db
+def test_declared_page_count_over_limit_rejected_before_tree_walk(
+    private_root: Path,
+    linked_course: Course,
+    assignment: Assignment,
+    monkeypatch: pytest.MonkeyPatch,
+    settings: Any,
+) -> None:
+    """A PDF declaring more pages than the limit fails on the cheap
+    /Count pre-check even though its real page tree is small."""
+    pending = _pending_file(assignment)
+    # Same-length patch keeps the xref valid: declared /Count 9, real 3.
+    doctored = PDF_BYTES.replace(b"/Count 3", b"/Count 9", 1)
+    assert doctored != PDF_BYTES
+    settings.LMS_MAX_FILE_PAGES = 5
+    adapter = _FakeFileAdapter({"f-1": doctored})
+    _run_file_import(linked_course, assignment, adapter, monkeypatch)
+    pending.refresh_from_db()
+    assert pending.status == SubmissionFile.Status.FAILED
+    assert "9 pages" in (pending.import_error or "")
+
+
+@pytest.mark.django_db
+def test_understated_page_count_cannot_bypass_limit(
+    private_root: Path,
+    linked_course: Course,
+    assignment: Assignment,
+    monkeypatch: pytest.MonkeyPatch,
+    settings: Any,
+) -> None:
+    """A wrong (too-small) /Count cannot hide real pages: the flattened
+    count stays authoritative."""
+    pending = _pending_file(assignment)
+    doctored = PDF_BYTES.replace(b"/Count 3", b"/Count 1", 1)
+    assert doctored != PDF_BYTES
+    settings.LMS_MAX_FILE_PAGES = 2
+    adapter = _FakeFileAdapter({"f-1": doctored})
+    _run_file_import(linked_course, assignment, adapter, monkeypatch)
+    pending.refresh_from_db()
+    assert pending.status == SubmissionFile.Status.FAILED
+    assert "3 pages" in (pending.import_error or "")
 
 
 @pytest.mark.django_db

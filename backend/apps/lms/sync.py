@@ -29,6 +29,7 @@ import hashlib
 import time
 from typing import Any
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.utils import timezone
@@ -40,6 +41,7 @@ from apps.jobs.services import create_job, sanitize_error
 from apps.jobs.tasks import JobAborted
 from apps.lms.adapter import (
     LMSAuthError,
+    LMSFileTooLargeError,
     LMSNotFoundError,
     LMSProviderError,
     LMSRateLimitError,
@@ -805,10 +807,17 @@ def sync_file_import(item: JobItem, job: Job) -> None:
             data = _fetch_with_revocation_guard(
                 connection,
                 lambda sf=submission_file: adapter.get_file(
-                    course.external_course_id, sf.provider_file_id
+                    course.external_course_id,
+                    sf.provider_file_id,
+                    max_bytes=settings.LMS_MAX_FILE_BYTES,
                 ),
             )
         except LMSNotFoundError as exc:
+            _mark_file_failed(submission_file, sanitize_error(exc), errors)
+            continue
+        except LMSFileTooLargeError as exc:
+            # The byte cap is enforced during download, before the body is
+            # fully buffered — an oversized file is a permanent failure.
             _mark_file_failed(submission_file, sanitize_error(exc), errors)
             continue
         except LMSProviderError as exc:
