@@ -29,6 +29,41 @@ logger = logging.getLogger(__name__)
 # sweeper only republishes older pending dispatches.
 DISPATCH_GRACE = timedelta(seconds=60)
 
+# A RUNNING item whose claim is older than this is presumed abandoned
+# (worker loss) and may be reclaimed by a redelivered task.
+ITEM_CLAIM_LEASE = timedelta(minutes=15)
+
+TERMINAL_ITEM_STATUSES = (
+    JobItem.Status.SUCCEEDED,
+    JobItem.Status.FAILED,
+    JobItem.Status.SKIPPED,
+)
+
+
+def _claim_item(item: JobItem) -> bool:
+    """Claim an item for execution under a row lock.
+
+    Returns True when this worker may run the handler: pending items and
+    stale-running items (worker loss) are claimed; fresh-running items
+    belong to another live worker and are skipped, as are terminal items.
+    """
+    with transaction.atomic():
+        locked = JobItem.objects.select_for_update().get(pk=item.pk)
+        if locked.status in TERMINAL_ITEM_STATUSES:
+            return False
+        now = timezone.now()
+        if (
+            locked.status == JobItem.Status.RUNNING
+            and locked.claimed_at is not None
+            and now - locked.claimed_at < ITEM_CLAIM_LEASE
+        ):
+            return False
+        locked.status = JobItem.Status.RUNNING
+        locked.attempts += 1
+        locked.claimed_at = now
+        locked.save(update_fields=["status", "attempts", "claimed_at", "updated_at"])
+    return True
+
 
 def _finish(job: Job, status: str) -> None:
     Job.objects.filter(pk=job.pk, status=Job.Status.RUNNING).update(
@@ -72,29 +107,24 @@ def _run_job_body(job_id: int) -> None:
         if job.status == Job.Status.CANCELLED:
             _skip_remaining(job)
             return
-        with transaction.atomic():
-            locked = JobItem.objects.select_for_update().get(pk=item.pk)
-            if locked.status in (
-                JobItem.Status.SUCCEEDED,
-                JobItem.Status.FAILED,
-                JobItem.Status.SKIPPED,
-            ):
-                continue
-            locked.status = JobItem.Status.RUNNING
-            locked.attempts += 1
-            locked.save(update_fields=["status", "attempts", "updated_at"])
+        if not _claim_item(item):
+            # Terminal, or claimed by another live worker — skip.
+            continue
+        locked = JobItem.objects.get(pk=item.pk)
         try:
             handler(locked, job)
         except Exception as exc:  # per-item failure is data, not crash
             JobItem.objects.filter(pk=locked.pk).update(
                 status=JobItem.Status.FAILED,
                 error=sanitize_error(exc),
+                claimed_at=None,
                 updated_at=timezone.now(),
             )
             any_failed = True
         else:
             JobItem.objects.filter(pk=locked.pk).update(
                 status=JobItem.Status.SUCCEEDED,
+                claimed_at=None,
                 updated_at=timezone.now(),
             )
         Job.objects.filter(pk=job.pk).update(
@@ -106,6 +136,11 @@ def _run_job_body(job_id: int) -> None:
     job.refresh_from_db(fields=["status"])
     if job.status == Job.Status.CANCELLED:
         _skip_remaining(job)
+        return
+    # Do not finish while items are still claimed by another live worker;
+    # that worker's delivery will complete the job (or redelivery after
+    # worker loss reclaims stale claims).
+    if JobItem.objects.filter(job=job).exclude(status__in=TERMINAL_ITEM_STATUSES).exists():
         return
     _finish(job, Job.Status.FAILED if any_failed else Job.Status.SUCCEEDED)
 

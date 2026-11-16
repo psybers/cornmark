@@ -84,6 +84,10 @@ class JobItem(models.Model):
     position = models.PositiveIntegerField(default=0)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     attempts = models.PositiveIntegerField(default=0)
+    # Execution lease: set when a worker claims the item. A duplicate
+    # delivery skips items with a fresh claim; a claim older than the
+    # lease is treated as worker loss and may be reclaimed.
+    claimed_at = models.DateTimeField(null=True, blank=True)
     # Sanitized per-item error (truncated, no secrets/URLs).
     error = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
