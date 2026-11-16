@@ -875,6 +875,46 @@ def test_roster_sync_reconciles_and_flags_changes(
 
 
 @pytest.mark.django_db
+def test_roster_sync_identity_change_flags_enrollments_in_other_courses(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment, Student
+
+    other_course = Course.objects.create(
+        name="Chem 202",
+        lms_connection=connection,
+        external_course_id="c2",
+    )
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [[_student("s1", "Ada", sis="1")]],
+            "c2": [[_student("s1", "Ada", sis="1")]],
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+    job2, item2 = _roster_job(other_course)
+    sync.sync_course_roster(item2, job2)
+
+    # Identity changes during course c1's sync must flag the shared
+    # student's enrollment in c2 as well — c2's own sync already ran and
+    # would not re-detect the change.
+    adapter._rosters = {
+        "c1": [[_student("s1", "Ada Lovelace", sis="1")]],
+        "c2": [[_student("s1", "Ada", sis="1")]],
+    }
+    sync.sync_course_roster(item, job)
+
+    e1 = Enrollment.objects.get(course=linked_course, student__provider_user_id="s1")
+    e2 = Enrollment.objects.get(course=other_course, student__provider_user_id="s1")
+    assert e1.needs_review is True
+    assert e2.needs_review is True
+    # The shared student record itself is updated once.
+    assert Student.objects.get(provider_user_id="s1").name == "Ada Lovelace"
+
+
+@pytest.mark.django_db
 def test_roster_sync_empty_roster_reconciles_all_inactive(
     linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
 ) -> None:
