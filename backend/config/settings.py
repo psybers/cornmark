@@ -316,11 +316,21 @@ LMS_ALLOWED_HOSTS = [
 # Cached LMS metadata older than this is flagged stale in the UI (P02-03).
 LMS_SYNC_STALE_SECONDS = _env_int("GRADELY_LMS_SYNC_STALE_SECONDS", 24 * 60 * 60)
 # Imported submission-PDF limits enforced by the file-import job (P02-06).
-# Byte cap bounds worker memory (the adapter returns whole files); the page
-# cap bounds downstream PDF/OCR processing. Both are configurable because
-# scanned exam packets vary widely by institution.
+# The byte cap bounds download buffering; the page cap bounds downstream
+# PDF/OCR processing. Both are configurable because scanned exam packets
+# vary widely by institution.
 LMS_MAX_FILE_BYTES = _env_int("GRADELY_LMS_MAX_FILE_BYTES", 50 * 1024 * 1024)
 LMS_MAX_FILE_PAGES = _env_int("GRADELY_LMS_MAX_FILE_PAGES", 200)
+# PDF parsing runs in a resource-limited subprocess (apps/lms/pdf_sandbox)
+# so pathological files cannot exhaust the worker: the parent polls the
+# child's RSS against LMS_PDF_MAX_MEMORY_BYTES and kills it past the
+# limit, while the child applies RLIMIT_CPU plus best-effort
+# RLIMIT_AS/RLIMIT_DATA (enforced on Linux; RSS polling covers macOS)
+# and the parent enforces LMS_PDF_TIMEOUT_SECONDS wall-clock. The memory
+# figure covers the child's whole resident set (interpreter + pypdf +
+# parsed structures).
+LMS_PDF_MAX_MEMORY_BYTES = _env_int("GRADELY_LMS_PDF_MAX_MEMORY_BYTES", 1024 * 1024 * 1024)
+LMS_PDF_TIMEOUT_SECONDS = _env_int("GRADELY_LMS_PDF_TIMEOUT_SECONDS", 60)
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
