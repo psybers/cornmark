@@ -2,7 +2,12 @@
 
 from django.urls import path
 
-from apps.lms.api import ConnectionDetailView, ConnectionListCreateView
+from apps.lms.api import (
+    ConnectionDetailView,
+    ConnectionJobListView,
+    ConnectionListCreateView,
+    ConnectionSyncView,
+)
 
 urlpatterns = [
     path("lms/connections/", ConnectionListCreateView.as_view(), name="lms-connection-list"),
@@ -10,5 +15,15 @@ urlpatterns = [
         "lms/connections/<int:connection_id>/",
         ConnectionDetailView.as_view(),
         name="lms-connection-detail",
+    ),
+    path(
+        "lms/connections/<int:connection_id>/sync/",
+        ConnectionSyncView.as_view(),
+        name="lms-connection-sync",
+    ),
+    path(
+        "lms/connections/<int:connection_id>/jobs/",
+        ConnectionJobListView.as_view(),
+        name="lms-connection-jobs",
     ),
 ]

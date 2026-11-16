@@ -7,11 +7,14 @@ no bypass — a superadmin without membership gets the same 404/empty list
 as any unrelated user (PLAN.md, ARCHITECTURE.md).
 """
 
+from datetime import timedelta
 from typing import Any, ClassVar, cast
 
+from django.conf import settings
 from django.db.models import Prefetch, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import exceptions, serializers, status
 from rest_framework.generics import ListAPIView
@@ -22,6 +25,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services
 from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment
 
 
 class CourseSerializer(serializers.ModelSerializer[Course]):
@@ -32,8 +36,29 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
 
     class Meta:
         model = Course
-        fields: ClassVar[list[str]] = ["id", "name", "role"]
+        fields: ClassVar[list[str]] = [
+            "id",
+            "name",
+            "role",
+            "has_lms",
+            "last_sync_at",
+            "last_sync_error",
+            "sync_stale",
+        ]
         read_only_fields: ClassVar[list[str]] = fields
+
+    has_lms = serializers.SerializerMethodField()
+    sync_stale = serializers.SerializerMethodField()
+
+    def get_has_lms(self, obj: Course) -> bool:
+        return obj.lms_connection_id is not None
+
+    def get_sync_stale(self, obj: Course) -> bool:
+        if obj.last_sync_at is None:
+            return False
+        return timezone.now() - obj.last_sync_at > timedelta(
+            seconds=settings.LMS_SYNC_STALE_SECONDS
+        )
 
     def get_role(self, obj: Course) -> str | None:
         membership = self.context.get("membership")
@@ -117,6 +142,36 @@ class CourseDetailView(APIView):
             course, context={"request": request, "membership": membership}
         )
         return Response(serializer.data)
+
+
+class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
+    """Cached LMS assignment metadata for the assignment table (P02-03)."""
+
+    id = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Assignment
+        fields: ClassVar[list[str]] = [
+            "id",
+            "name",
+            "points_possible",
+            "published",
+            "external_assignment_id",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class CourseAssignmentListView(ListAPIView[Assignment]):
+    """List cached assignments for a course (any member)."""
+
+    serializer_class = AssignmentSerializer
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        self.course, _membership = _course_and_member(request, str(kwargs["course_id"]))
+
+    def get_queryset(self) -> QuerySet[Assignment]:
+        return Assignment.objects.filter(course=self.course)
 
 
 class CourseMemberListView(ListAPIView[CourseMember]):

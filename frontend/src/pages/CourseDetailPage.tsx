@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+
+import {
+  getCourse,
+  listAssignments,
+  listCourseJobs,
+  syncCourseMetadata,
+  type Assignment,
+  type Job,
+} from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+
+const ACTIVE_STATUSES = new Set(["pending", "running"]);
+
+export function CourseDetailPage() {
+  const { courseId } = useParams<{ courseId: string }>();
+  const [assignments, setAssignments] = useState<Assignment[] | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [canSync, setCanSync] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!courseId) return;
+    try {
+      const [course, a, j] = await Promise.all([
+        getCourse(courseId),
+        listAssignments(courseId),
+        listCourseJobs(courseId),
+      ]);
+      setAssignments(a.results);
+      setJobs(j.results);
+      setCanSync(course.role === "instructor");
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to load course.");
+    }
+  }, [courseId]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  const activeJob = jobs.find((j) => ACTIVE_STATUSES.has(j.status));
+  const lastJob = jobs[0];
+
+  useEffect(() => {
+    if (!activeJob) return;
+    const t = setInterval(() => void load(), 3000);
+    return () => clearInterval(t);
+  }, [activeJob, load]);
+
+  async function handleSync() {
+    if (!courseId) return;
+    try {
+      await syncCourseMetadata(courseId);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Sync request failed.");
+    }
+  }
+
+  if (error && !assignments) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (!assignments) {
+    return <LoadingState label="Loading assignments…" />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link to="/" className="text-sm text-sky-700 hover:underline">
+          ← Courses
+        </Link>
+        <div className="mt-2 flex items-center justify-between">
+          <h1 className="text-2xl font-bold">Assignments</h1>
+          {canSync ? (
+            <button
+              type="button"
+              disabled={Boolean(activeJob)}
+              onClick={() => void handleSync()}
+              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+            >
+              {activeJob ? "Syncing…" : "Sync from LMS"}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {activeJob ? (
+        <p role="status" className="text-sm text-sky-700">
+          Sync in progress: {activeJob.completed_items}/{activeJob.total_items} items
+          completed.
+        </p>
+      ) : null}
+      {lastJob?.status === "failed" && lastJob.error ? (
+        <p role="alert" className="text-sm text-red-700">
+          Last sync failed: {lastJob.error}
+        </p>
+      ) : null}
+
+      {assignments.length === 0 ? (
+        <EmptyState
+          title="No assignments yet"
+          description="Assignments appear here after a sync imports them from the LMS."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Name
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Points
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {assignments.map((a) => (
+                <tr key={a.id} className="border-b border-slate-100 last:border-0">
+                  <td className="px-4 py-3">{a.name}</td>
+                  <td className="px-4 py-3">{a.points_possible}</td>
+                  <td className="px-4 py-3">
+                    {a.published ? (
+                      <span className="text-slate-700">Published</span>
+                    ) : (
+                      <span className="text-slate-500">Unpublished</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
