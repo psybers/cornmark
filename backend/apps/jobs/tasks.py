@@ -170,7 +170,6 @@ def _run_job_body(job_id: int) -> bool:
         _finish(job, Job.Status.FAILED)
         return True
 
-    any_failed = False
     items = list(JobItem.objects.filter(job=job).order_by("position", "id"))
     for item in items:
         job.refresh_from_db(fields=["status"])
@@ -194,7 +193,6 @@ def _run_job_body(job_id: int) -> bool:
                 claimed_at=None,
                 updated_at=timezone.now(),
             )
-            any_failed = True
         else:
             JobItem.objects.filter(pk=locked.pk).update(
                 status=JobItem.Status.SUCCEEDED,
@@ -216,7 +214,15 @@ def _run_job_body(job_id: int) -> bool:
     # lease expires, a later delivery reclaims the item and completes.
     if JobItem.objects.filter(job=job).exclude(status__in=TERMINAL_ITEM_STATUSES).exists():
         return False
-    _finish(job, Job.Status.FAILED if any_failed else Job.Status.SUCCEEDED)
+    # Final status derives from persisted item states, not this
+    # delivery's local view: a redelivery skips items another delivery
+    # already failed, and must still finish the job as failed.
+    failed_items = JobItem.objects.filter(job=job, status=JobItem.Status.FAILED).count()
+    if failed_items:
+        Job.objects.filter(pk=job.pk, status=Job.Status.RUNNING).update(
+            error=f"{failed_items} job item(s) failed."
+        )
+    _finish(job, Job.Status.FAILED if failed_items else Job.Status.SUCCEEDED)
     return True
 
 
