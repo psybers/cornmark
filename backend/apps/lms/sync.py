@@ -318,8 +318,7 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                     student.name != provider_user.name[:255]
                     or (student.sis_user_id or "")
                     != ((provider_user.sis_user_id or "")[:255] or "")
-                    or (student.login_id or "")
-                    != ((provider_user.login_id or "")[:255] or "")
+                    or (student.login_id or "") != ((provider_user.login_id or "")[:255] or "")
                 )
                 if identity_changed:
                     Student.objects.filter(pk=student.pk).update(
@@ -327,6 +326,10 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
                         sis_user_id=(provider_user.sis_user_id or "")[:255] or None,
                         login_id=(provider_user.login_id or "")[:255] or None,
                     )
+                    # Student identity is shared across this connection's
+                    # courses; flag every enrollment so other courses' rosters
+                    # surface the change even though their sync already ran.
+                    Enrollment.objects.filter(student=student).update(needs_review=True)
             enrollment, _ecreated = Enrollment.objects.get_or_create(
                 course=course,
                 student=student,
