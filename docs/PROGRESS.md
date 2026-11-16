@@ -54,7 +54,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 ### Phase 0 — completion notes
 
 - P00-GATE — passed; issue #7 closed after PR #70 merged. Phase 0 complete.
-- P01-01 (#8) merged via PR #71; P01-02 (#9) implemented on branch `p01-02-course-access`. Remaining Phase 1 work: demo seed/reset commands and fake LMS fixtures (P01-03, P01-04).
+- P01-01 (#8) merged via PR #71; P01-02 (#9) via PR #72; P01-03 (#10) implemented on branch `p01-03-fake-lms`. Remaining Phase 1 work: guarded demo seed/reset commands (P01-04).
 - CI workflow verified: PR #68 run 43778734518 — all 5 jobs green (backend 46s incl. pytest on postgres service, frontend 32s, contract drift 33s, broker-smoke 33s on real RabbitMQ service, e2e 37s/3 Playwright tests). Historical note: the first run failed because `setup-node`'s `cache: pnpm` ran before pnpm was installed; resolved by running `pnpm/action-setup` first (commit `1404f10`).
 - CSRF bootstrap/login/logout/me endpoints landed in P01-01 (Phase 1 section below); the typed client sends `X-CSRFToken` on unsafe requests.
 - `.env` files are not loaded automatically; export variables or use the documented command prefixes. Host-run dev still uses `manage.py runserver` + `pnpm dev`; the Compose stack is the production-style path (ADR 0013).
