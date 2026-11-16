@@ -1,0 +1,70 @@
+"""Course-membership domain rules.
+
+All membership mutations go through these services so the API, admin, and
+future management commands share the same invariants: only existing users
+can be members, the final instructor cannot be removed or demoted, and
+mutations serialize on the course row.
+"""
+
+from typing import TYPE_CHECKING
+
+from django.db import transaction
+from rest_framework import exceptions
+
+from apps.accounts.managers import normalize_email_address
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+from config.exceptions import ConflictError
+
+if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
+
+def membership_for(user: User, course: Course) -> CourseMember | None:
+    return CourseMember.objects.filter(course=course, user=user).first()
+
+
+def courses_for_user(user: User) -> "QuerySet[Course]":
+    return Course.objects.filter(members__user=user).distinct()
+
+
+def instructor_count(course: Course) -> int:
+    return CourseMember.objects.filter(course=course, role=CourseMember.Role.INSTRUCTOR).count()
+
+
+def _assert_instructor_remains(course: Course) -> None:
+    if instructor_count(course) <= 1:
+        raise ConflictError("A course must keep at least one instructor.")
+
+
+def add_member(*, course: Course, email: str, role: str) -> CourseMember:
+    """Add an existing user to a course. Only pre-created accounts qualify."""
+    user = User.objects.filter(email=normalize_email_address(email)).first()
+    if user is None:
+        raise exceptions.ValidationError({"email": "No account exists for this email address."})
+    if CourseMember.objects.filter(course=course, user=user).exists():
+        raise ConflictError("This user is already a member of the course.")
+    return CourseMember.objects.create(course=course, user=user, role=role)
+
+
+def change_role(*, member: CourseMember, role: str) -> CourseMember:
+    with transaction.atomic():
+        locked_course = Course.objects.select_for_update().get(pk=member.course_id)
+        locked_member = CourseMember.objects.select_for_update().get(pk=member.pk)
+        if (
+            locked_member.role == CourseMember.Role.INSTRUCTOR
+            and role != CourseMember.Role.INSTRUCTOR
+        ):
+            _assert_instructor_remains(locked_course)
+        locked_member.role = role
+        locked_member.save(update_fields=["role"])
+        return locked_member
+
+
+def remove_member(*, member: CourseMember) -> None:
+    with transaction.atomic():
+        locked_course = Course.objects.select_for_update().get(pk=member.course_id)
+        locked_member = CourseMember.objects.select_for_update().get(pk=member.pk)
+        if locked_member.role == CourseMember.Role.INSTRUCTOR:
+            _assert_instructor_remains(locked_course)
+        locked_member.delete()

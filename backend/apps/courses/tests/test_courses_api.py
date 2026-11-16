@@ -1,0 +1,344 @@
+"""Course membership and authorization API tests (P01-02).
+
+Covers: membership-scoped list/detail, instructor-only membership
+mutations, existing-user-only adds, final-instructor protection, and
+staff/superuser flags granting no bypass.
+"""
+
+import json
+from typing import Any, cast
+
+import pytest
+from django.test import Client
+
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+
+COURSES_URL = "/api/v1/courses/"
+CSRF_URL = "/api/v1/auth/csrf/"
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def ta(db: None) -> User:
+    return User.objects.create_user(email="ta@example.com", password="pw")
+
+
+@pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="outsider@example.com", password="pw")
+
+
+@pytest.fixture
+def staff_user(db: None) -> User:
+    # Django staff flag must NOT grant course access.
+    return User.objects.create_user(email="staff@example.com", password="pw", is_staff=True)
+
+
+@pytest.fixture
+def superuser(db: None) -> User:
+    return User.objects.create_superuser(email="root@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None, instructor: User) -> Course:
+    course = Course.objects.create(name="Biology 101")
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    return course
+
+
+@pytest.fixture
+def csrf_client() -> Client:
+    return Client(enforce_csrf_checks=True)
+
+
+def _json(response: Any) -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(response.content))
+
+
+def _csrf_token(client: Client) -> str:
+    response = client.get(CSRF_URL)
+    assert response.status_code == 200
+    return str(_json(response)["csrf_token"])
+
+
+def _send(
+    client: Client,
+    method: str,
+    url: str,
+    payload: dict[str, Any] | None = None,
+    csrf: bool = True,
+) -> Any:
+    kwargs: dict[str, Any] = {}
+    if payload is not None:
+        kwargs["data"] = json.dumps(payload)
+        kwargs["content_type"] = "application/json"
+    if csrf:
+        kwargs["HTTP_X_CSRFTOKEN"] = _csrf_token(client)
+    return client.generic(method, url, **cast(Any, kwargs))
+
+
+def _login(client: Client, email: str, password: str = "pw") -> None:
+    response = _send(
+        client,
+        "POST",
+        "/api/v1/auth/login/",
+        {"email": email, "password": password},
+    )
+    assert response.status_code == 200
+
+
+def _member_url(course: Course) -> str:
+    return f"{COURSES_URL}{course.pk}/members/"
+
+
+def _member_detail_url(course: Course, member: CourseMember) -> str:
+    return f"{_member_url(course)}{member.pk}/"
+
+
+# --- list / detail -------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_course_list_returns_only_member_courses(
+    csrf_client: Client, course: Course, ta: User, outsider: User
+) -> None:
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    other = Course.objects.create(name="Chemistry 202")
+
+    _login(csrf_client, "ta@example.com")
+    response = csrf_client.get(COURSES_URL)
+    assert response.status_code == 200
+    results = _json(response)["results"]
+    assert [c["name"] for c in results] == ["Biology 101"]
+    assert results[0]["role"] == CourseMember.Role.TA
+    assert str(course.pk) == results[0]["id"]
+    assert other.name not in [c["name"] for c in results]
+
+    _login(csrf_client, "outsider@example.com")
+    response = csrf_client.get(COURSES_URL)
+    assert response.status_code == 200
+    assert _json(response)["results"] == []
+
+
+@pytest.mark.django_db
+def test_course_detail_requires_membership(
+    csrf_client: Client,
+    course: Course,
+    outsider: User,
+    staff_user: User,
+    superuser: User,
+) -> None:
+    url = f"{COURSES_URL}{course.pk}/"
+
+    _login(csrf_client, "instructor@example.com")
+    response = csrf_client.get(url)
+    assert response.status_code == 200
+    assert _json(response)["role"] == CourseMember.Role.INSTRUCTOR
+
+    # Unrelated user and superuser without membership get 404, not data.
+    for email in ("outsider@example.com", "root@example.com", "staff@example.com"):
+        _login(csrf_client, email)
+        response = csrf_client.get(url)
+        assert response.status_code == 404
+        assert _json(response)["code"] == "not_found"
+
+
+@pytest.mark.django_db
+def test_staff_flag_and_superuser_get_empty_course_list(
+    csrf_client: Client, course: Course, staff_user: User, superuser: User
+) -> None:
+    for email in ("staff@example.com", "root@example.com"):
+        _login(csrf_client, email)
+        response = csrf_client.get(COURSES_URL)
+        assert response.status_code == 200
+        assert _json(response)["results"] == []
+
+
+@pytest.mark.django_db
+def test_unauthenticated_course_access_denied(client: Client) -> None:
+    Course.objects.create(name="Biology 101")
+    response = client.get(COURSES_URL)
+    assert response.status_code == 401
+    assert _json(response)["code"] == "unauthenticated"
+
+
+# --- member reads ---------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_members_list_visible_to_any_member(
+    csrf_client: Client, course: Course, ta: User, outsider: User
+) -> None:
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "ta@example.com")
+    response = csrf_client.get(_member_url(course))
+    assert response.status_code == 200
+    emails = [m["user"]["email"] for m in _json(response)["results"]]
+    assert sorted(emails) == ["instructor@example.com", "ta@example.com"]
+
+    _login(csrf_client, "outsider@example.com")
+    assert csrf_client.get(_member_url(course)).status_code == 404
+
+
+# --- membership mutations --------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_instructor_adds_existing_user_as_ta(csrf_client: Client, course: Course, ta: User) -> None:
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "POST",
+        _member_url(course),
+        {"email": "TA@example.com", "role": "ta"},  # case-insensitive email
+    )
+    assert response.status_code == 201
+    body = _json(response)
+    assert body["role"] == "ta"
+    assert body["user"]["email"] == "ta@example.com"
+    assert CourseMember.objects.filter(course=course, user=ta).exists()
+
+
+@pytest.mark.django_db
+def test_instructor_can_add_second_instructor(
+    csrf_client: Client, course: Course, outsider: User
+) -> None:
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "POST",
+        _member_url(course),
+        {"email": "outsider@example.com", "role": "instructor"},
+    )
+    assert response.status_code == 201
+    assert _json(response)["role"] == "instructor"
+
+
+@pytest.mark.django_db
+def test_add_rejects_unknown_email_and_duplicate(
+    csrf_client: Client, course: Course, ta: User
+) -> None:
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _member_url(course),
+        {"email": "nobody@example.com", "role": "ta"},
+    )
+    assert response.status_code == 400
+    assert response.json()["code"] == "validation_error"
+    assert "email" in response.json()["field_errors"]
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _member_url(course),
+        {"email": "ta@example.com", "role": "instructor"},
+    )
+    assert response.status_code == 409
+    assert response.json()["code"] == "conflict"
+
+
+@pytest.mark.django_db
+def test_ta_cannot_manage_members(
+    csrf_client: Client, course: Course, ta: User, outsider: User
+) -> None:
+    member = CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "ta@example.com")
+
+    assert (
+        _send(
+            csrf_client,
+            "POST",
+            _member_url(course),
+            {"email": "outsider@example.com", "role": "ta"},
+        ).status_code
+        == 403
+    )
+    assert (
+        _send(
+            csrf_client, "PATCH", _member_detail_url(course, member), {"role": "instructor"}
+        ).status_code
+        == 403
+    )
+    assert _send(csrf_client, "DELETE", _member_detail_url(course, member)).status_code == 403
+    # TA cannot self-promote via role change either.
+    assert CourseMember.objects.get(pk=member.pk).role == CourseMember.Role.TA
+
+
+@pytest.mark.django_db
+def test_outsider_cannot_mutate_membership(
+    csrf_client: Client, course: Course, ta: User, outsider: User
+) -> None:
+    member = CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "outsider@example.com")
+    assert (
+        _send(
+            csrf_client,
+            "POST",
+            _member_url(course),
+            {"email": "ta@example.com", "role": "instructor"},
+        ).status_code
+        == 404
+    )
+    assert _send(csrf_client, "DELETE", _member_detail_url(course, member)).status_code == 404
+
+
+@pytest.mark.django_db
+def test_role_change_and_removal(
+    csrf_client: Client, course: Course, ta: User, outsider: User
+) -> None:
+    ta_member = CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "instructor@example.com")
+
+    # Promote TA -> instructor, then demote back (two instructors exist).
+    response = _send(
+        csrf_client, "PATCH", _member_detail_url(course, ta_member), {"role": "instructor"}
+    )
+    assert response.status_code == 200
+    assert _json(response)["role"] == "instructor"
+
+    # Two instructors exist, so demoting the promoted member back is allowed.
+    response = _send(csrf_client, "PATCH", _member_detail_url(course, ta_member), {"role": "ta"})
+    assert response.status_code == 200
+
+    # Remove the TA member entirely.
+    response = _send(csrf_client, "DELETE", _member_detail_url(course, ta_member))
+    assert response.status_code == 204
+    assert not CourseMember.objects.filter(pk=ta_member.pk).exists()
+
+
+@pytest.mark.django_db
+def test_final_instructor_cannot_be_removed_or_demoted(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    member = CourseMember.objects.get(course=course, user=instructor)
+    _login(csrf_client, "instructor@example.com")
+
+    response = _send(csrf_client, "PATCH", _member_detail_url(course, member), {"role": "ta"})
+    assert response.status_code == 409
+    assert response.json()["code"] == "conflict"
+
+    response = _send(csrf_client, "DELETE", _member_detail_url(course, member))
+    assert response.status_code == 409
+    assert CourseMember.objects.filter(pk=member.pk).exists()
+
+
+@pytest.mark.django_db
+def test_member_mutations_require_csrf(csrf_client: Client, course: Course) -> None:
+    _login(csrf_client, "instructor@example.com")
+    # Unsafe request without a CSRF token is rejected.
+    response = csrf_client.post(
+        _member_url(course),
+        data=json.dumps({"email": "x@example.com", "role": "ta"}),
+        content_type="application/json",
+    )
+    assert response.status_code == 403
+    assert _json(response)["code"] == "csrf_failed"
