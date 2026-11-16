@@ -3,8 +3,8 @@ import { Link, useParams } from "react-router";
 
 import {
   getCourse,
+  listAllRoster,
   listCourseJobs,
-  listRoster,
   syncCourseRoster,
   type Job,
   type RosterEnrollment,
@@ -33,12 +33,12 @@ export function RosterPage() {
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, r, j] = await Promise.all([
+      const [course, allRows, j] = await Promise.all([
         getCourse(courseId),
-        listRoster(courseId),
+        listAllRoster(courseId),
         listCourseJobs(courseId),
       ]);
-      setRows(r.results);
+      setRows(allRows);
       setJobs(j.results);
       setCanSync(course.role === "instructor");
       setLastRosterSync(course.last_roster_sync_at);
