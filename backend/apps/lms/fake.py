@@ -13,6 +13,7 @@ from decimal import Decimal
 
 from apps.lms import fixtures
 from apps.lms.adapter import (
+    LMSFileTooLargeError,
     LMSNotFoundError,
     ProviderAssignment,
     ProviderCourse,
@@ -99,11 +100,14 @@ class FakeLMSAdapter:
             for f in s.files
         }
 
-    def get_file(self, course_id: str, file_id: str) -> bytes:
+    def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes:
         self._check_failure()
         if file_id not in self._course_file_ids(course_id):
             raise LMSNotFoundError(f"Unknown file: {file_id}")
-        return fixtures.PDF_FILES[file_id]
+        data = fixtures.PDF_FILES[file_id]
+        if max_bytes is not None and len(data) > max_bytes:
+            raise LMSFileTooLargeError(f"File exceeds the {max_bytes}-byte limit.")
+        return data
 
     def update_grade(
         self,

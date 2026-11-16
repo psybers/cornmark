@@ -23,6 +23,7 @@ from django.conf import settings
 
 from apps.lms.adapter import (
     LMSAuthError,
+    LMSFileTooLargeError,
     LMSNotFoundError,
     LMSProviderError,
     LMSRateLimitError,
@@ -190,6 +191,62 @@ def _bound_request(
         except httpx.HTTPError as exc:
             last_exc = exc
     raise LMSProviderError(f"Canvas request failed: {last_exc}") from last_exc
+
+
+def _bound_stream_request(
+    client: httpx.Client,
+    method: str,
+    url: str,
+    host: str,
+    addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address],
+    **kwargs: Any,
+) -> httpx.Response:
+    """Like ``_bound_request`` but returns an unread streaming response.
+
+    The caller must close the response; the body is not buffered, so
+    ``iter_bytes``/``read`` control how much is held in memory.
+    """
+    headers = dict(kwargs.pop("headers", None) or {})
+    headers["Host"] = host
+    extensions = dict(kwargs.pop("extensions", None) or {})
+    extensions["sni_hostname"] = host
+    last_exc: httpx.HTTPError | None = None
+    for addr in addresses:
+        request = client.build_request(
+            method, _rebind_url(url, addr), headers=headers, extensions=extensions, **kwargs
+        )
+        try:
+            return client.send(request, stream=True, follow_redirects=False)
+        except httpx.HTTPError as exc:
+            last_exc = exc
+    raise LMSProviderError(f"Canvas request failed: {last_exc}") from last_exc
+
+
+def _read_bounded(response: httpx.Response, max_bytes: int | None) -> bytes:
+    """Read a streaming response with a hard byte cap.
+
+    A declared ``Content-Length`` over the cap fails before any body
+    bytes are read; otherwise chunks are accumulated only up to the cap
+    so an oversized or lying response is aborted mid-stream instead of
+    buffered whole.
+    """
+    if max_bytes is None:
+        return response.read()
+    declared = response.headers.get("content-length")
+    if declared is not None:
+        try:
+            if int(declared) > max_bytes:
+                raise LMSFileTooLargeError(f"Download exceeds the {max_bytes}-byte limit.")
+        except ValueError:
+            pass
+    chunks: list[bytes] = []
+    total = 0
+    for chunk in response.iter_bytes():
+        total += len(chunk)
+        if total > max_bytes:
+            raise LMSFileTooLargeError(f"Download exceeds the {max_bytes}-byte limit.")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 def _next_page_from_link(link_header: str | None) -> int | None:
@@ -386,7 +443,7 @@ class CanvasAdapter:
             map_items,
         )
 
-    def get_file(self, course_id: str, file_id: str) -> bytes:
+    def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes:
         url = self._file_urls.get(file_id)
         if url is None:
             raise LMSNotFoundError(f"Unknown file '{file_id}'; call list_submissions first.")
@@ -395,20 +452,27 @@ class CanvasAdapter:
         # Download without the Authorization header: Canvas file URLs are
         # pre-authenticated and credentials must not leak to redirect
         # targets. Every hop is re-validated and IP-bound like API calls.
+        # The body streams through _read_bounded so max_bytes is enforced
+        # while downloading, not after buffering the whole file.
         client = httpx.Client(timeout=_TIMEOUT, follow_redirects=False, transport=self._transport)
         try:
             for _ in range(_MAX_DOWNLOAD_REDIRECTS + 1):
-                response = _bound_request(client, "GET", current_url, host, addresses)
-                if response.is_redirect:
-                    location = response.headers.get("Location", "")
-                    host, addresses = _validated_download_target(location)
-                    current_url = location
-                    continue
-                if response.status_code == 404:
-                    raise LMSNotFoundError(f"Canvas file not found: {file_id}")
-                if response.status_code >= 400:
-                    raise LMSProviderError(f"Canvas file download error {response.status_code}.")
-                return response.content
+                response = _bound_stream_request(client, "GET", current_url, host, addresses)
+                try:
+                    if response.is_redirect:
+                        location = response.headers.get("Location", "")
+                        host, addresses = _validated_download_target(location)
+                        current_url = location
+                        continue
+                    if response.status_code == 404:
+                        raise LMSNotFoundError(f"Canvas file not found: {file_id}")
+                    if response.status_code >= 400:
+                        raise LMSProviderError(
+                            f"Canvas file download error {response.status_code}."
+                        )
+                    return _read_bounded(response, max_bytes)
+                finally:
+                    response.close()
             raise LMSProviderError("Too many redirects downloading Canvas file.")
         finally:
             client.close()

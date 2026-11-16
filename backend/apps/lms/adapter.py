@@ -28,6 +28,10 @@ class LMSRateLimitError(LMSError):
     """Provider throttled the request; callers should back off/retry."""
 
 
+class LMSFileTooLargeError(LMSError):
+    """Download exceeded the caller-supplied byte cap (permanent failure)."""
+
+
 class LMSProviderError(LMSError):
     """Unclassified provider failure."""
 
@@ -154,7 +158,7 @@ class LMSAdapter(Protocol):
         self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
     ) -> ProviderPage[ProviderSubmission]: ...
 
-    def get_file(self, course_id: str, file_id: str) -> bytes: ...
+    def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes: ...
 
     def update_grade(
         self,
