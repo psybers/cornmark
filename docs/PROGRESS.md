@@ -39,7 +39,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 ### Not yet done / next
 
 - P00-06 docs consolidation, P00-GATE — pending.
-- CI workflow itself is unverified until it runs on the PR; local equivalents of every job command were run (see below).
+- CI workflow verified: PR #68 run 43778734518 — all 5 jobs green (backend 46s incl. pytest on postgres service, frontend 32s, contract drift 33s, broker-smoke 33s on real RabbitMQ service, e2e 37s/3 Playwright tests). One fix needed: `pnpm/action-setup` must precede `setup-node` so its `cache: pnpm` resolves.
 - CSRF bootstrap/login endpoints are Phase 1 (P01-01); the typed client sends cookies but does not yet send `X-CSRFToken` on unsafe requests.
 - `.env` files are not loaded automatically; export variables or use the documented command prefixes. Host-run dev still uses `manage.py runserver` + `pnpm dev`; the Compose stack is the production-style path (ADR 0013).
 - Email login lookup is case-sensitive on the stored lowercase value; login normalization belongs to Phase 1 (P01-01).
