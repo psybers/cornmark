@@ -106,7 +106,7 @@ Local transactions cannot make remote writes atomic. Report uncertain provider o
 
 ## Job and storage lifecycle
 
-Celery with RabbitMQ owns delivery/execution; PostgreSQL Job/JobItem records own progress, attempts, cancellation, outcomes, and audit. Publish after commit and persist dispatch intent with the job so publication failures/crashes can be recovered. A post-commit hook alone is insufficient for reliable dispatch; the exact recovery mechanism is an implementation decision for Phase 2.
+Celery with RabbitMQ owns delivery/execution; PostgreSQL Job/JobItem records own progress, attempts, cancellation, outcomes, and audit. Publish after commit and persist dispatch intent with the job so publication failures/crashes can be recovered. A post-commit hook alone is insufficient for reliable dispatch; the recovery mechanism is decided in [ADR 0017](docs/decisions/0017-job-dispatch-and-recovery.md): a Celery beat sweeper republishes jobs whose `dispatch_pending` intent outlives a grace period.
 
 Treat delivery/execution as potentially duplicated. Use idempotent bounded work units and database guards against concurrent duplicate effects. Configure/test acknowledgments, redelivery, publisher confirmation, durable queues/messages, retries/backoff, worker-loss recovery, and graceful shutdown. Do not claim exactly-once processing or blindly retry uncertain Canvas writes.
 

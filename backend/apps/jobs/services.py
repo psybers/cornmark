@@ -1,0 +1,105 @@
+"""Job lifecycle services (P02-02).
+
+Creation is idempotent per (kind, course) while a job is active;
+dispatch is published only after the creating transaction commits and
+``dispatch_pending`` remains the durable intent the sweeper recovers.
+Cancellation is cooperative: the API flips status and workers check
+between JobItems.
+"""
+
+import logging
+import re
+from urllib.parse import urlsplit, urlunsplit
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.courses.models import Course
+from apps.jobs.models import Job
+from apps.jobs.registry import registered_kinds
+from config.exceptions import ConflictError
+
+logger = logging.getLogger(__name__)
+
+MAX_ERROR_LEN = 500
+
+_URL_RE = re.compile(r"https?://[^\s\"'<>]+")
+# Authorization schemes carry multi-word values ("Bearer <token>") that a
+# single-token key/value pattern would only half-redact.
+_AUTH_SCHEME_RE = re.compile(r"(?i)\b(?:bearer|basic)\s+[^\s\"'&,;}]+")
+# key=value / "key": "value" pairs whose names look credential-bearing.
+_SECRET_RE = re.compile(
+    r"(?i)([\"']?(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|"
+    r"signature|sig|credential|authorization|session)[\"']?\s*[=:]\s*[\"']?)"
+    r"[^\s\"'&,;}]+"
+)
+
+
+def _safe_url(match: re.Match[str]) -> str:
+    """Keep scheme/host/path for debugging; drop query, fragment, and
+    user-info — all places credential material can live in a URL."""
+    parts = urlsplit(match.group(0))
+    netloc = parts.netloc.rsplit("@", 1)[-1]  # strip user:pass@
+    return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+
+
+def sanitize_error(exc: BaseException) -> str:
+    """Return a safe, storable error string for a failed work unit.
+
+    Raw exception text can carry secrets (tokens, signed/credential URLs,
+    provider payloads) and these errors are persisted and returned by the
+    API, so messages are redacted rather than trusted: URL query strings
+    are stripped and credential-looking key/value pairs are masked. Only
+    the exception class name plus the redacted, truncated message is
+    kept — callers must not rely on provider text for diagnosis.
+    """
+    text = _URL_RE.sub(_safe_url, str(exc))
+    text = _AUTH_SCHEME_RE.sub("<redacted>", text)
+    text = _SECRET_RE.sub(r"\1<redacted>", text)
+    return f"{type(exc).__name__}: {text[:MAX_ERROR_LEN]}"
+
+
+def create_job(*, course: Course, kind: str, actor: User | None) -> tuple[Job, bool]:
+    """Create a job (or return the active duplicate). Returns (job, created)."""
+    if kind not in registered_kinds():
+        raise exceptions.ValidationError({"kind": "Unknown job kind."})
+    dedup_key = f"{kind}:{course.pk}"
+    try:
+        with transaction.atomic():
+            job = Job.objects.create(
+                course=course, kind=kind, dedup_key=dedup_key, requested_by=actor
+            )
+    except IntegrityError:
+        existing = (
+            Job.objects.filter(dedup_key=dedup_key, status__in=Job.ACTIVE_STATUSES)
+            .order_by("-created_at")
+            .first()
+        )
+        if existing is not None:
+            return existing, False
+        raise
+    transaction.on_commit(lambda: _publish(job.pk))
+    return job, True
+
+
+def _publish(job_id: int) -> None:
+    """Best-effort publish; failure leaves dispatch_pending for the sweeper."""
+    from apps.jobs.tasks import run_job
+
+    try:
+        run_job.delay(job_id)
+    except Exception:
+        logger.exception("Job %s dispatch publish failed; sweeper will retry", job_id)
+
+
+def request_cancel(job: Job) -> Job:
+    """Mark a non-terminal job cancelled; workers stop between items."""
+    updated = Job.objects.filter(pk=job.pk, status__in=Job.ACTIVE_STATUSES).update(
+        status=Job.Status.CANCELLED, finished_at=timezone.now()
+    )
+    if not updated:
+        raise ConflictError("This job has already finished.")
+    job.refresh_from_db()
+    return job

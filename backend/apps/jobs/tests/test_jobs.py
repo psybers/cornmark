@@ -1,0 +1,616 @@
+"""Job infrastructure tests (P02-02).
+
+Covers: idempotent create/dedup, dispatch intent + sweep recovery,
+worker execution guards (terminal skip, cancellation between items,
+per-item failure), and the course-scoped API authorization.
+"""
+
+import json
+from collections.abc import Generator
+from datetime import timedelta
+from typing import Any, cast
+
+import pytest
+from django.test import Client
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+from apps.jobs import registry, services
+from apps.jobs.models import Job, JobItem
+from apps.jobs.tasks import _run_job_body, sweep_dispatch
+from config.exceptions import ConflictError
+
+
+def _ok_handler(_item: JobItem, _job: Job) -> None:
+    return None
+
+
+def _boom_handler(_item: JobItem, _job: Job) -> None:
+    raise RuntimeError("provider exploded https://secret.example.com?token=abc")
+
+
+@pytest.fixture
+def kind() -> Generator[str]:
+    registry.register_job_kind("test.kind", _ok_handler)
+    yield "test.kind"
+    registry.unregister_job_kind("test.kind")
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def ta(db: None) -> User:
+    return User.objects.create_user(email="ta@example.com", password="pw")
+
+
+@pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="outsider@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None, instructor: User) -> Course:
+    course = Course.objects.create(name="Biology 101")
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    return course
+
+
+@pytest.fixture
+def csrf_client() -> Client:
+    return Client(enforce_csrf_checks=True)
+
+
+def _json(response: Any) -> dict[str, Any]:
+    return cast(dict[str, Any], json.loads(response.content))
+
+
+def _csrf_token(client: Client) -> str:
+    return str(_json(client.get("/api/v1/auth/csrf/"))["csrf_token"])
+
+
+def _send(client: Client, method: str, url: str, payload: dict[str, Any] | None = None) -> Any:
+    kwargs: dict[str, Any] = {"HTTP_X_CSRFTOKEN": _csrf_token(client)}
+    if payload is not None:
+        kwargs["data"] = json.dumps(payload)
+        kwargs["content_type"] = "application/json"
+    return client.generic(method, url, **cast(Any, kwargs))
+
+
+def _login(client: Client, email: str) -> None:
+    response = _send(client, "POST", "/api/v1/auth/login/", {"email": email, "password": "pw"})
+    assert response.status_code == 200
+
+
+# --- service layer ---------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_create_job_dedups_active(course: Course, instructor: User, kind: str) -> None:
+    job1, created1 = services.create_job(course=course, kind=kind, actor=instructor)
+    job2, created2 = services.create_job(course=course, kind=kind, actor=instructor)
+    assert created1 and not created2
+    assert job1.pk == job2.pk
+    assert job1.dispatch_pending is True
+    assert Job.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_create_allows_new_after_terminal(course: Course, instructor: User, kind: str) -> None:
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    Job.objects.filter(pk=job.pk).update(status=Job.Status.SUCCEEDED)
+    job2, created2 = services.create_job(course=course, kind=kind, actor=instructor)
+    assert created2 and job2.pk != job.pk
+
+
+@pytest.mark.django_db
+def test_create_rejects_unknown_kind(course: Course, instructor: User) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        services.create_job(course=course, kind="nope", actor=instructor)
+
+
+@pytest.mark.django_db
+def test_request_cancel_and_terminal_conflict(course: Course, instructor: User, kind: str) -> None:
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    job = services.request_cancel(job)
+    assert job.status == Job.Status.CANCELLED
+    with pytest.raises(ConflictError):
+        services.request_cancel(job)
+
+
+# --- worker execution --------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_run_job_processes_items(course: Course, instructor: User, kind: str) -> None:
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    for i in range(3):
+        JobItem.objects.create(job=job, key=f"u{i}", position=i)
+    Job.objects.filter(pk=job.pk).update(total_items=3)
+    _run_job_body(job.pk)
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+    assert job.dispatch_pending is False
+    assert job.completed_items == 3
+    assert JobItem.objects.filter(job=job, status=JobItem.Status.SUCCEEDED).count() == 3
+
+
+@pytest.mark.django_db
+def test_run_job_skips_terminal_and_duplicate(course: Course, instructor: User, kind: str) -> None:
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    _run_job_body(job.pk)
+    job.refresh_from_db()
+    first_finished = job.finished_at
+    _run_job_body(job.pk)  # redelivery after success: no-op
+    job.refresh_from_db()
+    assert job.finished_at == first_finished
+
+
+@pytest.mark.django_db
+def test_run_job_cancellation_between_items(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    for i in range(3):
+        JobItem.objects.create(job=job, key=f"u{i}", position=i)
+
+    def _cancel_midway(item: JobItem, _job: Job) -> None:
+        if item.key == "u0":
+            Job.objects.filter(pk=job.pk).update(status=Job.Status.CANCELLED)
+
+    registry.register_job_kind("test.cancel", _cancel_midway)
+    try:
+        Job.objects.filter(pk=job.pk).update(kind="test.cancel")
+        _run_job_body(job.pk)
+    finally:
+        registry.unregister_job_kind("test.cancel")
+    job.refresh_from_db()
+    assert job.status == Job.Status.CANCELLED
+    statuses = list(
+        JobItem.objects.filter(job=job).order_by("position").values_list("status", flat=True)
+    )
+    assert statuses == [
+        JobItem.Status.SUCCEEDED,
+        JobItem.Status.SKIPPED,
+        JobItem.Status.SKIPPED,
+    ]
+
+
+@pytest.mark.django_db
+def test_run_job_skips_fresh_claim_concurrent_delivery(course: Course, instructor: User) -> None:
+    """A duplicate delivery must not execute an item claimed by a live worker."""
+    calls: list[str] = []
+
+    def _recording(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+
+    registry.register_job_kind("test.claim", _recording)
+    try:
+        job = Job.objects.create(course=course, kind="test.claim", dedup_key="claim:1")
+        item = JobItem.objects.create(job=job, key="u0", position=0)
+        # Simulate another worker's in-flight claim.
+        JobItem.objects.filter(pk=item.pk).update(
+            status=JobItem.Status.RUNNING,
+            claimed_at=timezone.now(),
+            attempts=1,
+        )
+        assert _run_job_body(job.pk) is False  # unfinished: caller reschedules
+    finally:
+        registry.unregister_job_kind("test.claim")
+    item.refresh_from_db()
+    job.refresh_from_db()
+    assert calls == []  # handler never ran for the claimed item
+    assert item.status == JobItem.Status.RUNNING
+    assert item.attempts == 1
+    # Job must not be marked finished while a live claim is outstanding.
+    assert job.status == Job.Status.RUNNING
+
+
+@pytest.mark.django_db
+def test_immediate_redelivery_recovers_after_worker_loss(course: Course, instructor: User) -> None:
+    """Realistic worker-loss path: redelivery arrives while the dead
+    worker's claim is still fresh → reschedules; once the lease expires
+    a later delivery reclaims the item and the job finishes."""
+    calls: list[str] = []
+
+    def _recording(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+
+    registry.register_job_kind("test.recovery", _recording)
+    try:
+        job, _ = services.create_job(course=course, kind="test.recovery", actor=instructor)
+        item = JobItem.objects.create(job=job, key="u0", position=0)
+        # Worker claimed the item, then died mid-handler.
+        JobItem.objects.filter(pk=item.pk).update(
+            status=JobItem.Status.RUNNING,
+            claimed_at=timezone.now(),
+            attempts=1,
+        )
+        # Immediate redelivery (reject_on_worker_lost): claim still fresh,
+        # so nothing runs — but the delivery reports unfinished work.
+        assert _run_job_body(job.pk) is False
+        assert calls == []
+        # Claim lease expires; the rescheduled/redelivered task reclaims.
+        JobItem.objects.filter(pk=item.pk).update(claimed_at=timezone.now() - timedelta(minutes=20))
+        assert _run_job_body(job.pk) is True
+    finally:
+        registry.unregister_job_kind("test.recovery")
+    item.refresh_from_db()
+    job.refresh_from_db()
+    assert calls == ["u0"]
+    assert item.status == JobItem.Status.SUCCEEDED
+    assert item.attempts == 2
+    assert job.status == Job.Status.SUCCEEDED
+
+
+@pytest.mark.django_db
+def test_run_job_reclaims_stale_claim(course: Course, instructor: User) -> None:
+    """A claim older than the lease is treated as worker loss and retried."""
+    calls: list[str] = []
+
+    def _recording(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+
+    registry.register_job_kind("test.stale", _recording)
+    try:
+        job = Job.objects.create(course=course, kind="test.stale", dedup_key="stale:1")
+        item = JobItem.objects.create(job=job, key="u0", position=0)
+        JobItem.objects.filter(pk=item.pk).update(
+            status=JobItem.Status.RUNNING,
+            claimed_at=timezone.now() - timedelta(minutes=20),
+            attempts=1,
+        )
+        _run_job_body(job.pk)
+    finally:
+        registry.unregister_job_kind("test.stale")
+    item.refresh_from_db()
+    job.refresh_from_db()
+    assert calls == ["u0"]
+    assert item.status == JobItem.Status.SUCCEEDED
+    assert item.attempts == 2
+    assert item.claimed_at is None
+    assert job.status == Job.Status.SUCCEEDED
+
+
+# transaction=True: the heartbeat runs on its own DB connection and can
+# only see committed rows, matching production autocommit behavior.
+@pytest.mark.django_db(transaction=True)
+def test_claim_heartbeat_renews_lease_during_long_handler(
+    course: Course, instructor: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A handler running past a single lease interval keeps its claim
+    fresh via heartbeat, so it cannot be reclaimed mid-execution."""
+    import time
+
+    seen: list[Any] = []
+
+    def _slow(item: JobItem, _job: Job) -> None:
+        seen.append(JobItem.objects.get(pk=item.pk).claimed_at)  # ~claim time
+        time.sleep(0.4)
+        seen.append(JobItem.objects.get(pk=item.pk).claimed_at)  # after renewals
+
+    registry.register_job_kind("test.beat", _slow)
+    monkeypatch.setattr("apps.jobs.tasks.CLAIM_RENEW_INTERVAL", timedelta(milliseconds=50))
+    # on_commit fires for real under transaction=True; don't hit a broker.
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: None)
+    try:
+        job, _ = services.create_job(course=course, kind="test.beat", actor=instructor)
+        JobItem.objects.create(job=job, key="u0", position=0)
+        _run_job_body(job.pk)
+    finally:
+        registry.unregister_job_kind("test.beat")
+    assert len(seen) == 2 and all(t is not None for t in seen)
+    # The claim observed late in the handler was renewed during execution.
+    assert seen[1] > seen[0]
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+
+
+@pytest.mark.django_db
+def test_run_job_aborts_when_requester_revoked(course: Course, instructor: User) -> None:
+    """Removing/demoting the requester mid-job stops further units."""
+    calls: list[str] = []
+
+    def _revoke_midway(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+        if item.key == "u0":
+            CourseMember.objects.filter(course=course, user=instructor).delete()
+
+    registry.register_job_kind("test.revoke", _revoke_midway)
+    try:
+        job, _ = services.create_job(course=course, kind="test.revoke", actor=instructor)
+        for i in range(3):
+            JobItem.objects.create(job=job, key=f"u{i}", position=i)
+        _run_job_body(job.pk)
+    finally:
+        registry.unregister_job_kind("test.revoke")
+    job.refresh_from_db()
+    assert calls == ["u0"]  # only the first unit ran
+    assert job.status == Job.Status.FAILED
+    assert "no longer authorized" in job.error
+    statuses = list(
+        JobItem.objects.filter(job=job).order_by("position").values_list("status", flat=True)
+    )
+    assert statuses == [
+        JobItem.Status.SUCCEEDED,
+        JobItem.Status.SKIPPED,
+        JobItem.Status.SKIPPED,
+    ]
+
+
+@pytest.mark.django_db
+def test_run_job_item_failure_marks_job_failed(
+    course: Course, instructor: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry.register_job_kind("test.boom", _boom_handler)
+    try:
+        job = Job.objects.create(course=course, kind="test.boom", dedup_key="boom:1")
+        JobItem.objects.create(job=job, key="u0", position=0)
+        _run_job_body(job.pk)
+    finally:
+        registry.unregister_job_kind("test.boom")
+    job.refresh_from_db()
+    assert job.status == Job.Status.FAILED
+    item = JobItem.objects.get(job=job)
+    assert item.status == JobItem.Status.FAILED
+    # Stored error is sanitized: class name + redacted text only — the
+    # credential-bearing URL query must not survive.
+    assert item.error.startswith("RuntimeError:")
+    assert "provider exploded" in item.error
+    assert "token=abc" not in item.error
+    assert "?" not in item.error.split("provider exploded")[0]
+
+
+@pytest.mark.parametrize(
+    ("exc", "must_not_contain", "must_contain"),
+    [
+        (
+            RuntimeError("GET https://canvas.example.com/api/v1/x?token=SECRET123 failed"),
+            ["SECRET123", "token="],
+            ["RuntimeError", "https://canvas.example.com/api/v1/x"],
+        ),
+        (
+            ValueError('auth failed password="hunter2" for user'),
+            ["hunter2"],
+            ["ValueError", "<redacted>"],
+        ),
+        (
+            RuntimeError("ok message, no secrets"),
+            [],
+            ["RuntimeError", "ok message"],
+        ),
+        (
+            RuntimeError("request failed: Authorization: Bearer abc.def.ghi-jwt"),
+            ["abc.def.ghi-jwt", "Bearer abc"],
+            ["RuntimeError", "<redacted>"],
+        ),
+        (
+            RuntimeError(
+                "download https://user:s3cr3t@files.example.com/p/report.pdf?sig=ZZZ failed"
+            ),
+            ["s3cr3t", "user:", "sig=ZZZ", "ZZZ"],
+            ["RuntimeError", "https://files.example.com/p/report.pdf"],
+        ),
+    ],
+)
+def test_sanitize_error_redacts_secrets(
+    exc: BaseException, must_not_contain: list[str], must_contain: list[str]
+) -> None:
+    result = services.sanitize_error(exc)
+    for secret in must_not_contain:
+        assert secret not in result
+    for safe in must_contain:
+        assert safe in result
+
+
+@pytest.mark.django_db
+def test_redelivery_finishes_failed_when_prior_delivery_failed_item(
+    course: Course, instructor: User
+) -> None:
+    """A redelivery skips items another delivery already failed; final
+    job status must derive from persisted item states, not the local
+    any-failed flag of whichever delivery happens to finish."""
+
+    def _flaky(item: JobItem, _job: Job) -> None:
+        if item.key == "u0":
+            raise RuntimeError("boom")
+
+    registry.register_job_kind("test.flaky", _flaky)
+    try:
+        job, _ = services.create_job(course=course, kind="test.flaky", actor=instructor)
+        JobItem.objects.create(job=job, key="u0", position=0)
+        item1 = JobItem.objects.create(job=job, key="u1", position=1)
+        # Delivery 1: u0 fails, u1 is claimed by another live worker, so
+        # this delivery reports unfinished work and returns without
+        # finishing the job.
+        JobItem.objects.filter(pk=item1.pk).update(
+            status=JobItem.Status.RUNNING, claimed_at=timezone.now()
+        )
+        assert _run_job_body(job.pk) is False
+        job.refresh_from_db()
+        assert job.status == Job.Status.RUNNING
+        # Delivery 2 (redelivery/reschedule): u1's claim is now stale, so
+        # it is reclaimed and succeeds; u0 stays failed. The job must
+        # finish FAILED, not SUCCEEDED.
+        JobItem.objects.filter(pk=item1.pk).update(
+            claimed_at=timezone.now() - timedelta(minutes=20)
+        )
+        assert _run_job_body(job.pk) is True
+    finally:
+        registry.unregister_job_kind("test.flaky")
+    job.refresh_from_db()
+    assert job.status == Job.Status.FAILED
+    assert "1 job item(s) failed" in job.error
+    statuses = dict(JobItem.objects.filter(job=job).values_list("key", "status"))
+    assert statuses == {"u0": JobItem.Status.FAILED, "u1": JobItem.Status.SUCCEEDED}
+
+
+@pytest.mark.django_db
+def test_run_job_cancelled_before_start_does_nothing(
+    course: Course, instructor: User, kind: str
+) -> None:
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    Job.objects.filter(pk=job.pk).update(status=Job.Status.CANCELLED)
+    _run_job_body(job.pk)
+    job.refresh_from_db()
+    assert job.status == Job.Status.CANCELLED
+    assert job.started_at is None
+
+
+# --- dispatch sweep -----------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_sweep_republishes_stale_pending(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    Job.objects.filter(pk=job.pk).update(created_at=timezone.now() - timedelta(seconds=120))
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [job.pk]
+
+
+@pytest.mark.django_db
+def test_sweep_skips_fresh_and_running(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    services.create_job(course=course, kind=kind, actor=instructor)
+    old = Job.objects.create(
+        course=course,
+        kind=kind,
+        dedup_key="other:1",
+        status=Job.Status.RUNNING,
+    )
+    Job.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(seconds=120))
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 0
+    assert published == []
+
+
+@pytest.mark.django_db
+def test_create_job_rollback_publishes_nothing(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A rolled-back creation must leave no row and publish no message."""
+    from django.db import transaction
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    with pytest.raises(RuntimeError), transaction.atomic():
+        services.create_job(course=course, kind=kind, actor=instructor)
+        raise RuntimeError("rollback")
+    assert Job.objects.count() == 0
+    assert published == []
+
+
+@pytest.mark.django_db
+def test_sweep_republishes_stalled_running_job(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A running job with no item activity past the lease is republished
+    (worker-loss backstop); a fresh in-flight claim is not."""
+    stalled = Job.objects.create(
+        course=course, kind=kind, dedup_key="stall:1", status=Job.Status.RUNNING
+    )
+    stalled_item = JobItem.objects.create(job=stalled, key="u0", position=0)
+    old = timezone.now() - timedelta(minutes=20)
+    JobItem.objects.filter(pk=stalled_item.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=old, updated_at=old
+    )
+
+    active = Job.objects.create(
+        course=course, kind=kind, dedup_key="active:1", status=Job.Status.RUNNING
+    )
+    active_item = JobItem.objects.create(job=active, key="u0", position=0)
+    JobItem.objects.filter(pk=active_item.pk).update(
+        status=JobItem.Status.RUNNING, claimed_at=timezone.now()
+    )
+
+    published: list[int] = []
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: published.append(job_id))
+    assert sweep_dispatch() == 1
+    assert published == [stalled.pk]
+
+
+@pytest.mark.django_db
+def test_dispatch_failure_leaves_pending_for_sweep(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _boom(job_id: int) -> None:
+        raise ConnectionError("broker down")
+
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", _boom)
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    assert job.dispatch_pending is True
+
+
+# --- API ---------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_job_api_create_list_detail_cancel(
+    csrf_client: Client, course: Course, instructor: User, kind: str
+) -> None:
+    _login(csrf_client, "instructor@example.com")
+    url = f"/api/v1/courses/{course.pk}/jobs/"
+    response = _send(csrf_client, "POST", url, {"kind": kind})
+    assert response.status_code == 201
+    body = _json(response)
+    assert body["status"] == "pending"
+    assert body["kind"] == kind
+
+    # Duplicate create returns the active job (200), not a second row.
+    response = _send(csrf_client, "POST", url, {"kind": kind})
+    assert response.status_code == 200
+    assert _json(response)["id"] == body["id"]
+
+    listing = _json(csrf_client.get(url))
+    assert len(listing["results"]) == 1
+
+    detail = _json(csrf_client.get(f"{url}{body['id']}/"))
+    assert detail["items"] == []
+
+    cancel = _send(csrf_client, "POST", f"{url}{body['id']}/cancel/")
+    assert cancel.status_code == 200
+    assert _json(cancel)["status"] == "cancelled"
+
+    # Terminal job cannot be cancelled again.
+    assert _send(csrf_client, "POST", f"{url}{body['id']}/cancel/").status_code == 409
+
+
+@pytest.mark.django_db
+def test_job_api_authorization(
+    csrf_client: Client, course: Course, instructor: User, ta: User, outsider: User, kind: str
+) -> None:
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    url = f"/api/v1/courses/{course.pk}/jobs/"
+
+    _login(csrf_client, "ta@example.com")
+    assert _send(csrf_client, "POST", url, {"kind": kind}).status_code == 403
+    assert csrf_client.get(url).status_code == 200  # members can read
+
+    _login(csrf_client, "outsider@example.com")
+    assert csrf_client.get(url).status_code == 404
+    assert _send(csrf_client, "POST", url, {"kind": kind}).status_code == 404
+
+
+@pytest.mark.django_db
+def test_job_api_rejects_unknown_kind(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    _login(csrf_client, "instructor@example.com")
+    response = _send(
+        csrf_client,
+        "POST",
+        f"/api/v1/courses/{course.pk}/jobs/",
+        {"kind": "bogus"},
+    )
+    assert response.status_code == 400
+    assert "kind" in _json(response)["field_errors"]
