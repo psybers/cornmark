@@ -10,6 +10,8 @@ Live Canvas verification is pending credentials (PLAN.md leaves the live
 read smoke optional); behavior is covered by mocked-transport tests.
 """
 
+import ipaddress
+import socket
 from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -50,10 +52,56 @@ def _approved_hosts() -> set[str]:
     return {h.lower() for h in settings.LMS_ALLOWED_HOSTS}
 
 
+def _resolve_addresses(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    """Resolve ``host`` to IP addresses; fail closed on resolution errors."""
+    try:
+        infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+    except socket.gaierror as exc:
+        raise LMSProviderError(f"Cannot resolve LMS host '{host}'.") from exc
+    addresses = []
+    for info in infos:
+        try:
+            addresses.append(ipaddress.ip_address(info[4][0]))
+        except ValueError:
+            continue
+    if not addresses:
+        raise LMSProviderError(f"Cannot resolve LMS host '{host}'.")
+    return addresses
+
+
+def _assert_public_destination(host: str) -> None:
+    """Reject non-public destinations (PLAN.md §network egress rules).
+
+    Blocks loopback, private, link-local, multicast, reserved, and
+    unspecified addresses — whether given as an IP literal or reached
+    through a hostname that resolves to one (e.g. cloud metadata
+    endpoints). Fails closed when the name cannot be resolved.
+    """
+    try:
+        addresses: list[ipaddress.IPv4Address | ipaddress.IPv6Address] = [
+            ipaddress.ip_address(host)
+        ]
+    except ValueError:
+        addresses = _resolve_addresses(host)
+    for addr in addresses:
+        if (
+            addr.is_unspecified
+            or addr.is_loopback
+            or addr.is_private
+            or addr.is_link_local
+            or addr.is_multicast
+            or addr.is_reserved
+        ):
+            raise LMSProviderError(
+                f"Refusing LMS destination '{host}': resolves to a non-public address."
+            )
+
+
 def validate_base_url(base_url: str) -> str:
     """Return a normalized Canvas base URL or raise LMSProviderError.
 
-    Requires https and a host present in ``GRADELY_LMS_ALLOWED_HOSTS``.
+    Requires https, a host present in ``GRADELY_LMS_ALLOWED_HOSTS``, and
+    a destination that resolves only to public addresses.
     """
     parsed = urlparse(base_url.strip())
     host = (parsed.hostname or "").lower()
@@ -61,6 +109,7 @@ def validate_base_url(base_url: str) -> str:
         raise LMSProviderError("Canvas base URL must be an https URL.")
     if host not in _approved_hosts():
         raise LMSProviderError(f"Canvas host '{host}' is not in the approved LMS hosts.")
+    _assert_public_destination(host)
     return f"https://{host}"
 
 
@@ -70,6 +119,7 @@ def _validate_download_url(url: str) -> str:
     host = (parsed.hostname or "").lower()
     if parsed.scheme != "https" or host not in _approved_hosts():
         raise LMSProviderError(f"Refusing download from unapproved URL host '{host}'.")
+    _assert_public_destination(host)
     return url
 
 
