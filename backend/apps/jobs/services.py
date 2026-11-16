@@ -8,6 +8,8 @@ between JobItems.
 """
 
 import logging
+import re
+from urllib.parse import urlsplit, urlunsplit
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -23,11 +25,35 @@ logger = logging.getLogger(__name__)
 
 MAX_ERROR_LEN = 500
 
+_URL_RE = re.compile(r"https?://[^\s\"'<>]+")
+# key=value / "key": "value" pairs whose names look credential-bearing.
+_SECRET_RE = re.compile(
+    r"(?i)([\"']?(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|"
+    r"signature|sig|credential|authorization|session)[\"']?\s*[=:]\s*[\"']?)"
+    r"[^\s\"'&,;}]+"
+)
+
+
+def _safe_url(match: re.Match[str]) -> str:
+    """Keep scheme/host/path for debugging; drop query and fragment,
+    which is where credential-bearing parameters live."""
+    parts = urlsplit(match.group(0))
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+
 
 def sanitize_error(exc: BaseException) -> str:
-    """Truncate an exception for storage; provider errors here carry no
-    secrets by contract (tokens/credential URLs never appear)."""
-    return str(exc)[:MAX_ERROR_LEN]
+    """Return a safe, storable error string for a failed work unit.
+
+    Raw exception text can carry secrets (tokens, signed/credential URLs,
+    provider payloads) and these errors are persisted and returned by the
+    API, so messages are redacted rather than trusted: URL query strings
+    are stripped and credential-looking key/value pairs are masked. Only
+    the exception class name plus the redacted, truncated message is
+    kept — callers must not rely on provider text for diagnosis.
+    """
+    text = _URL_RE.sub(_safe_url, str(exc))
+    text = _SECRET_RE.sub(r"\1<redacted>", text)
+    return f"{type(exc).__name__}: {text[:MAX_ERROR_LEN]}"
 
 
 def create_job(*, course: Course, kind: str, actor: User | None) -> tuple[Job, bool]:
