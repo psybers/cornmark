@@ -40,6 +40,9 @@ class Course(models.Model):
     # stale/sync-state indicators in cached navigation (P02-03).
     last_sync_at = models.DateTimeField(null=True, blank=True)
     last_sync_error = models.TextField(blank=True, default="")
+    # Last successful course-level roster sync specifically (P02-04);
+    # last_sync_at covers metadata syncs generally.
+    last_roster_sync_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

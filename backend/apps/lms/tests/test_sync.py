@@ -37,7 +37,7 @@ class _FakeSyncAdapter:
         courses: list[list[ProviderCourse]] | None = None,
         assignments: list[list[ProviderAssignment]] | None = None,
         rate_limit_pages: set[int] | None = None,
-        rosters: dict[str, list[ProviderUser]] | None = None,
+        rosters: dict[str, list[ProviderUser] | list[list[ProviderUser]]] | None = None,
     ) -> None:
         self._courses = courses or []
         self._assignments = assignments or []
@@ -70,12 +70,18 @@ class _FakeSyncAdapter:
         return ProviderPage(items=items, next_page=next_page)
 
     def list_roster(self, course_id: str, page: int = 1, per_page: int = 50) -> ProviderPage[Any]:
-        items = (
+        raw = (
             self._rosters.get(course_id, [])
             if self._rosters is not None
             else [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")]
         )
-        return ProviderPage(items=items, next_page=None)
+        # Values may be a flat list (single page) or a list of pages.
+        if raw and isinstance(raw[0], list):
+            pages = raw
+            items = pages[page - 1] if page - 1 < len(pages) else []
+            next_page = page + 1 if page < len(pages) else None
+            return ProviderPage(items=items, next_page=next_page)
+        return ProviderPage(items=raw, next_page=None)
 
     def list_submissions(
         self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
@@ -733,3 +739,250 @@ def test_sync_preserves_explicit_membership_removal(
     )
     sync.sync_connection_metadata(JobItem.objects.create(job=job2, key="d", position=0), job2)
     assert CourseMember.objects.filter(course=course, user=removed_ta).exists()
+
+
+# --- roster sync (P02-04) -----------------------------------------------------
+
+
+def _student(
+    pid: str,
+    name: str = "Student",
+    sis: str | None = None,
+    login: str | None = None,
+    role: str = "student",
+) -> ProviderUser:
+    return ProviderUser(
+        provider_user_id=pid,
+        name=name,
+        sis_user_id=sis,
+        login_id=login,
+        role=role,
+    )
+
+
+def _roster_job(course: Course) -> tuple[Job, JobItem]:
+    job = Job.objects.create(course=course, kind=sync.KIND_ROSTER, dedup_key=f"roster-{course.pk}")
+    return job, JobItem.objects.create(job=job, key="roster", position=0)
+
+
+@pytest.mark.django_db
+def test_roster_sync_upserts_across_pages_and_preserves_ids(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment, Student
+
+    adapter = _FakeSyncAdapter(
+        rosters={
+            "c1": [
+                [_student("s1", "Ada", sis="00123", login="ada@x.edu")],
+                [
+                    _student("s2", "Bob", sis=None, login=None),
+                    _student("t1", "Prof", role="teacher"),
+                ],
+            ]
+        }
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    students = Student.objects.filter(connection=connection)
+    # Teacher enrollment rows are not learners — excluded.
+    assert students.count() == 2
+    ada = students.get(provider_user_id="s1")
+    assert ada.sis_user_id == "00123"  # leading zeros preserved
+    assert ada.login_id == "ada@x.edu"
+    enrollments = Enrollment.objects.filter(course=linked_course)
+    assert enrollments.count() == 2
+    assert all(e.state == Enrollment.State.ACTIVE for e in enrollments)
+    linked_course.refresh_from_db()
+    assert linked_course.last_roster_sync_at is not None
+    # Learners never become login users.
+    assert User.objects.filter(email__in=["ada@x.edu"]).count() == 0
+    # Idempotent re-run: no duplicates.
+    sync.sync_course_roster(item, job)
+    assert Student.objects.filter(connection=connection).count() == 2
+    assert Enrollment.objects.filter(course=linked_course).count() == 2
+
+
+@pytest.mark.django_db
+def test_roster_sync_partial_page_failure_preserves_data(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment, Student
+
+    # Seed prior state.
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="old1",
+        name="Old Student",
+    )
+    Enrollment.objects.create(course=linked_course, student=student)
+
+    class _FailingRoster(_FakeSyncAdapter):
+        def list_roster(
+            self, course_id: str, page: int = 1, per_page: int = 50
+        ) -> ProviderPage[Any]:
+            if page == 2:
+                from apps.lms.adapter import LMSProviderError
+
+                raise LMSProviderError("page 2 exploded")
+            return ProviderPage(items=[_student("s1")], next_page=2)
+
+    _install_adapter(monkeypatch, _FailingRoster())
+    job, item = _roster_job(linked_course)
+    from apps.lms.adapter import LMSProviderError
+
+    with pytest.raises(LMSProviderError):
+        sync.sync_course_roster(item, job)
+    # Full-fetch-before-write: prior enrollment untouched, no partial apply.
+    assert Enrollment.objects.filter(course=linked_course).count() == 1
+    assert Student.objects.filter(provider_user_id="old1").exists()
+    assert not Student.objects.filter(provider_user_id="s1").exists()
+    linked_course.refresh_from_db()
+    assert linked_course.last_roster_sync_at is None
+
+
+@pytest.mark.django_db
+def test_roster_sync_reconciles_and_flags_changes(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment, Student
+
+    adapter = _FakeSyncAdapter(
+        rosters={"c1": [[_student("s1", "Ada", sis="1"), _student("s2", "Bob")]]}
+    )
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+
+    # s2 drops out; s1 changes name → both flagged for review.
+    adapter._rosters = {"c1": [[_student("s1", "Ada Lovelace", sis="1")]]}
+    sync.sync_course_roster(item, job)
+
+    e1 = Enrollment.objects.get(course=linked_course, student__provider_user_id="s1")
+    e2 = Enrollment.objects.get(course=linked_course, student__provider_user_id="s2")
+    assert e1.state == Enrollment.State.ACTIVE and e1.needs_review is True
+    assert e2.state == Enrollment.State.INACTIVE and e2.needs_review is True
+    # Student/Enrollment rows are preserved (identity data for matching).
+    assert Student.objects.filter(provider_user_id="s2").exists()
+
+    # s2 returns → reactivated and flagged again.
+    adapter._rosters = {"c1": [[_student("s1", "Ada Lovelace", sis="1"), _student("s2", "Bob")]]}
+    sync.sync_course_roster(item, job)
+    e2.refresh_from_db()
+    assert e2.state == Enrollment.State.ACTIVE and e2.needs_review is True
+
+
+@pytest.mark.django_db
+def test_roster_sync_empty_roster_reconciles_all_inactive(
+    linked_course: Course, connection: LmsConnection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment
+
+    adapter = _FakeSyncAdapter(rosters={"c1": [[_student("s1")]]})
+    _install_adapter(monkeypatch, adapter)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+    assert Enrollment.objects.filter(course=linked_course, state="active").count() == 1
+
+    adapter._rosters = {"c1": [[]]}  # type: ignore[dict-item]
+    sync.sync_course_roster(item, job)
+    assert Enrollment.objects.filter(course=linked_course, state="inactive").count() == 1
+
+
+@pytest.mark.django_db
+def test_roster_sync_rate_limit_backoff(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from apps.lms.models import Enrollment
+
+    adapter = _FakeSyncAdapter(rosters={"c1": [[_student("s1")]]})
+    _install_adapter(monkeypatch, adapter)
+    calls = {"n": 0}
+    orig = adapter.list_roster
+
+    def _flaky(*args: Any, **kwargs: Any) -> Any:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            from apps.lms.adapter import LMSRateLimitError
+
+            raise LMSRateLimitError("slow down")
+        return orig(*args, **kwargs)
+
+    monkeypatch.setattr(adapter, "list_roster", _flaky)
+    job, item = _roster_job(linked_course)
+    sync.sync_course_roster(item, job)
+    assert Enrollment.objects.filter(course=linked_course).count() == 1
+
+
+@pytest.mark.django_db
+def test_connection_sync_fans_out_roster_jobs(
+    connection: LmsConnection, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _FakeSyncAdapter(
+        courses=[[ProviderCourse("c1", "Bio 101")]],
+        rosters={
+            "c1": [
+                ProviderUser(provider_user_id="u1", name="Owner", role="teacher"),
+                _student("s1"),
+            ]
+        },
+    )
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=connection,
+        requested_by=owner,
+        dedup_key="conn-fanout",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job, key="d", position=0), job)
+    kinds = set(Job.objects.values_list("kind", flat=True))
+    assert sync.KIND_COURSE in kinds and sync.KIND_ROSTER in kinds
+
+
+@pytest.mark.django_db
+def test_roster_api_member_read_and_trigger(
+    csrf_client: Client,
+    linked_course: Course,
+    connection: LmsConnection,
+    owner: User,
+    db: None,
+) -> None:
+    from apps.lms.models import Enrollment, Student
+
+    CourseMember.objects.create(course=linked_course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="s1",
+        name="Ada",
+        sis_user_id="00123",
+    )
+    Enrollment.objects.create(course=linked_course, student=student, needs_review=True)
+    _login(csrf_client, "owner@example.com")
+
+    rows = _json(csrf_client.get(f"/api/v1/courses/{linked_course.pk}/roster/"))
+    assert rows["count"] == 1
+    row = rows["results"][0]
+    assert row["student_name"] == "Ada"
+    assert row["provider_user_id"] == "s1"
+    assert row["sis_user_id"] == "00123"
+    assert row["state"] == "active"
+    assert row["needs_review"] is True
+
+    # Instructor can trigger roster sync via the jobs endpoint.
+    response = _send(
+        csrf_client,
+        "POST",
+        f"/api/v1/courses/{linked_course.pk}/jobs/",
+        {"kind": "lms.roster_sync"},
+    )
+    assert response.status_code == 201
+    assert _json(response)["kind"] == "lms.roster_sync"
+
+
+@pytest.mark.django_db
+def test_roster_api_denies_non_member(csrf_client: Client, linked_course: Course, db: None) -> None:
+    User.objects.create_user(email="stranger@example.com", password="pw")
+    _login(csrf_client, "stranger@example.com")
+    assert csrf_client.get(f"/api/v1/courses/{linked_course.pk}/roster/").status_code == 404

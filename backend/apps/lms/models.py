@@ -93,6 +93,10 @@ class Enrollment(models.Model):
     )
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="enrollments")
     state = models.CharField(max_length=20, choices=State.choices, default=State.ACTIVE)
+    # Set when roster sync observes an identity change (name/SIS/login ID)
+    # or an enrollment state transition, so instructors can review it
+    # (PLAN.md: refresh flags enrollment/identity changes for review).
+    needs_review = models.BooleanField(default=False)
     last_synced_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

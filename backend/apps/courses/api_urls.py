@@ -8,6 +8,7 @@ from apps.courses.api import (
     CourseListView,
     CourseMemberDetailView,
     CourseMemberListView,
+    CourseRosterView,
 )
 
 urlpatterns = [
@@ -17,6 +18,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/",
         CourseAssignmentListView.as_view(),
         name="course-assignment-list",
+    ),
+    path(
+        "courses/<str:course_id>/roster/",
+        CourseRosterView.as_view(),
+        name="course-roster-list",
     ),
     path(
         "courses/<str:course_id>/members/",
