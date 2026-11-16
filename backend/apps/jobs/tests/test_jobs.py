@@ -181,6 +181,65 @@ def test_run_job_cancellation_between_items(
 
 
 @pytest.mark.django_db
+def test_run_job_skips_fresh_claim_concurrent_delivery(course: Course, instructor: User) -> None:
+    """A duplicate delivery must not execute an item claimed by a live worker."""
+    calls: list[str] = []
+
+    def _recording(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+
+    registry.register_job_kind("test.claim", _recording)
+    try:
+        job = Job.objects.create(course=course, kind="test.claim", dedup_key="claim:1")
+        item = JobItem.objects.create(job=job, key="u0", position=0)
+        # Simulate another worker's in-flight claim.
+        JobItem.objects.filter(pk=item.pk).update(
+            status=JobItem.Status.RUNNING,
+            claimed_at=timezone.now(),
+            attempts=1,
+        )
+        _run_job_body(job.pk)
+    finally:
+        registry.unregister_job_kind("test.claim")
+    item.refresh_from_db()
+    job.refresh_from_db()
+    assert calls == []  # handler never ran for the claimed item
+    assert item.status == JobItem.Status.RUNNING
+    assert item.attempts == 1
+    # Job must not be marked finished while a live claim is outstanding.
+    assert job.status == Job.Status.RUNNING
+
+
+@pytest.mark.django_db
+def test_run_job_reclaims_stale_claim(course: Course, instructor: User) -> None:
+    """A claim older than the lease is treated as worker loss and retried."""
+    calls: list[str] = []
+
+    def _recording(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+
+    registry.register_job_kind("test.stale", _recording)
+    try:
+        job = Job.objects.create(course=course, kind="test.stale", dedup_key="stale:1")
+        item = JobItem.objects.create(job=job, key="u0", position=0)
+        JobItem.objects.filter(pk=item.pk).update(
+            status=JobItem.Status.RUNNING,
+            claimed_at=timezone.now() - timedelta(minutes=20),
+            attempts=1,
+        )
+        _run_job_body(job.pk)
+    finally:
+        registry.unregister_job_kind("test.stale")
+    item.refresh_from_db()
+    job.refresh_from_db()
+    assert calls == ["u0"]
+    assert item.status == JobItem.Status.SUCCEEDED
+    assert item.attempts == 2
+    assert item.claimed_at is None
+    assert job.status == Job.Status.SUCCEEDED
+
+
+@pytest.mark.django_db
 def test_run_job_item_failure_marks_job_failed(
     course: Course, instructor: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
