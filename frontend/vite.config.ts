@@ -4,7 +4,10 @@ import { defineConfig } from "vitest/config";
 
 const apiOrigin = process.env.GRADELY_API_ORIGIN ?? "http://localhost:8000";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Production builds emit assets under /static/ so Django/WhiteNoise can
+  // serve them same-origin (ADR 0013); the dev server keeps "/".
+  base: command === "build" ? "/static/" : "/",
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
@@ -17,4 +20,4 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     css: false,
   },
-});
+}));

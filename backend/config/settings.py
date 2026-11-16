@@ -6,6 +6,7 @@ Never commit real secrets; development defaults exist only for local use.
 
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
@@ -58,11 +59,13 @@ INSTALLED_APPS = [
     "rest_framework",
     "drf_spectacular",
     "apps.accounts",
+    "apps.core",
 ]
 
 MIDDLEWARE = [
     "config.middleware.RequestIDMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -90,12 +93,31 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+
+def _service_url(scheme: str, user: str, password: str, host: str, port: str, path: str) -> str:
+    """Build a connection URL with percent-encoded credentials.
+
+    Compose passes DB_*/AMQP_* components so passwords may contain
+    URI-reserved characters; encoding here keeps the URL valid.
+    """
+    credentials = f"{quote(user, safe='')}:{quote(password, safe='')}"
+    return f"{scheme}://{credentials}@{host}:{port}{path}"
+
+
+_database_url = os.environ.get("DATABASE_URL")
+if not _database_url and os.environ.get("DB_HOST"):
+    _database_url = _service_url(
+        "postgres",
+        os.environ.get("DB_USER", "gradely"),
+        os.environ.get("DB_PASSWORD", ""),
+        os.environ["DB_HOST"],
+        os.environ.get("DB_PORT", "5432"),
+        f"/{quote(os.environ.get('DB_NAME', 'gradely'), safe='')}",
+    )
+
 DATABASES = {
     "default": dj_database_url.parse(
-        os.environ.get(
-            "DATABASE_URL",
-            "postgres://gradely:gradely@localhost:5432/gradely",
-        )
+        _database_url or "postgres://gradely:gradely@localhost:5432/gradely"
     )
 }
 DATABASES["default"]["ATOMIC_REQUESTS"] = False
@@ -124,6 +146,53 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Same-origin production routing (ADR 0013): the built React app lives in
+# frontend/dist (or DJANGO_FRONTEND_DIST inside the container). Vite emits
+# assets under /static/ in production builds; collectstatic copies them
+# into STATIC_ROOT where WhiteNoise serves them. The directory is only
+# added to STATICFILES_DIRS when it exists so dev checkouts without a
+# frontend build still work.
+FRONTEND_DIST_DIR = Path(
+    os.environ.get("DJANGO_FRONTEND_DIST", BASE_DIR.parent / "frontend" / "dist")
+)
+STATICFILES_DIRS = [FRONTEND_DIST_DIR] if FRONTEND_DIST_DIR.is_dir() else []
+
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {
+        # Compressed (pre-gzipped) but non-manifest storage: Vite already
+        # content-hashes frontend assets, and the admin must render in
+        # tests/dev without requiring collectstatic first.
+        "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"
+    },
+}
+
+# Private storage root for PDFs/crops and other non-public files. Never
+# served by the static pipeline; per-file authorization arrives with the
+# file-serving endpoints in later phases.
+PRIVATE_FILE_ROOT = Path(os.environ.get("DJANGO_PRIVATE_FILE_ROOT", BASE_DIR / "private-files"))
+
+# Celery/RabbitMQ (ADR 0009/0013). Eager mode is for tests/local checks
+# only; real broker behavior is verified through Compose.
+_broker_url = os.environ.get("CELERY_BROKER_URL")
+if not _broker_url and os.environ.get("AMQP_HOST"):
+    _broker_url = _service_url(
+        "amqp",
+        os.environ.get("AMQP_USER", "guest"),
+        os.environ.get("AMQP_PASSWORD", "guest"),
+        os.environ["AMQP_HOST"],
+        os.environ.get("AMQP_PORT", "5672"),
+        f"/{quote(os.environ.get('AMQP_VHOST', '/'), safe='')}",
+    )
+
+CELERY_BROKER_URL = _broker_url or "amqp://guest:guest@localhost:5672//"
+CELERY_TASK_ALWAYS_EAGER = _env_flag("CELERY_TASK_ALWAYS_EAGER")
+CELERY_TASK_EAGER_PROPAGATES = True
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

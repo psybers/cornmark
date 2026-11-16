@@ -11,7 +11,9 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 - **P00-03 (#3)** — API contract: `/api/v1/` mounted with public `health/` endpoint, authenticated `schema/` + Swagger UI; error envelope `{code, detail, field_errors?, request_id}` via `config.exceptions` (codes incl. `unauthenticated`/`csrf_failed`/`validation_error`/`throttled`, always JSON); `RequestIDMiddleware` (`X-Request-ID`); session auth returns 401 unauthenticated; decimal points serialize as strings; committed `contracts/openapi.json` (true JSON via `--format openapi-json`) with `ErrorEnvelope` component + standard error responses on every operation + generated `frontend/src/api/schema.d.ts` (openapi-typescript 7.13.0) + typed client `src/api/client.ts` (`getHealth`, `apiFetch`, `ApiError`, `ApiErrorBody` derived from generated schema); drift check `scripts/check-api-drift.sh`. ADR [0012](decisions/0012-api-contract-and-types.md).
 
-### Verified commands (run 2026-11-15, macOS, uv 0.13.0)
+- **P00-04 (#4)** — Compose + Celery smoke: `docker-compose.yml` (db postgres:17-alpine, rabbitmq:3.13-management, web, worker; volumes `pgdata`/`rabbitmq-data`/`private-files`), multi-stage `backend/Dockerfile` (Node/pnpm frontend build → locked `uv sync --frozen --no-dev` → gunicorn + WhiteNoise), Celery app `config/celery.py` (`celery -A config`), harmless `core.smoke` task, `DJANGO_PRIVATE_FILE_ROOT`/`DJANGO_FRONTEND_DIST`/`CELERY_*` settings, same-origin routing (Vite `base=/static/` on build, SPA catch-all excluding `/api/`+`/admin/`, JSON-envelope `handler404` for API misses), `.dockerignore`, `scripts/celery-broker-smoke.sh`. ADR [0013](decisions/0013-reference-deployment-and-routing.md).
+
+### Verified commands (run 2026-11-15, macOS, uv 0.13.0, Docker)
 
 - `cd backend && uv sync` — resolved and installed locked deps.
 - `docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gradely -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine` — interim PostgreSQL for development (Compose service is P00-04).
@@ -26,11 +28,15 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `./scripts/check-api-drift.sh` — regenerates `contracts/openapi.json` and `frontend/src/api/schema.d.ts`, reports up to date.
 - `cd frontend && pnpm typecheck` (`tsc --noEmit`), `pnpm lint` (ESLint), `pnpm test` (Vitest: 7 passed), `pnpm build` (`tsc` + `vite build`) — all clean.
 - `pnpm dev` smoke: `/` and a deep link return 200 with `index.html`; `/api/v1/health` proxies toward Django (502 while backend is not running — proxy path verified).
+- `cd backend && uv run pytest -q` — 29 passed (adds SPA fallback, API-404 envelope, smoke task, URL-encoding probes).
+- `cd frontend && pnpm typecheck && pnpm lint && pnpm test && pnpm build` — clean; build emits assets under `/static/`.
+- Compose stack (P00-04, real run): `.env` from `.env.example` with dev-only secrets → `docker compose up -d --build` → `docker compose exec web python manage.py migrate` + `check` clean → `GET /api/v1/health/` 200, `GET /courses/42/exams` 200 `text/html`, `GET /api/v1/nope/` 404 JSON envelope, `/static/assets/*.js` 200 → `./scripts/celery-broker-smoke.sh` PASS (`core.smoke` succeeded via real RabbitMQ + worker). `docker compose down` after verification.
+- Incidents fixed during verification: `.dockerignore` added after a host `.venv` leaked macOS-absolute shebangs into the Linux image; `CompressedManifestStaticFilesStorage` replaced with `CompressedStaticFilesStorage` so admin renders without collectstatic; Compose `$` interpolation in `.env` secrets documented; Compose now passes `DB_*`/`AMQP_*` credential components that settings percent-encodes into connection URLs (verified with passwords containing `/ ? # @ : & =` — migrate, health, and broker smoke all pass; `down -v` needed once because Postgres only applies `POSTGRES_PASSWORD` on volume init).
 
 ### Not yet done / next
 
-- P00-04 Compose+Celery smoke, P00-05 CI, P00-06 docs consolidation, P00-GATE — pending.
+- P00-05 CI, P00-06 docs consolidation, P00-GATE — pending.
 - CSRF bootstrap/login endpoints are Phase 1 (P01-01); the typed client sends cookies but does not yet send `X-CSRFToken` on unsafe requests.
-- `.env` files are not loaded automatically; export variables or use the documented command prefixes. Docker Compose services do not exist yet; production same-origin routing/SPA fallback is P00-04.
+- `.env` files are not loaded automatically; export variables or use the documented command prefixes. Host-run dev still uses `manage.py runserver` + `pnpm dev`; the Compose stack is the production-style path (ADR 0013).
 - Email login lookup is case-sensitive on the stored lowercase value; login normalization belongs to Phase 1 (P01-01).
 - The typed client (`src/api/client.ts`) is not yet consumed by any UI; `LoadingState`/`ErrorState` remain unused until feature flows arrive.

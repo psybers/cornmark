@@ -4,7 +4,7 @@
 
 This is the contributor setup and change-workflow guide. [PLAN.md](PLAN.md) controls scope and phase gates; [ARCHITECTURE.md](ARCHITECTURE.md) explains design; [TESTING.md](TESTING.md) defines verification; [AGENTS.md](AGENTS.md) gives coding-agent instructions.
 
-The repository is in pre-implementation planning. Backend/frontend projects, lockfiles, Compose services, settings, package scripts, CI, and management commands do not yet exist. The instructions below describe Phase 0 responsibilities and later workflows. Do not represent planned commands as tested or executable. Phase 0 must update this document and README.md with actual setup instructions.
+The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, and the Docker Compose reference stack (ADR 0013) exist and are verified locally through Phase 0 issue P00-04. Remaining Phase 0 work is CI, consolidated docs, and the phase gate. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
 
 ## Toolchain and setup requirements
 
@@ -20,7 +20,7 @@ Phase 0 must establish this reproducible setup sequence:
 6. Start Django and Vite with same-origin API proxying. Document the Celery application/worker invocation and queue routing once implemented; verify a real broker/worker smoke task.
 7. Run current smoke checks and document expected URLs/results. Add demo seed/reset instructions in Phase 1.
 
-Backend and frontend commands are documented in the register below; Compose service names and remaining environment settings land with P00-04/P00-06.
+Backend and frontend commands are documented in the register below; the Compose reference stack landed with P00-04 (ADR 0013).
 
 ### Command register to fill during implementation
 
@@ -31,18 +31,26 @@ Backend and frontend commands are documented in the register below; Compose serv
 | Frontend install | pnpm-managed Vite project in `frontend/` | `cd frontend && pnpm install` |
 | Frontend dev/build | Vite dev server proxies `/api` to `GRADELY_API_ORIGIN` (default `http://localhost:8000`) | `cd frontend && pnpm dev` / `pnpm build` |
 | Frontend checks | ESLint flat config, `tsc --noEmit`, Vitest + React Testing Library | `cd frontend && pnpm lint && pnpm typecheck && pnpm test` |
-| Database/broker services | Docker Compose + PostgreSQL + RabbitMQ | Phase 0 (P00-04); interim PostgreSQL: `docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gradely -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine` |
-| Migrations | `uv run python manage.py makemigrations` / `migrate` (from `backend/`, with `DJANGO_DEBUG=1`) | Phase 0 |
+| Database/broker services | Docker Compose: `db` (postgres:17-alpine), `rabbitmq` (3.13-management), `web`, `worker`; volumes `pgdata`, `rabbitmq-data`, `private-files` | Copy `.env.example` → `.env`, set `DJANGO_SECRET_KEY`/`POSTGRES_PASSWORD`/`RABBITMQ_DEFAULT_PASS`, then `docker compose up -d --build`. Host-run dev DB alternative: `docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gradely -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine` |
+| Migrations | `uv run python manage.py makemigrations` / `migrate` (from `backend/`, with `DJANGO_DEBUG=1`); in Compose: `docker compose exec web python manage.py migrate` | Phase 0 |
 | First superadmin | `DJANGO_SUPERUSER_PASSWORD=... uv run python manage.py createsuperuser --noinput --email <email>` | Phase 0–1 |
 | Lint/format/typechecks | Ruff, mypy/django-stubs, ESLint, TypeScript, selected formatter | Backend: `cd backend && uv run ruff check . && uv run ruff format .` and `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` |
 | Backend/frontend tests | pytest/pytest-django, Vitest/React Testing Library | Backend: `cd backend && uv run pytest` |
 | Browser tests | Playwright | Phase 0 setup; expand with features |
 | API artifacts | drf-spectacular → `contracts/openapi.json` (JSON); openapi-typescript → `frontend/src/api/schema.d.ts`; error envelope `ErrorEnvelope` component + standard error responses on all operations; drift check `scripts/check-api-drift.sh` | Regenerate: `cd backend && DJANGO_DEBUG=1 uv run python manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` then `cd frontend && pnpm api:types` |
-| Job workers | Celery workers with RabbitMQ; application progress in PostgreSQL | Real worker/broker smoke in Phase 0 (P00-04); processing/reliable dispatch in Phase 2 |
+| Job workers | Celery app `config` (`config/celery.py`); worker command `celery -A config worker`; broker via `CELERY_BROKER_URL`; `CELERY_TASK_ALWAYS_EAGER=1` for tests only | Real broker smoke: `./scripts/celery-broker-smoke.sh` (requires Compose stack); processing/reliable dispatch in Phase 2 |
 | Demo seed/reset | Guarded idempotent Django management commands | Phase 1 |
 | Production checks/deployment | Django checks + frontend build + Docker Compose | Establish in Phase 0; verify fully in Phase 10 |
 
 Read configured project files and CI before running a command. Do not invent a package script or report success for a command that has not been created.
+
+### Docker Compose reference stack (P00-04, ADR 0013)
+
+`docker-compose.yml` runs the full stack: `web` (gunicorn + WhiteNoise serving Django and the built React app same-origin on `127.0.0.1:8000`), `worker` (Celery), `db` (PostgreSQL, internal only), and `rabbitmq` (broker internal only; management UI on `127.0.0.1:15672`). Volumes `pgdata`, `rabbitmq-data`, and `private-files` persist data. Required `.env` values: `DJANGO_SECRET_KEY`, `POSTGRES_PASSWORD`, `RABBITMQ_DEFAULT_PASS` (see `.env.example`).
+
+- Production-style routing is exercised by the same image: `GET /` and deep links serve `index.html`, `/api/*` errors return the JSON envelope, and `/static/*` assets are served by WhiteNoise. The Compose stack disables secure cookies/SSL redirect because it is plain HTTP on localhost; those env overrides must be removed behind real TLS (Phase 10).
+- Useful commands: `docker compose up -d --build`, `docker compose exec web python manage.py migrate`, `docker compose exec worker celery -A config call core.smoke`, `./scripts/celery-broker-smoke.sh`, `docker compose down` (`-v` also removes volumes — destructive).
+- Host-side caveat: Docker Compose interpolates `$` in `.env` values; avoid `$` in secrets or escape as `$$`. DB/broker passwords may contain URI-reserved characters — Compose passes them as `DB_*`/`AMQP_*` components and Django settings percent-encodes them into `DATABASE_URL`/`CELERY_BROKER_URL`; explicit `*_URL` values still take precedence.
 
 ## Configuration and secrets
 
