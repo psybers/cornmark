@@ -113,6 +113,34 @@ def sync_course_metadata(item: JobItem, job: Job) -> None:
         JobItem.objects.filter(pk=item.pk).update(error="; ".join(errors)[:500])
 
 
+_PROVIDER_ROLE_MAP = {
+    "teacher": CourseMember.Role.INSTRUCTOR,
+    "ta": CourseMember.Role.TA,
+}
+
+
+def _owner_course_role(
+    adapter: Any, connection: LmsConnection, provider_user_id: str, course_id: str
+) -> str | None:
+    """Return the owner's provider-verified role on a course, or None.
+
+    Scans the course roster for the connection owner's enrollment — the
+    provider is authoritative for whether they teach or merely assist.
+    """
+    page = 1
+    while True:
+        result = _fetch_with_revocation_guard(
+            connection,
+            lambda page=page: adapter.list_roster(course_id, page=page, per_page=PER_PAGE),
+        )
+        for user in result.items:
+            if user.provider_user_id == provider_user_id:
+                return user.role
+        if result.next_page is None:
+            return None
+        page = result.next_page
+
+
 def sync_connection_metadata(item: JobItem, job: Job) -> None:
     connection = job.lms_connection
     if connection is None:
@@ -121,6 +149,9 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
         raise LMSProviderError("Connection-scoped job has no LMS connection.")
     adapter = adapter_for_connection(connection)
     actor = job.requested_by
+    provider_user_id = _fetch_with_revocation_guard(
+        connection, adapter.get_self
+    ).provider_user_id
     errors: list[str] = []
     page = 1
     while True:
@@ -130,6 +161,7 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
             lambda page=page: adapter.list_courses(page=page, per_page=PER_PAGE),
         )
         for provider_course in result.items:
+            _ensure_not_cancelled(job)
             try:
                 course, _created = Course.objects.get_or_create(
                     lms_connection=connection,
@@ -141,13 +173,33 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
                 Course.objects.filter(pk=course.pk).update(
                     last_sync_at=timezone.now(), last_sync_error=""
                 )
-                if actor is not None:
+                member_role = (
+                    _PROVIDER_ROLE_MAP.get(
+                        _owner_course_role(
+                            adapter,
+                            connection,
+                            provider_user_id,
+                            provider_course.provider_course_id,
+                        )
+                        or ""
+                    )
+                    if actor is not None
+                    else None
+                )
+                # Only provider-verified staff get membership; an instructor
+                # membership is never assumed (a TA-visible course must not
+                # gain setup/membership permissions). Existing memberships are
+                # left alone — in-app role management wins after first sync.
+                if member_role is not None:
                     CourseMember.objects.get_or_create(
                         course=course,
                         user=actor,
-                        defaults={"role": CourseMember.Role.INSTRUCTOR},
+                        defaults={"role": member_role},
                     )
-                create_job(kind=KIND_COURSE, actor=actor, course=course)
+                # Assignment sync requires instructor membership (API + worker
+                # authorization), so only fan out for verified instructors.
+                if member_role == CourseMember.Role.INSTRUCTOR:
+                    create_job(kind=KIND_COURSE, actor=actor, course=course)
             except Exception as exc:  # per-course failure is data, not crash
                 errors.append(sanitize_error(exc))
         if result.next_page is None:

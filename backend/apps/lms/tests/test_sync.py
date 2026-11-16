@@ -21,6 +21,7 @@ from apps.lms.adapter import (
     ProviderCourse,
     ProviderPage,
     ProviderSelf,
+    ProviderUser,
 )
 from apps.lms.models import Assignment, LmsConnection
 
@@ -36,10 +37,12 @@ class _FakeSyncAdapter:
         courses: list[list[ProviderCourse]] | None = None,
         assignments: list[list[ProviderAssignment]] | None = None,
         rate_limit_pages: set[int] | None = None,
+        rosters: dict[str, list[ProviderUser]] | None = None,
     ) -> None:
         self._courses = courses or []
         self._assignments = assignments or []
         self._rate_limit_pages = rate_limit_pages or set()
+        self._rosters = rosters
         self.course_calls = 0
         self.assignment_calls = 0
 
@@ -67,7 +70,12 @@ class _FakeSyncAdapter:
         return ProviderPage(items=items, next_page=next_page)
 
     def list_roster(self, course_id: str, page: int = 1, per_page: int = 50) -> ProviderPage[Any]:
-        return ProviderPage(items=[], next_page=None)
+        items = (
+            self._rosters.get(course_id, [])
+            if self._rosters is not None
+            else [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")]
+        )
+        return ProviderPage(items=items, next_page=None)
 
     def list_submissions(
         self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
@@ -370,3 +378,50 @@ def test_sync_marks_connection_revoked_on_auth_error(
         sync.sync_course_metadata(item, job)
     connection.refresh_from_db()
     assert connection.status == LmsConnection.Status.REVOKED
+
+
+@pytest.mark.django_db
+def test_connection_sync_grants_ta_role_without_instructor_or_fanout(
+    connection: LmsConnection, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _FakeSyncAdapter(
+        courses=[[ProviderCourse("c1", "Bio 101"), ProviderCourse("c2", "Chem 201")]],
+        rosters={
+            "c1": [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")],
+            "c2": [ProviderUser(provider_user_id="u1", name="Owner", role="ta")],
+        },
+    )
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION, lms_connection=connection, requested_by=owner
+    )
+    item = JobItem.objects.create(job=job, key="discover", position=0)
+    sync.sync_connection_metadata(item, job)
+    courses = {c.external_course_id: c for c in Course.objects.filter(lms_connection=connection)}
+    assert CourseMember.objects.get(course=courses["c1"], user=owner).role == (
+        CourseMember.Role.INSTRUCTOR
+    )
+    assert CourseMember.objects.get(course=courses["c2"], user=owner).role == (
+        CourseMember.Role.TA
+    )
+    # Only the instructor-verified course fans out a metadata sync job.
+    assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 1
+
+
+@pytest.mark.django_db
+def test_connection_sync_no_membership_when_role_unverified(
+    connection: LmsConnection, owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    adapter = _FakeSyncAdapter(
+        courses=[[ProviderCourse("c1", "Bio 101")]],
+        rosters={"c1": []},  # owner not found as staff → no membership, no fan-out
+    )
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION, lms_connection=connection, requested_by=owner
+    )
+    item = JobItem.objects.create(job=job, key="discover", position=0)
+    sync.sync_connection_metadata(item, job)
+    assert Course.objects.filter(lms_connection=connection).count() == 1
+    assert CourseMember.objects.filter(user=owner).count() == 0
+    assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 0
