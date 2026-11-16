@@ -344,6 +344,7 @@ export interface components {
             /** Format: date-time */
             readonly last_sync_at: string | null;
             readonly last_sync_error: string;
+            readonly sync_stale: boolean;
         };
         CourseMember: {
             readonly id: string;

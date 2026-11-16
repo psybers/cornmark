@@ -42,6 +42,13 @@ function SyncBadge({ course, job }: { course: Course; job?: Job }) {
     return <span className="text-sm text-slate-500">Never synced</span>;
   }
   const when = new Date(course.last_sync_at).toLocaleString();
+  if (course.sync_stale) {
+    return (
+      <span className="text-sm font-medium text-amber-700">
+        Stale — last synced {when}
+      </span>
+    );
+  }
   return <span className="text-sm text-slate-500">Synced {when}</span>;
 }
 

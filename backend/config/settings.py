@@ -313,6 +313,8 @@ LMS_ALLOWED_HOSTS = [
     for host in os.environ.get("GRADELY_LMS_ALLOWED_HOSTS", "").split(",")
     if host.strip()
 ]
+# Cached LMS metadata older than this is flagged stale in the UI (P02-03).
+LMS_SYNC_STALE_SECONDS = _env_int("GRADELY_LMS_SYNC_STALE_SECONDS", 24 * 60 * 60)
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
