@@ -6,6 +6,7 @@ learners separate from login users, and never touches the network.
 """
 
 from collections.abc import Callable
+from decimal import Decimal
 
 import pytest
 
@@ -58,7 +59,7 @@ def test_courses_assignments_and_roster(adapter: FakeLMSAdapter) -> None:
 
     assignments = _all_pages(adapter.list_assignments, course_id=fixtures.COURSE_ID)
     assert [a.provider_assignment_id for a in assignments] == [fixtures.ASSIGNMENT_ID]
-    assert assignments[0].points_possible == 100.0
+    assert assignments[0].points_possible == Decimal("100.0")
 
     roster = _all_pages(adapter.list_roster, course_id=fixtures.COURSE_ID)
     learner_ids = {u.provider_user_id for u in roster if u.role == "student"}
@@ -105,7 +106,7 @@ def test_submissions_cover_required_scenarios(adapter: FakeLMSAdapter) -> None:
 
     # Graded zero score is distinct from missing/pending.
     zero = by_user["fake-student-004"][0]
-    assert zero.score == 0.0
+    assert zero.score == Decimal("0.0")
     assert zero.workflow_state == "graded"
 
     # Two PDF files on one submission.
@@ -175,14 +176,16 @@ def test_get_file_and_failure_injection(adapter: FakeLMSAdapter) -> None:
 
 def test_update_grade_records_payload_never_writes() -> None:
     adapter = FakeLMSAdapter()
-    adapter.update_grade(fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", 87.5)
+    adapter.update_grade(
+        fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", Decimal("87.5")
+    )
     assert adapter.grade_updates == [
         {
             "connection_id": "fake-connection",
             "course_id": fixtures.COURSE_ID,
             "assignment_id": fixtures.ASSIGNMENT_ID,
             "user_id": "fake-student-001",
-            "grade": 87.5,
+            "grade": Decimal("87.5"),
             "comment": None,
         }
     ]
@@ -222,12 +225,16 @@ def test_ambiguous_external_ids_resolve_by_course_scope(
 
 def test_connection_scope_and_unknown_assignment() -> None:
     adapter = FakeLMSAdapter(connection_id="conn-demo-1")
-    adapter.update_grade(fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", 90.0)
+    adapter.update_grade(
+        fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", Decimal("90.0")
+    )
     assert adapter.grade_updates[0]["connection_id"] == "conn-demo-1"
 
     # The ambiguous assignment ID is valid in both courses...
-    adapter.update_grade(fixtures.COURSE2_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", 91.0)
+    adapter.update_grade(
+        fixtures.COURSE2_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", Decimal("91.0")
+    )
     assert len(adapter.grade_updates) == 2
     # ...but an unknown course/assignment pair is rejected.
     with pytest.raises(LMSNotFoundError):
-        adapter.update_grade("no-such-course", fixtures.ASSIGNMENT_ID, "u", 1.0)
+        adapter.update_grade("no-such-course", fixtures.ASSIGNMENT_ID, "u", Decimal("1.0"))
