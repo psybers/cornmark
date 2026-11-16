@@ -26,6 +26,9 @@ logger = logging.getLogger(__name__)
 MAX_ERROR_LEN = 500
 
 _URL_RE = re.compile(r"https?://[^\s\"'<>]+")
+# Authorization schemes carry multi-word values ("Bearer <token>") that a
+# single-token key/value pattern would only half-redact.
+_AUTH_SCHEME_RE = re.compile(r"(?i)\b(?:bearer|basic)\s+[^\s\"'&,;}]+")
 # key=value / "key": "value" pairs whose names look credential-bearing.
 _SECRET_RE = re.compile(
     r"(?i)([\"']?(?:token|secret|password|passwd|api[_-]?key|access[_-]?key|"
@@ -35,10 +38,11 @@ _SECRET_RE = re.compile(
 
 
 def _safe_url(match: re.Match[str]) -> str:
-    """Keep scheme/host/path for debugging; drop query and fragment,
-    which is where credential-bearing parameters live."""
+    """Keep scheme/host/path for debugging; drop query, fragment, and
+    user-info — all places credential material can live in a URL."""
     parts = urlsplit(match.group(0))
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    netloc = parts.netloc.rsplit("@", 1)[-1]  # strip user:pass@
+    return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
 
 
 def sanitize_error(exc: BaseException) -> str:
@@ -52,6 +56,7 @@ def sanitize_error(exc: BaseException) -> str:
     kept — callers must not rely on provider text for diagnosis.
     """
     text = _URL_RE.sub(_safe_url, str(exc))
+    text = _AUTH_SCHEME_RE.sub("<redacted>", text)
     text = _SECRET_RE.sub(r"\1<redacted>", text)
     return f"{type(exc).__name__}: {text[:MAX_ERROR_LEN]}"
 

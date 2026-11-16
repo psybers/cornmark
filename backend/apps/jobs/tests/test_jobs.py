@@ -349,6 +349,18 @@ def test_run_job_item_failure_marks_job_failed(
             [],
             ["RuntimeError", "ok message"],
         ),
+        (
+            RuntimeError("request failed: Authorization: Bearer abc.def.ghi-jwt"),
+            ["abc.def.ghi-jwt", "Bearer abc"],
+            ["RuntimeError", "<redacted>"],
+        ),
+        (
+            RuntimeError(
+                "download https://user:s3cr3t@files.example.com/p/report.pdf?sig=ZZZ failed"
+            ),
+            ["s3cr3t", "user:", "sig=ZZZ", "ZZZ"],
+            ["RuntimeError", "https://files.example.com/p/report.pdf"],
+        ),
     ],
 )
 def test_sanitize_error_redacts_secrets(
