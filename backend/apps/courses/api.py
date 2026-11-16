@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services
 from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment
 
 
 class CourseSerializer(serializers.ModelSerializer[Course]):
@@ -32,8 +33,20 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
 
     class Meta:
         model = Course
-        fields: ClassVar[list[str]] = ["id", "name", "role"]
+        fields: ClassVar[list[str]] = [
+            "id",
+            "name",
+            "role",
+            "has_lms",
+            "last_sync_at",
+            "last_sync_error",
+        ]
         read_only_fields: ClassVar[list[str]] = fields
+
+    has_lms = serializers.SerializerMethodField()
+
+    def get_has_lms(self, obj: Course) -> bool:
+        return obj.lms_connection_id is not None
 
     def get_role(self, obj: Course) -> str | None:
         membership = self.context.get("membership")
@@ -117,6 +130,36 @@ class CourseDetailView(APIView):
             course, context={"request": request, "membership": membership}
         )
         return Response(serializer.data)
+
+
+class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
+    """Cached LMS assignment metadata for the assignment table (P02-03)."""
+
+    id = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = Assignment
+        fields: ClassVar[list[str]] = [
+            "id",
+            "name",
+            "points_possible",
+            "published",
+            "external_assignment_id",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class CourseAssignmentListView(ListAPIView[Assignment]):
+    """List cached assignments for a course (any member)."""
+
+    serializer_class = AssignmentSerializer
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        self.course, _membership = _course_and_member(request, str(kwargs["course_id"]))
+
+    def get_queryset(self) -> QuerySet[Assignment]:
+        return Assignment.objects.filter(course=self.course)
 
 
 class CourseMemberListView(ListAPIView[CourseMember]):

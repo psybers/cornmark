@@ -96,6 +96,11 @@ Use synthetic fixtures and fake Canvas for routine development. Demo mode must r
 - Course sync connections are designated via `apps.lms.services.designate_course_connection` (used by later sync tasks): instructor-of-course only, the connection owner must instruct that course, swapping connections requires explicit `replace=True`, and deleting a connection is refused (409) while courses are designated to it.
 - Provider point values with more than two decimals are rejected, not rounded (ADR 0015; `ensure_point_precision` in `apps/lms/adapter.py`).
 
+### LMS metadata sync (P02-03)
+
+- `POST /api/v1/lms/connections/<id>/sync/` (owner-only) starts a `lms.connection_metadata` job that discovers the provider's visible courses, upserts `Course` rows, grants the requester instructor membership, and fans out per-course `lms.course_metadata` jobs (deduped — repeats return the active job). `GET .../jobs/` lists connection-scoped job progress.
+- `POST /api/v1/courses/<id>/jobs/` with `kind="lms.course_metadata"` syncs a linked course's assignments into the `Assignment` cache; `GET /api/v1/courses/<id>/assignments/` reads it (any member). Courses expose `has_lms`, `last_sync_at`, `last_sync_error` for stale/error UI state. Handlers live in `apps/lms/sync.py` and use the P02-02 durable job pipeline (pagination, bounded rate-limit backoff, per-record error capture, cancellation between pages, auth-revocation marking).
+
 Live Canvas read and passback tests are separate, explicit tests against an authorized test course/assignment. Do not use real student submissions as convenient development fixtures.
 
 ## Implementing a change

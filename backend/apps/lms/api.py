@@ -13,12 +13,15 @@ from django.db.models import QuerySet
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
-from rest_framework.generics import ListCreateAPIView
+from rest_framework.generics import ListAPIView, ListCreateAPIView
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.jobs import services as job_services
+from apps.jobs.api import JobSerializer
+from apps.jobs.models import Job
 from apps.lms import services
 from apps.lms.models import LmsConnection
 
@@ -94,3 +97,30 @@ class ConnectionDetailView(APIView):
     def delete(self, request: Request, connection_id: int) -> Response:
         services.delete_connection(_owned_connection(request, connection_id))
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ConnectionSyncView(APIView):
+    """Start (or return the active) connection metadata sync job (P02-03)."""
+
+    @extend_schema(request=None, responses={201: JobSerializer, 200: JobSerializer})
+    def post(self, request: Request, connection_id: int) -> Response:
+        connection = _owned_connection(request, connection_id)
+        job, created = job_services.create_job(
+            kind="lms.connection_metadata",
+            actor=cast(User, request.user),
+            lms_connection=connection,
+        )
+        return Response(
+            JobSerializer(job, context={"request": request}).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class ConnectionJobListView(ListAPIView[Job]):
+    """List connection-scoped jobs for the owner (sync progress)."""
+
+    serializer_class = JobSerializer
+
+    def get_queryset(self) -> QuerySet[Job]:
+        connection = _owned_connection(self.request, int(self.kwargs["connection_id"]))
+        return Job.objects.filter(lms_connection=connection)
