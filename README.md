@@ -20,12 +20,16 @@ Phase 0 (repository and reproducible tooling) is nearly complete: Django/DRF bac
 # Backend
 cd backend && uv sync
 cp ../.env.example ../.env   # fill in DJANGO_SECRET_KEY etc.
+# .env is not loaded automatically — export it before running commands:
+set -a; . ../.env; set +a
 DJANGO_DEBUG=1 uv run python manage.py migrate
 DJANGO_DEBUG=1 uv run python manage.py runserver   # http://localhost:8000
 
 # Frontend (separate terminal)
 cd frontend && pnpm install && pnpm dev             # http://localhost:5173, proxies /api
 ```
+
+`set -a; . ../.env; set +a` exports every variable in `.env` for the current shell; `uv run` inherits them. The documented commands also work without exporting `.env`: settings fall back to a dev-only secret key when `DJANGO_DEBUG=1`, and `DATABASE_URL` defaults to `postgres://gradely:gradely@localhost:5432/gradely`. Export `.env` whenever you change values such as `DJANGO_SECRET_KEY`, `DATABASE_URL`, or `DJANGO_ALLOWED_HOSTS`.
 
 A PostgreSQL database is required (`DATABASE_URL`); a throwaway container works:
 
