@@ -178,6 +178,25 @@ export function listCourseJobs(courseId: string): Promise<CourseJobListResponse>
   return apiFetch<CourseJobListResponse>(`/api/v1/courses/${courseId}/jobs/`);
 }
 
+// --- Course roster (P02-04) -------------------------------------------------
+
+export type RosterEnrollment = components["schemas"]["RosterEnrollment"];
+
+export type RosterListResponse =
+  paths["/api/v1/courses/{course_id}/roster/"]["get"]["responses"][200]["content"]["application/json"];
+
+export function listRoster(courseId: string): Promise<RosterListResponse> {
+  return apiFetch<RosterListResponse>(`/api/v1/courses/${courseId}/roster/`);
+}
+
+/** Start (or return the active) roster sync for a course. */
+export function syncCourseRoster(courseId: string): Promise<Job> {
+  return apiFetch<Job>(`/api/v1/courses/${courseId}/jobs/`, {
+    method: "POST",
+    body: JSON.stringify({ kind: "lms.roster_sync" }),
+  });
+}
+
 export function listConnections(): Promise<ConnectionListResponse> {
   return apiFetch<ConnectionListResponse>("/api/v1/lms/connections/");
 }

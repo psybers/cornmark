@@ -25,7 +25,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services
 from apps.courses.models import Course, CourseMember
-from apps.lms.models import Assignment
+from apps.lms.models import Assignment, Enrollment
 
 
 class CourseSerializer(serializers.ModelSerializer[Course]):
@@ -43,6 +43,7 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
             "has_lms",
             "last_sync_at",
             "last_sync_error",
+            "last_roster_sync_at",
             "sync_stale",
         ]
         read_only_fields: ClassVar[list[str]] = fields
@@ -159,6 +160,47 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "external_assignment_id",
         ]
         read_only_fields: ClassVar[list[str]] = fields
+
+
+class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
+    """Cached roster row for the course roster page (P02-04)."""
+
+    id = serializers.CharField(read_only=True)
+    student_name = serializers.CharField(source="student.name", read_only=True)
+    provider_user_id = serializers.CharField(source="student.provider_user_id", read_only=True)
+    sis_user_id = serializers.CharField(source="student.sis_user_id", read_only=True)
+    login_id = serializers.CharField(source="student.login_id", read_only=True)
+
+    class Meta:
+        model = Enrollment
+        fields: ClassVar[list[str]] = [
+            "id",
+            "student_name",
+            "provider_user_id",
+            "sis_user_id",
+            "login_id",
+            "state",
+            "needs_review",
+            "last_synced_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class CourseRosterView(ListAPIView[Enrollment]):
+    """List cached roster enrollments for a course (any member)."""
+
+    serializer_class = RosterEnrollmentSerializer
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        self.course, _membership = _course_and_member(request, str(kwargs["course_id"]))
+
+    def get_queryset(self) -> QuerySet[Enrollment]:
+        return (
+            Enrollment.objects.filter(course=self.course)
+            .select_related("student")
+            .order_by("student__name", "id")
+        )
 
 
 class CourseAssignmentListView(ListAPIView[Assignment]):
