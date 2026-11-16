@@ -10,8 +10,10 @@ versions, and private PDF files under ``PRIVATE_FILE_ROOT/demo/``.
 ``provider="fake"`` connection plus the fixture login users) and reseeds.
 Both functions are invoked exclusively through the ``seed_demo`` /
 ``reset_demo`` management commands, which refuse to run unless
-``settings.DEMO_MODE`` is enabled (``GRADELY_DEMO_MODE=1``) and
-``settings.DEBUG`` is on, so production databases are never demo-reset.
+``settings.DEMO_MODE`` is enabled (``GRADELY_DEMO_MODE=1``),
+``settings.DEBUG`` is on, and the configured default database targets a
+local host — so production or remote databases are never demo-reset even
+if demo mode is mistakenly enabled there.
 """
 
 import hashlib

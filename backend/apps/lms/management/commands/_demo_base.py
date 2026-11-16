@@ -1,12 +1,12 @@
 """Shared guard for demo management commands.
 
 Demo seed/reset only run when the deployment explicitly enables demo mode
-(``GRADELY_DEMO_MODE=1`` → ``settings.DEMO_MODE``) *and* is not a
-production configuration (``settings.DEBUG`` off means production posture:
-mandatory secret key, secure cookies, SSL redirect). Demo mode is off by
-default and must never be enabled where live LMS writes are possible, so
-these commands refuse to touch any database without both conditions
-(PLAN.md Phase 1, issue #11).
+(``GRADELY_DEMO_MODE=1`` → ``settings.DEMO_MODE``), is not a production
+configuration (``settings.DEBUG`` off means production posture: mandatory
+secret key, secure cookies, SSL redirect), *and* targets a local database.
+Demo mode is off by default and must never be enabled where live LMS
+writes are possible, so these commands refuse to touch any database
+without all three conditions (PLAN.md Phase 1, issue #11).
 """
 
 from django.conf import settings
@@ -14,9 +14,17 @@ from django.core.management.base import BaseCommand, CommandError, CommandParser
 
 from apps.lms import demo
 
+# Hosts considered local development targets for demo seed/reset. A
+# configured DATABASE_URL pointing anywhere else (staging, production,
+# a remote dev host) is refused even with demo mode and debug enabled.
+_LOCAL_DB_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
+
 
 class DemoCommand(BaseCommand):
-    help = "Base class for demo seed/reset commands; requires GRADELY_DEMO_MODE=1."
+    help = (
+        "Base class for demo seed/reset commands; requires "
+        "GRADELY_DEMO_MODE=1, DEBUG, and a local database."
+    )
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
@@ -35,6 +43,12 @@ class DemoCommand(BaseCommand):
             raise CommandError(
                 "Demo seed/reset refuse to run with DEBUG disabled; "
                 "production databases are not demo-resettable."
+            )
+        db_host = settings.DATABASES["default"].get("HOST") or ""
+        if db_host not in _LOCAL_DB_HOSTS:
+            raise CommandError(
+                "Demo seed/reset only run against a local development "
+                f"database; configured host '{db_host}' is refused."
             )
 
     def _run(self, summary: dict[str, int]) -> None:
