@@ -262,6 +262,11 @@ SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = _env_int("DJANGO_SESSION_COOKIE_AGE", 60 * 60 * 8)
 
+# Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
+# and marks the deployment as offline-only. Off by default; must never be
+# enabled where live LMS writes are possible.
+DEMO_MODE = _env_flag("GRADELY_DEMO_MODE")
+
 SECURE_SSL_REDIRECT = _env_flag("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG)
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")

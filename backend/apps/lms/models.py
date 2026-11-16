@@ -1,0 +1,226 @@
+"""LMS-imported data model (PLAN.md §3 subset for demo fixtures).
+
+These models persist the normalized provider records the fake LMS serves
+so the offline demo reproduces stable fixture identities without network
+access. They intentionally cover only what the Phase 1 demo seed needs;
+Phase 2 adds connections management, jobs, file serving, and the remaining
+§3 entities (templates, batches, candidates, questions, results).
+
+Point values use DecimalField(max_digits=8, decimal_places=2) per ADR 0014.
+"""
+
+from django.conf import settings
+from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+
+class LmsConnection(models.Model):
+    """A provider connection owned by one instructor (PLAN.md §2/§3).
+
+    Token encryption and connection-status management arrive in Phase 2;
+    the fake provider needs no credentials.
+    """
+
+    class Provider(models.TextChoices):
+        FAKE = "fake", _("Offline fake")
+        CANVAS = "canvas", _("Canvas")
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", _("Active")
+        ERROR = "error", _("Error")
+        REVOKED = "revoked", _("Revoked")
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="lms_connections",
+    )
+    provider = models.CharField(max_length=32, choices=Provider.choices)
+    # Normalized approved base URL; the fake provider uses a non-network URL.
+    base_url = models.CharField(max_length=2048)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("provider", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("owner", "provider", "base_url"),
+                name="unique_lms_connection",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.provider} connection {self.pk} ({self.owner.email})"
+
+
+class Student(models.Model):
+    """A provider-side learner identity. Never a login user (PLAN.md)."""
+
+    connection = models.ForeignKey(LmsConnection, on_delete=models.CASCADE, related_name="students")
+    provider_user_id = models.CharField(max_length=255)
+    name = models.CharField(max_length=255)
+    sis_user_id = models.CharField(max_length=255, null=True, blank=True)
+    login_id = models.CharField(max_length=255, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("connection", "provider_user_id"), name="unique_student_provider_id"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.provider_user_id})"
+
+
+class Enrollment(models.Model):
+    """A student's enrollment in a course, with roster sync state."""
+
+    class State(models.TextChoices):
+        ACTIVE = "active", _("Active")
+        INACTIVE = "inactive", _("Inactive")
+
+    course = models.ForeignKey(
+        "courses.Course", on_delete=models.CASCADE, related_name="enrollments"
+    )
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="enrollments")
+    state = models.CharField(max_length=20, choices=State.choices, default=State.ACTIVE)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("student__name", "id")
+        constraints = (
+            models.UniqueConstraint(fields=("course", "student"), name="unique_course_enrollment"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.student.name} in {self.course.name}"
+
+
+class Assignment(models.Model):
+    """An LMS assignment imported for a course.
+
+    Configuration/published state and grading revisions are Phase 4-6
+    concerns; the demo stores identity and points only.
+    """
+
+    course = models.ForeignKey(
+        "courses.Course", on_delete=models.CASCADE, related_name="assignments"
+    )
+    external_assignment_id = models.CharField(max_length=255)
+    name = models.CharField(max_length=255)
+    points_possible = models.DecimalField(max_digits=8, decimal_places=2)
+    published = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("course", "external_assignment_id"), name="unique_course_assignment"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.course.name})"
+
+
+class Submission(models.Model):
+    """Logical per-(assignment, enrollment) submission record (PLAN.md §3)."""
+
+    class State(models.TextChoices):
+        MISSING = "missing", _("Missing")
+        SUBMITTED = "submitted", _("Submitted")
+        EXCLUDED = "excluded", _("Excluded")
+
+    assignment = models.ForeignKey(Assignment, on_delete=models.CASCADE, related_name="submissions")
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.CASCADE, related_name="submissions")
+    state = models.CharField(max_length=20, choices=State.choices, default=State.MISSING)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("assignment", "enrollment"), name="unique_assignment_submission"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.enrollment.student.name} / {self.assignment.name} ({self.state})"
+
+
+class SubmissionVersion(models.Model):
+    """One immutable attempt of a submission.
+
+    ``source_type`` distinguishes Canvas-imported attempts from uploaded
+    exam packets (Phase 3); only ``canvas`` is produced by the demo seed.
+    """
+
+    class SourceType(models.TextChoices):
+        CANVAS = "canvas", _("Canvas")
+        UPLOADED_EXAM = "uploaded_exam", _("Uploaded exam")
+
+    submission = models.ForeignKey(Submission, on_delete=models.CASCADE, related_name="versions")
+    attempt = models.PositiveIntegerField()
+    source_type = models.CharField(
+        max_length=20, choices=SourceType.choices, default=SourceType.CANVAS
+    )
+    provider_submission_id = models.CharField(max_length=255)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    score = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    excused = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("attempt", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("submission", "attempt"), name="unique_submission_attempt"
+            ),
+            models.UniqueConstraint(
+                fields=("submission", "provider_submission_id"),
+                name="unique_version_provider_id",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.submission} attempt {self.attempt}"
+
+
+class SubmissionFile(models.Model):
+    """An immutable private PDF attachment of a submission version.
+
+    Bytes live under ``settings.PRIVATE_FILE_ROOT`` at ``object_key``;
+    ``object_key`` is relative to that root and never served publicly.
+    """
+
+    class Status(models.TextChoices):
+        IMPORTED = "imported", _("Imported")
+        FAILED = "failed", _("Failed")
+
+    version = models.ForeignKey(SubmissionVersion, on_delete=models.CASCADE, related_name="files")
+    position = models.PositiveIntegerField()
+    provider_file_id = models.CharField(max_length=255)
+    filename = models.CharField(max_length=255)
+    content_type = models.CharField(max_length=255)
+    size_bytes = models.PositiveIntegerField()
+    object_key = models.CharField(max_length=512)
+    sha256 = models.CharField(max_length=64)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.IMPORTED)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("version", "provider_file_id"), name="unique_version_file"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.filename} ({self.version})"

@@ -31,6 +31,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0011](0011-frontend-toolchain-versions.md) | Frontend toolchain and dependency versions | Accepted |
 | [0012](0012-api-contract-and-types.md) | API contract conventions and TypeScript type generation | Accepted |
 | [0013](0013-reference-deployment-and-routing.md) | Compose reference stack, Celery entry point, same-origin SPA serving | Accepted |
+| [0014](0014-decimal-point-capacity.md) | Decimal point-field capacity (max_digits=8, decimal_places=2) | Accepted |
 
 ## Pending decisions
 

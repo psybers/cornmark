@@ -38,6 +38,19 @@ docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gr
   -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine
 ```
 
+### Demo data (Phase 1)
+
+With demo mode enabled, seed the deterministic offline dataset (fixture accounts, fake-LMS courses/roster/submissions, and private PDF fixtures — no network access):
+
+```bash
+DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py seed_demo
+# log in at /login as instructor@demo.gradely.test or ta@demo.gradely.test
+# password: gradely-demo  (override with --password)
+DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo   # delete demo rows + reseed
+```
+
+Demo mode is off by default; the commands refuse to run without `GRADELY_DEMO_MODE=1`, and demo mode must never be enabled where live LMS writes are possible.
+
 ## Quick start — full stack (production-style routing)
 
 ```bash
