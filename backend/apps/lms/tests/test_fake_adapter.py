@@ -1,0 +1,177 @@
+"""Fake LMS adapter and fixture tests (P01-03).
+
+Verifies the offline seam is deterministic, paginates, returns real
+multi-page PDF bytes, covers the required submission scenarios, keeps
+learners separate from login users, and never touches the network.
+"""
+
+from collections.abc import Callable
+
+import pytest
+
+from apps.lms import fixtures
+from apps.lms.adapter import (
+    LMSAdapter,
+    LMSAuthError,
+    LMSNotFoundError,
+    LMSRateLimitError,
+    ProviderPage,
+    ProviderSubmission,
+)
+from apps.lms.fake import FakeLMSAdapter
+from apps.lms.pdf_fixtures import build_pdf, count_pdf_pages
+
+
+@pytest.fixture
+def adapter() -> FakeLMSAdapter:
+    return FakeLMSAdapter()
+
+
+def _all_pages[T](fetch: Callable[..., ProviderPage[T]], **kwargs: object) -> list[T]:
+    """Drain a paginated adapter method."""
+    items: list[T] = []
+    page = 1
+    while True:
+        result = fetch(page=page, **kwargs)
+        items.extend(result.items)
+        if result.next_page is None:
+            return items
+        page = result.next_page
+
+
+def test_adapter_satisfies_protocol(adapter: FakeLMSAdapter) -> None:
+    typed: LMSAdapter = adapter
+    assert typed.get_self().provider == "fake"
+
+
+def test_get_self_is_deterministic(adapter: FakeLMSAdapter) -> None:
+    assert FakeLMSAdapter().get_self() == adapter.get_self()
+    assert adapter.get_self().provider_user_id == fixtures.INSTRUCTOR_PROVIDER_ID
+
+
+def test_courses_assignments_and_roster(adapter: FakeLMSAdapter) -> None:
+    courses = _all_pages(adapter.list_courses)
+    assert [c.provider_course_id for c in courses] == [fixtures.COURSE_ID]
+
+    assignments = _all_pages(adapter.list_assignments, course_id=fixtures.COURSE_ID)
+    assert [a.provider_assignment_id for a in assignments] == [fixtures.ASSIGNMENT_ID]
+    assert assignments[0].points_possible == 100.0
+
+    roster = _all_pages(adapter.list_roster, course_id=fixtures.COURSE_ID)
+    learner_ids = {u.provider_user_id for u in roster if u.role == "student"}
+    assert learner_ids == {u.provider_user_id for u in fixtures.ROSTER}
+    # Staff provider identities are listed alongside learners.
+    assert fixtures.INSTRUCTOR_PROVIDER_ID in {u.provider_user_id for u in roster}
+
+
+def test_pagination_walks_all_items(adapter: FakeLMSAdapter) -> None:
+    page1 = adapter.list_roster(fixtures.COURSE_ID, page=1, per_page=3)
+    assert len(page1.items) == 3
+    assert page1.next_page == 2
+    page2 = adapter.list_roster(fixtures.COURSE_ID, page=2, per_page=3)
+    assert page2.next_page == 3
+    page3 = adapter.list_roster(fixtures.COURSE_ID, page=3, per_page=3)
+    assert page3.next_page is None
+    # 2 staff + 6 learners = 8 items across 3 pages of 3.
+    assert len(page1.items) + len(page2.items) + len(page3.items) == 8
+
+
+def test_unknown_course_returns_empty(adapter: FakeLMSAdapter) -> None:
+    page = adapter.list_roster("no-such-course")
+    assert page.items == []
+    assert page.next_page is None
+
+
+def test_submissions_cover_required_scenarios(adapter: FakeLMSAdapter) -> None:
+    subs = _all_pages(adapter.list_submissions, assignment_id=fixtures.ASSIGNMENT_ID)
+    by_user: dict[str, list[ProviderSubmission]] = {}
+    for s in subs:
+        by_user.setdefault(s.user_id, []).append(s)
+
+    # Multi-page PDF submission.
+    scan = by_user["fake-student-001"][0]
+    assert scan.attempt == 1
+    assert len(scan.files) == 1
+    assert count_pdf_pages(adapter.get_file(scan.files[0].provider_file_id)) == 3
+
+    # Graded zero score is distinct from missing/pending.
+    zero = by_user["fake-student-004"][0]
+    assert zero.score == 0.0
+    assert zero.workflow_state == "graded"
+
+    # Two PDF files on one submission.
+    two_files = by_user["fake-student-005"][0]
+    assert len(two_files.files) == 2
+    assert {f.filename for f in two_files.files} == {
+        "work-part-a.pdf",
+        "work-part-b.pdf",
+    }
+
+    # Replacement attempt: attempt 2 supersedes attempt 1.
+    retry = sorted(by_user["fake-student-006"], key=lambda s: s.attempt)
+    assert [s.attempt for s in retry] == [1, 2]
+    assert retry[-1].files[0].attempt == 2
+
+    # Missing submission: enrolled learner with no record at all.
+    roster_ids = {u.provider_user_id for u in fixtures.ROSTER}
+    submitted_ids = {s.user_id for s in subs if s.workflow_state != "pending"}
+    assert "fake-student-003" in roster_ids
+    assert "fake-student-003" not in submitted_ids
+
+
+def test_import_error_fixture_specs_declared() -> None:
+    keys = {spec["key"] for spec in fixtures.IMPORT_ERROR_FIXTURES}
+    assert keys == {"unsupported-file-type", "encrypted-pdf", "oversized-file"}
+    for spec in fixtures.IMPORT_ERROR_FIXTURES:
+        assert spec["expected_outcome"] == "rejected_with_error"
+        assert spec["description"]
+
+
+def test_pdf_fixtures_are_real_multi_page_pdfs() -> None:
+    pdf = fixtures.EXAM_PDF_3PAGE
+    assert pdf.startswith(b"%PDF-1.4")
+    assert pdf.rstrip().endswith(b"%%EOF")
+    assert count_pdf_pages(pdf) == 3
+    assert count_pdf_pages(fixtures.WORK_PDF_B) == 2
+    # Deterministic: identical inputs produce identical bytes.
+    assert build_pdf([]) == build_pdf([])
+
+
+def test_learners_are_not_login_users() -> None:
+    """Fixture learners must never look like application accounts.
+
+    Roster records are provider-side data; they carry no login identity.
+    ``LOGIN_IDENTITIES`` is only a spec for the seed command (P01-04).
+    """
+    assert all(u.login_id is None for u in fixtures.ROSTER)
+    assert {i.role for i in fixtures.LOGIN_IDENTITIES} == {"instructor", "ta"}
+
+
+def test_get_file_and_failure_injection(adapter: FakeLMSAdapter) -> None:
+    data = adapter.get_file("file-work-a")
+    assert data == fixtures.WORK_PDF_A
+    with pytest.raises(LMSNotFoundError):
+        adapter.get_file("missing-file")
+
+    adapter.fail_with(LMSRateLimitError("slow down"))
+    with pytest.raises(LMSRateLimitError):
+        adapter.list_courses()
+    # Failure is consumed once; the next call succeeds.
+    assert adapter.list_courses().items
+
+    adapter.fail_with(LMSAuthError("revoked"))
+    with pytest.raises(LMSAuthError):
+        adapter.get_self()
+
+
+def test_update_grade_records_payload_never_writes() -> None:
+    adapter = FakeLMSAdapter()
+    adapter.update_grade(fixtures.ASSIGNMENT_ID, "fake-student-001", 87.5)
+    assert adapter.grade_updates == [
+        {
+            "assignment_id": fixtures.ASSIGNMENT_ID,
+            "user_id": "fake-student-001",
+            "grade": 87.5,
+            "comment": None,
+        }
+    ]
