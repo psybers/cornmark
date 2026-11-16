@@ -398,10 +398,12 @@ def test_connection_sync_grants_ta_role_without_instructor_or_fanout(
     item = JobItem.objects.create(job=job, key="discover", position=0)
     sync.sync_connection_metadata(item, job)
     courses = {c.external_course_id: c for c in Course.objects.filter(lms_connection=connection)}
+    # Only the instructor-verified course is imported; the TA-visible
+    # course is not created (importing requires an instructor connection).
+    assert set(courses) == {"c1"}
     assert CourseMember.objects.get(course=courses["c1"], user=owner).role == (
         CourseMember.Role.INSTRUCTOR
     )
-    assert CourseMember.objects.get(course=courses["c2"], user=owner).role == (CourseMember.Role.TA)
     # Only the instructor-verified course fans out a metadata sync job.
     assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 1
 
@@ -420,7 +422,8 @@ def test_connection_sync_no_membership_when_role_unverified(
     )
     item = JobItem.objects.create(job=job, key="discover", position=0)
     sync.sync_connection_metadata(item, job)
-    assert Course.objects.filter(lms_connection=connection).count() == 1
+    # Unverified role: nothing imported, no membership, no fan-out.
+    assert Course.objects.filter(lms_connection=connection).count() == 0
     assert CourseMember.objects.filter(user=owner).count() == 0
     assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 0
 
@@ -526,3 +529,79 @@ def test_course_serializer_flags_stale_sync(
     linked_course.save(update_fields=["last_sync_at"])
     courses = _json(csrf_client.get("/api/v1/courses/"))
     assert courses["results"][0]["sync_stale"] is False
+
+
+@pytest.mark.django_db
+def test_ta_gets_membership_on_existing_course_without_designation(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A TA connection syncing an already-imported course gets TA
+    membership but never becomes the designated sync connection."""
+    ta = User.objects.create_user(email="ta@example.com", password="pw")
+    conn_inst = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    conn_ta = LmsConnection.objects.create(
+        owner=ta,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+    # Instructor's connection imports the course first.
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _FakeSyncAdapter(
+            courses=[[ProviderCourse("shared-1", "Shared Course")]],
+            rosters={
+                "shared-1": [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")]
+            },
+        ),
+    )
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_inst,
+        requested_by=owner,
+        dedup_key="t-inst",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job, key="d", position=0), job)
+
+    # TA's connection sees the same provider course but only as TA.
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _FakeSyncAdapter(
+            courses=[[ProviderCourse("shared-1", "Shared Course")]],
+            rosters={"shared-1": [ProviderUser(provider_user_id="u2", name="TA", role="ta")]},
+        ),
+    )
+
+    # TA's provider id differs — adjust get_self via adapter override.
+    class _TaAdapter(_FakeSyncAdapter):
+        def get_self(self) -> ProviderSelf:
+            return ProviderSelf(provider="fake", provider_user_id="u2", name="TA")
+
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _TaAdapter(
+            courses=[[ProviderCourse("shared-1", "Shared Course")]],
+            rosters={"shared-1": [ProviderUser(provider_user_id="u2", name="TA", role="ta")]},
+        ),
+    )
+    job2 = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_ta,
+        requested_by=ta,
+        dedup_key="t-ta",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job2, key="d", position=0), job2)
+
+    course = Course.objects.get(external_course_id="shared-1")
+    assert course.lms_connection_id == conn_inst.pk  # designation untouched
+    member = CourseMember.objects.get(course=course, user=ta)
+    assert member.role == CourseMember.Role.TA
+    # No second course_metadata job for the TA (not an instructor).
+    assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 1
