@@ -51,7 +51,10 @@ def test_get_self_is_deterministic(adapter: FakeLMSAdapter) -> None:
 
 def test_courses_assignments_and_roster(adapter: FakeLMSAdapter) -> None:
     courses = _all_pages(adapter.list_courses)
-    assert [c.provider_course_id for c in courses] == [fixtures.COURSE_ID]
+    assert {c.provider_course_id for c in courses} == {
+        fixtures.COURSE_ID,
+        fixtures.COURSE2_ID,
+    }
 
     assignments = _all_pages(adapter.list_assignments, course_id=fixtures.COURSE_ID)
     assert [a.provider_assignment_id for a in assignments] == [fixtures.ASSIGNMENT_ID]
@@ -83,7 +86,11 @@ def test_unknown_course_returns_empty(adapter: FakeLMSAdapter) -> None:
 
 
 def test_submissions_cover_required_scenarios(adapter: FakeLMSAdapter) -> None:
-    subs = _all_pages(adapter.list_submissions, assignment_id=fixtures.ASSIGNMENT_ID)
+    subs = _all_pages(
+        adapter.list_submissions,
+        course_id=fixtures.COURSE_ID,
+        assignment_id=fixtures.ASSIGNMENT_ID,
+    )
     by_user: dict[str, list[ProviderSubmission]] = {}
     for s in subs:
         by_user.setdefault(s.user_id, []).append(s)
@@ -92,7 +99,9 @@ def test_submissions_cover_required_scenarios(adapter: FakeLMSAdapter) -> None:
     scan = by_user["fake-student-001"][0]
     assert scan.attempt == 1
     assert len(scan.files) == 1
-    assert count_pdf_pages(adapter.get_file(scan.files[0].provider_file_id)) == 3
+    assert (
+        count_pdf_pages(adapter.get_file(fixtures.COURSE_ID, scan.files[0].provider_file_id)) == 3
+    )
 
     # Graded zero score is distinct from missing/pending.
     zero = by_user["fake-student-004"][0]
@@ -148,10 +157,10 @@ def test_learners_are_not_login_users() -> None:
 
 
 def test_get_file_and_failure_injection(adapter: FakeLMSAdapter) -> None:
-    data = adapter.get_file("file-work-a")
+    data = adapter.get_file(fixtures.COURSE_ID, "file-work-a")
     assert data == fixtures.WORK_PDF_A
     with pytest.raises(LMSNotFoundError):
-        adapter.get_file("missing-file")
+        adapter.get_file(fixtures.COURSE_ID, "missing-file")
 
     adapter.fail_with(LMSRateLimitError("slow down"))
     with pytest.raises(LMSRateLimitError):
@@ -166,12 +175,59 @@ def test_get_file_and_failure_injection(adapter: FakeLMSAdapter) -> None:
 
 def test_update_grade_records_payload_never_writes() -> None:
     adapter = FakeLMSAdapter()
-    adapter.update_grade(fixtures.ASSIGNMENT_ID, "fake-student-001", 87.5)
+    adapter.update_grade(fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", 87.5)
     assert adapter.grade_updates == [
         {
+            "connection_id": "fake-connection",
+            "course_id": fixtures.COURSE_ID,
             "assignment_id": fixtures.ASSIGNMENT_ID,
             "user_id": "fake-student-001",
             "grade": 87.5,
             "comment": None,
         }
     ]
+
+
+def test_ambiguous_external_ids_resolve_by_course_scope(
+    adapter: FakeLMSAdapter,
+) -> None:
+    """The same external assignment ID exists in two courses; calls must
+    return only the scoped course's data (PLAN.md ID-uniqueness rule)."""
+    course1 = _all_pages(
+        adapter.list_submissions,
+        course_id=fixtures.COURSE_ID,
+        assignment_id=fixtures.ASSIGNMENT_ID,
+    )
+    course2 = _all_pages(
+        adapter.list_submissions,
+        course_id=fixtures.COURSE2_ID,
+        assignment_id=fixtures.ASSIGNMENT_ID,
+    )
+    assert {s.provider_submission_id for s in course1} == {
+        "fake-sub-001",
+        "fake-sub-002",
+        "fake-sub-003",
+        "fake-sub-004a",
+        "fake-sub-004b",
+        "fake-sub-005",
+    }
+    assert [s.provider_submission_id for s in course2] == ["fake-sub-101"]
+    assert all(s.course_id == fixtures.COURSE2_ID for s in course2)
+
+    # Files are course-scoped too: course2's file is invisible under course1.
+    assert adapter.get_file(fixtures.COURSE2_ID, "file-course2-scan") == fixtures.WORK_PDF_A
+    with pytest.raises(LMSNotFoundError):
+        adapter.get_file(fixtures.COURSE_ID, "file-course2-scan")
+
+
+def test_connection_scope_and_unknown_assignment() -> None:
+    adapter = FakeLMSAdapter(connection_id="conn-demo-1")
+    adapter.update_grade(fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", 90.0)
+    assert adapter.grade_updates[0]["connection_id"] == "conn-demo-1"
+
+    # The ambiguous assignment ID is valid in both courses...
+    adapter.update_grade(fixtures.COURSE2_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", 91.0)
+    assert len(adapter.grade_updates) == 2
+    # ...but an unknown course/assignment pair is rejected.
+    with pytest.raises(LMSNotFoundError):
+        adapter.update_grade("no-such-course", fixtures.ASSIGNMENT_ID, "u", 1.0)

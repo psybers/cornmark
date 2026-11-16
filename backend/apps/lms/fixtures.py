@@ -34,6 +34,10 @@ PROVIDER = "fake"
 COURSE_ID = "fake-course-bio101"
 ASSIGNMENT_ID = "fake-assignment-exam1"
 
+# Second course deliberately reuses ASSIGNMENT_ID as its external ID: provider
+# IDs are not globally unique, so calls must be scoped by course (PLAN.md).
+COURSE2_ID = "fake-course-bio202"
+
 INSTRUCTOR_PROVIDER_ID = "fake-user-instructor"
 TA_PROVIDER_ID = "fake-user-ta"
 
@@ -117,6 +121,11 @@ COURSES: tuple[ProviderCourse, ...] = (
         name="Biology 101 - Cells and Genetics",
         course_code="BIOL-101",
     ),
+    ProviderCourse(
+        provider_course_id=COURSE2_ID,
+        name="Biology 202 - Molecular Biology",
+        course_code="BIOL-202",
+    ),
 )
 
 ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
@@ -125,6 +134,13 @@ ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
         course_id=COURSE_ID,
         name="Exam 1 - Written",
         points_possible=100.0,
+    ),
+    # Same external assignment ID as course 1's - only unique per course.
+    ProviderAssignment(
+        provider_assignment_id=ASSIGNMENT_ID,
+        course_id=COURSE2_ID,
+        name="Midterm - Written",
+        points_possible=120.0,
     ),
 )
 
@@ -163,12 +179,14 @@ PDF_FILES: dict[str, bytes] = {
     "file-retry-v1": RETRY_PDF_V1,
     "file-retry-v2": RETRY_PDF_V2,
     "file-zero-score": ZERO_SCORE_PDF,
+    "file-course2-scan": WORK_PDF_A,
 }
 
 SUBMISSIONS: tuple[ProviderSubmission, ...] = (
     # Normal multi-page PDF submission, ungraded.
     ProviderSubmission(
         provider_submission_id="fake-sub-001",
+        course_id=COURSE_ID,
         assignment_id=ASSIGNMENT_ID,
         user_id="fake-student-001",
         attempt=1,
@@ -188,6 +206,7 @@ SUBMISSIONS: tuple[ProviderSubmission, ...] = (
     # Graded zero score - distinct from missing/excused.
     ProviderSubmission(
         provider_submission_id="fake-sub-002",
+        course_id=COURSE_ID,
         assignment_id=ASSIGNMENT_ID,
         user_id="fake-student-004",
         attempt=1,
@@ -207,6 +226,7 @@ SUBMISSIONS: tuple[ProviderSubmission, ...] = (
     # Two PDF files on one submission.
     ProviderSubmission(
         provider_submission_id="fake-sub-003",
+        course_id=COURSE_ID,
         assignment_id=ASSIGNMENT_ID,
         user_id="fake-student-005",
         attempt=1,
@@ -233,6 +253,7 @@ SUBMISSIONS: tuple[ProviderSubmission, ...] = (
     # Replacement attempt: attempt 1 superseded by attempt 2.
     ProviderSubmission(
         provider_submission_id="fake-sub-004a",
+        course_id=COURSE_ID,
         assignment_id=ASSIGNMENT_ID,
         user_id="fake-student-006",
         attempt=1,
@@ -251,6 +272,7 @@ SUBMISSIONS: tuple[ProviderSubmission, ...] = (
     ),
     ProviderSubmission(
         provider_submission_id="fake-sub-004b",
+        course_id=COURSE_ID,
         assignment_id=ASSIGNMENT_ID,
         user_id="fake-student-006",
         attempt=2,
@@ -271,12 +293,34 @@ SUBMISSIONS: tuple[ProviderSubmission, ...] = (
     # submission record at all (missing submission fixture).
     ProviderSubmission(
         provider_submission_id="fake-sub-005",
+        course_id=COURSE_ID,
         assignment_id=ASSIGNMENT_ID,
         user_id="fake-student-002",
         attempt=1,
         workflow_state="pending",
         submitted_at=None,
         score=None,
+    ),
+    # Course 2 submission reusing the same external assignment ID - resolves
+    # only when calls are scoped by course_id.
+    ProviderSubmission(
+        provider_submission_id="fake-sub-101",
+        course_id=COURSE2_ID,
+        assignment_id=ASSIGNMENT_ID,
+        user_id="fake-student-001",
+        attempt=1,
+        workflow_state="submitted",
+        submitted_at=_SUBMITTED,
+        score=None,
+        files=(
+            ProviderFile(
+                provider_file_id="file-course2-scan",
+                filename="midterm-scan.pdf",
+                content_type="application/pdf",
+                size_bytes=len(WORK_PDF_A),
+                attempt=1,
+            ),
+        ),
     ),
 )
 
