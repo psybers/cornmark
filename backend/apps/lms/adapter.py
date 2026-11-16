@@ -8,6 +8,7 @@ are only unique within their provider/institution/course context.
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from decimal import Decimal
 from typing import Protocol
 
 
@@ -66,7 +67,7 @@ class ProviderAssignment:
     provider_assignment_id: str
     course_id: str
     name: str
-    points_possible: float
+    points_possible: Decimal
     published: bool = True
 
 
@@ -90,7 +91,7 @@ class ProviderSubmission:
     attempt: int
     workflow_state: str  # submitted | graded | pending | missing etc.
     submitted_at: datetime | None
-    score: float | None
+    score: Decimal | None
     excused: bool = False
     files: tuple[ProviderFile, ...] = field(default_factory=tuple)
 
@@ -138,7 +139,7 @@ class LMSAdapter(Protocol):
         course_id: str,
         assignment_id: str,
         user_id: str,
-        grade: float,
+        grade: Decimal,
         comment: str | None = None,
     ) -> None:
         """Record/send a total-grade update.

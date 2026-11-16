@@ -9,6 +9,7 @@ mode can never contact a live LMS. Tests inject typed failures via
 """
 
 from collections.abc import Sequence
+from decimal import Decimal
 
 from apps.lms import fixtures
 from apps.lms.adapter import (
@@ -109,7 +110,7 @@ class FakeLMSAdapter:
         course_id: str,
         assignment_id: str,
         user_id: str,
-        grade: float,
+        grade: Decimal,
         comment: str | None = None,
     ) -> None:
         """Record the payload; never contacts a live LMS."""

@@ -18,6 +18,7 @@ Scenario coverage required by PLAN.md Phase 1:
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from apps.lms.adapter import (
     ProviderAssignment,
@@ -133,14 +134,14 @@ ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
         provider_assignment_id=ASSIGNMENT_ID,
         course_id=COURSE_ID,
         name="Exam 1 - Written",
-        points_possible=100.0,
+        points_possible=Decimal("100.0"),
     ),
     # Same external assignment ID as course 1's - only unique per course.
     ProviderAssignment(
         provider_assignment_id=ASSIGNMENT_ID,
         course_id=COURSE2_ID,
         name="Midterm - Written",
-        points_possible=120.0,
+        points_possible=Decimal("120.0"),
     ),
 )
 
@@ -212,7 +213,7 @@ SUBMISSIONS: tuple[ProviderSubmission, ...] = (
         attempt=1,
         workflow_state="graded",
         submitted_at=_SUBMITTED,
-        score=0.0,
+        score=Decimal("0.0"),
         files=(
             ProviderFile(
                 provider_file_id="file-zero-score",
