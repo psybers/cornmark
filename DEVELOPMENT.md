@@ -36,13 +36,21 @@ Backend and frontend commands are documented in the register below; the Compose 
 | First superadmin | `DJANGO_SUPERUSER_PASSWORD=... uv run python manage.py createsuperuser --noinput --email <email>` | Phase 0–1 |
 | Lint/format/typechecks | Ruff, mypy/django-stubs, ESLint, TypeScript, selected formatter | Backend: `cd backend && uv run ruff check . && uv run ruff format .` and `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` |
 | Backend/frontend tests | pytest/pytest-django, Vitest/React Testing Library | Backend: `cd backend && uv run pytest` |
-| Browser tests | Playwright | Phase 0 setup; expand with features |
+| Browser tests | Playwright (`frontend/playwright.config.ts`, `frontend/e2e/`, `pnpm test:e2e`) | Phase 0 shell smoke; expand with features. Requires `cd frontend && pnpm exec playwright install chromium` once |
+| CI | GitHub Actions `.github/workflows/ci.yml` | Jobs: backend (ruff/mypy/pytest on PostgreSQL service + `manage.py check`), frontend (tsc/ESLint/Vitest/build), API drift, Celery/RabbitMQ broker smoke on a real service, Playwright e2e |
 | API artifacts | drf-spectacular → `contracts/openapi.json` (JSON); openapi-typescript → `frontend/src/api/schema.d.ts`; error envelope `ErrorEnvelope` component + standard error responses on all operations; drift check `scripts/check-api-drift.sh` | Regenerate: `cd backend && DJANGO_DEBUG=1 uv run python manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` then `cd frontend && pnpm api:types` |
 | Job workers | Celery app `config` (`config/celery.py`); worker command `celery -A config worker`; broker via `CELERY_BROKER_URL`; `CELERY_TASK_ALWAYS_EAGER=1` for tests only | Real broker smoke: `./scripts/celery-broker-smoke.sh` (requires Compose stack); processing/reliable dispatch in Phase 2 |
 | Demo seed/reset | Guarded idempotent Django management commands | Phase 1 |
 | Production checks/deployment | Django checks + frontend build + Docker Compose | Establish in Phase 0; verify fully in Phase 10 |
 
 Read configured project files and CI before running a command. Do not invent a package script or report success for a command that has not been created.
+
+### Test prerequisites (P00-05)
+
+- **pytest/pytest-django**: requires a reachable PostgreSQL via `DATABASE_URL` (default `postgres://gradely:gradely@localhost:5432/gradely`). The interim `gradely-pg` container or the Compose `db` service satisfies this; tests create/destroy a test database, so the role needs `CREATEDB`.
+- **Broker smoke** (`scripts/celery-broker-smoke.sh`, CI `broker-smoke` job): requires a real RabbitMQ broker — the Compose `rabbitmq` service or `docker run -p 5672:5672 rabbitmq:3.13`. Eager mode (`CELERY_TASK_ALWAYS_EAGER=1`, set for pytest) does not exercise the broker.
+- **Playwright**: `cd frontend && pnpm exec playwright install chromium` once per machine; `pnpm test:e2e` auto-starts the Vite dev server.
+- CI runs all of the above on every push/PR; see `.github/workflows/ci.yml`.
 
 ### Docker Compose reference stack (P00-04, ADR 0013)
 

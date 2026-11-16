@@ -2,7 +2,7 @@
 
 ## Purpose and status
 
-This document defines verification methods and required evidence. [PLAN.md](PLAN.md), especially its phase gates, remains authoritative. [ARCHITECTURE.md](ARCHITECTURE.md) describes boundaries; [DEVELOPMENT.md](DEVELOPMENT.md) will track executable commands. No test configuration or application exists yet; this is the testing specification, not a report of passing checks.
+This document defines verification methods and required evidence. [PLAN.md](PLAN.md), especially its phase gates, remains authoritative. [ARCHITECTURE.md](ARCHITECTURE.md) describes boundaries; [DEVELOPMENT.md](DEVELOPMENT.md) tracks executable commands and test prerequisites. Phase 0 tooling now exists (pytest/Vitest/Playwright configs, `.github/workflows/ci.yml`); `docs/PROGRESS.md` records actual results — this document remains the specification, not a report of passing checks.
 
 ## Test layers
 
