@@ -17,8 +17,11 @@ from django.utils.translation import gettext_lazy as _
 class LmsConnection(models.Model):
     """A provider connection owned by one instructor (PLAN.md §2/§3).
 
-    Token encryption and connection-status management arrive in Phase 2;
-    the fake provider needs no credentials.
+    Provider tokens are stored Fernet-encrypted in
+    ``credentials_encrypted`` and are never serialized by the API;
+    ``key_version`` records the encryption generation for rotation
+    (apps/lms/crypto.py). ``status`` carries the reconnect state:
+    ``revoked``/``error`` mean the owner must reconnect before sync.
     """
 
     class Provider(models.TextChoices):
@@ -38,6 +41,8 @@ class LmsConnection(models.Model):
     provider = models.CharField(max_length=32, choices=Provider.choices)
     # Normalized approved base URL; the fake provider uses a non-network URL.
     base_url = models.CharField(max_length=2048)
+    credentials_encrypted = models.TextField(blank=True, default="")
+    key_version = models.PositiveIntegerField(default=1)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
     created_at = models.DateTimeField(auto_now_add=True)
 

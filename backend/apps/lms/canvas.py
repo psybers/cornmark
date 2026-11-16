@@ -1,0 +1,351 @@
+"""Canvas LMS adapter (P02-01).
+
+Implements the typed ``LMSAdapter`` protocol over the Canvas REST API
+using httpx. All calls are scoped to the connection's ``base_url`` and an
+approved-host allowlist (``settings.LMS_ALLOWED_HOSTS``); file downloads
+are fetched without the Authorization header (Canvas download URLs are
+pre-authenticated) and every redirect target is re-validated.
+
+Live Canvas verification is pending credentials (PLAN.md leaves the live
+read smoke optional); behavior is covered by mocked-transport tests.
+"""
+
+from collections.abc import Callable
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any
+from urllib.parse import urlparse
+
+import httpx
+from django.conf import settings
+
+from apps.lms.adapter import (
+    LMSAuthError,
+    LMSNotFoundError,
+    LMSProviderError,
+    LMSRateLimitError,
+    ProviderAssignment,
+    ProviderCourse,
+    ProviderFile,
+    ProviderPage,
+    ProviderSelf,
+    ProviderSubmission,
+    ProviderUser,
+    ensure_point_precision,
+)
+
+PROVIDER = "canvas"
+_API_PREFIX = "/api/v1"
+_TIMEOUT = httpx.Timeout(15.0)
+_MAX_DOWNLOAD_REDIRECTS = 3
+_ENROLLMENT_TYPES = ("StudentEnrollment", "TeacherEnrollment", "TaEnrollment")
+_ENROLLMENT_ROLES = {
+    "StudentEnrollment": "student",
+    "TeacherEnrollment": "teacher",
+    "TaEnrollment": "ta",
+}
+
+
+def _approved_hosts() -> set[str]:
+    return {h.lower() for h in settings.LMS_ALLOWED_HOSTS}
+
+
+def validate_base_url(base_url: str) -> str:
+    """Return a normalized Canvas base URL or raise LMSProviderError.
+
+    Requires https and a host present in ``GRADELY_LMS_ALLOWED_HOSTS``.
+    """
+    parsed = urlparse(base_url.strip())
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not host:
+        raise LMSProviderError("Canvas base URL must be an https URL.")
+    if host not in _approved_hosts():
+        raise LMSProviderError(f"Canvas host '{host}' is not in the approved LMS hosts.")
+    return f"https://{host}"
+
+
+def _validate_download_url(url: str) -> str:
+    """Validate a provider-supplied download URL against the allowlist."""
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or host not in _approved_hosts():
+        raise LMSProviderError(f"Refusing download from unapproved URL host '{host}'.")
+    return url
+
+
+def _next_page_from_link(link_header: str | None) -> int | None:
+    """Extract the next 1-based page number from a Canvas Link header."""
+    if not link_header:
+        return None
+    for part in link_header.split(","):
+        if 'rel="next"' not in part:
+            continue
+        for seg in part.split(";")[1:]:
+            seg = seg.strip()
+            if seg.startswith("page="):
+                try:
+                    return int(seg.split("=", 1)[1].strip().strip('"'))
+                except ValueError:
+                    return None
+    return None
+
+
+class CanvasAdapter:
+    """Canvas provider adapter bound to one connection."""
+
+    provider = PROVIDER
+
+    def __init__(
+        self,
+        connection_id: str,
+        base_url: str,
+        token: str,
+        *,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        self.connection_id = connection_id
+        self.base_url = validate_base_url(base_url)
+        self._transport = transport
+        self._client = httpx.Client(
+            base_url=self.base_url,
+            headers={"Authorization": f"Bearer {token}"},
+            timeout=_TIMEOUT,
+            follow_redirects=False,
+            transport=transport,
+        )
+        # file provider id -> pre-authenticated download URL, populated by
+        # list_submissions and consumed by get_file.
+        self._file_urls: dict[str, str] = {}
+
+    def close(self) -> None:
+        self._client.close()
+
+    def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        try:
+            response = self._client.request(method, f"{_API_PREFIX}{path}", **kwargs)
+        except httpx.HTTPError as exc:
+            raise LMSProviderError(f"Canvas request failed: {exc}") from exc
+        if response.status_code in (401, 403):
+            raise LMSAuthError(f"Canvas rejected credentials ({response.status_code}).")
+        if response.status_code == 404:
+            raise LMSNotFoundError(f"Canvas resource not found: {path}")
+        if response.status_code == 429:
+            raise LMSRateLimitError("Canvas rate limit exceeded.")
+        if response.status_code >= 400:
+            raise LMSProviderError(f"Canvas error {response.status_code} on {path}.")
+        return response
+
+    def _paginate[T](
+        self,
+        path: str,
+        page: int,
+        per_page: int,
+        params: dict[str, Any],
+        map_items: Callable[[list[dict[str, Any]]], list[T]],
+    ) -> ProviderPage[T]:
+        response = self._request("GET", path, params={"page": page, "per_page": per_page, **params})
+        raw_items = response.json()
+        items = map_items(raw_items)
+        next_page = _next_page_from_link(response.headers.get("Link"))
+        if next_page is None and len(items) == per_page:
+            next_page = page + 1
+        return ProviderPage(items=items, next_page=next_page)
+
+    def get_self(self) -> ProviderSelf:
+        data = self._request("GET", "/users/self").json()
+        return ProviderSelf(
+            provider=self.provider,
+            provider_user_id=str(data["id"]),
+            name=str(data.get("name", "")),
+        )
+
+    def list_courses(self, page: int = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]:
+        return self._paginate(
+            "/courses",
+            page,
+            per_page,
+            {},
+            lambda raws: [
+                ProviderCourse(
+                    provider_course_id=str(raw["id"]),
+                    name=str(raw.get("name", "")),
+                    course_code=raw.get("course_code"),
+                )
+                for raw in raws
+            ],
+        )
+
+    def list_assignments(
+        self, course_id: str, page: int = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderAssignment]:
+        return self._paginate(
+            f"/courses/{course_id}/assignments",
+            page,
+            per_page,
+            {},
+            lambda raws: [
+                ProviderAssignment(
+                    provider_assignment_id=str(raw["id"]),
+                    course_id=course_id,
+                    name=str(raw.get("name", "")),
+                    points_possible=ensure_point_precision(_decimal(raw.get("points_possible"))),
+                    published=bool(raw.get("published", True)),
+                )
+                for raw in raws
+            ],
+        )
+
+    def list_roster(
+        self, course_id: str, page: int = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderUser]:
+        params = {
+            "state[]": "active",
+            **{f"type[]{i}": t for i, t in enumerate(_ENROLLMENT_TYPES)},
+        }
+
+        def map_items(raws: list[dict[str, Any]]) -> list[ProviderUser]:
+            users: list[ProviderUser] = []
+            seen: set[str] = set()
+            for raw in raws:
+                embedded = raw.get("user") or {}
+                user_id = str(raw.get("user_id") or embedded.get("id") or "")
+                if not user_id or user_id in seen:
+                    continue
+                seen.add(user_id)
+                users.append(
+                    ProviderUser(
+                        provider_user_id=user_id,
+                        name=str(embedded.get("name") or embedded.get("sortable_name") or ""),
+                        sis_user_id=raw.get("sis_user_id"),
+                        login_id=embedded.get("login_id"),
+                        role=_ENROLLMENT_ROLES.get(str(raw.get("type")), "student"),
+                    )
+                )
+            return users
+
+        return self._paginate(
+            f"/courses/{course_id}/enrollments", page, per_page, params, map_items
+        )
+
+    def list_submissions(
+        self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderSubmission]:
+        def map_items(raws: list[dict[str, Any]]) -> list[ProviderSubmission]:
+            items: list[ProviderSubmission] = []
+            for raw in raws:
+                attempt = int(raw.get("attempt") or 1)
+                files = tuple(
+                    _provider_file(str(f.get("id")), f, attempt=attempt)
+                    for f in (raw.get("submissions") or [])
+                    if f.get("id") is not None
+                )
+                for f in raw.get("submissions") or []:
+                    if f.get("id") is not None and f.get("url"):
+                        self._file_urls[str(f["id"])] = str(f["url"])
+                items.append(
+                    ProviderSubmission(
+                        provider_submission_id=str(raw.get("id") or raw.get("user_id")),
+                        course_id=course_id,
+                        assignment_id=assignment_id,
+                        user_id=str(raw["user_id"]),
+                        attempt=attempt,
+                        workflow_state=str(raw.get("workflow_state", "submitted")),
+                        submitted_at=_datetime(raw.get("submitted_at")),
+                        score=_decimal_or_none(raw.get("score")),
+                        excused=bool(raw.get("excused", False)),
+                        files=files,
+                    )
+                )
+            return items
+
+        return self._paginate(
+            f"/courses/{course_id}/assignments/{assignment_id}/submissions",
+            page,
+            per_page,
+            {},
+            map_items,
+        )
+
+    def get_file(self, course_id: str, file_id: str) -> bytes:
+        url = self._file_urls.get(file_id)
+        if url is None:
+            raise LMSNotFoundError(f"Unknown file '{file_id}'; call list_submissions first.")
+        current = _validate_download_url(url)
+        # Download without the Authorization header: Canvas file URLs are
+        # pre-authenticated and credentials must not leak to redirect
+        # targets. Every hop is re-validated against the host allowlist.
+        client = httpx.Client(timeout=_TIMEOUT, follow_redirects=False, transport=self._transport)
+        try:
+            for _ in range(_MAX_DOWNLOAD_REDIRECTS + 1):
+                try:
+                    response = client.get(current)
+                except httpx.HTTPError as exc:
+                    raise LMSProviderError(f"Canvas file download failed: {exc}") from exc
+                if response.is_redirect:
+                    location = response.headers.get("Location", "")
+                    current = _validate_download_url(location)
+                    continue
+                if response.status_code == 404:
+                    raise LMSNotFoundError(f"Canvas file not found: {file_id}")
+                if response.status_code >= 400:
+                    raise LMSProviderError(f"Canvas file download error {response.status_code}.")
+                return response.content
+            raise LMSProviderError("Too many redirects downloading Canvas file.")
+        finally:
+            client.close()
+
+    def update_grade(
+        self,
+        course_id: str,
+        assignment_id: str,
+        user_id: str,
+        grade: Decimal,
+        comment: str | None = None,
+    ) -> None:
+        """Write a grade to Canvas. Refused entirely in demo mode."""
+        if settings.DEMO_MODE:
+            raise LMSProviderError("Live LMS writes are disabled in demo mode.")
+        submission: dict[str, Any] = {"posted_grade": str(grade)}
+        if comment is not None:
+            submission["comment"] = {"text_comment": comment}
+        self._request(
+            "PUT",
+            f"/courses/{course_id}/assignments/{assignment_id}/submissions/{user_id}",
+            json={"submission": submission},
+        )
+
+
+def _decimal(value: Any) -> Decimal:
+    if value is None:
+        return Decimal("0")
+    try:
+        return Decimal(str(value))
+    except InvalidOperation as exc:
+        raise LMSProviderError(f"Invalid decimal from Canvas: {value!r}") from exc
+
+
+def _decimal_or_none(value: Any) -> Decimal | None:
+    if value is None:
+        return None
+    return _decimal(value)
+
+
+def _datetime(value: Any) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _provider_file(file_id: str, raw: dict[str, Any], *, attempt: int) -> ProviderFile:
+    return ProviderFile(
+        provider_file_id=file_id,
+        filename=str(raw.get("filename") or raw.get("display_name") or "file"),
+        content_type=str(raw.get("content-type") or "application/octet-stream"),
+        size_bytes=int(raw.get("size") or 0),
+        attempt=attempt,
+    )

@@ -1,0 +1,188 @@
+"""LMS connection lifecycle domain rules (P02-01).
+
+Connections belong to one instructor-owner. Credentialed providers
+(Canvas) require an approved https host, a token stored Fernet-encrypted
+server-side, and synchronous token verification at create/update so the
+``status`` field immediately reflects the reconnect state
+(PLAN.md "revoked/expired tokens produce a reconnect state, not data
+loss"). Demo mode refuses live providers outright.
+"""
+
+from django.conf import settings
+from django.db import IntegrityError
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+from apps.lms import crypto
+from apps.lms.adapter import LMSAdapter, LMSAuthError, LMSError, LMSProviderError
+from apps.lms.canvas import CanvasAdapter, validate_base_url
+from apps.lms.crypto import LMSCredentialError
+from apps.lms.fake import FakeLMSAdapter
+from apps.lms.models import LmsConnection
+from config.exceptions import ConflictError
+
+
+def _normalize_base_url(provider: str, base_url: str) -> str:
+    if provider != LmsConnection.Provider.CANVAS:
+        return base_url.strip()
+    try:
+        return validate_base_url(base_url)
+    except LMSProviderError as exc:
+        raise exceptions.ValidationError({"base_url": str(exc)}) from exc
+
+
+def _verify(adapter: LMSAdapter) -> str:
+    """Probe the provider; map the outcome onto connection status."""
+    try:
+        adapter.get_self()
+    except LMSAuthError:
+        return LmsConnection.Status.REVOKED
+    except LMSError:
+        return LmsConnection.Status.ERROR
+    return LmsConnection.Status.ACTIVE
+
+
+def _encrypt_token(token: str) -> str:
+    try:
+        return crypto.encrypt_token(token)
+    except LMSCredentialError as exc:
+        raise exceptions.ValidationError(
+            {"token": "Credential encryption is not configured on the server."}
+        ) from exc
+
+
+def _unsaved_adapter(
+    connection_id: str, provider: str, base_url: str, token: str | None
+) -> LMSAdapter:
+    """Build an adapter for verification of not-yet-persisted values."""
+    if provider == LmsConnection.Provider.FAKE:
+        return FakeLMSAdapter(connection_id=connection_id)
+    if token is None:
+        raise exceptions.ValidationError({"token": "A Canvas token is required."})
+    return CanvasAdapter(connection_id=connection_id, base_url=base_url, token=token)
+
+
+def create_connection(
+    *, owner: User, provider: str, base_url: str, token: str | None = None
+) -> LmsConnection:
+    """Create a connection owned by ``owner`` and verify it synchronously."""
+    if provider not in LmsConnection.Provider.values:
+        raise exceptions.ValidationError({"provider": "Unsupported provider."})
+    if provider == LmsConnection.Provider.CANVAS:
+        if settings.DEMO_MODE:
+            raise exceptions.ValidationError(
+                {"provider": "Live LMS connections are disabled in demo mode."}
+            )
+        if not token:
+            raise exceptions.ValidationError({"token": "A Canvas token is required."})
+        normalized = _normalize_base_url(provider, base_url)
+    else:
+        if token:
+            raise exceptions.ValidationError(
+                {"token": "The offline fake provider takes no credentials."}
+            )
+        normalized = base_url.strip()
+
+    credentials = _encrypt_token(token) if token else ""
+
+    try:
+        connection = LmsConnection.objects.create(
+            owner=owner,
+            provider=provider,
+            base_url=normalized,
+            credentials_encrypted=credentials,
+        )
+    except IntegrityError as exc:
+        raise ConflictError("A connection with these details already exists.") from exc
+
+    adapter = _unsaved_adapter(str(connection.pk), provider, normalized, token)
+    connection.status = _verify(adapter)
+    connection.save(update_fields=["status"])
+    return connection
+
+
+def update_connection(
+    connection: LmsConnection,
+    *,
+    token: str | None = None,
+    base_url: str | None = None,
+) -> LmsConnection:
+    """Reconnect/update credentials or host, then re-verify the token."""
+    update_fields = []
+    if base_url is not None:
+        connection.base_url = _normalize_base_url(connection.provider, base_url)
+        update_fields.append("base_url")
+    if token is not None:
+        if connection.provider == LmsConnection.Provider.FAKE:
+            raise exceptions.ValidationError(
+                {"token": "The offline fake provider takes no credentials."}
+            )
+        connection.credentials_encrypted = _encrypt_token(token)
+        update_fields.append("credentials_encrypted")
+    if not update_fields:
+        raise exceptions.ValidationError("Nothing to update.")
+    connection.save(update_fields=update_fields)
+
+    from apps.lms.registry import adapter_for_connection
+
+    connection.status = _verify(adapter_for_connection(connection))
+    connection.save(update_fields=["status"])
+    return connection
+
+
+def delete_connection(connection: LmsConnection) -> None:
+    """Delete a connection; refuses while courses are designated to it."""
+    if connection.courses.exists():
+        raise ConflictError(
+            "Courses are still designated to this connection; remove the designation first."
+        )
+    connection.delete()
+
+
+def designate_course_connection(
+    *,
+    course: Course,
+    connection: LmsConnection | None,
+    actor: User,
+    replace: bool = False,
+) -> None:
+    """Designate (or clear, with ``connection=None``) a course's sync connection.
+
+    Only an instructor of the course may change the designation, and the
+    designated connection must belong to an instructor of that course —
+    one instructor's token must never silently sync another instructor's
+    course. Re-designating to a *different* connection requires explicit
+    ``replace=True``; the same connection is always idempotent.
+    """
+    is_instructor = CourseMember.objects.filter(
+        course=course, user=actor, role=CourseMember.Role.INSTRUCTOR
+    ).exists()
+    if not is_instructor:
+        raise exceptions.PermissionDenied("Only course instructors can designate connections.")
+
+    current_id = course.lms_connection_id
+    new_id = connection.pk if connection is not None else None
+    if current_id == new_id:
+        return
+    # Clearing the designation is always allowed for an instructor;
+    # swapping to a *different* connection requires explicit replace.
+    if current_id is not None and new_id is not None and not replace:
+        raise ConflictError(
+            "This course is already designated to another connection; "
+            "pass replace=true to change it explicitly."
+        )
+    if connection is not None:
+        if connection.status != LmsConnection.Status.ACTIVE:
+            raise exceptions.ValidationError(
+                {"connection": "Only an active connection can be designated."}
+            )
+        owner_is_instructor = CourseMember.objects.filter(
+            course=course, user=connection.owner, role=CourseMember.Role.INSTRUCTOR
+        ).exists()
+        if not owner_is_instructor:
+            raise exceptions.PermissionDenied(
+                "The connection owner must be an instructor of this course."
+            )
+    course.lms_connection = connection
+    course.save(update_fields=["lms_connection"])
