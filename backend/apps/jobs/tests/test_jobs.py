@@ -286,8 +286,42 @@ def test_run_job_item_failure_marks_job_failed(
     assert job.status == Job.Status.FAILED
     item = JobItem.objects.get(job=job)
     assert item.status == JobItem.Status.FAILED
-    # Sanitized error is truncated; provider text is not a secret here.
+    # Stored error is sanitized: class name + redacted text only — the
+    # credential-bearing URL query must not survive.
+    assert item.error.startswith("RuntimeError:")
     assert "provider exploded" in item.error
+    assert "token=abc" not in item.error
+    assert "?" not in item.error.split("provider exploded")[0]
+
+
+@pytest.mark.parametrize(
+    ("exc", "must_not_contain", "must_contain"),
+    [
+        (
+            RuntimeError("GET https://canvas.example.com/api/v1/x?token=SECRET123 failed"),
+            ["SECRET123", "token="],
+            ["RuntimeError", "https://canvas.example.com/api/v1/x"],
+        ),
+        (
+            ValueError('auth failed password="hunter2" for user'),
+            ["hunter2"],
+            ["ValueError", "<redacted>"],
+        ),
+        (
+            RuntimeError("ok message, no secrets"),
+            [],
+            ["RuntimeError", "ok message"],
+        ),
+    ],
+)
+def test_sanitize_error_redacts_secrets(
+    exc: BaseException, must_not_contain: list[str], must_contain: list[str]
+) -> None:
+    result = services.sanitize_error(exc)
+    for secret in must_not_contain:
+        assert secret not in result
+    for safe in must_contain:
+        assert safe in result
 
 
 @pytest.mark.django_db
