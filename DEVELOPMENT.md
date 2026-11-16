@@ -4,7 +4,7 @@
 
 This is the contributor setup and change-workflow guide. [PLAN.md](PLAN.md) controls scope and phase gates; [ARCHITECTURE.md](ARCHITECTURE.md) explains design; [TESTING.md](TESTING.md) defines verification; [AGENTS.md](AGENTS.md) gives coding-agent instructions.
 
-The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through the Phase 0 gate (issue #7). Phase 1 is in progress: authentication/session endpoints, the React login/account UI (issue #8), and course membership/authorization with instructor/TA restrictions (issue #9) are implemented and verified; demo seed/reset commands and fake LMS fixtures remain. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
+The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through the Phase 0 gate (issue #7). Phase 1 is complete: authentication/session endpoints and the React login/account UI (issue #8), course membership/authorization with instructor/TA restrictions (issue #9), the deterministic fake LMS adapter and synthetic PDF fixtures (issue #10), and guarded demo seed/reset commands (issue #11) are implemented and verified. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
 
 ## Toolchain and setup requirements
 
@@ -41,7 +41,7 @@ Backend and frontend commands are documented in the register below; the Compose 
 | CI | GitHub Actions `.github/workflows/ci.yml` | Jobs: backend (ruff/mypy/pytest on PostgreSQL service + `manage.py check`), frontend (tsc/ESLint/Vitest/build), API drift, Celery/RabbitMQ broker smoke on a real service, Playwright e2e |
 | API artifacts | drf-spectacular → `contracts/openapi.json` (JSON); openapi-typescript → `frontend/src/api/schema.d.ts`; error envelope `ErrorEnvelope` component + standard error responses on all operations; drift check `scripts/check-api-drift.sh` | Regenerate: `cd backend && DJANGO_DEBUG=1 uv run python manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` then `cd frontend && pnpm api:types` |
 | Job workers | Celery app `config` (`config/celery.py`); worker command `celery -A config worker`; broker via `CELERY_BROKER_URL`; `CELERY_TASK_ALWAYS_EAGER=1` for tests only | Real broker smoke: `./scripts/celery-broker-smoke.sh` (requires Compose stack); processing/reliable dispatch in Phase 2 |
-| Demo seed/reset | Guarded idempotent Django management commands | Phase 1 |
+| Demo seed/reset | Guarded idempotent Django management commands | `DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py seed_demo` / `reset_demo` (from `backend/`); `--password` overrides the documented demo password |
 | Production checks/deployment | Django checks + frontend build + Docker Compose | Establish in Phase 0; verify fully in Phase 10 |
 
 Read configured project files and CI before running a command. Do not invent a package script or report success for a command that has not been created.
@@ -80,6 +80,13 @@ Only the Django superadmin creates login accounts through protected admin (`/adm
 - **CSRF**: `GET /api/v1/auth/csrf/` returns `{csrf_token}` and sets the cookie; the typed client caches it and sends `X-CSRFToken` on unsafe requests. Django rotates the token when the session key cycles at login, so the client refetches after `login()`; it also retries once on `csrf_failed`. API CSRF failures return the JSON error envelope via `CSRF_FAILURE_VIEW` (`config.views.csrf_failure`).
 
 Use synthetic fixtures and fake Canvas for routine development. Demo mode must retain normal session/course checks, be off by default, and prohibit live LMS writes. Seed/reset commands must refuse production databases. Add fixtures only as the corresponding schema/features become available; later-phase fixture descriptions are not permission to implement later features early.
+
+### Demo seed/reset (P01-04)
+
+- `seed_demo` materializes `apps.lms.fixtures` into PostgreSQL: fixture login users (`instructor@demo.gradely.test`, `ta@demo.gradely.test`; default password `gradely-demo`, override with `--password`), a `provider="fake"` `LmsConnection`, provider-mirrored `Course` rows with `CourseMember` roles, roster `Student`/`Enrollment` rows, `Assignment`s, logical `Submission`s with immutable attempt `SubmissionVersion`s, and the fixture PDFs written under `DJANGO_PRIVATE_FILE_ROOT/demo/` with SHA-256 checksums. It is idempotent — rerunning updates in place without duplicating rows.
+- `reset_demo` deletes only demo-owned data (everything reachable from `provider="fake"` connections, the fixture login users, and the `demo/` private-file tree), flushes all Django sessions, and reseeds. Non-demo users/courses are preserved.
+- Both commands refuse to run unless `GRADELY_DEMO_MODE=1` (`settings.DEMO_MODE`); the flag is off by default and must never be enabled where live LMS writes are possible. Demo accounts use the normal session/CSRF/authorization paths — no bypass.
+- Provider-side roster learners never become login users; only the two fixture staff identities do.
 
 Live Canvas read and passback tests are separate, explicit tests against an authorized test course/assignment. Do not use real student submissions as convenient development fixtures.
 

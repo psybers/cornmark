@@ -14,10 +14,27 @@ from apps.accounts.models import User
 
 class Course(models.Model):
     name = models.CharField(max_length=255)
+    # External provider identity and designated sync connection (PLAN.md §3).
+    # Null for manually created courses; populated by LMS sync/demo seed.
+    lms_connection = models.ForeignKey(
+        "lms.LmsConnection",
+        on_delete=models.CASCADE,
+        related_name="courses",
+        null=True,
+        blank=True,
+    )
+    external_course_id = models.CharField(max_length=255, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ("name",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("lms_connection", "external_course_id"),
+                condition=models.Q(external_course_id__isnull=False),
+                name="unique_course_external_id",
+            ),
+        )
 
     def __str__(self) -> str:
         return self.name
