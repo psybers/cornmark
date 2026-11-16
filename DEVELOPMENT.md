@@ -50,7 +50,7 @@ Read configured project files and CI before running a command. Do not invent a p
 
 - Production-style routing is exercised by the same image: `GET /` and deep links serve `index.html`, `/api/*` errors return the JSON envelope, and `/static/*` assets are served by WhiteNoise. The Compose stack disables secure cookies/SSL redirect because it is plain HTTP on localhost; those env overrides must be removed behind real TLS (Phase 10).
 - Useful commands: `docker compose up -d --build`, `docker compose exec web python manage.py migrate`, `docker compose exec worker celery -A config call core.smoke`, `./scripts/celery-broker-smoke.sh`, `docker compose down` (`-v` also removes volumes — destructive).
-- Host-side caveat: Docker Compose interpolates `$` in `.env` values; avoid `$` in secrets or escape as `$$`.
+- Host-side caveat: Docker Compose interpolates `$` in `.env` values; avoid `$` in secrets or escape as `$$`. DB/broker passwords may contain URI-reserved characters — Compose passes them as `DB_*`/`AMQP_*` components and Django settings percent-encodes them into `DATABASE_URL`/`CELERY_BROKER_URL`; explicit `*_URL` values still take precedence.
 
 ## Configuration and secrets
 

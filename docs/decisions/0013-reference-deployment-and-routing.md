@@ -32,7 +32,7 @@ Django-served static assets keep Phase 0 verifiable without adding an unverified
 ## Consequences and tradeoffs
 
 - The reference Compose stack disables secure cookies/SSL redirect via explicit env overrides because it serves plain HTTP on localhost; production TLS remains Phase 10 and the secure defaults still apply when those overrides are absent.
-- Docker Compose interpolates `$` in `.env` values; secrets containing `$` must be escaped (`$$`) or regenerated — documented in `.env.example`.
+- Docker Compose interpolates `$` in `.env` values; secrets containing `$` must be escaped (`$$`) or regenerated — documented in `.env.example`. Compose passes DB/broker credentials as raw `DB_*`/`AMQP_*` components and Django settings percent-encodes them into `DATABASE_URL`/`CELERY_BROKER_URL`, so passwords may contain URI-reserved characters; explicit `*_URL` variables take precedence outside Compose.
 - WhiteNoise uses `CompressedStaticFilesStorage` (not manifest storage) so the admin renders without a prior `collectstatic`; Vite already content-hashes frontend assets.
 - The catch-all means any future non-SPA, non-API prefix must be excluded in `config/urls.py`; this is documented at the pattern.
 - RabbitMQ credentials are Compose env vars; broker persistence is a named volume. Publisher confirms, redelivery, retries, and worker-loss recovery remain Phase 2 work (ADR 0009).
