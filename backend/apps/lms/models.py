@@ -231,6 +231,12 @@ class SubmissionFile(models.Model):
     size_bytes = models.PositiveIntegerField()
     object_key = models.CharField(max_length=512, null=True, blank=True)
     sha256 = models.CharField(max_length=64, null=True, blank=True)
+    # Populated by the file-import job once bytes are validated/cached.
+    page_count = models.PositiveIntegerField(null=True, blank=True)
+    # Sanitized download/validation failure; distinguishes a failed file
+    # from missing/unsupported work. Transient provider errors leave the
+    # file PENDING and record the last attempt's error here instead.
+    import_error = models.CharField(max_length=500, null=True, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.IMPORTED)
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -35,6 +35,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0015](0015-upstream-point-precision.md) | Reject upstream point values beyond two decimals | Accepted |
 | [0016](0016-lms-credential-storage.md) | LMS token encryption, host validation, connection lifecycle | Accepted |
 | [0017](0017-job-dispatch-and-recovery.md) | Durable job tracking and recoverable dispatch | Accepted |
+| [0018](0018-pdf-validation-and-private-file-import.md) | PDF validation library, file limits, and private file import | Accepted |
 
 ## Pending decisions
 
