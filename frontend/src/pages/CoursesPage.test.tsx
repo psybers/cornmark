@@ -19,6 +19,7 @@ const COURSE = {
   has_lms: true,
   last_sync_at: null,
   last_sync_error: "",
+  sync_stale: false,
 };
 
 const JOB = {
@@ -131,6 +132,25 @@ describe("CoursesPage", () => {
       ([url, init]) => url.includes("/jobs/") && init?.method === "POST",
     );
     expect(posts.length).toBe(0);
+  });
+
+  it("flags stale cached data", async () => {
+    stubApi({
+      "/api/v1/courses/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            ...COURSE,
+            last_sync_at: "2020-01-01T00:00:00Z",
+            sync_stale: true,
+          },
+        ],
+      },
+    });
+    renderApp("/");
+    expect(await screen.findByText(/Stale — last synced/)).toBeInTheDocument();
   });
 
   it("shows progress for an active sync job", async () => {

@@ -506,3 +506,23 @@ def test_different_institution_base_url_does_not_dedup(
         sync.sync_connection_metadata(item, job)
     # Same provider course ID on different institutions stays separate.
     assert Course.objects.filter(external_course_id="c1").count() == 2
+
+
+@pytest.mark.django_db
+def test_course_serializer_flags_stale_sync(
+    csrf_client: Client, linked_course: Course, owner: User, db: None
+) -> None:
+    from datetime import timedelta
+
+    from django.utils import timezone as tz
+
+    CourseMember.objects.create(course=linked_course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+    linked_course.last_sync_at = tz.now() - timedelta(hours=48)
+    linked_course.save(update_fields=["last_sync_at"])
+    _login(csrf_client, "owner@example.com")
+    courses = _json(csrf_client.get("/api/v1/courses/"))
+    assert courses["results"][0]["sync_stale"] is True
+    linked_course.last_sync_at = tz.now()
+    linked_course.save(update_fields=["last_sync_at"])
+    courses = _json(csrf_client.get("/api/v1/courses/"))
+    assert courses["results"][0]["sync_stale"] is False

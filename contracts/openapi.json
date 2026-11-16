@@ -2535,6 +2535,10 @@
                     "last_sync_error": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "sync_stale": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -2543,7 +2547,8 @@
                     "last_sync_at",
                     "last_sync_error",
                     "name",
-                    "role"
+                    "role",
+                    "sync_stale"
                 ]
             },
             "CourseMember": {

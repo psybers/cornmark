@@ -7,11 +7,14 @@ no bypass — a superadmin without membership gets the same 404/empty list
 as any unrelated user (PLAN.md, ARCHITECTURE.md).
 """
 
+from datetime import timedelta
 from typing import Any, ClassVar, cast
 
+from django.conf import settings
 from django.db.models import Prefetch, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import exceptions, serializers, status
 from rest_framework.generics import ListAPIView
@@ -40,13 +43,22 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
             "has_lms",
             "last_sync_at",
             "last_sync_error",
+            "sync_stale",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
     has_lms = serializers.SerializerMethodField()
+    sync_stale = serializers.SerializerMethodField()
 
     def get_has_lms(self, obj: Course) -> bool:
         return obj.lms_connection_id is not None
+
+    def get_sync_stale(self, obj: Course) -> bool:
+        if obj.last_sync_at is None:
+            return False
+        return timezone.now() - obj.last_sync_at > timedelta(
+            seconds=settings.LMS_SYNC_STALE_SECONDS
+        )
 
     def get_role(self, obj: Course) -> str | None:
         membership = self.context.get("membership")
