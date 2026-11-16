@@ -240,6 +240,38 @@ def test_run_job_reclaims_stale_claim(course: Course, instructor: User) -> None:
 
 
 @pytest.mark.django_db
+def test_run_job_aborts_when_requester_revoked(course: Course, instructor: User) -> None:
+    """Removing/demoting the requester mid-job stops further units."""
+    calls: list[str] = []
+
+    def _revoke_midway(item: JobItem, _job: Job) -> None:
+        calls.append(item.key)
+        if item.key == "u0":
+            CourseMember.objects.filter(course=course, user=instructor).delete()
+
+    registry.register_job_kind("test.revoke", _revoke_midway)
+    try:
+        job, _ = services.create_job(course=course, kind="test.revoke", actor=instructor)
+        for i in range(3):
+            JobItem.objects.create(job=job, key=f"u{i}", position=i)
+        _run_job_body(job.pk)
+    finally:
+        registry.unregister_job_kind("test.revoke")
+    job.refresh_from_db()
+    assert calls == ["u0"]  # only the first unit ran
+    assert job.status == Job.Status.FAILED
+    assert "no longer authorized" in job.error
+    statuses = list(
+        JobItem.objects.filter(job=job).order_by("position").values_list("status", flat=True)
+    )
+    assert statuses == [
+        JobItem.Status.SUCCEEDED,
+        JobItem.Status.SKIPPED,
+        JobItem.Status.SKIPPED,
+    ]
+
+
+@pytest.mark.django_db
 def test_run_job_item_failure_marks_job_failed(
     course: Course, instructor: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
