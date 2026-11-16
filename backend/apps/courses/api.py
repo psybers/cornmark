@@ -1,0 +1,181 @@
+"""Course and membership endpoints.
+
+Every endpoint requires an authenticated session. Course list/detail and
+member reads require course membership (instructor or TA); membership
+mutations require the instructor role. Django staff/superuser flags grant
+no bypass — a superadmin without membership gets the same 404/empty list
+as any unrelated user (PLAN.md, ARCHITECTURE.md).
+"""
+
+from typing import Any, ClassVar, cast
+
+from django.db.models import Prefetch, QuerySet
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
+from rest_framework import exceptions, serializers, status
+from rest_framework.generics import ListAPIView
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.courses import services
+from apps.courses.models import Course, CourseMember
+
+
+class CourseSerializer(serializers.ModelSerializer[Course]):
+    """Course with the requesting user's role."""
+
+    id = serializers.CharField(read_only=True)
+    role = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Course
+        fields: ClassVar[list[str]] = ["id", "name", "role"]
+        read_only_fields: ClassVar[list[str]] = fields
+
+    def get_role(self, obj: Course) -> str | None:
+        membership = self.context.get("membership")
+        if membership is None:
+            mine = getattr(obj, "my_memberships", [])
+            membership = mine[0] if mine else None
+        return membership.role if membership else None
+
+
+class MemberUserSerializer(serializers.ModelSerializer[User]):
+    id = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = User
+        fields: ClassVar[list[str]] = ["id", "email", "first_name", "last_name"]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class CourseMemberSerializer(serializers.ModelSerializer[CourseMember]):
+    id = serializers.CharField(read_only=True)
+    user = MemberUserSerializer(read_only=True)
+
+    class Meta:
+        model = CourseMember
+        fields: ClassVar[list[str]] = ["id", "user", "role", "created_at"]
+        read_only_fields: ClassVar[list[str]] = ["id", "user", "created_at"]
+
+
+class AddMemberSerializer(serializers.Serializer[Any]):
+    """Add an existing account to a course by email."""
+
+    email = serializers.EmailField()
+    role = serializers.ChoiceField(choices=CourseMember.Role.choices)
+
+
+class UpdateMemberSerializer(serializers.Serializer[Any]):
+    role = serializers.ChoiceField(choices=CourseMember.Role.choices)
+
+
+def _course_and_member(request: Request, course_id: str) -> tuple[Course, CourseMember]:
+    """Resolve a course the user belongs to, else 404 (no existence leak)."""
+    try:
+        pk = int(course_id)
+    except ValueError:
+        raise Http404 from None
+    course = get_object_or_404(Course, pk=pk)
+    membership = services.membership_for(cast(User, request.user), course)
+    if membership is None:
+        raise Http404
+    return course, membership
+
+
+def _require_instructor(membership: CourseMember) -> None:
+    if membership.role != CourseMember.Role.INSTRUCTOR:
+        raise exceptions.PermissionDenied("Only course instructors can manage members.")
+
+
+class CourseListView(ListAPIView[Course]):
+    """List courses the authenticated user belongs to (any role)."""
+
+    serializer_class = CourseSerializer
+
+    def get_queryset(self) -> QuerySet[Course]:
+        user = cast(User, self.request.user)
+        return services.courses_for_user(user).prefetch_related(
+            Prefetch(
+                "members",
+                queryset=CourseMember.objects.filter(user=user),
+                to_attr="my_memberships",
+            )
+        )
+
+
+class CourseDetailView(APIView):
+    serializer_class = CourseSerializer
+
+    @extend_schema(responses=CourseSerializer)
+    def get(self, request: Request, course_id: str) -> Response:
+        course, membership = _course_and_member(request, course_id)
+        serializer = CourseSerializer(
+            course, context={"request": request, "membership": membership}
+        )
+        return Response(serializer.data)
+
+
+class CourseMemberListView(ListAPIView[CourseMember]):
+    """List members (any course role); instructors may add members."""
+
+    serializer_class = CourseMemberSerializer
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        self.course, self.membership = _course_and_member(request, str(kwargs["course_id"]))
+
+    def get_queryset(self) -> QuerySet[CourseMember]:
+        return CourseMember.objects.filter(course=self.course).select_related("user")
+
+    @extend_schema(request=AddMemberSerializer, responses={201: CourseMemberSerializer})
+    def post(self, request: Request, course_id: str) -> Response:
+        _require_instructor(self.membership)
+        serializer = AddMemberSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        member = services.add_member(
+            course=self.course,
+            email=serializer.validated_data["email"],
+            role=serializer.validated_data["role"],
+        )
+        member = CourseMember.objects.select_related("user").get(pk=member.pk)
+        return Response(
+            CourseMemberSerializer(member, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CourseMemberDetailView(APIView):
+    """Change a member's role or remove them (instructor only)."""
+
+    @extend_schema(request=UpdateMemberSerializer, responses=CourseMemberSerializer)
+    def patch(self, request: Request, course_id: str, member_id: str) -> Response:
+        membership, member = _resolve_member(request, course_id, member_id)
+        _require_instructor(membership)
+        serializer = UpdateMemberSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        member = services.change_role(member=member, role=serializer.validated_data["role"])
+        member = CourseMember.objects.select_related("user").get(pk=member.pk)
+        return Response(CourseMemberSerializer(member, context={"request": request}).data)
+
+    @extend_schema(request=None, responses={204: None})
+    def delete(self, request: Request, course_id: str, member_id: str) -> Response:
+        membership, member = _resolve_member(request, course_id, member_id)
+        _require_instructor(membership)
+        services.remove_member(member=member)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _resolve_member(
+    request: Request, course_id: str, member_id: str
+) -> tuple[CourseMember, CourseMember]:
+    _, membership = _course_and_member(request, course_id)
+    try:
+        pk = int(member_id)
+    except ValueError:
+        raise Http404 from None
+    member = get_object_or_404(CourseMember, pk=pk, course_id=int(course_id))
+    return membership, member

@@ -28,7 +28,7 @@ Django may perform connection validation; bulk sync, downloads, exam processing,
 
 ## Ownership and boundaries
 
-The directory layout below mixes existing Phase 0 modules (`config/`, `apps/accounts/`, `apps/core/`, `frontend/src/`) with planned modules; check `docs/PROGRESS.md` for implementation status.
+The directory layout below mixes existing modules (`config/`, `apps/accounts/`, `apps/courses/`, `apps/core/`, `frontend/src/`) with planned modules; check `docs/PROGRESS.md` for implementation status.
 
 | Module | Responsibility |
 |---|---|
