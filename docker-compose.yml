@@ -10,8 +10,19 @@ x-backend-env: &backend-env
   DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
   DJANGO_DEBUG: "0"
   DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
-  DATABASE_URL: postgres://${POSTGRES_USER:-gradely}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-gradely}
-  CELERY_BROKER_URL: amqp://${RABBITMQ_DEFAULT_USER:-gradely}:${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}@rabbitmq:5672/${RABBITMQ_DEFAULT_VHOST:-gradely}
+  # Raw credential components; Django settings percent-encode them into
+  # DATABASE_URL/CELERY_BROKER_URL so passwords may contain any
+  # characters except `$` (Compose interpolation — see .env.example).
+  DB_HOST: db
+  DB_PORT: "5432"
+  DB_NAME: ${POSTGRES_DB:-gradely}
+  DB_USER: ${POSTGRES_USER:-gradely}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  AMQP_HOST: rabbitmq
+  AMQP_PORT: "5672"
+  AMQP_USER: ${RABBITMQ_DEFAULT_USER:-gradely}
+  AMQP_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
+  AMQP_VHOST: ${RABBITMQ_DEFAULT_VHOST:-gradely}
   DJANGO_FRONTEND_DIST: /app/frontend-dist
   DJANGO_PRIVATE_FILE_ROOT: /data/private-files
   # Plain-HTTP localhost reference deployment: disable the production

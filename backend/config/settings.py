@@ -6,6 +6,7 @@ Never commit real secrets; development defaults exist only for local use.
 
 import os
 from pathlib import Path
+from urllib.parse import quote
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
@@ -92,12 +93,31 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+
+def _service_url(scheme: str, user: str, password: str, host: str, port: str, path: str) -> str:
+    """Build a connection URL with percent-encoded credentials.
+
+    Compose passes DB_*/AMQP_* components so passwords may contain
+    URI-reserved characters; encoding here keeps the URL valid.
+    """
+    credentials = f"{quote(user, safe='')}:{quote(password, safe='')}"
+    return f"{scheme}://{credentials}@{host}:{port}{path}"
+
+
+_database_url = os.environ.get("DATABASE_URL")
+if not _database_url and os.environ.get("DB_HOST"):
+    _database_url = _service_url(
+        "postgres",
+        os.environ.get("DB_USER", "gradely"),
+        os.environ.get("DB_PASSWORD", ""),
+        os.environ["DB_HOST"],
+        os.environ.get("DB_PORT", "5432"),
+        f"/{quote(os.environ.get('DB_NAME', 'gradely'), safe='')}",
+    )
+
 DATABASES = {
     "default": dj_database_url.parse(
-        os.environ.get(
-            "DATABASE_URL",
-            "postgres://gradely:gradely@localhost:5432/gradely",
-        )
+        _database_url or "postgres://gradely:gradely@localhost:5432/gradely"
     )
 }
 DATABASES["default"]["ATOMIC_REQUESTS"] = False
@@ -155,7 +175,18 @@ PRIVATE_FILE_ROOT = Path(os.environ.get("DJANGO_PRIVATE_FILE_ROOT", BASE_DIR / "
 
 # Celery/RabbitMQ (ADR 0009/0013). Eager mode is for tests/local checks
 # only; real broker behavior is verified through Compose.
-CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "amqp://guest:guest@localhost:5672//")
+_broker_url = os.environ.get("CELERY_BROKER_URL")
+if not _broker_url and os.environ.get("AMQP_HOST"):
+    _broker_url = _service_url(
+        "amqp",
+        os.environ.get("AMQP_USER", "guest"),
+        os.environ.get("AMQP_PASSWORD", "guest"),
+        os.environ["AMQP_HOST"],
+        os.environ.get("AMQP_PORT", "5672"),
+        f"/{quote(os.environ.get('AMQP_VHOST', '/'), safe='')}",
+    )
+
+CELERY_BROKER_URL = _broker_url or "amqp://guest:guest@localhost:5672//"
 CELERY_TASK_ALWAYS_EAGER = _env_flag("CELERY_TASK_ALWAYS_EAGER")
 CELERY_TASK_EAGER_PROPAGATES = True
 CELERY_TIMEZONE = TIME_ZONE

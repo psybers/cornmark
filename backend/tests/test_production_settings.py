@@ -61,3 +61,64 @@ def test_explicit_cookie_override_is_respected() -> None:
         _run_probe({"DJANGO_SESSION_COOKIE_SECURE": "0", "DJANGO_CSRF_COOKIE_SECURE": "0"})
         == "False False False True True"
     )
+
+
+_URL_PROBE = (
+    "import config.settings as s; "
+    "print(s.DATABASES['default']['PASSWORD']); "
+    "print(s.CELERY_BROKER_URL)"
+)
+
+
+def _run_url_probe(extra_env: dict[str, str]) -> str:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("DJANGO_")
+        and not k.startswith("DB_")
+        and not k.startswith("AMQP_")
+        and k != "DATABASE_URL"
+        and k != "CELERY_BROKER_URL"
+    }
+    env.update({"DJANGO_SECRET_KEY": "test-secret", **extra_env})
+    result = subprocess.run(
+        [sys.executable, "-c", _URL_PROBE],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    password, _, broker_url = result.stdout.strip().partition("\n")
+    return f"{password}|{broker_url}"
+
+
+def test_component_credentials_are_percent_encoded() -> None:
+    """DB_*/AMQP_* components must produce valid URLs for reserved chars."""
+    nasty = "p@ss/w#rd?x:y"
+    db_password, _, broker_url = _run_url_probe(
+        {
+            "DB_HOST": "db",
+            "DB_USER": "gradely",
+            "DB_PASSWORD": nasty,
+            "DB_NAME": "gradely",
+            "AMQP_HOST": "rabbitmq",
+            "AMQP_USER": "gradely",
+            "AMQP_PASSWORD": nasty,
+            "AMQP_VHOST": "gradely",
+        }
+    ).partition("|")
+    # dj_database_url decodes the URL back into components; assert round-trip.
+    assert db_password == nasty
+    assert broker_url == ("amqp://gradely:p%40ss%2Fw%23rd%3Fx%3Ay@rabbitmq:5672/gradely")
+
+
+def test_explicit_urls_win_over_components() -> None:
+    _, _, broker_url = _run_url_probe(
+        {
+            "AMQP_HOST": "rabbitmq",
+            "AMQP_PASSWORD": "ignored",
+            "CELERY_BROKER_URL": "amqp://u:p@other:5672/v",
+        }
+    ).partition("|")
+    assert broker_url == "amqp://u:p@other:5672/v"
