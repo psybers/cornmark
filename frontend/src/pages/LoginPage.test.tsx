@@ -1,0 +1,92 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { LoginPage } from "./LoginPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const CURRENT_USER = {
+  id: "1",
+  email: "a@b.com",
+  first_name: "",
+  last_name: "",
+  is_superuser: false,
+};
+
+function renderLogin() {
+  return render(
+    <MemoryRouter initialEntries={["/login"]}>
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/" element={<div>Dashboard</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+function fillAndSubmit(email: string, password: string) {
+  fireEvent.change(screen.getByLabelText("Email address"), { target: { value: email } });
+  fireEvent.change(screen.getByLabelText("Password"), { target: { value: password } });
+  fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("LoginPage", () => {
+  it("submits credentials and navigates home on success", async () => {
+    const loginBodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+        if (url === "/api/v1/auth/csrf/") return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+        if (url === "/api/v1/auth/login/") {
+          loginBodies.push(JSON.parse(String(init?.body)));
+          return Promise.resolve(jsonResponse(CURRENT_USER));
+        }
+        return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+
+    renderLogin();
+    fillAndSubmit("a@b.com", "pw");
+
+    await waitFor(() => expect(screen.getByText("Dashboard")).toBeInTheDocument());
+    expect(loginBodies).toEqual([{ email: "a@b.com", password: "pw" }]);
+  });
+
+  it("shows the API error message on failed login", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/auth/csrf/") return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+        if (url === "/api/v1/auth/login/") {
+          return Promise.resolve(
+            jsonResponse(
+              {
+                code: "authentication_failed",
+                detail: "Invalid email or password.",
+                request_id: "r1",
+              },
+              401,
+            ),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+
+    renderLogin();
+    fillAndSubmit("a@b.com", "wrong");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password.");
+    expect(screen.getByRole("button", { name: "Log in" })).toBeEnabled();
+  });
+});

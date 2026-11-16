@@ -4,7 +4,7 @@
 
 This is the contributor setup and change-workflow guide. [PLAN.md](PLAN.md) controls scope and phase gates; [ARCHITECTURE.md](ARCHITECTURE.md) explains design; [TESTING.md](TESTING.md) defines verification; [AGENTS.md](AGENTS.md) gives coding-agent instructions.
 
-The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through Phase 0 issue P00-05. Remaining Phase 0 work is docs consolidation (P00-06) and the phase gate. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
+The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through the Phase 0 gate (issue #7). Phase 1 is in progress: authentication/session endpoints and the React login/account UI are implemented and verified (issue #8); course membership/authorization and demo fixtures remain. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
 
 ## Toolchain and setup requirements
 
@@ -34,6 +34,7 @@ Backend and frontend commands are documented in the register below; the Compose 
 | Database/broker services | Docker Compose: `db` (postgres:17-alpine), `rabbitmq` (3.13-management), `web`, `worker`; volumes `pgdata`, `rabbitmq-data`, `private-files` | Copy `.env.example` → `.env`, set `DJANGO_SECRET_KEY`/`POSTGRES_PASSWORD`/`RABBITMQ_DEFAULT_PASS`, then `docker compose up -d --build`. Host-run dev DB alternative: `docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gradely -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine` |
 | Migrations | `uv run python manage.py makemigrations` / `migrate` (from `backend/`, with `DJANGO_DEBUG=1`); in Compose: `docker compose exec web python manage.py migrate` | Phase 0 |
 | First superadmin | `DJANGO_SUPERUSER_PASSWORD=... uv run python manage.py createsuperuser --noinput --email <email>` | Phase 0–1 |
+| Auth endpoints | `GET /api/v1/auth/csrf/` (bootstrap token+cookie), `POST /api/v1/auth/login/`, `POST /api/v1/auth/logout/`, `GET /api/v1/auth/me/` | Phase 1 |
 | Lint/format/typechecks | Ruff, mypy/django-stubs, ESLint, TypeScript, selected formatter | Backend: `cd backend && uv run ruff check . && uv run ruff format .` and `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` |
 | Backend/frontend tests | pytest/pytest-django, Vitest/React Testing Library | Backend: `cd backend && uv run pytest` |
 | Browser tests | Playwright (`frontend/playwright.config.ts`, `frontend/e2e/`, `pnpm test:e2e`) | Phase 0 shell smoke; expand with features. Requires `cd frontend && pnpm exec playwright install chromium` once |
@@ -62,13 +63,21 @@ Read configured project files and CI before running a command. Do not invent a p
 
 ## Configuration and secrets
 
-`.env.example` documents actual variable names, required/optional status, and safe defaults (see the file for the full list). `.env` is not loaded automatically by host-run commands: export it with `set -a; . .env; set +a` before `manage.py`/`uv run`/`pnpm` commands, or rely on the documented defaults (`DJANGO_DEBUG=1` supplies a dev-only secret key; `DATABASE_URL` defaults to the local dev database). Docker Compose loads `.env` itself for interpolation. The plan additionally requires later-phase configuration for LMS token encryption key, approved LMS hosts, file/page limits, worker routing/concurrency/time limits, and demo mode; numerical limits and session/throttle settings remain to be selected.
+`.env.example` documents actual variable names, required/optional status, and safe defaults (see the file for the full list). `.env` is not loaded automatically by host-run commands: export it with `set -a; . .env; set +a` before `manage.py`/`uv run`/`pnpm` commands, or rely on the documented defaults (`DJANGO_DEBUG=1` supplies a dev-only secret key; `DATABASE_URL` defaults to the local dev database). Docker Compose loads `.env` itself for interpolation. The plan additionally requires later-phase configuration for LMS token encryption key, approved LMS hosts, file/page limits, worker routing/concurrency/time limits, and demo mode; session lifetime (`DJANGO_SESSION_COOKIE_AGE`, default 8 hours) and login throttling (`DJANGO_LOGIN_THROTTLE_RATE`, default `10/min` per IP, applied to authenticated requests too) are already configured.
 
 Keep local environment files ignored. Do not put secrets into frontend-prefixed/public variables, generated schema examples, test output, CI artifacts, or logs. Session identifiers, LMS tokens, credential-bearing URLs, identity OCR, PDFs, and comments must not leak through diagnostic output. Document encryption-key rotation and credential reconnect procedures before release.
 
 ## Development data and account access
 
-Only the Django superadmin creates login accounts through protected admin. Initial credentials must use the documented handoff/reset procedure; do not commit default production passwords. Instructors manage course membership among existing users. Do not add signup or account-creating invitations. Canvas student records remain independent of login users.
+Only the Django superadmin creates login accounts through protected admin (`/admin/` requires a staff login; the accounts admin additionally requires `is_superuser`, so ordinary model permissions cannot grant account administration). Initial credentials must use the documented handoff/reset procedure; do not commit default production passwords. Instructors manage course membership among existing users. Do not add signup or account-creating invitations. Canvas student records remain independent of login users.
+
+### Authentication, sessions, and credential handoff (P01-01, ADR 0003)
+
+- **Bootstrap**: create the first superadmin with `DJANGO_SUPERUSER_PASSWORD='…' uv run python manage.py createsuperuser --noinput --email <email>` (or omit the env var and type the password interactively). Hand the credentials to the operator over a secure channel; they are never committed or logged.
+- **Credential reset/handoff**: `uv run python manage.py changepassword <email>` resets a password; there is no self-service reset or email flow in Phase 1. Document who performed the reset and when in the operational log.
+- **Session policy**: Django database-backed sessions; `SESSION_COOKIE_AGE` defaults to 8 hours (`DJANGO_SESSION_COOKIE_AGE`, seconds). Logout flushes the session server-side; expired sessions fail authentication. Session IDs are opaque cookies — never exposed in API bodies or logs.
+- **Login throttling**: `DJANGO_LOGIN_THROTTLE_RATE` (default `10/min` per IP) returns HTTP 429 `throttled`.
+- **CSRF**: `GET /api/v1/auth/csrf/` returns `{csrf_token}` and sets the cookie; the typed client caches it and sends `X-CSRFToken` on unsafe requests. Django rotates the token when the session key cycles at login, so the client refetches after `login()`; it also retries once on `csrf_failed`. API CSRF failures return the JSON error envelope via `CSRF_FAILURE_VIEW` (`config.views.csrf_failure`).
 
 Use synthetic fixtures and fake Canvas for routine development. Demo mode must retain normal session/course checks, be off by default, and prohibit live LMS writes. Seed/reset commands must refuse production databases. Add fixtures only as the corresponding schema/features become available; later-phase fixture descriptions are not permission to implement later features early.
 
