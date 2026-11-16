@@ -61,7 +61,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Email login lookup is now normalized (strip + lowercase) in P01-01.
 - `LoadingState`/`ErrorState` remain available for feature flows; the typed client is consumed by the login page and account menu.
 
-## Phase 1 — Authentication, course authorization, and offline fixtures (complete — all phase issues merged; gate evidence below)
+## Phase 1 — Authentication, course authorization, and offline fixtures (complete — gate passed via #12)
 
 ### Completed
 
@@ -110,6 +110,25 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - TA cannot change membership; unrelated user cannot read course data — P01-02 tests (403/404 paths).
 - Documented reset reproduces fixture identities/data without network — `reset_demo` + DEVELOPMENT.md/README demo steps; verified above.
 
+### Phase 1 gate run — P01-GATE (#12) (run 2026-11-16, macOS, branch `p01-gate` at merged main `3fbab1f`)
+
+Full acceptance workflow re-run end to end; every command below was actually executed.
+
+- `cd backend && uv sync --frozen && uv run pytest -q` — **86 passed** (includes auth/session/CSRF/throttle, course authorization, fake-adapter, and demo seed/reset suites).
+- `uv run ruff check .` / `uv run ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (58 files); `manage.py check` — 0 issues; `makemigrations --check --dry-run` — no changes.
+- `cd frontend && pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint && pnpm test` — **15 passed**; `pnpm build` clean; `pnpm test:e2e` — **3 Playwright tests passed** (Vite proxy 502 noise expected with no backend running).
+- `./scripts/check-api-drift.sh` — "API contract artifacts are up to date".
+- Demo workflow (dev DB, `manage.py migrate` clean — no pending migrations): `seed_demo` and `reset_demo` under `GRADELY_DEMO_MODE=1` both report users 2 / courses 2 / memberships 4 / students 6 / enrollments 7 / assignments 2 / submissions 7 / files 7; documented reset reproduces identical fixture identities without network access.
+- Live API smoke (`runserver` + curl, cookie jars per client):
+  - `POST auth/login/` without CSRF token → **403 `csrf_failed`** envelope.
+  - Instructor login with mixed-case email + fresh token → 200 user JSON (no `sessionid` in body); `GET auth/me/` → 200; `GET courses/` → both demo courses with `role: instructor`.
+  - TA login → courses list shows `role: ta` on both courses; `POST courses/{id}/members/` with valid CSRF → **403 `permission_denied`**.
+  - `POST auth/logout/` → 204; subsequent `GET auth/me/` → **401 `unauthenticated`** (session revoked server-side).
+  - Temporary non-member user (`gate-outsider@example.com`, created then deleted after the check): `GET courses/` → empty list; `GET courses/{id}/` → **404** (no existence leak).
+  - `POST auth/register/` → **404** — no public signup/account-creation endpoint exists.
+- Unrun checks: none for the Phase 1 gate scope. React login/logout UI interaction is covered by Vitest component tests and the typed-client contract tests; the live smoke exercised the same Django endpoints the UI calls. Live Canvas/OCR verification is out of Phase 1 scope (Phase 2+).
+- Blockers: none. Next task: Phase 2 (P02-01, LMS connection/jobs/submission import) per PLAN.md §6.
+
 ### Not yet done / next
 
-- Phase 1 complete. Next: Phase 2 (LMS connection, jobs, submission import) per PLAN.md §6 — builds on the `apps.lms` models/adapter seam and extends demo fixtures per TESTING.md.
+- Phase 1 complete and gate-verified. Next: Phase 2 (LMS connection, jobs, submission import) per PLAN.md §6 — builds on the `apps.lms` models/adapter seam and extends demo fixtures per TESTING.md.
