@@ -4,7 +4,7 @@
 
 This is the contributor setup and change-workflow guide. [PLAN.md](PLAN.md) controls scope and phase gates; [ARCHITECTURE.md](ARCHITECTURE.md) explains design; [TESTING.md](TESTING.md) defines verification; [AGENTS.md](AGENTS.md) gives coding-agent instructions.
 
-The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through Phase 0 issue P00-05. Remaining Phase 0 work is docs consolidation (P00-06) and the phase gate. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
+The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through the Phase 0 gate (issue #7). Phase 1 is in progress: authentication/session endpoints and the React login/account UI are implemented and verified (issue #8); course membership/authorization and demo fixtures remain. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
 
 ## Toolchain and setup requirements
 
@@ -63,7 +63,7 @@ Read configured project files and CI before running a command. Do not invent a p
 
 ## Configuration and secrets
 
-`.env.example` documents actual variable names, required/optional status, and safe defaults (see the file for the full list). `.env` is not loaded automatically by host-run commands: export it with `set -a; . .env; set +a` before `manage.py`/`uv run`/`pnpm` commands, or rely on the documented defaults (`DJANGO_DEBUG=1` supplies a dev-only secret key; `DATABASE_URL` defaults to the local dev database). Docker Compose loads `.env` itself for interpolation. The plan additionally requires later-phase configuration for LMS token encryption key, approved LMS hosts, file/page limits, worker routing/concurrency/time limits, and demo mode; numerical limits and session/throttle settings remain to be selected.
+`.env.example` documents actual variable names, required/optional status, and safe defaults (see the file for the full list). `.env` is not loaded automatically by host-run commands: export it with `set -a; . .env; set +a` before `manage.py`/`uv run`/`pnpm` commands, or rely on the documented defaults (`DJANGO_DEBUG=1` supplies a dev-only secret key; `DATABASE_URL` defaults to the local dev database). Docker Compose loads `.env` itself for interpolation. The plan additionally requires later-phase configuration for LMS token encryption key, approved LMS hosts, file/page limits, worker routing/concurrency/time limits, and demo mode; session lifetime (`DJANGO_SESSION_COOKIE_AGE`, default 8 hours) and login throttling (`DJANGO_LOGIN_THROTTLE_RATE`, default `10/min` per IP, applied to authenticated requests too) are already configured.
 
 Keep local environment files ignored. Do not put secrets into frontend-prefixed/public variables, generated schema examples, test output, CI artifacts, or logs. Session identifiers, LMS tokens, credential-bearing URLs, identity OCR, PDFs, and comments must not leak through diagnostic output. Document encryption-key rotation and credential reconnect procedures before release.
 
