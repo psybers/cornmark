@@ -4,7 +4,7 @@
 
 This is the contributor setup and change-workflow guide. [PLAN.md](PLAN.md) controls scope and phase gates; [ARCHITECTURE.md](ARCHITECTURE.md) explains design; [TESTING.md](TESTING.md) defines verification; [AGENTS.md](AGENTS.md) gives coding-agent instructions.
 
-The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through the Phase 0 gate (issue #7). Phase 1 is in progress: authentication/session endpoints and the React login/account UI are implemented and verified (issue #8); course membership/authorization and demo fixtures remain. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
+The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API contract artifacts, Docker Compose reference stack (ADR 0013), and CI (`.github/workflows/ci.yml`) exist and are verified locally and in CI through the Phase 0 gate (issue #7). Phase 1 is in progress: authentication/session endpoints, the React login/account UI (issue #8), and course membership/authorization with instructor/TA restrictions (issue #9) are implemented and verified; demo seed/reset commands and fake LMS fixtures remain. This document records actual commands; earlier planning notes are superseded by `docs/PROGRESS.md` verification records.
 
 ## Toolchain and setup requirements
 

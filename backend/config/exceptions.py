@@ -19,6 +19,14 @@ from rest_framework.views import exception_handler as drf_exception_handler
 
 logger = logging.getLogger(__name__)
 
+
+class ConflictError(exceptions.APIException):
+    """409 for state conflicts (duplicate membership, final-instructor guard)."""
+
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflict"
+
+
 _CODE_OVERRIDES = {
     exceptions.NotAuthenticated: "unauthenticated",
     exceptions.AuthenticationFailed: "authentication_failed",

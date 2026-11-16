@@ -54,7 +54,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 ### Phase 0 — completion notes
 
 - P00-GATE — passed; issue #7 closed after PR #70 merged. Phase 0 complete.
-- P01-01 (#8) implemented on branch `p01-01-auth`; remaining Phase 1 work: course membership/authorization model, instructor/TA restrictions, demo seed/reset commands and fake LMS fixtures (P01-02+).
+- P01-01 (#8) merged via PR #71; P01-02 (#9) implemented on branch `p01-02-course-access`. Remaining Phase 1 work: demo seed/reset commands and fake LMS fixtures (P01-03, P01-04).
 - CI workflow verified: PR #68 run 43778734518 — all 5 jobs green (backend 46s incl. pytest on postgres service, frontend 32s, contract drift 33s, broker-smoke 33s on real RabbitMQ service, e2e 37s/3 Playwright tests). Historical note: the first run failed because `setup-node`'s `cache: pnpm` ran before pnpm was installed; resolved by running `pnpm/action-setup` first (commit `1404f10`).
 - CSRF bootstrap/login/logout/me endpoints landed in P01-01 (Phase 1 section below); the typed client sends `X-CSRFToken` on unsafe requests.
 - `.env` files are not loaded automatically; export variables or use the documented command prefixes. Host-run dev still uses `manage.py runserver` + `pnpm dev`; the Compose stack is the production-style path (ADR 0013).
@@ -67,6 +67,8 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 - **P01-01 (#8)** — Authentication and sessions (ADR 0003): `/api/v1/auth/` endpoints — `GET csrf/` bootstrap (cookie + token), `POST login/` (email normalized, Argon2id hashing, per-IP throttle `DJANGO_LOGIN_THROTTLE_RATE` default `10/min` → 429 `throttled`), `POST logout/` (session flush → revocation), `GET me/`. Explicit `SessionAuthentication.enforce_csrf` on the unauthenticated login endpoint (DRF exempts APIViews from CsrfViewMiddleware); `CSRF_FAILURE_VIEW` returns the JSON `csrf_failed` envelope for API paths. Current-user serializer emits opaque string IDs. Typed client caches the CSRF token, sends `X-CSRFToken` on unsafe requests, retries once on `csrf_failed`, and refetches after login (Django rotates the token on session-key cycle — verified live). React: `/login` page (accessible form, API error display) and `AccountMenu` in the shell (user display + logout, log-in link when unauthenticated). Session lifetime `DJANGO_SESSION_COOKIE_AGE` (8h default) and throttle rate recorded in `.env.example`/DEVELOPMENT.md; superadmin bootstrap and `changepassword` reset handoff documented.
 
+- **P01-02 (#9)** — Course membership and authorization: new `apps/courses` app with `Course`/`CourseMember` (unique `(course, user)`, instructor/TA role on membership only — staff/superuser flags grant no bypass). Endpoints: `GET /api/v1/courses/` (member-scoped list with caller role, paginated), `GET /courses/{id}/` (404 for non-members — no existence leak), `GET|POST /courses/{id}/members/` (any member reads; instructor adds **existing** users by normalized email only — unknown email → 400 `field_errors.email`, duplicate → 409 `conflict` via new `ConflictError`), `PATCH|DELETE /courses/{id}/members/{member_id}/` (instructor only; role change/removal). Final-instructor removal/demotion → 409, serialized with `select_for_update` on the course row. TA mutations → 403 `permission_denied`; unrelated users/superadmin/staff-flag → 404 or empty list. Membership mutations go through `apps/courses/services.py` so future commands share the invariants; `CourseMemberAdmin` is read-only so Django admin cannot bypass the final-instructor guard. Shared `backend/conftest.py` clears caches between tests (login throttle is IP-keyed).
+
 ### Verified commands (run 2026-11-16, macOS)
 
 - `cd backend && uv run pytest -q` — 43 passed (14 new auth tests: CSRF bootstrap, login success/normalization/401, CSRF rejection on login, logout revocation, expired session, throttle 429, Argon2id, inactive user).
@@ -75,6 +77,13 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `cd frontend && pnpm typecheck && pnpm lint && pnpm test` (12 passed: CSRF token fetch/header, csrf_failed retry, login page success/error) `&& pnpm build && pnpm test:e2e` (3 Playwright tests pass).
 - Live smoke (`runserver` + curl, dev DB): `GET auth/csrf/` → token+cookie; login without token → 403 `csrf_failed` envelope; login with token (mixed-case email) → 200 user JSON; `GET auth/me/` → 200; logout with the **pre-login** token → 403 (Django rotates CSRF on login — confirmed); fresh token → logout 204; `me/` → 401 `unauthenticated`.
 
+### Verified commands — P01-02 (run 2026-11-16, macOS)
+
+- `cd backend && uv run pytest -q` — 63 passed (20 course tests: scoped list/detail, member reads, add/change/remove, TA/outsider/staff/superuser denial, CSRF on mutations, final-instructor guard, read-only admin).
+- `uv run ruff check .` / `ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (41 files).
+- `manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` — 0 errors; `schema.d.ts` regenerated; `./scripts/check-api-drift.sh` clean after commit.
+- Live smoke (`runserver` + curl): instructor login → `GET courses/` → own course with `role`; `GET members/` → both members; TA login → `POST members/` → 403 `permission_denied` envelope. Smoke data removed afterward.
+
 ### Not yet done / next
 
-- Remaining Phase 1 issues: course membership/authorization model and instructor/TA restrictions, existing-user membership management, demo seed/reset commands and fake LMS adapter/fixtures (P01-02+ per PLAN.md Phase 1).
+- Remaining Phase 1 issues: demo seed/reset commands and fake LMS adapter/fixtures (P01-03, P01-04 per PLAN.md Phase 1).
