@@ -155,3 +155,38 @@ def test_blank_session_cookie_age_falls_back_to_default() -> None:
 
 def test_explicit_session_cookie_age_is_respected() -> None:
     assert _run_age_probe("3600") == "3600"
+
+
+_RATE_PROBE = (
+    "import config.settings as s; print(s.REST_FRAMEWORK['DEFAULT_THROTTLE_RATES']['login'])"
+)
+
+
+def _run_rate_probe(value: str | None) -> str:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("DJANGO_") and k != "DJANGO_LOGIN_THROTTLE_RATE"
+    }
+    env["DJANGO_SECRET_KEY"] = "test-secret"
+    if value is not None:
+        env["DJANGO_LOGIN_THROTTLE_RATE"] = value
+    result = subprocess.run(
+        [sys.executable, "-c", _RATE_PROBE],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def test_blank_login_throttle_rate_falls_back_to_default() -> None:
+    """A blank .env value must not reach DRF's rate parser (P01-01 review)."""
+    assert _run_rate_probe("") == "10/min"
+    assert _run_rate_probe("   ") == "10/min"
+
+
+def test_explicit_login_throttle_rate_is_respected() -> None:
+    assert _run_rate_probe("5/min") == "5/min"
