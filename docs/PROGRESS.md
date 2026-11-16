@@ -69,6 +69,8 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 
 - **P01-02 (#9)** — Course membership and authorization: new `apps/courses` app with `Course`/`CourseMember` (unique `(course, user)`, instructor/TA role on membership only — staff/superuser flags grant no bypass). Endpoints: `GET /api/v1/courses/` (member-scoped list with caller role, paginated), `GET /courses/{id}/` (404 for non-members — no existence leak), `GET|POST /courses/{id}/members/` (any member reads; instructor adds **existing** users by normalized email only — unknown email → 400 `field_errors.email`, duplicate → 409 `conflict` via new `ConflictError`), `PATCH|DELETE /courses/{id}/members/{member_id}/` (instructor only; role change/removal). Final-instructor removal/demotion → 409, serialized with `select_for_update` on the course row. TA mutations → 403 `permission_denied`; unrelated users/superadmin/staff-flag → 404 or empty list. Membership mutations go through `apps/courses/services.py` so future commands share the invariants; `CourseMemberAdmin` is read-only so Django admin cannot bypass the final-instructor guard. Shared `backend/conftest.py` clears caches between tests (login throttle is IP-keyed).
 
+- **P01-03 (#10)** — Fake LMS seam and fixtures: new `apps/lms` app. `adapter.py` defines the typed `LMSAdapter` protocol (get_self, paginated course/assignment/roster/submission listing, file retrieval, grade updates) with normalized frozen dataclasses carrying provider/external IDs, attempt, timestamps, score scale, and typed errors (`LMSAuthError`/`LMSNotFoundError`/`LMSRateLimitError`/`LMSProviderError`). `fake.py` `FakeLMSAdapter` serves `fixtures.py` deterministically with no network; `update_grade` records payloads only. `pdf_fixtures.py` generates real multi-page PDF 1.4 bytes with correct xref tables (verified by rendering with Ghostscript — no PDF library selected; that open decision remains for Phase 3 processing). Fixture dataset covers: 3-page exam scan, graded zero, two-file submission, replacement attempt (v1 superseded by v2), pending and fully-missing submissions, 6 synthetic learners with SIS IDs (provider records only — no login identity), staff provider identities, deterministic `LOGIN_IDENTITIES` spec for the seed command, and `IMPORT_ERROR_FIXTURES` specs (unsupported type, encrypted, oversized) pending Phase 2 import schemas.
+
 ### Verified commands (run 2026-11-16, macOS)
 
 - `cd backend && uv run pytest -q` — 43 passed (14 new auth tests: CSRF bootstrap, login success/normalization/401, CSRF rejection on login, logout revocation, expired session, throttle 429, Argon2id, inactive user).
@@ -84,6 +86,12 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` — 0 errors; `schema.d.ts` regenerated; `./scripts/check-api-drift.sh` clean after commit.
 - Live smoke (`runserver` + curl): instructor login → `GET courses/` → own course with `role`; `GET members/` → both members; TA login → `POST members/` → 403 `permission_denied` envelope. Smoke data removed afterward.
 
+### Verified commands — P01-03 (run 2026-11-16, macOS)
+
+- `cd backend && uv run pytest -q` — 74 passed (11 new fake-adapter tests: protocol conformance, determinism, pagination, all submission scenarios, PDF validity/page counts, learner/login separation, failure injection, grade-payload recording).
+- `uv run ruff check .` / `ruff format --check .` — clean; strict `mypy` — no issues (50 files).
+- `gs -o /dev/null -sDEVICE=nullpage` on a generated fixture PDF — all 3 pages rendered successfully.
+
 ### Not yet done / next
 
-- Remaining Phase 1 issues: demo seed/reset commands and fake LMS adapter/fixtures (P01-03, P01-04 per PLAN.md Phase 1).
+- Remaining Phase 1 issues: guarded demo seed/reset commands consuming `apps.lms.fixtures` (P01-04 per PLAN.md Phase 1).
