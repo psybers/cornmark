@@ -605,3 +605,66 @@ def test_ta_gets_membership_on_existing_course_without_designation(
     assert member.role == CourseMember.Role.TA
     # No second course_metadata job for the TA (not an instructor).
     assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 1
+
+
+@pytest.mark.django_db
+def test_ta_sync_does_not_mutate_existing_course_fields(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A TA-role sync must not rename the course or refresh its
+    last_sync_at/last_sync_error — only verified instructors mutate
+    shared course metadata."""
+    ta = User.objects.create_user(email="ta2@example.com", password="pw")
+    conn_inst = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    conn_ta = LmsConnection.objects.create(
+        owner=ta,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    course = Course.objects.create(
+        name="Original Name",
+        lms_connection=conn_inst,
+        external_course_id="shared-1",
+        lms_provider="fake",
+        lms_institution="fake://offline",
+        last_sync_error="prior error",
+    )
+    from datetime import timedelta
+
+    from django.utils import timezone as tz
+
+    old_sync = tz.now() - timedelta(days=3)
+    Course.objects.filter(pk=course.pk).update(last_sync_at=old_sync)
+
+    class _TaAdapter(_FakeSyncAdapter):
+        def get_self(self) -> ProviderSelf:
+            return ProviderSelf(provider="fake", provider_user_id="u9", name="TA")
+
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda conn: _TaAdapter(
+            courses=[[ProviderCourse("shared-1", "Renamed By Provider")]],
+            rosters={"shared-1": [ProviderUser(provider_user_id="u9", name="TA", role="ta")]},
+        ),
+    )
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn_ta,
+        requested_by=ta,
+        dedup_key="t-ta2",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job, key="d", position=0), job)
+
+    course.refresh_from_db()
+    assert course.name == "Original Name"
+    assert course.last_sync_at == old_sync
+    assert course.last_sync_error == "prior error"
+    # The TA still gets their own membership row.
+    assert CourseMember.objects.filter(course=course, user=ta, role=CourseMember.Role.TA).exists()
