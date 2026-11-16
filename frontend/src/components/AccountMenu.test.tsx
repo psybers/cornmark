@@ -1,0 +1,90 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Link, MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { AccountMenu } from "./AccountMenu";
+
+const CURRENT_USER = {
+  id: "1",
+  email: "instructor@example.com",
+  first_name: "Sam",
+  last_name: "Instructor",
+  is_superuser: false,
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function renderShell() {
+  return render(
+    <MemoryRouter initialEntries={["/a"]}>
+      <Routes>
+        <Route
+          path="*"
+          element={
+            <>
+              <AccountMenu />
+              <Link to="/b">Navigate</Link>
+            </>
+          }
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("AccountMenu", () => {
+  it("shows the log-in link when unauthenticated", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse(
+          { code: "unauthenticated", detail: "no", request_id: "r" },
+          401,
+        ),
+      ),
+    );
+    renderShell();
+    expect(await screen.findByRole("link", { name: "Log in" })).toBeInTheDocument();
+  });
+
+  it("updates to the signed-in user after navigation (login without reload)", async () => {
+    let meCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/auth/me/") {
+          meCalls += 1;
+          // First probe (mount) is unauthenticated; after "login" it succeeds.
+          return Promise.resolve(
+            meCalls === 1
+              ? jsonResponse({ code: "unauthenticated", detail: "no", request_id: "r" }, 401)
+              : jsonResponse(CURRENT_USER),
+          );
+        }
+        return Promise.resolve(jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+
+    renderShell();
+    expect(await screen.findByRole("link", { name: "Log in" })).toBeInTheDocument();
+
+    // Simulate post-login navigation: AppShell stays mounted, only the
+    // location changes — the menu must refetch /me/ and update.
+    fireEvent.click(screen.getByRole("link", { name: "Navigate" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument(),
+    );
+    expect(screen.getByText("Sam Instructor")).toBeInTheDocument();
+    expect(meCalls).toBeGreaterThanOrEqual(2);
+  });
+});

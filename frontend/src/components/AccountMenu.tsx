@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { ApiError, getMe, logout } from "../api/client";
 import type { CurrentUser } from "../api/client";
@@ -10,9 +10,13 @@ import type { CurrentUser } from "../api/client";
  */
 export function AccountMenu() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [checked, setChecked] = useState(false);
 
+  // AppShell stays mounted across route changes, so refetch on navigation:
+  // a successful login (or an expired session) must update the menu without
+  // a full reload.
   useEffect(() => {
     let cancelled = false;
     getMe()
@@ -31,7 +35,7 @@ export function AccountMenu() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [location.key]);
 
   async function onLogout() {
     try {
