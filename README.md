@@ -6,7 +6,7 @@ PDF exam grading for instructors and TAs: connect a course roster from Canvas, i
 
 ## Status
 
-Phase 0 (repository and reproducible tooling) is complete and verified by its fresh-checkout gate; Phase 1 (authentication, course membership, demo fixtures) is in progress. Most application features are not yet implemented — see PLAN.md for phases and docs/PROGRESS.md for verified status.
+Phase 0 (repository and reproducible tooling) is complete and verified by its fresh-checkout gate; Phase 1 (authentication, course membership, demo fixtures) is complete — see PLAN.md for phases and docs/PROGRESS.md for verified status. Most application features are not yet implemented.
 
 ## Prerequisites
 
