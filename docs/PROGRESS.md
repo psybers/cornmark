@@ -160,7 +160,7 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 
 ### Verified commands — P02-02 (run 2026-11-16, macOS)
 
-- `cd backend && uv run pytest -q` — **171 passed** (18 new job tests: idempotent create/dedup, terminal re-create, unknown kind, cancel/terminal conflict, item processing + progress, terminal/duplicate-delivery no-op, cancellation between items with skip semantics, per-item failure → job failed with sanitized error, cancel-before-start, fresh-claim concurrent-delivery skip, stale-claim reclaim, sweep republish/stale-vs-fresh filtering, publish-failure leaves intent, rollback publishes nothing, API create/list/detail/cancel + authorization/404s).
+- `cd backend && uv run pytest -q` — **172 passed** (19 new job tests: idempotent create/dedup, terminal re-create, unknown kind, cancel/terminal conflict, item processing + progress, terminal/duplicate-delivery no-op, cancellation between items with skip semantics, per-item failure → job failed with sanitized error, cancel-before-start, fresh-claim concurrent-delivery skip, stale-claim reclaim, mid-job authorization revocation, sweep republish/stale-vs-fresh filtering, publish-failure leaves intent, rollback publishes nothing, API create/list/detail/cancel + authorization/404s).
 - `uv run ruff check .` / `ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (77 files); `manage.py check` — 0 issues; `makemigrations --check --dry-run` — no changes.
 - `./scripts/check-api-drift.sh` — regenerated `contracts/openapi.json` + `frontend/src/api/schema.d.ts` (job paths/schemas); re-run after commit reports up to date.
 - `cd frontend && pnpm typecheck` — clean (generated types only; no other frontend changes).

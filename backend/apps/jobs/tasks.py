@@ -19,6 +19,7 @@ from celery import shared_task
 from django.db import transaction
 from django.utils import timezone
 
+from apps.courses.models import CourseMember
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import get_handler
 from apps.jobs.services import sanitize_error
@@ -65,6 +66,31 @@ def _claim_item(item: JobItem) -> bool:
     return True
 
 
+def _still_authorized(job: Job) -> bool:
+    """Recheck that the requester retains instructor access to the course.
+
+    Jobs created by a user must not continue after that user is removed
+    or demoted; system-created jobs (``requested_by`` unset) are exempt.
+    """
+    if job.requested_by_id is None:
+        return True
+    return CourseMember.objects.filter(
+        course_id=job.course_id,
+        user_id=job.requested_by_id,
+        role=CourseMember.Role.INSTRUCTOR,
+    ).exists()
+
+
+def _revoke(job: Job) -> None:
+    Job.objects.filter(pk=job.pk, status=Job.Status.RUNNING).update(
+        status=Job.Status.FAILED,
+        error="Requester is no longer authorized for this course.",
+        finished_at=timezone.now(),
+    )
+    _skip_remaining(job)
+    job.refresh_from_db()
+
+
 def _finish(job: Job, status: str) -> None:
     Job.objects.filter(pk=job.pk, status=Job.Status.RUNNING).update(
         status=status, finished_at=timezone.now()
@@ -106,6 +132,9 @@ def _run_job_body(job_id: int) -> None:
         job.refresh_from_db(fields=["status"])
         if job.status == Job.Status.CANCELLED:
             _skip_remaining(job)
+            return
+        if not _still_authorized(job):
+            _revoke(job)
             return
         if not _claim_item(item):
             # Terminal, or claimed by another live worker — skip.
