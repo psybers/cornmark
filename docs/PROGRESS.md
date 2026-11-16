@@ -61,7 +61,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Email login lookup is now normalized (strip + lowercase) in P01-01.
 - `LoadingState`/`ErrorState` remain available for feature flows; the typed client is consumed by the login page and account menu.
 
-## Phase 1 — Authentication, course authorization, and offline fixtures (in progress)
+## Phase 1 — Authentication, course authorization, and offline fixtures (complete — all phase issues merged; gate evidence below)
 
 ### Completed
 
@@ -70,6 +70,8 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - **P01-02 (#9)** — Course membership and authorization: new `apps/courses` app with `Course`/`CourseMember` (unique `(course, user)`, instructor/TA role on membership only — staff/superuser flags grant no bypass). Endpoints: `GET /api/v1/courses/` (member-scoped list with caller role, paginated), `GET /courses/{id}/` (404 for non-members — no existence leak), `GET|POST /courses/{id}/members/` (any member reads; instructor adds **existing** users by normalized email only — unknown email → 400 `field_errors.email`, duplicate → 409 `conflict` via new `ConflictError`), `PATCH|DELETE /courses/{id}/members/{member_id}/` (instructor only; role change/removal). Final-instructor removal/demotion → 409, serialized with `select_for_update` on the course row. TA mutations → 403 `permission_denied`; unrelated users/superadmin/staff-flag → 404 or empty list. Membership mutations go through `apps/courses/services.py` so future commands share the invariants; `CourseMemberAdmin` is read-only so Django admin cannot bypass the final-instructor guard. Shared `backend/conftest.py` clears caches between tests (login throttle is IP-keyed).
 
 - **P01-03 (#10)** — Fake LMS seam and fixtures: new `apps/lms` app. `adapter.py` defines the typed `LMSAdapter` protocol bound to a `connection_id` at construction, with course/assignment-scoped calls (`list_submissions(course_id, assignment_id, …)`, `get_file(course_id, …)`, `update_grade(course_id, …)`) because provider external IDs are not globally unique; normalized frozen dataclasses carry provider/external IDs, attempt, timestamps, Decimal point values (no float drift), and typed errors (`LMSAuthError`/`LMSNotFoundError`/`LMSRateLimitError`/`LMSProviderError`). `fake.py` `FakeLMSAdapter` serves `fixtures.py` deterministically with no network; `update_grade` records payloads only. `pdf_fixtures.py` generates real multi-page PDF 1.4 bytes with correct xref tables (verified by rendering with Ghostscript — no PDF library selected; that open decision remains for Phase 3 processing). Fixture dataset covers: 3-page exam scan, graded zero, two-file submission, replacement attempt (v1 superseded by v2), pending and fully-missing submissions, 6 synthetic learners with SIS IDs (provider records only — no login identity), staff provider identities, deterministic `LOGIN_IDENTITIES` spec for the seed command, and `IMPORT_ERROR_FIXTURES` specs (unsupported type, encrypted, oversized) pending Phase 2 import schemas.
+
+- **P01-04 (#11)** — Guarded demo seed/reset and persisted fixture data: `GRADELY_DEMO_MODE` setting (`settings.DEMO_MODE`, off by default; documented in `.env.example`). New `apps/lms` models materializing the PLAN.md §3 import subset — `LmsConnection` (owner/provider/base_url/status; token fields deferred to Phase 2), `Student`, `Enrollment`, `Assignment`, `Submission` (unique per assignment+enrollment, missing/submitted/excluded), `SubmissionVersion` (immutable attempts, canvas/uploaded-exam source), `SubmissionFile` (private `object_key` under `PRIVATE_FILE_ROOT`, SHA-256, size) — all point fields `DecimalField(max_digits=8, decimal_places=2)` per [ADR 0014](decisions/0014-decimal-point-capacity.md). `Course` gained nullable `lms_connection` + `external_course_id` with a partial unique constraint (courses.0002; lms.0001 dependency hand-adjusted to avoid a circular migration). `apps/lms/demo.py` + `seed_demo`/`reset_demo` commands: seed creates the two fixture login users (documented password `gradely-demo`, `--password` override), fake connection, both provider-mirrored courses with instructor/TA memberships, 6 roster students, 7 enrollments, 2 assignments, 7 logical submissions (incl. graded zero, two-file, replacement attempt, pending→missing, fully-missing), 7 versions, and 7 private PDFs; fully idempotent. Reset deletes only demo-owned rows (fake-connection graph + fixture users + `demo/` file tree), flushes all sessions, and reseeds — non-demo data preserved. Both commands raise `CommandError` unless `DEMO_MODE` is set, `DEBUG` is on, **and** the configured database host is local — a stray `GRADELY_DEMO_MODE=1` in production cannot unlock seed/reset (review follow-ups); demo accounts use normal session/CSRF/authorization (no bypass). Live-write refusal is structural: the only write path (`FakeLMSAdapter.update_grade`) records payloads and Phase 1 has no live LMS client; `DEMO_MODE` must never be enabled where live writes are possible (documented).
 
 ### Verified commands (run 2026-11-16, macOS)
 
@@ -92,6 +94,22 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - `uv run ruff check .` / `ruff format --check .` — clean; strict `mypy` — no issues (50 files).
 - `gs -o /dev/null -sDEVICE=nullpage` on a generated fixture PDF — all 3 pages rendered successfully.
 
+### Verified commands — P01-04 (run 2026-11-16, macOS)
+
+- `cd backend && uv run pytest -q` — 86 passed (10 demo tests: demo-mode refusal for both commands, production refusal with `DEMO_MODE=True, DEBUG=False`, remote-database refusal with `DEMO_MODE=True, DEBUG=True` + non-local `DATABASES` host, full fixture materialization incl. file bytes/SHA-256 under an isolated `PRIVATE_FILE_ROOT`, idempotent reseed, custom password, scoped reset preserving non-demo rows, session flush → 401, real CSRF login + course list for instructor and TA roles).
+- `uv run ruff check .` / `ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (58 files).
+- `./scripts/check-api-drift.sh` — "API contract artifacts are up to date" (no API surface changed; Course serializer fields are explicit).
+- `manage.py makemigrations --check --dry-run` — no changes; `manage.py migrate` applied `lms.0001_initial` + `courses.0002` cleanly on the dev database.
+- Live smoke (dev DB + `runserver`): `seed_demo` without `GRADELY_DEMO_MODE` → `CommandError`; with flag → seed/seed/reset all report users 2, courses 2, memberships 4, students 6, enrollments 7, assignments 2, submissions 7, files 7; 7 PDFs under `backend/private-files/demo/`; curl CSRF → login `instructor@demo.gradely.test`/`gradely-demo` → 200; `GET /api/v1/courses/` → both demo courses with `role: instructor`; `seed_demo` with `DATABASE_URL` pointing at a non-local host (demo mode + debug on) → `CommandError` before any connection.
+
+### Phase 1 gate evidence
+
+- Instructor/TA login and logout across React and Django; expired/revoked sessions fail — P01-01 tests + live smoke.
+- Missing/invalid CSRF rejected on unsafe endpoints incl. login; session IDs never in API bodies — P01-01 tests (`sessionid` absence also asserted in the P01-04 API test).
+- Only Django superadmin creates users; no signup/invitations — P01-01 admin/API tests.
+- TA cannot change membership; unrelated user cannot read course data — P01-02 tests (403/404 paths).
+- Documented reset reproduces fixture identities/data without network — `reset_demo` + DEVELOPMENT.md/README demo steps; verified above.
+
 ### Not yet done / next
 
-- Remaining Phase 1 issues: guarded demo seed/reset commands consuming `apps.lms.fixtures` (P01-04 per PLAN.md Phase 1).
+- Phase 1 complete. Next: Phase 2 (LMS connection, jobs, submission import) per PLAN.md §6 — builds on the `apps.lms` models/adapter seam and extends demo fixtures per TESTING.md.
