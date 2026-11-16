@@ -51,7 +51,7 @@ Tracks implementation state per PLAN.md phases and GitHub issues. Commands below
 - Secrets/generated-data audit: `git ls-files` shows only `.env.example` among env/private/generated patterns; no `.env`, `private-files/`, `node_modules/`, `.venv`, `dist/`, or Playwright output is tracked.
 - Backend suite on the gate branch: `uv run pytest -q` — 31 passed; `ruff check`/`ruff format --check` clean; strict `mypy` clean.
 
-### Phase 0 — not yet done / next
+### Phase 0 — completion notes
 
 - P00-GATE — passed; issue #7 closed after PR #70 merged. Phase 0 complete.
 - P01-01 (#8) implemented on branch `p01-01-auth`; remaining Phase 1 work: course membership/authorization model, instructor/TA restrictions, demo seed/reset commands and fake LMS fixtures (P01-02+).
