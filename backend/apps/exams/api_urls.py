@@ -5,8 +5,12 @@ from django.urls import path
 from apps.exams.api import (
     CropPreviewView,
     ExamTemplateDetailView,
+    PacketPageOrderView,
+    PacketPageRenderView,
     RevisionCreateView,
     RevisionPageRenderView,
+    ScanBatchDetailView,
+    ScanBatchListCreateView,
 )
 
 urlpatterns = [
@@ -29,5 +33,25 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-template/revisions/<int:revision_id>/preview-crops/",
         CropPreviewView.as_view(),
         name="exam-template-crop-preview",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-batches/",
+        ScanBatchListCreateView.as_view(),
+        name="exam-batch-list",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-batches/<int:batch_id>/",
+        ScanBatchDetailView.as_view(),
+        name="exam-batch-detail",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/page-order/",
+        PacketPageOrderView.as_view(),
+        name="exam-packet-page-order",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/pages/<int:page>/render/",
+        PacketPageRenderView.as_view(),
+        name="exam-packet-page-render",
     ),
 ]
