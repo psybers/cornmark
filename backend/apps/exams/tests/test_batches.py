@@ -506,3 +506,28 @@ def test_api_batch_page_order_boundary_correction(
     # Non-permutation → 400.
     resp2 = client.put(url, data={"page_order": [0, 1, 2]}, content_type="application/json")
     assert resp2.status_code == 400
+
+
+@pytest.mark.django_db
+def test_split_uses_revision_pinned_at_upload(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    """A template revision change while queued must not alter packet size."""
+    batch, _ = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_6PAGE)
+    assert batch.packet_size == 3
+    pinned_revision = batch.split_revision_id
+    # Instructor replaces the blank PDF with a 2-page template → new
+    # current revision has page_count 2 while the batch is still queued.
+    two_page = build_pdf([PdfPage("t1"), PdfPage("t2")])
+    tpl = ExamTemplate.objects.get(pk=template.pk)
+    services.create_revision(template=tpl, actor=instructor, pdf_bytes=two_page)
+    tpl.refresh_from_db()
+    assert tpl.current_revision is not None
+    assert tpl.current_revision.page_count == 2
+    # Split must still use the pinned size 3 → two 3-page packets.
+    _run_split(batch)
+    batch.refresh_from_db()
+    assert batch.status == BatchStatus.READY
+    packets = list(ExamPacket.objects.filter(batch=batch).order_by("packet_index"))
+    assert [p.page_map for p in packets] == [[0, 1, 2], [3, 4, 5]]
+    assert batch.split_revision_id == pinned_revision

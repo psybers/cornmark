@@ -364,6 +364,7 @@ class ScanBatchDetailSerializer(ScanBatchSerializer):
             "job_id",
             "original_filename",
             "page_count",
+            "packet_size",
             "status",
             "error",
             "page_order",

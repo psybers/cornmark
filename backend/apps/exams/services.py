@@ -240,7 +240,8 @@ def create_scan_batch(
         page_count = validate_pdf_bytes(pdf_bytes)
     except PdfValidationError as exc:
         raise TemplateError(str(exc)) from exc
-    packet_size = template.current_revision.page_count if template.current_revision else 0
+    current_revision = template.current_revision
+    packet_size = current_revision.page_count if current_revision else 0
     if packet_size <= 0:
         raise TemplateError("Template has no current revision.")
     if page_count % packet_size != 0:
@@ -271,6 +272,8 @@ def create_scan_batch(
         page_count=page_count,
         page_dimensions=page_dimensions,
         status=BatchStatus.QUEUED,
+        packet_size=packet_size,
+        split_revision=current_revision,
     )
     return batch, True
 
@@ -342,13 +345,17 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
     if batch is None or batch.status == BatchStatus.READY:
         return
     template = batch.template
-    current = template.current_revision
-    if current is None:
+    # packet_size is pinned at upload; the fallback covers rows created
+    # before pinning existed.
+    packet_size = batch.packet_size or 0
+    if packet_size <= 0:
+        current = template.current_revision
+        packet_size = current.page_count if current else 0
+    if packet_size <= 0:
         batch.status = BatchStatus.FAILED
-        batch.error = "Template has no current revision."
+        batch.error = "Batch has no pinned packet size and the template has no revision."
         batch.save(update_fields=["status", "error"])
         return
-    packet_size = current.page_count
     batch.status = BatchStatus.PROCESSING
     batch.save(update_fields=["status"])
     try:

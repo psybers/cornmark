@@ -130,6 +130,18 @@ class ScanBatch(models.Model):
     page_order = models.JSONField(default=list)
     page_order_history = models.JSONField(default=list)
     page_order_version = models.PositiveIntegerField(default=1)
+    # The template revision/page count this batch was validated and will
+    # be split against. Pinned at upload so a later template revision
+    # cannot change packet size mid-flight; null only on rows created
+    # before pinning (split falls back to the current revision).
+    packet_size = models.PositiveIntegerField(null=True, blank=True)
+    split_revision = models.ForeignKey(
+        "exams.TemplateRevision",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

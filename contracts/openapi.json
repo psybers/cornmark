@@ -5206,6 +5206,11 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "packet_size": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "status": {
                         "enum": [
                             "queued",
@@ -5252,6 +5257,7 @@
                     "job_id",
                     "original_filename",
                     "packet_count",
+                    "packet_size",
                     "packets",
                     "page_count",
                     "page_order",
