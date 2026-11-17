@@ -108,9 +108,12 @@ OCR can assist but never authorize a submission.
   opencv/shapely) dependencies and ~17 MB of bundled models; inference
   costs ~0.1–0.3 s per crop plus ~1–3 s engine load per packet sandbox.
 - `OCR_CONFIDENCE_FLOOR = 0.5` is a conservative PP-OCRv4 line-score
-  floor; real-scan calibration evidence is recorded in PROGRESS.md and
-  remains an open evaluation item (ADR 0019 requires recording, not
-  guaranteeing, accuracy).
+  floor. The real-scan evaluation (72 pages, 2026-11-17 — ADR 0019 /
+  PROGRESS.md) measured 39% exact-ID extraction with misreads carrying
+  high engine confidence (~0.7–0.97), so the floor does not filter bad
+  reads; the exact-match roster rules are what keep them unresolved.
+  Handwriting accuracy is genuinely limited — the manual matching path
+  is the primary workflow for most real packets, by design.
 - ID matching keys on `sis_user_id`/`login_id`; exams whose ID region
   contains a different institutional identifier need instructor manual
   matching (or a future normalization rule).
