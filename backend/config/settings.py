@@ -244,7 +244,8 @@ CELERY_TASK_QUEUES = (
         Exchange("sync", type="direct"),  # type: ignore[no-untyped-call]
         routing_key="sync",
     ),
-    # Reserved for Phase 3 PDF/OCR work; no tasks route here yet.
+    # CPU-bound PDF/OCR work (e.g. exams.ocr_match, ADR 0023); consumed
+    # by the dedicated `heavy-worker` Compose service / `-Q heavy`.
     Queue(  # type: ignore[no-untyped-call]
         "heavy",
         Exchange("heavy", type="direct"),  # type: ignore[no-untyped-call]

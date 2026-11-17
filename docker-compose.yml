@@ -102,6 +102,33 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # CPU-bound PDF/OCR kinds publish to the `heavy` queue; isolate them on
+  # a single-concurrency worker so inference cannot starve routine work
+  # (ADR 0017/0019/0023). Subprocess-level resource bounds still apply.
+  heavy-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command:
+      [
+        "celery",
+        "-A",
+        "config",
+        "worker",
+        "--loglevel=info",
+        "--concurrency=1",
+        "-Q",
+        "heavy",
+      ]
+    environment: *backend-env
+    volumes:
+      - private-files:/data/private-files
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
   beat:
     build:
       context: .
