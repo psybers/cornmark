@@ -279,7 +279,7 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 
 ### Not yet done / next
 
-- Phase 2 complete and gate-verified. Next: Phase 3 (exam templates, batch splitting, roster matching) per PLAN.md §6 — P03-01 (#21) resolves the exam-processing library choices flagged in ARCHITECTURE.md.
+- Phase 2 complete and gate-verified. P03-01 (#21) resolved the exam-processing choices (ADR 0019). Next: P03-02 (#22) exam mode, template revisions, and identity regions per PLAN.md §6.
 
 ## Phase 3 — Exam templates, batch splitting, and roster matching (in progress)
 
