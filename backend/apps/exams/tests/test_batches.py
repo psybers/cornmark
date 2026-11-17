@@ -588,3 +588,55 @@ def test_api_reupload_does_not_duplicate_item_on_active_job(
     batch = ScanBatch.objects.get()
     job_id = resp.json()["job_id"]
     assert JobItem.objects.filter(job_id=job_id, key=str(batch.pk)).count() == 1
+
+
+@pytest.mark.django_db
+def test_api_reupload_retries_failed_batch_after_job_terminal(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    template: ExamTemplate,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A FAILED batch retried by re-upload gets a job item even though
+    the item-key resolver only returns QUEUED batches."""
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    upload = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
+    resp = client.post(_url(course, assignment), {"file": upload})
+    assert resp.status_code == 201
+    batch_id = resp.json()["id"]
+    old_job_id = resp.json()["job_id"]
+
+    # Fail the split and terminate the job (the normal post-failure state).
+    monkeypatch.setattr(
+        "apps.exams.services.extract_packet_pdfs",
+        lambda *a, **k: (_ for _ in ()).throw(RenderErr("boom")),
+    )
+    batch = ScanBatch.objects.get(pk=batch_id)
+    with pytest.raises(Exception, match="boom"):
+        _run_split(batch)
+    batch.refresh_from_db()
+    assert batch.status == BatchStatus.FAILED
+    Job.objects.filter(pk=old_job_id).update(status=Job.Status.FAILED)
+    JobItem.objects.filter(job_id=old_job_id, key=str(batch_id)).update(
+        status=JobItem.Status.FAILED
+    )
+
+    # Re-upload identical bytes → dedup hit, but a NEW job must contain
+    # an item for this FAILED batch (the resolver alone would not).
+    monkeypatch.undo()
+    upload2 = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
+    resp2 = client.post(_url(course, assignment), {"file": upload2})
+    assert resp2.status_code == 200
+    body = resp2.json()
+    assert body["id"] == batch_id
+    assert body["job_id"] != old_job_id
+    item = JobItem.objects.get(job_id=body["job_id"], key=str(batch_id))
+    assert item.status == JobItem.Status.PENDING
+
+    # And the retried item actually splits the batch to READY.
+    _run_split(ScanBatch.objects.get(pk=batch_id))
+    assert ScanBatch.objects.get(pk=batch_id).status == BatchStatus.READY
