@@ -174,6 +174,16 @@ def test_get_file_and_failure_injection(adapter: FakeLMSAdapter) -> None:
         adapter.get_self()
 
 
+def test_get_file_enforces_max_bytes(adapter: FakeLMSAdapter) -> None:
+    from apps.lms.adapter import LMSFileTooLargeError
+
+    with pytest.raises(LMSFileTooLargeError):
+        adapter.get_file(fixtures.COURSE_ID, "file-work-a", max_bytes=10)
+    assert adapter.get_file(fixtures.COURSE_ID, "file-work-a", max_bytes=10**9) == (
+        fixtures.WORK_PDF_A
+    )
+
+
 def test_update_grade_records_payload_never_writes() -> None:
     adapter = FakeLMSAdapter()
     adapter.update_grade(

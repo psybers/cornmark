@@ -126,7 +126,7 @@ These are not new defaults. Resolve them when the affected implementation begins
 
 | Topic | Unresolved detail / needed by |
 |---|---|
-| Runtime and dependencies | Compatible versions, Python PDF library, formatter, web server and reverse-proxy implementations; Phase 0 or first affected phase |
+| Runtime and dependencies | Compatible versions, formatter, web server and reverse-proxy implementations; Phase 0 or first affected phase. Python PDF library resolved by [ADR 0018](docs/decisions/0018-pdf-validation-and-private-file-import.md) (pypdf) |
 | Task execution settings | Celery/RabbitMQ versions, acknowledgment/redelivery and retry settings, queue routing/capacity, and recoverable dispatch mechanism; Phase 0 setup / Phase 2 reliability gate |
 | Local OCR | Engine/model, normalization/alignment method, confidence rules, evaluation data/targets; Phase 3 |
 | Numeric storage | Resolved: field capacity by [ADR 0014](docs/decisions/0014-decimal-point-capacity.md) and upstream >2-decimal provider values rejected per-item by [ADR 0015](docs/decisions/0015-upstream-point-precision.md) |

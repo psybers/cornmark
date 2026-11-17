@@ -83,7 +83,7 @@ class _FakeSubmissionAdapter:
         next_page = page + 1 if idx + 1 < len(self._pages) else None
         return ProviderPage(items=items, next_page=next_page)
 
-    def get_file(self, course_id: str, file_id: str) -> bytes:
+    def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes:
         return b""
 
     def update_grade(self, *args: Any, **kwargs: Any) -> None:

@@ -1,8 +1,8 @@
 """Deterministic synthetic PDF generation for offline fixtures.
 
-No PDF library is selected yet (open decision); these builders emit
-minimal valid PDF 1.4 documents with correct xref tables so fixtures are
-real multi-page PDFs without adding a dependency. Output is byte-for-byte
+These builders emit minimal valid PDF 1.4 documents with correct xref
+tables so fixtures are real multi-page PDFs without a generation
+dependency (validation uses pypdf per ADR 0018). Output is byte-for-byte
 deterministic for identical inputs.
 """
 

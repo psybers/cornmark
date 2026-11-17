@@ -7,6 +7,7 @@ from apps.lms.api import (
     ConnectionJobListView,
     ConnectionListCreateView,
     ConnectionSyncView,
+    SubmissionFileDownloadView,
 )
 
 urlpatterns = [
@@ -25,5 +26,10 @@ urlpatterns = [
         "lms/connections/<int:connection_id>/jobs/",
         ConnectionJobListView.as_view(),
         name="lms-connection-jobs",
+    ),
+    path(
+        "courses/<str:course_id>/submission-files/<int:file_id>/",
+        SubmissionFileDownloadView.as_view(),
+        name="submission-file-download",
     ),
 ]
