@@ -42,6 +42,10 @@ export function VerifyMatchesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkMode, setBulkMode] = useState<"confirm" | "exclude" | null>(null);
+  const [bulkPicks, setBulkPicks] = useState<Map<number, RosterEnrollment>>(
+    new Map(),
+  );
   const [bulkReason, setBulkReason] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<string | null>(null);
@@ -88,6 +92,8 @@ export function VerifyMatchesPage() {
     setQ(nextQ);
     setPage(1);
   };
+
+  const selectedPackets = packets.filter((p) => selected.has(p.id));
 
   return (
     <div className="space-y-6">
@@ -171,54 +177,206 @@ export function VerifyMatchesPage() {
         ))}
       </div>
 
-      {selected.size > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
-          <span>{selected.size} selected</span>
-          <input
-            type="text"
-            placeholder="Reason for excluding selected…"
-            value={bulkReason}
-            onChange={(e) => setBulkReason(e.target.value)}
-            className="rounded border border-slate-300 px-2 py-1"
-            aria-label="Bulk exclusion reason"
-          />
-          <button
-            type="button"
-            disabled={bulkBusy || !bulkReason.trim()}
-            onClick={() => {
-              void (async () => {
-                setBulkBusy(true);
+      {selectedPackets.length > 0 && isInstructor ? (
+        <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>{selectedPackets.length} selected</span>
+            <button
+              type="button"
+              onClick={() => {
+                setBulkMode("confirm");
                 setBulkResult(null);
-                try {
-                  const items = packets
-                    .filter((p) => selected.has(p.id))
-                    .map((p) => ({
-                      packet_id: p.id,
-                      action: "exclude" as const,
-                      reason: bulkReason.trim(),
-                      expected_match_version: p.match_version,
-                    }));
-                  const res = await bulkExamMatch(courseId!, aid, items);
-                  setBulkResult(
-                    `Applied ${res.applied}, failed ${res.failed}.`,
-                  );
-                  setSelected(new Set());
+              }}
+              className="rounded bg-sky-600 px-3 py-1 text-white"
+            >
+              Confirm selected…
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setBulkMode("exclude");
+                setBulkResult(null);
+              }}
+              className="rounded bg-slate-600 px-3 py-1 text-white"
+            >
+              Exclude selected…
+            </button>
+            {bulkMode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setBulkMode(null);
+                  setBulkPicks(new Map());
                   setBulkReason("");
-                  await load();
-                } catch (e) {
-                  setBulkResult(
-                    e instanceof ApiError ? e.message : "Bulk action failed.",
+                }}
+                className="rounded border px-3 py-1"
+              >
+                Cancel
+              </button>
+            ) : null}
+            {bulkResult ? (
+              <span className="text-slate-600">{bulkResult}</span>
+            ) : null}
+          </div>
+
+          {bulkMode === "confirm" ? (
+            <div className="space-y-2">
+              {packets
+                .filter((p) => selected.has(p.id))
+                .map((p) => {
+                  const pick = bulkPicks.get(p.id);
+                  return (
+                    <div
+                      key={p.id}
+                      className="rounded border border-slate-200 p-2"
+                    >
+                      <p className="font-medium">
+                        Packet {p.packet_index + 1}
+                        <span className="ml-2 text-xs font-normal text-slate-500">
+                          batch {p.batch_id}
+                          {p.status !== "candidate"
+                            ? ` · currently ${p.status}`
+                            : ""}
+                        </span>
+                      </p>
+                      {pick ? (
+                        <p className="mt-1 flex items-center gap-2">
+                          <span>
+                            → <strong>{pick.student_name}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setBulkPicks((m) => {
+                                const next = new Map(m);
+                                next.delete(p.id);
+                                return next;
+                              })
+                            }
+                            className="text-xs text-sky-700 hover:underline"
+                          >
+                            change
+                          </button>
+                        </p>
+                      ) : (
+                        <div className="mt-1">
+                          <RosterPicker
+                            courseId={courseId!}
+                            actionLabel="Assign"
+                            onPick={(e) =>
+                              setBulkPicks((m) => new Map(m).set(p.id, e))
+                            }
+                          />
+                        </div>
+                      )}
+                    </div>
                   );
-                } finally {
-                  setBulkBusy(false);
+                })}
+              <button
+                type="button"
+                disabled={
+                  bulkBusy || bulkPicks.size !== selectedPackets.length
                 }
-              })();
-            }}
-            className="rounded bg-slate-600 px-3 py-1 text-white disabled:opacity-50"
-          >
-            Exclude selected
-          </button>
-          {bulkResult ? <span className="text-slate-600">{bulkResult}</span> : null}
+                onClick={() => {
+                  void (async () => {
+                    setBulkBusy(true);
+                    setBulkResult(null);
+                    try {
+                      const items = selectedPackets.map((p) => ({
+                        packet_id: p.id,
+                        action: "confirm" as const,
+                        enrollment_id: Number(bulkPicks.get(p.id)!.id),
+                        expected_match_version: p.match_version,
+                      }));
+                      const res = await bulkExamMatch(
+                        courseId!,
+                        aid,
+                        items,
+                      );
+                      setBulkResult(
+                        `Applied ${res.applied}, failed ${res.failed}.`,
+                      );
+                      setSelected(new Set());
+                      setBulkPicks(new Map());
+                      setBulkMode(null);
+                      await load();
+                    } catch (e) {
+                      setBulkResult(
+                        e instanceof ApiError
+                          ? e.message
+                          : "Bulk action failed.",
+                      );
+                    } finally {
+                      setBulkBusy(false);
+                    }
+                  })();
+                }}
+                className="rounded bg-sky-600 px-3 py-1 text-white disabled:opacity-50"
+              >
+                Confirm {selectedPackets.length} packet{selectedPackets.length === 1 ? "" : "s"}
+              </button>
+              {bulkPicks.size !== selectedPackets.length ? (
+                <span className="ml-2 text-xs text-slate-500">
+                  Assign a student to every selected packet to confirm.
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+
+          {bulkMode === "exclude" ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                placeholder="Reason for excluding selected…"
+                value={bulkReason}
+                onChange={(e) => setBulkReason(e.target.value)}
+                className="rounded border border-slate-300 px-2 py-1"
+                aria-label="Bulk exclusion reason"
+              />
+              <button
+                type="button"
+                disabled={bulkBusy || !bulkReason.trim()}
+                onClick={() => {
+                  void (async () => {
+                    setBulkBusy(true);
+                    setBulkResult(null);
+                    try {
+                      const items = selectedPackets.map((p) => ({
+                        packet_id: p.id,
+                        action: "exclude" as const,
+                        reason: bulkReason.trim(),
+                        expected_match_version: p.match_version,
+                      }));
+                      const res = await bulkExamMatch(
+                        courseId!,
+                        aid,
+                        items,
+                      );
+                      setBulkResult(
+                        `Applied ${res.applied}, failed ${res.failed}.`,
+                      );
+                      setSelected(new Set());
+                      setBulkReason("");
+                      setBulkMode(null);
+                      await load();
+                    } catch (e) {
+                      setBulkResult(
+                        e instanceof ApiError
+                          ? e.message
+                          : "Bulk action failed.",
+                      );
+                    } finally {
+                      setBulkBusy(false);
+                    }
+                  })();
+                }}
+                className="rounded bg-slate-600 px-3 py-1 text-white disabled:opacity-50"
+              >
+                Exclude {selectedPackets.length} packet
+                {selectedPackets.length === 1 ? "" : "s"}
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -245,6 +403,90 @@ export function VerifyMatchesPage() {
   );
 }
 
+function RosterPicker({
+  courseId,
+  onPick,
+  actionLabel,
+  disabled = false,
+}: {
+  courseId: string;
+  onPick: (enrollment: RosterEnrollment) => void;
+  actionLabel: string;
+  disabled?: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<RosterEnrollment[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const search = async () => {
+    setSearching(true);
+    setError(null);
+    try {
+      const res = await searchRoster(courseId, query);
+      setResults(res.results.slice(0, 10));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Roster search failed.");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  return (
+    <div className="space-y-1">
+      <div className="flex gap-2">
+        <input
+          type="search"
+          placeholder="Search roster…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && void search()}
+          className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+          aria-label="Search roster"
+        />
+        <button
+          type="button"
+          onClick={() => void search()}
+          disabled={searching || !query.trim()}
+          className="rounded bg-slate-200 px-3 py-1 text-sm disabled:opacity-50"
+        >
+          {searching ? "…" : "Search"}
+        </button>
+      </div>
+      {error ? (
+        <p role="alert" className="text-xs text-red-700">
+          {error}
+        </p>
+      ) : null}
+      {results.length > 0 ? (
+        <ul className="max-h-40 overflow-y-auto rounded border border-slate-200 text-sm">
+          {results.map((r) => (
+            <li
+              key={r.id}
+              className="flex items-center justify-between px-2 py-1"
+            >
+              <span>
+                {r.student_name}
+                <span className="ml-1 text-xs text-slate-500">
+                  {r.provider_user_id}
+                </span>
+              </span>
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => onPick(r)}
+                className="rounded bg-sky-600 px-2 py-0.5 text-xs text-white disabled:opacity-50"
+              >
+                {actionLabel}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 function PacketCard({
   courseId,
   aid,
@@ -264,9 +506,6 @@ function PacketCard({
 }) {
   const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
   const [showCrops, setShowCrops] = useState(false);
-  const [rosterQuery, setRosterQuery] = useState("");
-  const [rosterResults, setRosterResults] = useState<RosterEnrollment[]>([]);
-  const [searching, setSearching] = useState(false);
   const [excludeReason, setExcludeReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -282,18 +521,6 @@ function PacketCard({
       setShowCrops(true);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Failed to load crops.");
-    }
-  };
-
-  const search = async () => {
-    setSearching(true);
-    try {
-      const res = await searchRoster(courseId, rosterQuery);
-      setRosterResults(res.results.slice(0, 10));
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Roster search failed.");
-    } finally {
-      setSearching(false);
     }
   };
 
@@ -450,47 +677,12 @@ function PacketCard({
 
       {canEdit ? (
         <div className="mt-3 space-y-2 border-t border-slate-100 pt-2">
-          <div className="flex gap-2">
-            <input
-              type="search"
-              placeholder="Search roster…"
-              value={rosterQuery}
-              onChange={(e) => setRosterQuery(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void search()}
-              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
-              aria-label="Search roster"
-            />
-            <button
-              type="button"
-              onClick={() => void search()}
-              disabled={searching || !rosterQuery.trim()}
-              className="rounded bg-slate-200 px-3 py-1 text-sm disabled:opacity-50"
-            >
-              {searching ? "…" : "Search"}
-            </button>
-          </div>
-          {rosterResults.length > 0 ? (
-            <ul className="max-h-40 overflow-y-auto rounded border border-slate-200 text-sm">
-              {rosterResults.map((r) => (
-                <li key={r.id} className="flex items-center justify-between px-2 py-1">
-                  <span>
-                    {r.student_name}
-                    <span className="ml-1 text-xs text-slate-500">
-                      {r.provider_user_id}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void confirm(Number(r.id))}
-                    className="rounded bg-sky-600 px-2 py-0.5 text-xs text-white disabled:opacity-50"
-                  >
-                    {packet.status === "confirmed" ? "Override" : "Confirm"}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <RosterPicker
+            courseId={courseId}
+            actionLabel={packet.status === "confirmed" ? "Override" : "Confirm"}
+            disabled={busy}
+            onPick={(e) => void confirm(Number(e.id))}
+          />
           <div className="flex gap-2">
             <input
               type="text"
