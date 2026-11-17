@@ -542,7 +542,7 @@ function ScanBatchesPanel({
   }, [courseId, aid]);
 
   useEffect(() => {
-    void refresh();
+    void Promise.resolve().then(refresh);
   }, [refresh]);
 
   const openBatch = useCallback(
