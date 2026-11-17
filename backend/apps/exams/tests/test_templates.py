@@ -353,6 +353,23 @@ def test_api_rejects_bad_upload(
 
 
 @pytest.mark.django_db
+def test_api_preview_rejects_invalid_scan_pdf(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    template: ExamTemplate,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    rev_id = template.current_revision.id  # type: ignore[union-attr]
+    url = _rev_url(course, assignment, rev_id) + "preview-crops/"
+    resp = client.post(url, {"file": _upload(b"definitely not a pdf")})
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db
 def test_api_requires_roster_sync(
     client: Client, instructor: User, course: Course, assignment: Assignment
 ) -> None:
