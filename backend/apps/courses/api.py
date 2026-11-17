@@ -11,6 +11,7 @@ from datetime import timedelta
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
+from django.db import models
 from django.db.models import Prefetch, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -196,11 +197,20 @@ class CourseRosterView(ListAPIView[Enrollment]):
         self.course, _membership = _course_and_member(request, str(kwargs["course_id"]))
 
     def get_queryset(self) -> QuerySet[Enrollment]:
-        return (
+        qs = (
             Enrollment.objects.filter(course=self.course)
             .select_related("student")
             .order_by("student__name", "id")
         )
+        q = (self.request.query_params.get("q") or "").strip()
+        if q:
+            qs = qs.filter(
+                models.Q(student__name__icontains=q)
+                | models.Q(student__login_id__icontains=q)
+                | models.Q(student__sis_user_id__icontains=q)
+                | models.Q(student__provider_user_id__icontains=q)
+            )
+        return qs
 
 
 class CourseAssignmentListView(ListAPIView[Assignment]):
