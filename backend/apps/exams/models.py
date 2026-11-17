@@ -161,19 +161,37 @@ class ScanBatch(models.Model):
         return f"Scan batch {self.pk} ({self.status})"
 
 
+class PacketStatus(models.TextChoices):
+    CANDIDATE = "candidate", _("Candidate")
+    CONFIRMED = "confirmed", _("Confirmed")
+    EXCLUDED = "excluded", _("Excluded")
+
+
 class ExamPacket(models.Model):
     """One fixed-size candidate packet split from a scan batch.
 
     ``page_map`` is the ordered list of source page indices (0-based,
-    within the batch PDF) that make up this packet — it preserves page
-    order and blank pages, and is the provenance record. Instructors may
-    permute it (same pages, new order) via the page-order endpoint; each
-    change regenerates the packet PDF from the batch source and appends
-    to ``page_map_history``.
+    within the batch PDF) that make up this packet — a slice of the
+    batch's ``page_order`` at the template page count. It preserves page
+    order and blank pages and is the provenance record. Corrections
+    regenerate the packet PDF from the batch source and append to
+    ``page_map_history``.
+
+    ``status`` tracks instructor verification (P03-04): CANDIDATE until
+    confirmed to a roster enrollment or explicitly excluded with a
+    reason. ``match_version`` increments on every match mutation so bulk
+    operations can reject stale revisions; ``match_history`` is an
+    append-only audit of confirm/exclude/override actions.
     """
 
     template = models.ForeignKey(
         ExamTemplate, on_delete=models.CASCADE, related_name="exam_packets"
+    )
+    # Denormalized from template.assignment: scopes match queries and
+    # backs the partial unique constraint preventing two confirmed
+    # packets mapping to the same enrollment on one assignment.
+    assignment = models.ForeignKey(
+        "lms.Assignment", on_delete=models.CASCADE, related_name="exam_packets"
     )
     batch = models.ForeignKey(ScanBatch, on_delete=models.CASCADE, related_name="packets")
     packet_index = models.PositiveIntegerField()
@@ -182,7 +200,36 @@ class ExamPacket(models.Model):
     page_order_version = models.PositiveIntegerField(default=1)
     object_key = models.CharField(max_length=512)
     sha256 = models.CharField(max_length=64)
-    status = models.CharField(max_length=16, default="candidate")
+    size_bytes = models.PositiveIntegerField(default=0)
+    status = models.CharField(
+        max_length=16, choices=PacketStatus.choices, default=PacketStatus.CANDIDATE
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="exam_packets",
+    )
+    confirmed_by = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    confirmed_at = models.DateTimeField(null=True, blank=True)
+    excluded_reason = models.CharField(max_length=500, blank=True)
+    excluded_by = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    excluded_at = models.DateTimeField(null=True, blank=True)
+    match_version = models.PositiveIntegerField(default=1)
+    match_history = models.JSONField(default=list)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -191,6 +238,12 @@ class ExamPacket(models.Model):
         constraints = (
             models.UniqueConstraint(
                 fields=("batch", "packet_index"), name="unique_packet_per_batch"
+            ),
+            models.UniqueConstraint(
+                fields=("assignment", "enrollment"),
+                condition=models.Q(status=PacketStatus.CONFIRMED)
+                & ~models.Q(enrollment__isnull=True),
+                name="unique_confirmed_packet_per_enrollment",
             ),
         )
 

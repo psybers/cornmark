@@ -1,0 +1,303 @@
+"""Verify Matches services (P03-04).
+
+Owns the instructor verification invariants: a packet is confirmed to a
+course enrollment or explicitly excluded with a reason; confirmation
+transactionally creates/updates the Submission, a SubmissionVersion
+(``source_type=uploaded_exam``, packet provenance), and the imported
+SubmissionFile pointing at the packet PDF. Two confirmed packets can
+never map to the same enrollment on one assignment — the partial
+unique constraint backs the service-level check. Unconfirmed packets
+produce no submission work, so they stay ineligible for grading.
+"""
+
+from typing import Any
+
+from django.db import IntegrityError, transaction
+from django.db.models import Max
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.exams.models import ExamPacket, PacketStatus
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    Submission,
+    SubmissionFile,
+    SubmissionVersion,
+)
+from config.exceptions import ConflictError
+
+
+class MatchError(exceptions.APIException):
+    status_code = 400
+    default_detail = "Invalid match request."
+    default_code = "match_error"
+
+
+def _check_match_version(packet: ExamPacket, expected: int | None) -> None:
+    if expected is not None and expected != packet.match_version:
+        raise ConflictError("This packet's match state changed; reload and try again.")
+
+
+def _append_history(packet: ExamPacket, action: str, actor: Any, **extra: Any) -> None:
+    history = list(packet.match_history or [])
+    history.append(
+        {
+            "action": action,
+            "by": getattr(actor, "pk", None),
+            "at": timezone.now().isoformat(),
+            **extra,
+        }
+    )
+    packet.match_history = history
+
+
+def _sync_submission_state(submission: Submission) -> None:
+    """Recompute state from non-superseded versions (never touches EXCLUDED)."""
+    if submission.state == Submission.State.EXCLUDED:
+        return
+    active = submission.versions.filter(superseded=False).exists()
+    submission.state = Submission.State.SUBMITTED if active else Submission.State.MISSING
+    submission.save(update_fields=["state"])
+
+
+def _supersede_packet_versions(packet: ExamPacket) -> None:
+    """Mark any existing versions created from ``packet`` as superseded
+    and resync their submissions — used when the packet moves or is
+    excluded so old enrollments don't keep phantom active work."""
+    for version in (
+        SubmissionVersion.objects.select_for_update()
+        .filter(exam_packet=packet, superseded=False)
+        .select_related("submission")
+    ):
+        version.superseded = True
+        version.save(update_fields=["superseded"])
+        _sync_submission_state(version.submission)
+
+
+def _packet_size_bytes(packet: ExamPacket) -> int:
+    if packet.size_bytes:
+        return packet.size_bytes
+    from apps.storage import default_store
+
+    return len(default_store.open(packet.object_key).read())
+
+
+def _create_version_and_file(*, packet: ExamPacket, enrollment: Enrollment) -> SubmissionVersion:
+    assignment = packet.assignment
+    submission, _ = Submission.objects.get_or_create(assignment=assignment, enrollment=enrollment)
+    next_attempt = (
+        SubmissionVersion.objects.filter(submission=submission).aggregate(m=Max("attempt"))["m"]
+        or 0
+    ) + 1
+    version = SubmissionVersion.objects.create(
+        submission=submission,
+        attempt=next_attempt,
+        source_type=SubmissionVersion.SourceType.UPLOADED_EXAM,
+        exam_packet=packet,
+        provider_submission_id=f"exam-packet-{packet.pk}-v{next_attempt}",
+    )
+    SubmissionFile.objects.create(
+        version=version,
+        position=0,
+        provider_file_id=f"exam-packet-{packet.pk}",
+        filename=f"packet-{packet.batch_id}-{packet.packet_index}.pdf",
+        content_type="application/pdf",
+        size_bytes=_packet_size_bytes(packet),
+        object_key=packet.object_key,
+        sha256=packet.sha256,
+        page_count=len(packet.page_map),
+        status=SubmissionFile.Status.IMPORTED,
+    )
+    if submission.state != Submission.State.SUBMITTED:
+        submission.state = Submission.State.SUBMITTED
+        submission.save(update_fields=["state"])
+    return version
+
+
+def confirm_packet(
+    *,
+    packet: ExamPacket,
+    enrollment: Enrollment,
+    actor: Any,
+    expected_match_version: int | None = None,
+) -> ExamPacket:
+    """Confirm ``packet`` to ``enrollment`` (or override an existing match).
+
+    Transactional: supersedes any prior version from this packet,
+    updates the packet match fields, and creates the submission version
+    + imported file atomically. Raises ConflictError on stale
+    ``expected_match_version`` or an enrollment collision.
+    """
+    assignment = packet.assignment
+    course_id = assignment.course_id
+    if enrollment.course_id != course_id:
+        raise MatchError("Enrollment does not belong to this course.")
+    if enrollment.state != Enrollment.State.ACTIVE:
+        raise MatchError("Enrollment is not active in this course.")
+    try:
+        with transaction.atomic():
+            locked = ExamPacket.objects.select_for_update().get(pk=packet.pk)
+            _check_match_version(locked, expected_match_version)
+            if locked.status == PacketStatus.CONFIRMED and locked.enrollment_id == enrollment.pk:
+                return locked  # idempotent re-confirm
+            # Collision: another confirmed packet already owns this student.
+            clash = (
+                ExamPacket.objects.select_for_update()
+                .filter(
+                    assignment=assignment,
+                    enrollment=enrollment,
+                    status=PacketStatus.CONFIRMED,
+                )
+                .exclude(pk=locked.pk)
+                .first()
+            )
+            if clash is not None:
+                raise ConflictError(
+                    "This student already has a confirmed packet for this "
+                    "assignment; resolve the duplicate first."
+                )
+            previous = {
+                "status": locked.status,
+                "enrollment_id": locked.enrollment_id,
+            }
+            _supersede_packet_versions(locked)
+            locked.status = PacketStatus.CONFIRMED
+            locked.enrollment = enrollment
+            locked.confirmed_by = actor
+            locked.confirmed_at = timezone.now()
+            locked.excluded_reason = ""
+            locked.excluded_by = None
+            locked.excluded_at = None
+            locked.match_version += 1
+            _append_history(
+                locked,
+                "confirm",
+                actor,
+                enrollment_id=enrollment.pk,
+                previous=previous,
+            )
+            locked.save()
+            _create_version_and_file(packet=locked, enrollment=enrollment)
+        return locked
+
+    except IntegrityError as exc:
+        raise ConflictError(
+            "This student already has a confirmed packet for this "
+            "assignment; resolve the duplicate first."
+        ) from exc
+
+
+def exclude_packet(
+    *,
+    packet: ExamPacket,
+    actor: Any,
+    reason: str,
+    expected_match_version: int | None = None,
+) -> ExamPacket:
+    """Exclude ``packet`` from matching with a recorded reason.
+
+    Excluded packets produce no submission work. A previously confirmed
+    packet's versions are superseded and its submission resynced.
+    """
+    reason = (reason or "").strip()
+    if not reason:
+        raise MatchError("A reason is required to exclude a packet.")
+    if len(reason) > 500:
+        raise MatchError("Exclusion reason is too long.")
+    with transaction.atomic():
+        locked = ExamPacket.objects.select_for_update().get(pk=packet.pk)
+        _check_match_version(locked, expected_match_version)
+        if locked.status == PacketStatus.EXCLUDED and locked.excluded_reason == reason:
+            return locked
+        _supersede_packet_versions(locked)
+        locked.status = PacketStatus.EXCLUDED
+        locked.enrollment = None
+        locked.excluded_reason = reason
+        locked.excluded_by = actor
+        locked.excluded_at = timezone.now()
+        locked.match_version += 1
+        _append_history(locked, "exclude", actor, reason=reason)
+        locked.save()
+    return locked
+
+
+def bulk_apply_matches(
+    *,
+    assignment: Assignment,
+    items: list[dict[str, Any]],
+    actor: Any,
+) -> dict[str, Any]:
+    """Apply confirm/exclude actions to an exact reviewed packet set.
+
+    Each item: ``{packet_id, action: "confirm"|"exclude", enrollment_id?,
+    reason?, expected_match_version?}``. Per-item failures (stale
+    revision, collision, invalid enrollment) are collected — a bad item
+    never blocks the rest — and reported back for the UI.
+    """
+    results: list[dict[str, Any]] = []
+    packet_ids = [
+        int(i["packet_id"]) for i in items if isinstance(i.get("packet_id"), int)
+    ]
+    packets = {
+        p.pk: p
+        for p in ExamPacket.objects.filter(
+            assignment=assignment, pk__in=packet_ids
+        ).select_related("enrollment__student")
+    }
+    enrollment_ids = [
+        int(i["enrollment_id"])
+        for i in items
+        if isinstance(i.get("enrollment_id"), int)
+    ]
+    enrollments = {
+        e.pk: e
+        for e in Enrollment.objects.filter(
+            course=assignment.course, pk__in=enrollment_ids
+        ).select_related("student")
+    }
+    for item in items:
+        packet_id = item.get("packet_id")
+        action = item.get("action")
+        entry: dict[str, Any] = {"packet_id": packet_id, "ok": False}
+        packet = packets.get(packet_id) if isinstance(packet_id, int) else None
+        if packet is None:
+            entry["error"] = "Packet not found."
+            results.append(entry)
+            continue
+        try:
+            expected = item.get("expected_match_version")
+            if action == "confirm":
+                eid = item.get("enrollment_id")
+                enrollment = enrollments.get(eid) if isinstance(eid, int) else None
+                if enrollment is None:
+                    raise MatchError("Enrollment not found in this course.")
+                confirm_packet(
+                    packet=packet,
+                    enrollment=enrollment,
+                    actor=actor,
+                    expected_match_version=expected,
+                )
+            elif action == "exclude":
+                exclude_packet(
+                    packet=packet,
+                    actor=actor,
+                    reason=item.get("reason") or "",
+                    expected_match_version=expected,
+                )
+            else:
+                raise MatchError("Unknown action.")
+            entry["ok"] = True
+        except ConflictError as exc:
+            entry["error"] = str(exc.detail)
+            entry["conflict"] = True
+        except MatchError as exc:
+            entry["error"] = str(exc.detail)
+        except exceptions.APIException as exc:
+            entry["error"] = str(exc.detail)
+        results.append(entry)
+    return {
+        "results": results,
+        "applied": sum(1 for r in results if r["ok"]),
+        "failed": sum(1 for r in results if not r["ok"]),
+    }

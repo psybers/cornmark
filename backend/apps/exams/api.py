@@ -15,7 +15,7 @@ from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
-from rest_framework import exceptions, serializers, status
+from rest_framework import exceptions, generics, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -24,9 +24,17 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.exams import services
-from apps.exams.models import BatchStatus, ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
+from apps.exams.matching import bulk_apply_matches, confirm_packet, exclude_packet
+from apps.exams.models import (
+    BatchStatus,
+    ExamPacket,
+    ExamTemplate,
+    PacketStatus,
+    ScanBatch,
+    TemplateRevision,
+)
 from apps.exams.render import RenderError, extract_crops, render_page_png
-from apps.lms.models import Assignment
+from apps.lms.models import Assignment, Enrollment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
 
@@ -573,3 +581,230 @@ class PacketPageRenderView(APIView):
         except RenderError as exc:
             raise exceptions.ValidationError({"page": str(exc)}) from exc
         return HttpResponse(png, content_type="image/png")
+
+
+# --- Verify Matches (P03-04) ---------------------------------------------
+
+
+class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
+    """Packet row for the Verify Matches page: provenance + match state."""
+
+    batch_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(
+        source="enrollment.student.name", read_only=True, default=None
+    )
+    enrollment_id = serializers.IntegerField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = ExamPacket
+        fields: ClassVar[list[str]] = [
+            "id",
+            "batch_id",
+            "packet_index",
+            "page_map",
+            "status",
+            "enrollment_id",
+            "student_name",
+            "confirmed_at",
+            "excluded_reason",
+            "match_version",
+            "created_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class PacketConfirmSerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField()
+    expected_match_version = serializers.IntegerField(required=False)
+
+
+class PacketExcludeSerializer(serializers.Serializer[Any]):
+    reason = serializers.CharField(max_length=500)
+    expected_match_version = serializers.IntegerField(required=False)
+
+
+class BulkMatchItemSerializer(serializers.Serializer[Any]):
+    packet_id = serializers.IntegerField()
+    action = serializers.ChoiceField(choices=["confirm", "exclude"])
+    enrollment_id = serializers.IntegerField(required=False)
+    reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    expected_match_version = serializers.IntegerField(required=False)
+
+
+class BulkMatchSerializer(serializers.Serializer[Any]):
+    items = BulkMatchItemSerializer(many=True)
+
+
+class ExamPacketListView(generics.ListAPIView[ExamPacket]):
+    """All candidate packets for an assignment's uploaded exams.
+
+    Filters: ``status`` (candidate/confirmed/excluded), ``batch`` (id),
+    ``q`` (confirmed student name search). Paginated via DRF defaults.
+    """
+
+    serializer_class = ExamPacketMatchSerializer
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        self.course, self.assignment = _course_assignment_instructor(
+            request, str(kwargs["course_id"]), kwargs["assignment_id"]
+        )
+
+    def get_queryset(self) -> Any:
+        qs = (
+            ExamPacket.objects.filter(assignment=self.assignment)
+            .select_related("batch", "enrollment__student")
+            .order_by("batch_id", "packet_index")
+        )
+        status_filter = self.request.query_params.get("status")
+        if status_filter in PacketStatus.values:
+            qs = qs.filter(status=status_filter)
+        batch_id = self.request.query_params.get("batch")
+        if batch_id and batch_id.isdigit():
+            qs = qs.filter(batch_id=int(batch_id))
+        q = (self.request.query_params.get("q") or "").strip()
+        if q:
+            qs = qs.filter(enrollment__student__name__icontains=q)
+        return qs
+
+
+def _packet_for_assignment(
+    request: Request, course_id: str, assignment_id: int, packet_id: int
+) -> ExamPacket:
+    _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+    return get_object_or_404(
+        ExamPacket.objects.select_related(
+            "batch", "template__current_revision", "enrollment__student", "assignment"
+        ),
+        pk=packet_id,
+        assignment=assignment,
+    )
+
+
+class ExamPacketConfirmView(APIView):
+    """POST confirm/override a packet to a roster enrollment."""
+
+    @extend_schema(request=PacketConfirmSerializer, responses={200: ExamPacketMatchSerializer})
+    def post(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        packet_id: int,
+    ) -> Response:
+        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        serializer = PacketConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        enrollment = get_object_or_404(
+            Enrollment.objects.select_related("student", "course"),
+            pk=serializer.validated_data["enrollment_id"],
+            course=packet.assignment.course,
+        )
+        packet = confirm_packet(
+            packet=packet,
+            enrollment=enrollment,
+            actor=request.user,
+            expected_match_version=serializer.validated_data.get("expected_match_version"),
+        )
+        packet.refresh_from_db()
+        return Response(ExamPacketMatchSerializer(packet).data)
+
+
+class ExamPacketExcludeView(APIView):
+    """POST exclude a packet with a recorded reason."""
+
+    @extend_schema(request=PacketExcludeSerializer, responses={200: ExamPacketMatchSerializer})
+    def post(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        packet_id: int,
+    ) -> Response:
+        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        serializer = PacketExcludeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        packet = exclude_packet(
+            packet=packet,
+            actor=request.user,
+            reason=serializer.validated_data["reason"],
+            expected_match_version=serializer.validated_data.get("expected_match_version"),
+        )
+        packet.refresh_from_db()
+        return Response(ExamPacketMatchSerializer(packet).data)
+
+
+class ExamMatchBulkView(APIView):
+    """POST apply confirm/exclude actions to an exact reviewed set."""
+
+    @extend_schema(request=BulkMatchSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        serializer = BulkMatchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        items = [dict(i) for i in serializer.validated_data["items"]]
+        return Response(bulk_apply_matches(assignment=assignment, items=items, actor=request.user))
+
+
+class ExamPacketFileView(APIView):
+    """GET the packet PDF inline for full-packet preview (private)."""
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, packet_id: int
+    ) -> HttpResponse:
+        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        try:
+            data = default_store.open(packet.object_key).read()
+        except Exception:
+            raise Http404 from None
+        response = HttpResponse(data, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'inline; filename="packet-{packet.batch_id}-{packet.packet_index}.pdf"'
+        )
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
+class ExamPacketCropsView(APIView):
+    """GET name/ID identity crops cut from the packet's pages.
+
+    Packet page ``i`` corresponds to template page ``i``; regions and
+    rotation come from the template's current revision. Returns base64
+    PNGs — the same evidence OCR will consume in P03-05.
+    """
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request, course_id: str, assignment_id: int, packet_id: int) -> Response:
+        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        revision = packet.template.current_revision
+        if revision is None:
+            raise Http404
+        regions = revision.regions or []
+        rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
+        try:
+            pdf_bytes = default_store.open(packet.object_key).read()
+        except Exception:
+            raise Http404 from None
+        crops: list[dict[str, Any]] = []
+        try:
+            for page_index in range(len(packet.page_map)):
+                page_regions = [r for r in regions if int(r.get("page", 0)) == page_index]
+                if not page_regions:
+                    continue
+                for kind, png in extract_crops(
+                    pdf_bytes,
+                    page_index=page_index,
+                    regions=page_regions,
+                    rotation_degrees=rotation,
+                ):
+                    crops.append(
+                        {
+                            "kind": kind,
+                            "page": page_index,
+                            "image": base64.b64encode(png).decode("ascii"),
+                        }
+                    )
+        except RenderError as exc:
+            raise exceptions.ValidationError({"detail": str(exc)}) from exc
+        return Response({"crops": crops})
