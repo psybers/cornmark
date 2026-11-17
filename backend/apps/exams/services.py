@@ -315,7 +315,13 @@ def enqueue_batch_split(batch: ScanBatch, *, actor: Any) -> Job:
                 .values_list("position", flat=True)
                 .first()
             )
-            JobItem.objects.create(job=locked, key=str(batch.pk), position=(max_pos or 0) + 1)
+            # get_or_create: a re-upload of an already-covered batch must
+            # not violate unique_job_item_key.
+            JobItem.objects.get_or_create(
+                job=locked,
+                key=str(batch.pk),
+                defaults={"position": (max_pos or 0) + 1},
+            )
             ScanBatch.objects.filter(pk=batch.pk).update(job=locked)
             return locked
     # Job went terminal between create_job and the lock — a new job's

@@ -293,7 +293,7 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 
 ### Verified commands — P03-03 (run 2026-11-17, macOS)
 
-- `uv run pytest apps/exams -q` — 61 passed (23 batch tests: dedup, divisibility rejection, provenance, blank-page preservation, idempotent re-run, failure marking, job append, boundary correction across packets, in-packet reorder constraints, permutation validation, READY guard, API authz + end-to-end).
+- `uv run pytest apps/exams -q` — 61 passed (25 batch tests: dedup, divisibility rejection, provenance, blank-page preservation, idempotent re-run, failure marking, job append, boundary correction across packets, in-packet reorder constraints, permutation validation, READY guard, cancelled/failed batch resume on re-upload, API authz + end-to-end).
 - `uv run pytest -q` (full suite, `GRADELY_BROKER_CONTAINER=gradely-broker-test`) — see PR body / final report.
 - `manage.py spectacular --validate` + `pnpm api:types` — contracts regenerated; `scripts/check-api-drift.sh` run post-commit.
 - Frontend: `pnpm typecheck`, `pnpm lint`, `pnpm test` (27 passed), `pnpm build`.

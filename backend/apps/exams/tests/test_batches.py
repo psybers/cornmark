@@ -18,7 +18,7 @@ from apps.exams.models import (
     ExamTemplate,
     ScanBatch,
 )
-from apps.jobs.models import JobItem
+from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.lms.fixtures import EXAM_PDF_3PAGE
 from apps.lms.models import Assignment, LmsConnection
@@ -531,3 +531,60 @@ def test_split_uses_revision_pinned_at_upload(
     packets = list(ExamPacket.objects.filter(batch=batch).order_by("packet_index"))
     assert [p.page_map for p in packets] == [[0, 1, 2], [3, 4, 5]]
     assert batch.split_revision_id == pinned_revision
+
+
+@pytest.mark.django_db
+def test_api_reupload_resumes_cancelled_queued_batch(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    template: ExamTemplate,
+) -> None:
+    """A batch stranded QUEUED by job cancellation resumes on re-upload."""
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    upload = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
+    resp = client.post(_url(course, assignment), {"file": upload})
+    assert resp.status_code == 201
+    batch_id = resp.json()["id"]
+    job_id = resp.json()["job_id"]
+
+    # Simulate cancellation: job terminal, batch left QUEUED (the
+    # handler's JobAborted path), item never processed.
+    Job.objects.filter(pk=job_id).update(status=Job.Status.CANCELLED)
+    ScanBatch.objects.filter(pk=batch_id).update(status=BatchStatus.QUEUED)
+
+    # Re-upload identical bytes → dedup hit (200), but a fresh job item
+    # is enqueued so the batch can resume.
+    upload2 = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
+    resp2 = client.post(_url(course, assignment), {"file": upload2})
+    assert resp2.status_code == 200
+    body = resp2.json()
+    assert body["id"] == batch_id
+    assert body["job_id"] != job_id
+    item = JobItem.objects.get(job_id=body["job_id"], key=str(batch_id))
+    assert item.status == JobItem.Status.PENDING
+
+
+@pytest.mark.django_db
+def test_api_reupload_does_not_duplicate_item_on_active_job(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    template: ExamTemplate,
+) -> None:
+    """Re-upload while the split job is still active must not error or
+    duplicate the batch's job item."""
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    for _ in range(2):
+        upload = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
+        resp = client.post(_url(course, assignment), {"file": upload})
+        assert resp.status_code in (200, 201)
+    batch = ScanBatch.objects.get()
+    job_id = resp.json()["job_id"]
+    assert JobItem.objects.filter(job_id=job_id, key=str(batch.pk)).count() == 1
