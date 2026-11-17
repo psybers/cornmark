@@ -1,0 +1,505 @@
+"""P03-05 queued local OCR and explainable roster suggestions."""
+
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from django.test import Client
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+from apps.exams import ocr, services
+from apps.exams.models import ExamPacket, PacketStatus
+from apps.jobs.models import Job, JobItem
+from apps.jobs.services import create_job
+from apps.lms.fixtures import EXAM_PDF_3PAGE
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+)
+from apps.lms.pdf_fixtures import PdfPage, build_pdf
+
+SCAN_6PAGE = build_pdf([PdfPage(f"Scan p{i}", (f"packet page {i}",)) for i in range(6)])
+
+ID_REGION = {"kind": "id", "page": 0, "rect": [0.1, 0.2, 0.5, 0.06]}
+NAME_REGION = {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}
+
+
+@pytest.fixture
+def private_root(tmp_path: Any, settings: Any) -> Any:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner3@example.com", password="pw")
+
+
+@pytest.fixture
+def connection(db: None, owner: User) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://fake.example.com",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+
+@pytest.fixture
+def course(db: None, connection: LmsConnection) -> Course:
+    return Course.objects.create(
+        name="Bio 101",
+        lms_connection=connection,
+        external_course_id="c1",
+        last_roster_sync_at=timezone.now(),
+    )
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-a1",
+        name="Exam 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor3@example.com", password="pw")
+
+
+@pytest.fixture
+def template(private_root: Any, assignment: Assignment, instructor: User) -> Any:
+    tpl = services.create_template(
+        assignment=assignment, actor=instructor, pdf_bytes=EXAM_PDF_3PAGE
+    )
+    services.create_revision(
+        template=tpl,
+        actor=instructor,
+        regions=[NAME_REGION, ID_REGION],
+    )
+    tpl.refresh_from_db()
+    return tpl
+
+
+@pytest.fixture
+def packets(private_root: Any, template: Any, instructor: User) -> list[ExamPacket]:
+    batch, _ = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_6PAGE)
+    job, _ = create_job(
+        kind=services.KIND_BATCH_SPLIT, actor=None, course=template.assignment.course
+    )
+    item = JobItem.objects.get(job=job, key=str(batch.pk))
+    services.split_scan_batch(item, job)
+    return list(ExamPacket.objects.filter(batch=batch).order_by("packet_index"))
+
+
+@pytest.fixture
+def student_a(connection: LmsConnection, course: Course) -> Student:
+    st = Student.objects.create(
+        connection=connection,
+        provider_user_id="u-a",
+        name="Alice A",
+        sis_user_id="00123",
+    )
+    Enrollment.objects.create(course=course, student=st)
+    return st
+
+
+@pytest.fixture
+def student_b(connection: LmsConnection, course: Course) -> Student:
+    st = Student.objects.create(
+        connection=connection,
+        provider_user_id="u-b",
+        name="Bob B",
+        sis_user_id="00456",
+    )
+    Enrollment.objects.create(course=course, student=st)
+    return st
+
+
+def _stub_ocr(monkeypatch: pytest.MonkeyPatch, texts: list[str]) -> None:
+    """Stub the engine boundary: one result per crop PNG, in order."""
+
+    def fake_recognize(pngs: list[bytes]) -> list[dict[str, Any]]:
+        assert len(pngs) == len(texts)
+        return [{"text": t, "confidence": 0.9, "lines": []} for t in texts]
+
+    monkeypatch.setattr(ocr, "recognize_crops", fake_recognize)
+    monkeypatch.setattr(ocr, "engine_version", lambda: "stub-1.0")
+
+
+def _run_ocr(packet: ExamPacket) -> JobItem:
+    job, _ = create_job(kind=services.KIND_OCR_MATCH, actor=None, course=packet.assignment.course)
+    item = JobItem.objects.get(job=job, key=str(packet.pk))
+    services.ocr_match_packet(item, job)
+    item.refresh_from_db()
+    return item
+
+
+def _enrollment(student: Student, course: Course) -> Enrollment:
+    return Enrollment.objects.get(course=course, student=student)
+
+
+# --- suggestion rules ------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_unique_id_match_suggests_with_leading_zeros(
+    packets: list[ExamPacket],
+    student_a: Student,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
+    _run_ocr(packet)
+
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggestion["basis"] == "id"
+    assert packet.suggested_enrollment_id == _enrollment(student_a, course).pk
+    # Leading zeros survived normalization end-to-end.
+    id_read = packet.identity_reads.get(kind="id")
+    assert id_read.normalized_text == "00123"
+    assert id_read.raw_text == "00123"
+    assert id_read.crop_object_key.endswith(".png")
+    assert id_read.engine == ocr.ENGINE_NAME
+    assert id_read.engine_version == "stub-1.0"
+    assert id_read.template_revision_id == packet.template.current_revision_id
+
+
+@pytest.mark.django_db
+def test_id_does_not_match_without_leading_zeros(
+    packets: list[ExamPacket],
+    student_a: Student,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """``123`` must not match SIS ID ``00123`` — zeros are significant."""
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "123"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    # Falls back to the unique name match instead.
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggestion["basis"] == "name"
+
+
+@pytest.mark.django_db
+def test_duplicate_id_is_ambiguous(
+    packets: list[ExamPacket],
+    student_a: Student,
+    student_b: Student,
+    connection: LmsConnection,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    Student.objects.create(
+        connection=connection, provider_user_id="u-c", name="Cat C", sis_user_id="00123"
+    )
+    Enrollment.objects.create(course=course, student=Student.objects.get(provider_user_id="u-c"))
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "ambiguous"
+    assert packet.suggested_enrollment_id is None
+
+
+@pytest.mark.django_db
+def test_name_only_unique_match_is_weak_suggestion(
+    packets: list[ExamPacket], student_b: Student, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Bob B", "99999"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggestion["basis"] == "name"
+    assert "no institutional-id evidence" in packet.suggestion["reasons"][0].lower()
+
+
+@pytest.mark.django_db
+def test_conflicting_name_and_id_evidence_is_ambiguous(
+    packets: list[ExamPacket],
+    student_a: Student,
+    student_b: Student,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ID says Alice, name says Bob → unresolved, never auto-picked."""
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Bob B", "00123"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "ambiguous"
+    assert packet.suggested_enrollment_id is None
+
+
+@pytest.mark.django_db
+def test_unknown_student_is_unresolved(
+    packets: list[ExamPacket], student_a: Student, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Zed Z", "77777"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "unresolved"
+    assert packet.suggested_enrollment_id is None
+
+
+@pytest.mark.django_db
+def test_low_confidence_reads_are_not_evidence(
+    packets: list[ExamPacket], student_a: Student, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packet = packets[0]
+
+    def fake_recognize(pngs: list[bytes]) -> list[dict[str, Any]]:
+        return [
+            {"text": "Alice A", "confidence": 0.2, "lines": []},
+            {"text": "00123", "confidence": 0.2, "lines": []},
+        ]
+
+    monkeypatch.setattr(ocr, "recognize_crops", fake_recognize)
+    monkeypatch.setattr(ocr, "engine_version", lambda: "stub-1.0")
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "unresolved"
+    assert packet.suggestion["low_confidence_reads"] == 2
+    # Reads are still recorded for the instructor.
+    assert packet.identity_reads.count() == 2
+
+
+@pytest.mark.django_db
+def test_rerun_replaces_reads_idempotently(
+    packets: list[ExamPacket], student_a: Student, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
+    _run_ocr(packet)
+    _stub_ocr(monkeypatch, ["Alice A", "00456"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.identity_reads.count() == 2
+    assert packet.identity_reads.get(kind="id").normalized_text == "00456"
+
+
+@pytest.mark.django_db
+def test_confirmed_packet_is_skipped(
+    packets: list[ExamPacket],
+    student_b: Student,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    packet = packets[0]
+    enrollment = _enrollment(student_b, course)
+    packet.status = PacketStatus.CONFIRMED
+    packet.enrollment = enrollment
+    packet.save(update_fields=["status", "enrollment"])
+    called = False
+
+    def fake_recognize(pngs: list[bytes]) -> list[dict[str, Any]]:
+        nonlocal called
+        called = True
+        return [{"text": "x", "confidence": 0.9, "lines": []} for _ in pngs]
+
+    monkeypatch.setattr(ocr, "recognize_crops", fake_recognize)
+    # The confirmed packet is not in the resolver's pending set, so
+    # build its item directly — the handler must skip it anyway.
+    job = Job.objects.create(
+        kind=services.KIND_OCR_MATCH,
+        course=course,
+        dedup_key=f"ocr-test-{packet.pk}",
+    )
+    item = JobItem.objects.create(job=job, key=str(packet.pk))
+    services.ocr_match_packet(item, job)
+    packet.refresh_from_db()
+    assert not called
+    assert packet.identity_reads.count() == 0
+    assert packet.suggestion == {}
+
+
+@pytest.mark.django_db
+def test_ocr_failure_preserves_manual_path(
+    packets: list[ExamPacket],
+    student_a: Student,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    packet = packets[0]
+
+    def boom(pngs: list[bytes]) -> list[dict[str, Any]]:
+        raise ocr.OcrError("engine exploded")
+
+    monkeypatch.setattr(ocr, "recognize_crops", boom)
+    job, _ = create_job(kind=services.KIND_OCR_MATCH, actor=None, course=packet.assignment.course)
+    item = JobItem.objects.get(job=job, key=str(packet.pk))
+    with pytest.raises(ocr.OcrError):
+        services.ocr_match_packet(item, job)
+    # The worker marks the item FAILED; the direct call leaves it pending
+    # and writes nothing — prior state and the manual path are intact.
+    assert item.status == JobItem.Status.PENDING
+    packet.refresh_from_db()
+    assert packet.identity_reads.count() == 0
+    assert packet.suggestion == {}
+    # Manual confirm still works.
+    from apps.exams import matching
+
+    matching.confirm_packet(
+        packet=packet,
+        enrollment=_enrollment(student_a, course),
+        actor=None,
+    )
+    packet.refresh_from_db()
+    assert packet.status == PacketStatus.CONFIRMED
+
+
+@pytest.mark.django_db
+def test_enqueue_scopes_items_to_pending_candidates(
+    packets: list[ExamPacket], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stub_ocr(monkeypatch, ["Alice A", "00123"] * 2)
+    assignment = packets[0].assignment
+    job, created = services.enqueue_ocr(assignment, actor=None)
+    assert created
+    assert job.kind == services.KIND_OCR_MATCH
+    assert job.total_items == len(packets)
+    # Dedup: second enqueue returns the same active job.
+    job2, created2 = services.enqueue_ocr(assignment, actor=None)
+    assert not created2
+    assert job2.pk == job.pk
+
+
+@pytest.mark.django_db
+def test_ocr_kind_routes_to_heavy_queue() -> None:
+    from apps.jobs.registry import queue_for_kind
+
+    assert queue_for_kind(services.KIND_OCR_MATCH) == "heavy"
+    assert queue_for_kind(services.KIND_BATCH_SPLIT) == "sync"
+
+
+# --- API -------------------------------------------------------------------
+
+
+def _member(course: Course, user: User, role: str) -> None:
+    CourseMember.objects.create(course=course, user=user, role=role)
+
+
+def _client(user: User) -> Client:
+    client = Client()
+    client.force_login(user)
+    return client
+
+
+@pytest.mark.django_db
+def test_api_run_ocr_and_suggestion_endpoint(
+    private_root: Any,
+    packets: list[ExamPacket],
+    student_a: Student,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
+    client = _client(instructor)
+    base = f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+
+    resp = client.post(f"{base}/exam-ocr/")
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["kind"] == services.KIND_OCR_MATCH
+
+    # Run the job items for real (stub engine).
+    job = Job.objects.get(pk=resp.json()["id"])
+    for item in JobItem.objects.filter(job=job):
+        services.ocr_match_packet(item, job)
+
+    packet = packets[0]
+    resp = client.get(f"{base}/exam-packets/?suggestion=suggested")
+    assert resp.status_code == 200
+    results = resp.json()["results"]
+    assert any(r["id"] == packet.pk for r in results)
+    row = next(r for r in results if r["id"] == packet.pk)
+    assert row["suggested_student_name"] == "Alice A"
+    assert row["suggestion"]["status"] == "suggested"
+
+    resp = client.get(f"{base}/exam-packets/{packet.pk}/match-suggestion/")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["suggestion"]["status"] == "suggested"
+    assert len(body["reads"]) == 2
+    kinds = {r["kind"] for r in body["reads"]}
+    assert kinds == {"name", "id"}
+
+
+@pytest.mark.django_db
+def test_api_ocr_requires_instructor(
+    private_root: Any,
+    packets: list[ExamPacket],
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+) -> None:
+    ta = User.objects.create_user(email="ta3@example.com", password="pw")
+    _member(course, ta, CourseMember.Role.TA)
+    resp = _client(ta).post(f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}/exam-ocr/")
+    assert resp.status_code == 403
+
+
+@pytest.mark.django_db
+def test_api_suggestion_denies_other_course(
+    private_root: Any,
+    packets: list[ExamPacket],
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+) -> None:
+    other = User.objects.create_user(email="other3@example.com", password="pw")
+    _member(course, other, CourseMember.Role.INSTRUCTOR)
+    resp = _client(other).get(
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/exam-packets/{packets[0].pk}/match-suggestion/"
+    )
+    # `other` IS an instructor of this course → allowed; use a non-member instead.
+    assert resp.status_code == 200
+    outsider = User.objects.create_user(email="outsider3@example.com", password="pw")
+    resp = _client(outsider).get(
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/exam-packets/{packets[0].pk}/match-suggestion/"
+    )
+    assert resp.status_code == 404
+
+
+# --- real engine smoke -----------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_real_rapidocr_recognizes_printed_text() -> None:
+    """Smoke test against the real local engine (ADR 0019 evidence).
+
+    Deterministic unit tests stub the engine; this one proves the
+    sandboxed RapidOCR path actually returns text for a clean printed
+    crop. Not a handwriting-accuracy claim.
+    """
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", (500, 100), "white")
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.load_default(size=40)
+    draw.text((10, 20), "ID 0012345", fill="black", font=font)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    results = ocr.recognize_crops([buf.getvalue()])
+    assert len(results) == 1
+    text = results[0]["text"]
+    assert "0012345" in ocr.normalize_id(text)
+    assert results[0]["confidence"] is not None

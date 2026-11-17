@@ -5,11 +5,13 @@ from django.urls import path
 from apps.exams.api import (
     CropPreviewView,
     ExamMatchBulkView,
+    ExamOcrRunView,
     ExamPacketConfirmView,
     ExamPacketCropsView,
     ExamPacketExcludeView,
     ExamPacketFileView,
     ExamPacketListView,
+    ExamPacketSuggestionView,
     ExamTemplateDetailView,
     PacketPageOrderView,
     PacketPageRenderView,
@@ -78,6 +80,11 @@ urlpatterns = [
         name="exam-match-bulk",
     ),
     path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-ocr/",
+        ExamOcrRunView.as_view(),
+        name="exam-ocr-run",
+    ),
+    path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/confirm/",
         ExamPacketConfirmView.as_view(),
         name="exam-packet-confirm",
@@ -96,6 +103,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/crops/",
         ExamPacketCropsView.as_view(),
         name="exam-packet-crops",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/match-suggestion/",
+        ExamPacketSuggestionView.as_view(),
+        name="exam-packet-match-suggestion",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/pages/<int:page>/render/",
