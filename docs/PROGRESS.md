@@ -303,6 +303,7 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 - `manage.py spectacular --validate` + `pnpm api:types` — contracts regenerated; `scripts/check-api-drift.sh` diffs uncommitted artifacts (expected pre-commit), re-run post-commit.
 - Frontend: `pnpm typecheck`, `pnpm lint`, `pnpm test` (27 passed), `pnpm build`.
 - Backend: `ruff check`, `ruff format`, `mypy` (106 files), `manage.py check`, `makemigrations --check`.
+- Follow-up fix: added the `heavy-worker` Compose service (`celery -A config worker -Q heavy --concurrency=1`) so heavy-routed jobs are actually consumed; `docker compose config` validated, DEVELOPMENT.md worker docs updated.
 - Limitations: synthetic-fixture evidence only (ADR 0019) — real scanned/handwritten accuracy remains unverified and is an evaluation item for later gates; ID matching assumes the marked region contains `sis_user_id`/`login_id`-style identifiers.
 - Blockers: none. Next task: P03-06 per PLAN.md §6 (scan-quality review flow) or the next open issue.
 
