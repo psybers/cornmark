@@ -333,6 +333,17 @@ LMS_MAX_FILE_PAGES = _env_int("GRADELY_LMS_MAX_FILE_PAGES", 200)
 LMS_PDF_MAX_MEMORY_BYTES = _env_int("GRADELY_LMS_PDF_MAX_MEMORY_BYTES", 1024 * 1024 * 1024)
 LMS_PDF_TIMEOUT_SECONDS = _env_int("GRADELY_LMS_PDF_TIMEOUT_SECONDS", 60)
 
+# PDFium page rendering/crop extraction runs in a resource-limited
+# subprocess (apps/exams/render_sandbox) with the same dual enforcement
+# as PDF parsing: the parent polls the child's RSS against
+# EXAM_RENDER_MAX_MEMORY_BYTES and kills it past the limit, while the
+# child applies RLIMIT_CPU plus best-effort RLIMIT_AS/RLIMIT_DATA, and
+# the parent enforces EXAM_RENDER_TIMEOUT_SECONDS wall-clock. Rendered
+# output is additionally capped at 4 MP inside the sandbox
+# (apps/exams/render_core).
+EXAM_RENDER_MAX_MEMORY_BYTES = _env_int("GRADELY_EXAM_RENDER_MAX_MEMORY_BYTES", 1024 * 1024 * 1024)
+EXAM_RENDER_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_RENDER_TIMEOUT_SECONDS", 60)
+
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
 # enabled where live LMS writes are possible.

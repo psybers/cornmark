@@ -1,23 +1,40 @@
 """Server-side PDF page rendering and identity-crop extraction (P03-02).
 
-Uses pypdfium2 (PDFium, BSD-3) per ADR 0020. Rendering is bounded: a
-hard pixel cap keeps memory predictable. Rotation/alignment correction
-is applied around the page center before cropping so instructor-marked
-normalized regions stay valid.
+All pypdfium2/Pillow work runs in a resource-limited subprocess
+(``apps.exams.render_sandbox`` via ``apps.exams.render_core``) so CPU,
+memory, and wall-clock bounds apply to rasterization itself — PLAN.md
+§4 requires PDF processing under resource limits, and Celery prefork
+workers are daemonic (no ``multiprocessing`` children). The parent
+enforces ``EXAM_RENDER_TIMEOUT_SECONDS`` and polls the child's RSS
+against ``EXAM_RENDER_MAX_MEMORY_BYTES``; the child applies
+``RLIMIT_CPU`` plus best-effort ``RLIMIT_AS``/``RLIMIT_DATA`` (the same
+dual enforcement as ``apps.lms.pdf``, ADR 0018/0020).
+
+Rotation/alignment correction is applied around the page center before
+cropping so instructor-marked normalized regions stay valid.
 """
 
-import io
+import base64
+import json
+import subprocess
+import sys
+import time
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-import pypdfium2 as pdfium
-from PIL import Image
+from django.conf import settings
 
-# Bound rendered pixels so a huge MediaBox can't exhaust worker memory.
-MAX_RENDER_PIXELS = 4_000_000
+# ``python -m apps.exams.render_sandbox`` resolves ``apps`` from the
+# backend root regardless of the worker's cwd.
+_BACKEND_ROOT = Path(__file__).resolve().parents[2]
+# How often the parent samples the sandbox child's RSS.
+_RSS_POLL_SECONDS = 0.2
+
+# Backwards-compatible public constants; the authoritative caps live in
+# render_core inside the sandbox.
 DEFAULT_DPI = 150.0
 MAX_DPI = 300.0
-MIN_DPI = 36.0
 
 
 class RenderError(ValueError):
@@ -30,56 +47,101 @@ class PageSize:
     height_pt: float
 
 
+def _child_rss_bytes(pid: int) -> int | None:
+    try:
+        out = subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)], text=True, timeout=5)
+        return int(out.strip()) * 1024
+    except (subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _run_in_sandbox(payload: dict[str, Any]) -> dict[str, Any]:
+    """Run one render op in the rlimited child; return its result dict."""
+    timeout = settings.EXAM_RENDER_TIMEOUT_SECONDS
+    max_memory = settings.EXAM_RENDER_MAX_MEMORY_BYTES
+    cmd = [
+        sys.executable,
+        "-m",
+        "apps.exams.render_sandbox",
+        str(max_memory),
+        str(timeout),
+    ]
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd=_BACKEND_ROOT,
+    )
+    try:
+        try:
+            assert proc.stdin is not None
+            proc.stdin.write(json.dumps(payload).encode())
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass  # child died before reading; the exit status decides below
+        deadline = time.monotonic() + timeout
+        while proc.poll() is None:
+            if time.monotonic() >= deadline:
+                proc.kill()
+                proc.wait()
+                raise RenderError(f"PDF rendering exceeded the {timeout}-second limit.")
+            rss = _child_rss_bytes(proc.pid)
+            if rss is not None and rss > max_memory:
+                proc.kill()
+                proc.wait()
+                raise RenderError("PDF rendering exceeded the memory limit.")
+            time.sleep(_RSS_POLL_SECONDS)
+        stdout = proc.stdout.read() if proc.stdout is not None else b""
+        if proc.stderr is not None:
+            proc.stderr.read()
+        proc.wait()
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+    lines = [line for line in stdout.decode(errors="replace").splitlines() if line.strip()]
+    result: object = None
+    if lines:
+        try:
+            result = json.loads(lines[-1])
+        except ValueError:
+            result = None
+    if proc.returncode != 0 or not isinstance(result, dict):
+        raise RenderError("PDF could not be rendered.")
+    if not result.get("ok"):
+        raise RenderError(str(result.get("error") or "PDF could not be rendered."))
+    inner = result.get("result")
+    return inner if isinstance(inner, dict) else {}
+
+
+def _payload(pdf_bytes: bytes, **fields: Any) -> dict[str, Any]:
+    return {
+        "pdf_b64": base64.b64encode(pdf_bytes).decode("ascii"),
+        **fields,
+    }
+
+
 def page_sizes(pdf_bytes: bytes) -> list[PageSize]:
     """Return each page's MediaBox size in PDF points."""
-    pdf = pdfium.PdfDocument(pdf_bytes)
-    try:
-        sizes = []
-        for i in range(len(pdf)):
-            page = pdf[i]
-            w, h = page.get_size()
-            sizes.append(PageSize(width_pt=float(w), height_pt=float(h)))
-            page.close()
-        return sizes
-    finally:
-        pdf.close()
-
-
-def _clamped_dpi(dpi: float) -> float:
-    return min(max(dpi, MIN_DPI), MAX_DPI)
-
-
-def _scale_for(width_pt: float, height_pt: float, dpi: float) -> float:
-    scale = dpi / 72.0
-    px_w, px_h = width_pt * scale, height_pt * scale
-    if px_w * px_h > MAX_RENDER_PIXELS:
-        scale *= (MAX_RENDER_PIXELS / (px_w * px_h)) ** 0.5
-    return scale
-
-
-def _render_page(pdf_bytes: bytes, page_index: int, dpi: float) -> Image.Image:
-    pdf = pdfium.PdfDocument(pdf_bytes)
-    try:
-        if page_index < 0 or page_index >= len(pdf):
-            raise RenderError("Page index out of range.")
-        page = pdf[page_index]
-        try:
-            w_pt, h_pt = page.get_size()
-            scale = _scale_for(float(w_pt), float(h_pt), _clamped_dpi(dpi))
-            img: Image.Image = page.render(scale=scale).to_pil()
-            return img.convert("RGB")
-        finally:
-            page.close()
-    finally:
-        pdf.close()
+    result = _run_in_sandbox(_payload(pdf_bytes, op="sizes"))
+    sizes = result.get("sizes")
+    if not isinstance(sizes, list):
+        raise RenderError("PDF page geometry could not be determined.")
+    return [
+        PageSize(width_pt=float(s["width_pt"]), height_pt=float(s["height_pt"]))
+        for s in sizes
+        if isinstance(s, dict)
+    ]
 
 
 def render_page_png(pdf_bytes: bytes, page_index: int, *, dpi: float = DEFAULT_DPI) -> bytes:
     """Render one page to PNG bytes (0-based index)."""
-    img = _render_page(pdf_bytes, page_index, dpi)
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+    result = _run_in_sandbox(_payload(pdf_bytes, op="render", page=page_index, dpi=dpi))
+    png_b64 = result.get("png_b64")
+    if not isinstance(png_b64, str):
+        raise RenderError("PDF page could not be rendered.")
+    return base64.b64decode(png_b64)
 
 
 def extract_crops(
@@ -97,38 +159,28 @@ def extract_crops(
     around the page center before cropping. Returns ``(kind, png_bytes)``
     pairs in region order.
     """
-    targets = [r for r in regions if int(r.get("page", -1)) == page_index]
-    if not targets:
+    if not regions:
         return []
-    img = _render_page(pdf_bytes, page_index, dpi)
-    if rotation_degrees:
-        img = img.rotate(
-            -rotation_degrees,
-            resample=Image.Resampling.BICUBIC,
-            fillcolor=(255, 255, 255),
+    result = _run_in_sandbox(
+        _payload(
+            pdf_bytes,
+            op="crops",
+            page=page_index,
+            regions=regions,
+            rotation_degrees=rotation_degrees,
+            dpi=dpi,
         )
-    px_w, px_h = img.size
-    crops: list[tuple[str, bytes]] = []
-    for region in targets:
-        x, y, w, h = (float(v) for v in region["rect"])
-        box = (
-            max(0, int(x * px_w)),
-            max(0, int(y * px_h)),
-            min(px_w, int((x + w) * px_w)),
-            min(px_h, int((y + h) * px_h)),
-        )
-        if box[2] <= box[0] or box[3] <= box[1]:
-            raise RenderError("Region resolves to an empty crop.")
-        crop = img.crop(box)
-        buf = io.BytesIO()
-        crop.save(buf, format="PNG")
-        crops.append((str(region.get("kind", "region")), buf.getvalue()))
-    return crops
-
-
-def template_page_dimensions(pdf_bytes: bytes) -> list[dict[str, Any]]:
-    """Page dimensions in points for template storage/validation."""
+    )
+    crops = result.get("crops")
+    if not isinstance(crops, list):
+        raise RenderError("PDF crops could not be extracted.")
     return [
-        {"width_pt": round(s.width_pt, 2), "height_pt": round(s.height_pt, 2)}
-        for s in page_sizes(pdf_bytes)
+        (str(c.get("kind", "region")), base64.b64decode(str(c.get("png_b64", ""))))
+        for c in crops
+        if isinstance(c, dict) and c.get("png_b64")
     ]
+
+
+def template_page_dimensions(pdf_bytes: bytes) -> list[dict[str, float]]:
+    """Page dimensions in points for template storage/validation."""
+    return [{"width_pt": s.width_pt, "height_pt": s.height_pt} for s in page_sizes(pdf_bytes)]

@@ -49,12 +49,17 @@ and `extract_crops()` (normalized regions → PNG crops for scan
 preview and, later, the OCR pipeline). Pillow performs rotation
 (around page center, bounded to ±10°) and pixel cropping.
 
-Bounds: `MAX_RENDER_PIXELS` (4 MP) caps rendered output regardless of
-MediaBox size; DPI clamped to 36–300; page index bounds-checked.
-Rendering runs in the request/worker process — the page-count/byte
-limits from ADR 0018 already bound input size, and the pixel cap bounds
-output; a dedicated render sandbox remains available if profiling
-shows a need.
+Bounds: all PDFium/Pillow work runs in a resource-limited subprocess
+(``apps/exams/render_sandbox`` → ``apps.exams.render_core``), mirroring
+the ADR-0018 pattern: the parent enforces
+``EXAM_RENDER_TIMEOUT_SECONDS`` wall-clock and polls the child's RSS
+against ``EXAM_RENDER_MAX_MEMORY_BYTES`` (1 GiB default), while the
+child applies ``RLIMIT_CPU`` plus best-effort ``RLIMIT_AS``/
+``RLIMIT_DATA`` (enforced on Linux; RSS polling covers macOS). Inside
+the sandbox, `MAX_RENDER_PIXELS` (4 MP) caps rendered output regardless
+of MediaBox size and DPI is clamped to 36–300; page index is
+bounds-checked. Requests/responses cross the boundary as base64 JSON on
+stdin/stdout so no Django state or file handles are shared.
 
 ## Rationale
 
@@ -69,12 +74,14 @@ crop geometry deterministic across DPI choices.
 - Benefits: accurate rendering, no external services, deterministic
   crop provenance, bounded output memory.
 - Costs: native binary dependency (~large wheel) in backend images;
-  rendering is CPU-bound and synchronous — fine for preview endpoints
-  now, must move behind Celery for bulk scan processing (P03-05).
+  each render op pays ~0.3 s subprocess startup — fine for preview
+  endpoints; bulk scan rendering must run as Celery jobs (P03-05).
+  Subprocess isolation is per-op, so a batch of crops on one page
+  shares a single sandbox invocation.
 - Security: rendered pages and crops are private (served only through
   authenticated same-origin routes); crop PNGs are never logged.
 - Integrity: `page_dimensions` pins MediaBox geometry per revision so
   later reprocessing is reproducible.
-- Deferred: full render-time sandboxing (subprocess isolation) if bulk
-  rendering in P03-05 exceeds acceptable worker impact; Tesseract
-  remains the documented fallback engine, not a renderer.
+- Tesseract remains the documented fallback OCR engine, not a
+  renderer. P03-05 must route bulk crop extraction through the same
+  sandbox (and Celery) rather than bypassing these bounds.
