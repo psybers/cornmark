@@ -124,6 +124,14 @@ class Assignment(models.Model):
     name = models.CharField(max_length=255)
     points_possible = models.DecimalField(max_digits=8, decimal_places=2)
     published = models.BooleanField(default=True)
+    ingestion_mode = models.CharField(
+        max_length=32,
+        choices=(
+            ("canvas_submissions", _("Canvas submissions")),
+            ("uploaded_scans", _("Uploaded scans")),
+        ),
+        default="canvas_submissions",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -1,0 +1,414 @@
+"""P03-02 exam template tests: services, API authorization, render/crops."""
+
+import base64
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+from apps.exams import services
+from apps.exams.models import ExamTemplate, RegionKind, TemplateRevision
+from apps.exams.render import RenderError, extract_crops, render_page_png
+from apps.lms.fixtures import EXAM_PDF_3PAGE
+from apps.lms.models import Assignment, LmsConnection
+from apps.storage import default_store
+
+PDF_BYTES = EXAM_PDF_3PAGE
+BASE = "/api/v1/courses/{course}/assignments/{assignment}/exam-template"
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def connection(db: None, owner: User) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://fake.example.com",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+
+@pytest.fixture
+def course(db: None, connection: LmsConnection) -> Course:
+    return Course.objects.create(
+        name="Bio 101",
+        lms_connection=connection,
+        external_course_id="c1",
+        last_roster_sync_at=timezone.now(),
+    )
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-a1",
+        name="Exam 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def ta(db: None) -> User:
+    return User.objects.create_user(email="ta@example.com", password="pw")
+
+
+@pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="outsider@example.com", password="pw")
+
+
+@pytest.fixture
+def template(private_root: Path, assignment: Assignment, instructor: User) -> ExamTemplate:
+    return services.create_template(assignment=assignment, actor=instructor, pdf_bytes=PDF_BYTES)
+
+
+def _member(course: Course, user: User, role: str) -> None:
+    CourseMember.objects.create(course=course, user=user, role=role)
+
+
+def _url(course: Course, assignment: Assignment) -> str:
+    return BASE.format(course=course.pk, assignment=assignment.pk) + "/"
+
+
+def _rev_url(course: Course, assignment: Assignment, revision: int) -> str:
+    return _url(course, assignment) + f"revisions/{revision}/"
+
+
+def _upload(data: bytes = PDF_BYTES, name: str = "blank.pdf") -> SimpleUploadedFile:
+    return SimpleUploadedFile(name, data, content_type="application/pdf")
+
+
+# --- render unit tests -------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_render_page_png_returns_png() -> None:
+    png = render_page_png(PDF_BYTES, 0)
+    assert png.startswith(b"\x89PNG")
+
+
+@pytest.mark.django_db
+def test_render_page_out_of_range() -> None:
+    with pytest.raises(RenderError):
+        render_page_png(PDF_BYTES, 99)
+
+
+@pytest.mark.django_db
+def test_extract_crops_produces_kind_tagged_pngs() -> None:
+    regions = [
+        {"kind": RegionKind.NAME, "page": 0, "rect": [0.1, 0.1, 0.4, 0.05]},
+        {"kind": RegionKind.ID, "page": 1, "rect": [0.6, 0.2, 0.3, 0.04]},
+        {"kind": RegionKind.NAME, "page": 2, "rect": [0.1, 0.1, 0.4, 0.05]},
+    ]
+    crops = extract_crops(PDF_BYTES, page_index=1, regions=regions)
+    assert [kind for kind, _ in crops] == [RegionKind.ID]
+    assert crops[0][1].startswith(b"\x89PNG")
+
+
+@pytest.mark.django_db
+def test_extract_crops_rotation_applies() -> None:
+    regions = [{"kind": RegionKind.NAME, "page": 0, "rect": [0.4, 0.45, 0.2, 0.1]}]
+    rotated = extract_crops(PDF_BYTES, page_index=0, regions=regions, rotation_degrees=5.0)
+    assert rotated[0][1].startswith(b"\x89PNG")
+
+
+# --- service tests -----------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_create_template_requires_roster_sync(assignment: Assignment, instructor: User) -> None:
+    assignment.course.last_roster_sync_at = None
+    assignment.course.save(update_fields=["last_roster_sync_at"])
+    with pytest.raises(exceptions.ValidationError):
+        services.create_template(assignment=assignment, actor=instructor, pdf_bytes=PDF_BYTES)
+
+
+@pytest.mark.django_db
+def test_create_template_stores_metadata_and_switches_mode(
+    private_root: Path, assignment: Assignment, instructor: User
+) -> None:
+    tpl = services.create_template(assignment=assignment, actor=instructor, pdf_bytes=PDF_BYTES)
+    rev = tpl.current_revision
+    assert rev is not None
+    assert rev.revision == 1
+    assert rev.page_count == 3
+    assert len(rev.page_dimensions) == 3
+    assert rev.page_dimensions[0]["width_pt"] == pytest.approx(612.0)
+    assert rev.page_dimensions[0]["height_pt"] == pytest.approx(792.0)
+    assert len(rev.sha256) == 64
+    stored = default_store.open(rev.object_key).read()
+    assert stored == PDF_BYTES
+    assignment.refresh_from_db()
+    assert assignment.ingestion_mode == "uploaded_scans"
+
+
+@pytest.mark.django_db
+def test_create_template_rejects_non_pdf(assignment: Assignment, instructor: User) -> None:
+    with pytest.raises(services.TemplateError):
+        services.create_template(assignment=assignment, actor=instructor, pdf_bytes=b"not a pdf")
+
+
+@pytest.mark.django_db
+def test_create_template_rejects_second_template(
+    private_root: Path, template: ExamTemplate, assignment: Assignment, instructor: User
+) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        services.create_template(assignment=assignment, actor=instructor, pdf_bytes=PDF_BYTES)
+
+
+@pytest.mark.django_db
+def test_create_revision_bumps_and_preserves_previous(
+    template: ExamTemplate, instructor: User
+) -> None:
+    rev1 = template.current_revision
+    assert rev1 is not None
+    regions = [{"kind": RegionKind.NAME, "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}]
+    rev2 = services.create_revision(
+        template=template,
+        actor=instructor,
+        regions=regions,
+        settings={"rotation_degrees": 2.0},
+    )
+    assert rev2.revision == 2
+    assert rev2.regions == regions
+    assert rev2.settings == {"rotation_degrees": 2.0}
+    # carried forward
+    assert rev2.object_key == rev1.object_key
+    assert rev2.page_count == rev1.page_count
+    template.refresh_from_db()
+    assert template.current_revision_id == rev2.pk
+    rev1.refresh_from_db()
+    assert rev1.regions == []  # prior revision untouched
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "regions",
+    [
+        [{"kind": "bogus", "page": 0, "rect": [0.1, 0.1, 0.2, 0.1]}],
+        [{"kind": "name", "page": 9, "rect": [0.1, 0.1, 0.2, 0.1]}],
+        [{"kind": "name", "page": 0, "rect": [0.9, 0.1, 0.2, 0.1]}],
+        [{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.0, 0.1]}],
+        [{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.2]}],
+        [{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.2, 0.1]}] * 21,
+    ],
+)
+def test_create_revision_rejects_bad_regions(
+    template: ExamTemplate, instructor: User, regions: list[Any]
+) -> None:
+    with pytest.raises(services.TemplateError):
+        services.create_revision(template=template, actor=instructor, regions=regions)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("rotation", [11.0, -11.0, "abc"])
+def test_create_revision_rejects_bad_rotation(
+    template: ExamTemplate, instructor: User, rotation: Any
+) -> None:
+    with pytest.raises(services.TemplateError):
+        services.create_revision(
+            template=template, actor=instructor, settings={"rotation_degrees": rotation}
+        )
+
+
+@pytest.mark.django_db
+def test_create_revision_with_new_pdf_creates_new_object(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    from apps.lms.pdf_fixtures import PdfPage, build_pdf
+
+    new_pdf = build_pdf([PdfPage("New blank", ("v2",))])
+    rev1 = template.current_revision
+    assert rev1 is not None
+    rev1_key = rev1.object_key
+    rev2 = services.create_revision(template=template, actor=instructor, pdf_bytes=new_pdf)
+    assert rev2.revision == 2
+    assert rev2.page_count == 1
+    assert rev2.object_key != rev1_key
+    assert default_store.open(rev2.object_key).read() == new_pdf
+
+
+# --- API authorization tests -------------------------------------------
+
+
+@pytest.mark.django_db
+def test_api_requires_login(client: Client, course: Course, assignment: Assignment) -> None:
+    assert client.get(_url(course, assignment)).status_code in (401, 403)
+
+
+@pytest.mark.django_db
+def test_api_non_member_gets_404(
+    client: Client, outsider: User, course: Course, assignment: Assignment
+) -> None:
+    client.force_login(outsider)
+    assert client.get(_url(course, assignment)).status_code == 404
+
+
+@pytest.mark.django_db
+def test_api_ta_cannot_manage(
+    client: Client, ta: User, course: Course, assignment: Assignment
+) -> None:
+    _member(course, ta, CourseMember.Role.TA)
+    client.force_login(ta)
+    assert client.get(_url(course, assignment)).status_code == 403
+    assert client.post(_url(course, assignment), {"file": _upload()}).status_code == 403
+
+
+@pytest.mark.django_db
+def test_api_instructor_full_flow(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+
+    # GET before upload → 404
+    assert client.get(_url(course, assignment)).status_code == 404
+
+    # POST upload
+    resp = client.post(_url(course, assignment), {"file": _upload()})
+    assert resp.status_code == 201, resp.content
+    body = resp.json()
+    rev_id = body["current_revision"]["id"]
+    assert body["current_revision"]["page_count"] == 3
+
+    # GET returns template
+    resp = client.get(_url(course, assignment))
+    assert resp.status_code == 200
+    assert resp.json()["id"] == body["id"]
+
+    # PUT regions+settings → new revision
+    resp = client.put(
+        _rev_url(course, assignment, rev_id),
+        data={
+            "regions": [
+                {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]},
+                {"kind": "id", "page": 0, "rect": [0.1, 0.2, 0.5, 0.06]},
+            ],
+            "settings": {"rotation_degrees": 1.5},
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    rev2 = resp.json()
+    assert rev2["revision"] == 2
+    assert len(rev2["regions"]) == 2
+
+    # render page → PNG
+    resp = client.get(_rev_url(course, assignment, rev_id) + "pages/0/render/")
+    assert resp.status_code == 200
+    assert resp["Content-Type"] == "image/png"
+    assert resp.content.startswith(b"\x89PNG")
+
+    # preview crops with a "scan" PDF against rev2's regions
+    resp = client.post(
+        _rev_url(course, assignment, rev2["id"]) + "preview-crops/",
+        {"file": _upload(), "page": "0"},
+    )
+    assert resp.status_code == 200, resp.content
+    crops = resp.json()["crops"]
+    assert [c["kind"] for c in crops] == ["name", "id"]
+    assert crops[0]["image"].startswith("data:image/png;base64,")
+    assert base64.b64decode(crops[0]["image"].split(",", 1)[1]).startswith(b"\x89PNG")
+
+
+@pytest.mark.django_db
+def test_api_rejects_bad_upload(
+    client: Client,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    resp = client.post(_url(course, assignment), {"file": _upload(b"junk")})
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db
+def test_api_requires_roster_sync(
+    client: Client, instructor: User, course: Course, assignment: Assignment
+) -> None:
+    course.last_roster_sync_at = None
+    course.save(update_fields=["last_roster_sync_at"])
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    resp = client.post(_url(course, assignment), {"file": _upload()})
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db
+def test_api_cross_course_assignment_denied(
+    client: Client,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    connection: LmsConnection,
+) -> None:
+    other = Course.objects.create(
+        name="Other",
+        lms_connection=connection,
+        external_course_id="c2",
+        last_roster_sync_at=timezone.now(),
+    )
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    _member(other, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    # assignment belongs to `course`; hitting it under `other`'s URL → 404
+    url = BASE.format(course=other.pk, assignment=assignment.pk) + "/"
+    assert client.get(url).status_code == 404
+    assert client.post(url, {"file": _upload()}).status_code == 404
+
+
+@pytest.mark.django_db
+def test_revision_unique_constraint(template: ExamTemplate) -> None:
+    from django.db import IntegrityError, transaction
+
+    rev1 = template.current_revision
+    assert rev1 is not None
+    with pytest.raises(IntegrityError), transaction.atomic():
+        TemplateRevision.objects.create(
+            template=template,
+            revision=rev1.revision,
+            object_key="k",
+            sha256="x" * 64,
+            page_count=1,
+            page_dimensions=[],
+            regions=[],
+            settings={},
+        )
+
+
+@pytest.mark.django_db
+def test_ingestion_mode_field_choices(assignment: Assignment) -> None:
+    assert assignment.ingestion_mode == "canvas_submissions"
+    field = Assignment._meta.get_field("ingestion_mode")
+    choices = dict(field.choices or [])
+    assert set(choices) == {"canvas_submissions", "uploaded_scans"}

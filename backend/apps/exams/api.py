@@ -1,0 +1,255 @@
+"""Exam template API (P03-02).
+
+All endpoints are instructor-only: TAs grade confirmed submissions but
+do not manage exam ingestion (PLAN.md §3, AGENTS.md). Non-members get
+the same 404 as any unrelated user; members without the instructor role
+get 403.
+"""
+
+import base64
+import json
+from typing import Any, ClassVar, cast
+
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import exceptions, serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.courses import services as course_services
+from apps.courses.models import Course, CourseMember
+from apps.exams import services
+from apps.exams.models import ExamTemplate, TemplateRevision
+from apps.exams.render import RenderError, extract_crops, render_page_png
+from apps.lms.models import Assignment
+from apps.storage import default_store
+from config.exceptions import ConflictError
+
+
+def _course_assignment_instructor(
+    request: Request, course_id: str, assignment_id: int
+) -> tuple[Course, Assignment]:
+    try:
+        pk = int(course_id)
+    except ValueError:
+        raise Http404 from None
+    course = get_object_or_404(Course, pk=pk)
+    membership = course_services.membership_for(cast(User, request.user), course)
+    if membership is None:
+        raise Http404
+    if membership.role != CourseMember.Role.INSTRUCTOR:
+        raise exceptions.PermissionDenied("Only course instructors can manage exam templates.")
+    assignment = get_object_or_404(Assignment, pk=assignment_id, course=course)
+    return course, assignment
+
+
+def _template_for(assignment: Assignment) -> ExamTemplate:
+    template = services.template_for_assignment(assignment)
+    if template is None:
+        raise Http404
+    return template
+
+
+class RevisionSerializer(serializers.ModelSerializer[TemplateRevision]):
+    class Meta:
+        model = TemplateRevision
+        fields: ClassVar[list[str]] = [
+            "id",
+            "revision",
+            "page_count",
+            "page_dimensions",
+            "regions",
+            "settings",
+            "processing_version",
+            "created_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class ExamTemplateSerializer(serializers.ModelSerializer[ExamTemplate]):
+    current_revision = RevisionSerializer(read_only=True)
+    assignment_id = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = ExamTemplate
+        fields: ClassVar[list[str]] = [
+            "id",
+            "assignment_id",
+            "current_revision",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class RevisionUpdateSerializer(serializers.Serializer[Any]):
+    regions = serializers.ListField(child=serializers.DictField(), required=False)
+    settings = serializers.DictField(required=False)
+
+
+class ExamTemplateDetailView(APIView):
+    """GET current template; POST upload blank PDF (multipart ``file``)."""
+
+    serializer_class = ExamTemplateSerializer
+
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = services.template_for_assignment(assignment)
+        if template is None:
+            return Response({"detail": "No exam template configured."}, status=404)
+        return Response(ExamTemplateSerializer(template).data)
+
+    @extend_schema(
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {"file": {"type": "string", "format": "binary"}},
+                "required": ["file"],
+            }
+        },
+        responses={201: ExamTemplateSerializer},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise exceptions.ValidationError({"file": "A PDF file is required."})
+        data = upload.read()
+        template = services.create_template(
+            assignment=assignment, actor=request.user, pdf_bytes=data
+        )
+        return Response(ExamTemplateSerializer(template).data, status=status.HTTP_201_CREATED)
+
+
+class RevisionCreateView(APIView):
+    """PUT regions/settings → creates the next immutable revision.
+
+    Also accepts multipart ``file`` to replace the blank PDF in the same
+    revision bump.
+    """
+
+    @extend_schema(request=RevisionUpdateSerializer, responses={201: RevisionSerializer})
+    def put(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        revision_id: int,
+    ) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        if template.current_revision_id != revision_id:
+            raise ConflictError(
+                "Template changed since this revision was loaded; reload and retry."
+            )
+        payload = request.data
+        if request.content_type and "multipart" in request.content_type:
+            # Multipart fields arrive as strings; regions/settings are
+            # JSON-encoded by the client.
+            payload = dict(request.data)
+            for key in ("regions", "settings"):
+                raw = payload.get(key)
+                if isinstance(raw, str) and raw:
+                    try:
+                        payload[key] = json.loads(raw)
+                    except json.JSONDecodeError:
+                        raise exceptions.ValidationError({key: "Must be valid JSON."}) from None
+        serializer = RevisionUpdateSerializer(data=payload)
+        serializer.is_valid(raise_exception=True)
+        pdf_bytes = None
+        upload = request.FILES.get("file")
+        if upload is not None:
+            pdf_bytes = upload.read()
+        validated = cast(dict[str, Any], serializer.validated_data)
+        rev = services.create_revision(
+            template=template,
+            actor=request.user,
+            pdf_bytes=pdf_bytes,
+            regions=validated.get("regions"),
+            settings=validated.get("settings"),
+        )
+        return Response(RevisionSerializer(rev).data, status=status.HTTP_201_CREATED)
+
+
+class RevisionPageRenderView(APIView):
+    """Render one template page to PNG for the region-marking UI."""
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    @extend_schema(
+        parameters=[OpenApiParameter("page", int, OpenApiParameter.PATH)],
+        responses={200: OpenApiTypes.BINARY},
+    )
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, revision_id: int, page: int
+    ) -> HttpResponse:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        rev = get_object_or_404(TemplateRevision, pk=revision_id, template=template)
+        try:
+            data = default_store.open(rev.object_key).read()
+        except Exception:
+            raise Http404 from None
+        try:
+            png = render_page_png(data, page)
+        except RenderError:
+            raise Http404 from None
+        return HttpResponse(png, content_type="image/png")
+
+
+class CropPreviewView(APIView):
+    """POST a sample scan PDF (multipart ``file`` + ``page``) and return
+    the marked identity-region crops as base64 PNGs for preview."""
+
+    @extend_schema(
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {
+                    "file": {"type": "string", "format": "binary"},
+                    "page": {"type": "integer"},
+                },
+                "required": ["file"],
+            }
+        },
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def post(
+        self, request: Request, course_id: str, assignment_id: int, revision_id: int
+    ) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        rev = get_object_or_404(TemplateRevision, pk=revision_id, template=template)
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise exceptions.ValidationError({"file": "A scan PDF is required."})
+        try:
+            page = int(cast(dict[str, Any], request.data).get("page", "0"))
+        except (TypeError, ValueError):
+            raise exceptions.ValidationError({"page": "Must be an integer."}) from None
+        scan_bytes = upload.read()
+        settings_dict = rev.settings or {}
+        rotation = float(settings_dict.get("rotation_degrees", 0.0))
+        try:
+            crops = extract_crops(
+                scan_bytes,
+                page_index=page,
+                regions=rev.regions,
+                rotation_degrees=rotation,
+            )
+        except RenderError as exc:
+            raise exceptions.ValidationError({"detail": str(exc)}) from exc
+        return Response(
+            {
+                "crops": [
+                    {
+                        "kind": kind,
+                        "image": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
+                    }
+                    for kind, png in crops
+                ]
+            }
+        )

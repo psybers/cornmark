@@ -125,6 +125,9 @@ export function CourseDetailPage() {
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Status
                 </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Exam
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -137,6 +140,18 @@ export function CourseDetailPage() {
                       <span className="text-slate-700">Published</span>
                     ) : (
                       <span className="text-slate-500">Unpublished</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {canSync ? (
+                      <Link
+                        to={`/courses/${courseId}/assignments/${a.id}/exam-template`}
+                        className="text-sky-700 hover:underline"
+                      >
+                        Template
+                      </Link>
+                    ) : (
+                      <span className="text-slate-400">—</span>
                     )}
                   </td>
                 </tr>

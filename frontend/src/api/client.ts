@@ -75,7 +75,9 @@ export async function apiFetch<T>(path: string, init?: RequestInit, retried = fa
     ...init,
     headers: {
       Accept: "application/json",
-      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...(init?.body && !(init.body instanceof FormData)
+        ? { "Content-Type": "application/json" }
+        : {}),
       ...(token ? { "X-CSRFToken": token } : {}),
       ...init?.headers,
     },
@@ -223,4 +225,103 @@ export function syncConnectionMetadata(connectionId: string): Promise<Job> {
 
 export function listConnectionJobs(connectionId: string): Promise<CourseJobListResponse> {
   return apiFetch<CourseJobListResponse>(`/api/v1/lms/connections/${connectionId}/jobs/`);
+}
+
+// --- Exam templates (P03-02) -------------------------------------------
+
+export type ExamTemplate =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-template/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type ExamTemplateRevision = ExamTemplate["current_revision"];
+
+export type ExamRegion = {
+  kind: "name" | "id";
+  page: number;
+  rect: [number, number, number, number];
+};
+
+export type ExamTemplateSettings = { rotation_degrees?: number };
+
+export type CropPreviewResponse = {
+  crops: { kind: string; image: string }[];
+};
+
+function examBase(courseId: string, assignmentId: number): string {
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-template`;
+}
+
+export function getExamTemplate(
+  courseId: string,
+  assignmentId: number,
+): Promise<ExamTemplate> {
+  return apiFetch<ExamTemplate>(`${examBase(courseId, assignmentId)}/`);
+}
+
+export function uploadExamTemplate(
+  courseId: string,
+  assignmentId: number,
+  file: File,
+): Promise<ExamTemplate> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<ExamTemplate>(`${examBase(courseId, assignmentId)}/`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function updateExamTemplateRevision(
+  courseId: string,
+  assignmentId: number,
+  revisionId: number,
+  body: { regions?: ExamRegion[]; settings?: ExamTemplateSettings },
+): Promise<ExamTemplateRevision> {
+  return apiFetch<ExamTemplateRevision>(
+    `${examBase(courseId, assignmentId)}/revisions/${revisionId}/`,
+    { method: "PUT", body: JSON.stringify(body) },
+  );
+}
+
+/** Same-origin URL for the rendered template page (session cookie auth). */
+export function examTemplatePageImageUrl(
+  courseId: string,
+  assignmentId: number,
+  revisionId: number,
+  page: number,
+): string {
+  return `${examBase(courseId, assignmentId)}/revisions/${revisionId}/pages/${page}/render/`;
+}
+
+export function previewExamTemplateCrops(
+  courseId: string,
+  assignmentId: number,
+  revisionId: number,
+  file: File,
+  page: number,
+): Promise<CropPreviewResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("page", String(page));
+  return apiFetch<CropPreviewResponse>(
+    `${examBase(courseId, assignmentId)}/revisions/${revisionId}/preview-crops/`,
+    { method: "POST", body: form },
+  );
+}
+
+/** PUT a new template revision, optionally replacing the blank PDF. */
+export function updateExamTemplateRevisionForm(
+  courseId: string,
+  assignmentId: number,
+  revisionId: number,
+  body: { regions?: ExamRegion[]; settings?: ExamTemplateSettings },
+  file?: File | null,
+): Promise<ExamTemplateRevision> {
+  const form = new FormData();
+  if (body.regions) form.append("regions", JSON.stringify(body.regions));
+  if (body.settings) form.append("settings", JSON.stringify(body.settings));
+  if (file) form.append("file", file);
+  return apiFetch<ExamTemplateRevision>(
+    `${examBase(courseId, assignmentId)}/revisions/${revisionId}/`,
+    { method: "PUT", body: form },
+  );
 }
