@@ -898,6 +898,7 @@ export interface components {
             readonly job_id: number | null;
             readonly original_filename: string;
             readonly page_count: number;
+            readonly packet_size: number | null;
             /**
              * @description * `queued` - Queued
              *     * `processing` - Processing

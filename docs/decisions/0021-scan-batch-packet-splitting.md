@@ -66,7 +66,12 @@ splitting is scheduled.
 - `ScanBatch`: original upload (private object, sha256, page count,
   per-page dimensions, filename, status `queued → processing → ready /
   failed`, optional `Job` link). Unique `(template, sha256)` enforces
-  dedup; a duplicate upload returns the existing batch (HTTP 200).
+  dedup; a duplicate upload returns the existing batch (HTTP 200). The
+  template revision/page count is **pinned at upload**
+  (`packet_size` + `split_revision`) so a later template revision
+  cannot change packet size while a batch is queued; the split handler
+  uses the pinned size, falling back to the current revision only for
+  pre-pinning rows.
 - `ExamPacket`: derived private PDF per `(batch, packet_index)` with
   `page_map` (source page indices), `page_map_history` (append-only
   audit of every reorder), `page_order_version`, content-addressed
