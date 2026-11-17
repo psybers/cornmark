@@ -193,6 +193,19 @@ class SubmissionVersion(models.Model):
     source_type = models.CharField(
         max_length=20, choices=SourceType.choices, default=SourceType.CANVAS
     )
+    # Provenance for uploaded-exam attempts: the confirmed packet this
+    # version was created from (null for Canvas imports).
+    exam_packet = models.ForeignKey(
+        "exams.ExamPacket",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submission_versions",
+    )
+    # Set when an instructor override moves the packet to a different
+    # enrollment; the version row is preserved as history but no longer
+    # counts as the submission's active work.
+    superseded = models.BooleanField(default=False)
     provider_submission_id = models.CharField(max_length=255)
     submitted_at = models.DateTimeField(null=True, blank=True)
     score = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)

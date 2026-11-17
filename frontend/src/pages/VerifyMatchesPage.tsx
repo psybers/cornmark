@@ -1,0 +1,516 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link, useParams } from "react-router";
+
+import {
+  ApiError,
+  bulkExamMatch,
+  confirmExamPacket,
+  examPacketCrops,
+  examPacketFileUrl,
+  excludeExamPacket,
+  getCourse,
+  listExamPackets,
+  packetPageImageUrl,
+  searchRoster,
+  type ExamPacketMatch,
+  type IdentityCrop,
+  type RosterEnrollment,
+} from "../api/client";
+import { EmptyState, LoadingState } from "../components/states";
+
+const STATUS_FILTERS = [
+  { value: "", label: "All" },
+  { value: "candidate", label: "Unmatched" },
+  { value: "confirmed", label: "Confirmed" },
+  { value: "excluded", label: "Excluded" },
+] as const;
+
+export function VerifyMatchesPage() {
+  const { courseId, assignmentId } = useParams<{
+    courseId: string;
+    assignmentId: string;
+  }>();
+  const aid = Number(assignmentId);
+  const [isInstructor, setIsInstructor] = useState(false);
+  const [packets, setPackets] = useState<ExamPacketMatch[]>([]);
+  const [count, setCount] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [hasPrev, setHasPrev] = useState(false);
+  const [status, setStatus] = useState("");
+  const [q, setQ] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [bulkReason, setBulkReason] = useState("");
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkResult, setBulkResult] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!courseId || !aid) return;
+    setLoading(true);
+    try {
+      const res = await listExamPackets(courseId, aid, {
+        status: status || undefined,
+        q: q || undefined,
+        page,
+      });
+      setPackets(res.results);
+      setCount(res.count);
+      setHasNext(res.next !== null);
+      setHasPrev(res.previous !== null);
+      setError(null);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Failed to load packets.");
+    } finally {
+      setLoading(false);
+    }
+  }, [courseId, aid, status, q, page]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  useEffect(() => {
+    void Promise.resolve().then(async () => {
+      if (!courseId) return;
+      try {
+        const course = await getCourse(courseId);
+        setIsInstructor(course.role === "instructor");
+      } catch {
+        /* role stays false */
+      }
+    });
+  }, [courseId]);
+
+  const changeFilter = (nextStatus: string, nextQ: string) => {
+    setStatus(nextStatus);
+    setQ(nextQ);
+    setPage(1);
+  };
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link
+          to={`/courses/${courseId}`}
+          className="text-sm text-sky-700 hover:underline"
+        >
+          ← Assignments
+        </Link>
+        <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Review every exam packet across all batches. Confirm each packet
+          to a roster student or exclude it with a reason — unconfirmed
+          packets cannot be graded.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex gap-1" role="tablist" aria-label="Status filter">
+          {STATUS_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              role="tab"
+              aria-selected={status === f.value}
+              onClick={() => changeFilter(f.value, q)}
+              className={`rounded px-3 py-1 text-sm ${
+                status === f.value
+                  ? "bg-sky-600 text-white"
+                  : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          placeholder="Search confirmed student…"
+          value={q}
+          onChange={(e) => changeFilter(status, e.target.value)}
+          className="rounded border border-slate-300 px-2 py-1 text-sm"
+          aria-label="Search confirmed student"
+        />
+        <span className="text-sm text-slate-500">{count} packets</span>
+      </div>
+
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      {loading ? <LoadingState /> : null}
+      {!loading && packets.length === 0 && !error ? (
+        <EmptyState title="No packets" description="No packets match this filter." />
+      ) : null}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {packets.map((p) => (
+          <PacketCard
+            key={p.id}
+            courseId={courseId!}
+            aid={aid}
+            packet={p}
+            canEdit={isInstructor}
+            selected={selected.has(p.id)}
+            onToggleSelect={(id, on) =>
+              setSelected((prev) => {
+                const next = new Set(prev);
+                if (on) next.add(id);
+                else next.delete(id);
+                return next;
+              })
+            }
+            onChanged={() => {
+              setSelected(new Set());
+              void load();
+            }}
+          />
+        ))}
+      </div>
+
+      {selected.size > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+          <span>{selected.size} selected</span>
+          <input
+            type="text"
+            placeholder="Reason for excluding selected…"
+            value={bulkReason}
+            onChange={(e) => setBulkReason(e.target.value)}
+            className="rounded border border-slate-300 px-2 py-1"
+            aria-label="Bulk exclusion reason"
+          />
+          <button
+            type="button"
+            disabled={bulkBusy || !bulkReason.trim()}
+            onClick={() => {
+              void (async () => {
+                setBulkBusy(true);
+                setBulkResult(null);
+                try {
+                  const items = packets
+                    .filter((p) => selected.has(p.id))
+                    .map((p) => ({
+                      packet_id: p.id,
+                      action: "exclude" as const,
+                      reason: bulkReason.trim(),
+                      expected_match_version: p.match_version,
+                    }));
+                  const res = await bulkExamMatch(courseId!, aid, items);
+                  setBulkResult(
+                    `Applied ${res.applied}, failed ${res.failed}.`,
+                  );
+                  setSelected(new Set());
+                  setBulkReason("");
+                  await load();
+                } catch (e) {
+                  setBulkResult(
+                    e instanceof ApiError ? e.message : "Bulk action failed.",
+                  );
+                } finally {
+                  setBulkBusy(false);
+                }
+              })();
+            }}
+            className="rounded bg-slate-600 px-3 py-1 text-white disabled:opacity-50"
+          >
+            Exclude selected
+          </button>
+          {bulkResult ? <span className="text-slate-600">{bulkResult}</span> : null}
+        </div>
+      ) : null}
+
+      <div className="flex items-center gap-3 text-sm">
+        <button
+          type="button"
+          disabled={!hasPrev}
+          onClick={() => setPage((p) => Math.max(1, p - 1))}
+          className="rounded border px-3 py-1 disabled:opacity-40"
+        >
+          ← Prev
+        </button>
+        <span>Page {page}</span>
+        <button
+          type="button"
+          disabled={!hasNext}
+          onClick={() => setPage((p) => p + 1)}
+          className="rounded border px-3 py-1 disabled:opacity-40"
+        >
+          Next →
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PacketCard({
+  courseId,
+  aid,
+  packet,
+  canEdit,
+  selected,
+  onToggleSelect,
+  onChanged,
+}: {
+  courseId: string;
+  aid: number;
+  packet: ExamPacketMatch;
+  canEdit: boolean;
+  selected: boolean;
+  onToggleSelect: (id: number, on: boolean) => void;
+  onChanged: () => void;
+}) {
+  const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
+  const [showCrops, setShowCrops] = useState(false);
+  const [rosterQuery, setRosterQuery] = useState("");
+  const [rosterResults, setRosterResults] = useState<RosterEnrollment[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [excludeReason, setExcludeReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadCrops = async () => {
+    if (crops !== null) {
+      setShowCrops((v) => !v);
+      return;
+    }
+    try {
+      const res = await examPacketCrops(courseId, aid, packet.id);
+      setCrops(res.crops);
+      setShowCrops(true);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Failed to load crops.");
+    }
+  };
+
+  const search = async () => {
+    setSearching(true);
+    try {
+      const res = await searchRoster(courseId, rosterQuery);
+      setRosterResults(res.results.slice(0, 10));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Roster search failed.");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const confirm = async (enrollmentId: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await confirmExamPacket(
+        courseId,
+        aid,
+        packet.id,
+        enrollmentId,
+        packet.match_version,
+      );
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Confirm failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exclude = async () => {
+    if (!excludeReason.trim()) {
+      setError("A reason is required to exclude a packet.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await excludeExamPacket(
+        courseId,
+        aid,
+        packet.id,
+        excludeReason.trim(),
+        packet.match_version,
+      );
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Exclude failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const statusBadge =
+    packet.status === "confirmed"
+      ? "bg-emerald-100 text-emerald-800"
+      : packet.status === "excluded"
+        ? "bg-slate-200 text-slate-600"
+        : "bg-amber-100 text-amber-800";
+
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white p-3">
+      <header className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={(e) => onToggleSelect(packet.id, e.target.checked)}
+            aria-label={`Select packet ${packet.packet_index + 1}`}
+          />
+          <h2 className="font-medium">
+            Packet {packet.packet_index + 1}
+            <span className="ml-2 text-xs font-normal text-slate-500">
+              batch {packet.batch_id} · pages {packet.page_map.join(", ")}
+            </span>
+          </h2>
+        </div>
+        <span
+          className={`rounded px-2 py-0.5 text-xs font-medium ${statusBadge}`}
+        >
+          {packet.status}
+        </span>
+      </header>
+
+      {packet.status === "confirmed" && packet.student_name ? (
+        <p className="mt-1 text-sm">
+          <span className="text-slate-500">Matched to:</span>{" "}
+          <strong>{packet.student_name}</strong>
+          {canEdit ? (
+            <span className="ml-1 text-xs text-slate-500">(override below)</span>
+          ) : null}
+        </p>
+      ) : null}
+      {packet.status === "excluded" ? (
+        <p className="mt-1 text-sm text-slate-600">
+          Excluded: {packet.excluded_reason}
+        </p>
+      ) : null}
+
+      <div className="mt-2 flex flex-wrap gap-1">
+        {packet.page_map.slice(0, 4).map((_, i) => (
+          <img
+            key={i}
+            src={packetPageImageUrl(courseId, aid, packet.id, i)}
+            alt={`Packet ${packet.packet_index + 1} page ${i + 1}`}
+            className="h-20 rounded border border-slate-200"
+          />
+        ))}
+        {packet.page_map.length > 4 ? (
+          <span className="self-center text-xs text-slate-500">
+            +{packet.page_map.length - 4} more
+          </span>
+        ) : null}
+      </div>
+      <p className="mt-1 text-xs">
+        <a
+          href={examPacketFileUrl(courseId, aid, packet.id)}
+          target="_blank"
+          rel="noreferrer"
+          className="text-sky-700 hover:underline"
+        >
+          Full packet PDF ↗
+        </a>
+        {" · "}
+        <button
+          type="button"
+          onClick={() => void loadCrops()}
+          className="text-sky-700 hover:underline"
+        >
+          {showCrops ? "Hide" : "Show"} identity crops
+        </button>
+      </p>
+
+      {showCrops && crops ? (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {crops.length === 0 ? (
+            <p className="text-xs text-slate-500">
+              No identity regions on this template revision.
+            </p>
+          ) : (
+            crops.map((c, i) => (
+              <figure key={i} className="w-32">
+                <img
+                  src={`data:image/png;base64,${c.image}`}
+                  alt={`${c.kind} crop, page ${c.page + 1}`}
+                  className="w-full rounded border border-slate-200"
+                />
+                <figcaption className="text-xs text-slate-500">
+                  {c.kind} · p{c.page + 1}
+                </figcaption>
+              </figure>
+            ))
+          )}
+        </div>
+      ) : null}
+
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+
+      {canEdit ? (
+        <div className="mt-3 space-y-2 border-t border-slate-100 pt-2">
+          <div className="flex gap-2">
+            <input
+              type="search"
+              placeholder="Search roster…"
+              value={rosterQuery}
+              onChange={(e) => setRosterQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void search()}
+              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+              aria-label="Search roster"
+            />
+            <button
+              type="button"
+              onClick={() => void search()}
+              disabled={searching || !rosterQuery.trim()}
+              className="rounded bg-slate-200 px-3 py-1 text-sm disabled:opacity-50"
+            >
+              {searching ? "…" : "Search"}
+            </button>
+          </div>
+          {rosterResults.length > 0 ? (
+            <ul className="max-h-40 overflow-y-auto rounded border border-slate-200 text-sm">
+              {rosterResults.map((r) => (
+                <li key={r.id} className="flex items-center justify-between px-2 py-1">
+                  <span>
+                    {r.student_name}
+                    <span className="ml-1 text-xs text-slate-500">
+                      {r.provider_user_id}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void confirm(Number(r.id))}
+                    className="rounded bg-sky-600 px-2 py-0.5 text-xs text-white disabled:opacity-50"
+                  >
+                    {packet.status === "confirmed" ? "Override" : "Confirm"}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="flex gap-2">
+            <input
+              type="text"
+              placeholder="Exclusion reason…"
+              value={excludeReason}
+              onChange={(e) => setExcludeReason(e.target.value)}
+              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+              aria-label="Exclusion reason"
+            />
+            <button
+              type="button"
+              disabled={busy || !excludeReason.trim()}
+              onClick={() => void exclude()}
+              className="rounded bg-slate-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+            >
+              Exclude
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  );
+}

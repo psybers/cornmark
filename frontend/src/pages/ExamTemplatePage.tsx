@@ -90,7 +90,15 @@ export function ExamTemplatePage() {
         >
           ← Assignments
         </Link>
-        <h1 className="mt-2 text-2xl font-bold">Exam template</h1>
+        <div className="flex items-center justify-between">
+          <h1 className="mt-2 text-2xl font-bold">Exam template</h1>
+          <Link
+            to={`/courses/${courseId}/assignments/${aid}/verify-matches`}
+            className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
+          >
+            Verify matches →
+          </Link>
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           Configure the blank exam PDF, identity regions, and crop alignment
           for uploaded scans. Each save creates a new immutable revision.

@@ -396,9 +396,11 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
                 packet_index=packet_index,
                 defaults={
                     "template": template,
+                    "assignment": template.assignment,
                     "page_map": orders[packet_index],
                     "object_key": object_key,
                     "sha256": digest,
+                    "size_bytes": len(data),
                 },
             )
         ScanBatch.objects.filter(pk=batch.pk).update(status=BatchStatus.READY, error="")
@@ -485,10 +487,12 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
                     batch=batch,
                     packet_index=packet_index,
                     template=template,
+                    assignment=template.assignment,
                     page_map=order,
                     page_map_history=history,
                     object_key=object_key,
                     sha256=digest,
+                    size_bytes=len(data),
                 )
             else:
                 packet.page_map = order
@@ -496,6 +500,7 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
                 packet.page_order_version += 1
                 packet.object_key = object_key
                 packet.sha256 = digest
+                packet.size_bytes = len(data)
                 packet.save(
                     update_fields=[
                         "page_map",
@@ -503,6 +508,7 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
                         "page_order_version",
                         "object_key",
                         "sha256",
+                        "size_bytes",
                         "updated_at",
                     ]
                 )
