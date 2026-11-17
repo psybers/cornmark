@@ -60,6 +60,40 @@ must re-run the evaluation on real fixture scans and record results in
 `docs/PROGRESS.md`; the Phase 3 gate requires recording evaluation
 evidence without claiming guaranteed accuracy.
 
+## Follow-up evaluation on real scans (run 2026-11-17, macOS arm64)
+
+Method: 72 real scanned exam pages from one course exam (one packet
+per student; identity row near the top of page 1 — printed "Printed
+Name" line on the left half, "NUID" line on the right). Pages rendered
+at 3x via pypdfium2; fixed generous crops approximating instructor-
+marked identity regions; production engine path
+(`apps.exams.ocr_core`, `rapidocr_onnxruntime` 1.4.4 PP-OCRv4,
+onnxruntime CPU). Ground truth = roster institutional IDs with leading
+zeros preserved; handwritten names on paper frequently differ from
+official roster names. Private fixtures and per-page outputs are not
+committed; aggregate results only.
+
+| Engine | Exact 8-digit ID | Mean digit accuracy | Mean latency/scan (2 crops) |
+|---|---|---|---|
+| RapidOCR PP-OCRv4 | **28/72 (39%)** | **0.806** | ~0.35 s (max 0.41 s) |
+| Tesseract 5.5.4, PSM 6 | 0/72 | 0.239 | ~0.09 s |
+
+Name region: OCR produced text on all 72 scans; mean character
+accuracy vs roster names 0.553. Cursive handwriting is weakly
+recognized (often fragments/surnames only) and paper names differ
+from roster names, so name evidence remains supporting-only per the
+matching rules.
+
+**Implications:** an exact-ID suggestion will fire on roughly a third
+of real packets; the remainder correctly stay unresolved/ambiguous and
+rely on manual matching — consistent with the suggestion-only design.
+Engine confidence on misreads remains high (~0.7–0.97), confirming
+that confidence must never gate confirmation and that roster exact-
+match rules (not engine scores) decide suggestions. No engine change;
+Tesseract remains an inferior fallback. Evidence covers one exam
+form/course; additional fixture sets may be evaluated in later phases.
+Full record in `docs/PROGRESS.md` (P03-05).
+
 ## Decision
 
 Select **RapidOCR (`rapidocr_onnxruntime`, PP-OCRv4 models) as the
