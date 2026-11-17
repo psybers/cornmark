@@ -36,7 +36,8 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0016](0016-lms-credential-storage.md) | LMS token encryption, host validation, connection lifecycle | Accepted |
 | [0017](0017-job-dispatch-and-recovery.md) | Durable job tracking and recoverable dispatch | Accepted |
 | [0018](0018-pdf-validation-and-private-file-import.md) | PDF validation library, file limits, and private file import | Accepted |
+| [0019](0019-local-ocr-engine-and-match-evidence.md) | Local OCR engine (RapidOCR/PP-OCRv4) and match-evidence processing | Accepted |
 
 ## Pending decisions
 
-The open-decision register in [ARCHITECTURE.md](../../ARCHITECTURE.md) owns the outstanding questions, including dependency/tool selections, local OCR evaluation, numeric capacity, remote-export reconciliation/races, and deployment policies. Do not create accepted ADRs for those choices until resolved. Phase evidence belongs in `docs/PROGRESS.md` once created, not in an ADR status.
+The open-decision register in [ARCHITECTURE.md](../../ARCHITECTURE.md) owns the outstanding questions, including dependency/tool selections, numeric capacity, remote-export reconciliation/races, and deployment policies. Do not create accepted ADRs for those choices until resolved. Phase evidence belongs in `docs/PROGRESS.md` once created, not in an ADR status.

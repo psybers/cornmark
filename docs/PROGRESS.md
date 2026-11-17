@@ -279,4 +279,17 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 
 ### Not yet done / next
 
-- Phase 2 complete and gate-verified. Next: Phase 3 (exam templates, batch splitting, roster matching) per PLAN.md §6 — P03-01 (#21) resolves the exam-processing library choices flagged in ARCHITECTURE.md.
+- Phase 2 complete and gate-verified. P03-01 (#21) resolved the exam-processing choices (ADR 0019). Next: P03-02 (#22) exam mode, template revisions, and identity regions per PLAN.md §6.
+
+## Phase 3 — Exam templates, batch splitting, and roster matching (in progress)
+
+### Completed
+
+- **P03-01 (#21)** — Exam-processing choices resolved without changing phase gates: **ADR [0019](decisions/0019-local-ocr-engine-and-match-evidence.md)** selects RapidOCR (`rapidocr_onnxruntime` 1.4.4, PP-OCRv4 ONNX detection/classification/recognition, ~17 MB bundled models, Apache-2.0, CPU-only, no runtime downloads) as the local OCR engine behind the typed adapter, with Tesseract 5.5.4 kept as the documented evaluation baseline/fallback. Real evaluation run 2026-11-16 on 24 synthetic identity crops (printed + handwriting-approximating fonts, ±3° rotation, three scan-degradation levels): RapidOCR 24/24 exact institutional-ID extraction (~0.11 s/crop, per-line confidence) vs Tesseract PSM 6 22/24 (~0.05 s/crop); limitations recorded — synthetic crops bound printed/clean-scan performance only, handwriting accuracy unproven, P03-05 must re-evaluate on real fixture scans. The ADR also fixes the alignment (template-revision normalized rects → crop keys with engine-version provenance), normalization (raw + normalized text persisted; leading zeros never stripped; digit-string IDs exact-match, names supporting evidence only), and confidence approach (engine per-line confidence stored as evidence; roster-match confidence computed separately; engine confidence never auto-confirms). **Phase 3↔6 dependency confirmed with the user 2026-11-16:** Phase 3 implements/tests match-integrity mechanics; real grading/export integration evidence for post-grading correction lands in Phases 6/9; the Phase 3 gate and PLAN.md are unchanged. ARCHITECTURE.md's Local OCR open decision is marked resolved; external OCR, variable-length packets, and Canvas assignment creation remain out of scope.
+
+### Verified commands — P03-01 (run 2026-11-16, macOS)
+
+- OCR evaluation (scratch env `/tmp/ocr-eval`, Pillow 13.0.0 + rapidocr_onnxruntime 1.4.4 + system Tesseract 5.5.4): `python gen_crops.py` → 24 crops + manifest; `python run_eval.py` → per-engine raw outputs, exact-ID and character-accuracy scores, latencies (results summarized in ADR 0019; scripts are throwaway evaluation tooling, not project code).
+- `git diff` review — documentation/ADR-only change; no code, contract, or migration changes, so backend/frontend suites were not re-run for this task (last full green run: P02-GATE, 274 passed).
+- Unrun checks: real scanned-exam OCR accuracy — no real exam fixtures exist yet (P03 fixtures are Phase 3 scope); live Canvas — unchanged, no credentials.
+- Blockers: none. Next task: P03-02 (#22) exam mode, template revisions, identity regions.
