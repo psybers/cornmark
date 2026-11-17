@@ -80,8 +80,9 @@ safe.
 - UI: dedicated Verify Matches page — all candidates across batches,
   status filters, student-name search, per-packet roster search +
   confirm/override, exclusion with reason, packet page thumbnails, full
-  PDF preview, identity crops, and bulk exclude of an explicitly
-  selected set.
+  PDF preview, identity crops, and bulk confirm/exclude of an
+  explicitly selected set — bulk confirm requires a per-packet roster
+  assignment in a review panel before the exact set is submitted.
 
 ## Consequences
 
@@ -98,9 +99,11 @@ safe.
 - OCR (P03-05) will write *suggestions* onto candidates; confirmation
   semantics are unchanged — a suggestion never confirms without an
   instructor action.
-- Bulk confirm of OCR suggestions is deferred to P03-05 where the
-  suggestion set exists; P03-04 ships bulk exclude plus the bulk
-  endpoint contract.
+- Manual bulk confirmation ships in P03-04: the UI collects a
+  per-packet enrollment for the selected set and submits confirm items
+  with revision checks through `exam-match-bulk`. Only bulk
+  confirmation *of OCR suggestions* is deferred to P03-05, where the
+  suggestion set exists.
 
 ## Verification
 
