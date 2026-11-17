@@ -29,11 +29,13 @@ from apps.exams.models import (
     BatchStatus,
     ExamPacket,
     ExamTemplate,
+    IdentityRead,
     PacketStatus,
     ScanBatch,
     TemplateRevision,
 )
 from apps.exams.render import RenderError, extract_crops, render_page_png
+from apps.jobs.api import JobSerializer
 from apps.lms.models import Assignment, Enrollment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
@@ -594,6 +596,15 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
         source="enrollment.student.name", read_only=True, default=None
     )
     enrollment_id = serializers.IntegerField(read_only=True, allow_null=True)
+    suggested_enrollment_id = serializers.IntegerField(read_only=True, allow_null=True)
+    suggested_student_name = serializers.CharField(
+        source="suggested_enrollment.student.name",
+        read_only=True,
+        default=None,
+    )
+    # The OCR suggestion evidence blob (status/basis/reasons/engine
+    # provenance) computed by P03-05; empty until a run completes.
+    suggestion = serializers.JSONField(read_only=True)
 
     class Meta:
         model = ExamPacket
@@ -605,6 +616,9 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
             "status",
             "enrollment_id",
             "student_name",
+            "suggested_enrollment_id",
+            "suggested_student_name",
+            "suggestion",
             "confirmed_at",
             "excluded_reason",
             "match_version",
@@ -665,6 +679,11 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
         q = (self.request.query_params.get("q") or "").strip()
         if q:
             qs = qs.filter(enrollment__student__name__icontains=q)
+        suggestion = self.request.query_params.get("suggestion")
+        if suggestion in ("suggested", "ambiguous", "unresolved"):
+            qs = qs.filter(suggestion__status=suggestion)
+        elif suggestion == "pending":
+            qs = qs.exclude(suggestion__has_key="status")
         return qs
 
 
@@ -808,3 +827,57 @@ class ExamPacketCropsView(APIView):
         except RenderError as exc:
             raise exceptions.ValidationError({"detail": str(exc)}) from exc
         return Response({"crops": crops})
+
+
+class ExamOcrRunView(APIView):
+    """POST queue local OCR for the assignment's pending candidate packets.
+
+    One course-scoped job (deduped like batch splits) with one item per
+    candidate packet lacking reads for the current template revision.
+    Returns 201 for a new job, 200 when an active job already covers the
+    course.
+    """
+
+    @extend_schema(request=None, responses={201: JobSerializer, 200: JobSerializer})
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        job, created = services.enqueue_ocr(assignment, actor=request.user)
+        return Response(
+            JobSerializer(job, context={"request": request}).data,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
+
+
+class IdentityReadSerializer(serializers.ModelSerializer[IdentityRead]):
+    class Meta:
+        model = IdentityRead
+        fields: ClassVar[list[str]] = [
+            "id",
+            "ordinal",
+            "kind",
+            "page",
+            "region",
+            "raw_text",
+            "normalized_text",
+            "confidence",
+            "engine",
+            "engine_version",
+            "error",
+            "created_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class ExamPacketSuggestionView(APIView):
+    """GET the packet's OCR reads and roster-suggestion evidence."""
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request: Request, course_id: str, assignment_id: int, packet_id: int) -> Response:
+        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        return Response(
+            {
+                "suggestion": packet.suggestion or {},
+                "suggested_enrollment_id": packet.suggested_enrollment_id,
+                "reads": IdentityReadSerializer(packet.identity_reads.all(), many=True).data,
+            }
+        )

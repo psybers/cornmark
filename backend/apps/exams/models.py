@@ -230,6 +230,19 @@ class ExamPacket(models.Model):
     excluded_at = models.DateTimeField(null=True, blank=True)
     match_version = models.PositiveIntegerField(default=1)
     match_history = models.JSONField(default=list)
+    # OCR roster suggestion (P03-05): evidence only — a suggestion never
+    # confirms a packet. ``suggested_enrollment`` is set only for a
+    # unique, non-conflicting match; ``suggestion`` records the status
+    # (suggested/ambiguous/unresolved), basis, reasons, and engine
+    # provenance for the Verify Matches UI.
+    suggested_enrollment = models.ForeignKey(
+        "lms.Enrollment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    suggestion = models.JSONField(default=dict)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -249,3 +262,46 @@ class ExamPacket(models.Model):
 
     def __str__(self) -> str:
         return f"Packet {self.batch_id}/{self.packet_index}"
+
+
+class IdentityRead(models.Model):
+    """One OCR result for a single identity-region crop on a packet.
+
+    Rows are replaced wholesale on each OCR run for the packet (the
+    handler deletes prior reads inside its transaction), so a packet's
+    reads always describe one engine/settings/template-revision
+    combination. ``crop_object_key`` points at the private PNG the
+    engine consumed; ``raw_text`` is the engine output verbatim and
+    ``normalized_text`` the comparison form (whitespace removed,
+    case-folded; leading zeros preserved). ``confidence`` is the
+    engine's mean per-line recognition score — evidence for the
+    instructor, never an auto-confirm signal. ``error`` records a
+    per-crop failure without failing the whole packet.
+    """
+
+    packet = models.ForeignKey(ExamPacket, on_delete=models.CASCADE, related_name="identity_reads")
+    ordinal = models.PositiveIntegerField()
+    region = models.JSONField(default=dict)
+    kind = models.CharField(max_length=16)
+    page = models.PositiveIntegerField()
+    crop_object_key = models.CharField(max_length=512, blank=True)
+    template_revision = models.ForeignKey(
+        TemplateRevision,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    raw_text = models.TextField(blank=True)
+    normalized_text = models.CharField(max_length=500, blank=True)
+    confidence = models.FloatField(null=True, blank=True)
+    engine = models.CharField(max_length=64, blank=True)
+    engine_version = models.CharField(max_length=128, blank=True)
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("ordinal", "id")
+
+    def __str__(self) -> str:
+        return f"IdentityRead {self.pk} ({self.kind} p{self.page})"

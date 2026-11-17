@@ -14,19 +14,22 @@ from django.db.models import F
 from django.utils import timezone
 from rest_framework import exceptions
 
+from apps.exams import matching, ocr
 from apps.exams.models import (
     BatchStatus,
     ExamPacket,
     ExamTemplate,
+    IdentityRead,
+    PacketStatus,
     RegionKind,
     ScanBatch,
     TemplateRevision,
 )
-from apps.exams.render import extract_packet_pdfs, template_page_dimensions
+from apps.exams.render import extract_crops, extract_packet_pdfs, template_page_dimensions
 from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.jobs.tasks import JobAborted
-from apps.lms.models import Assignment
+from apps.lms.models import Assignment, Enrollment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
 from config.exceptions import ConflictError
@@ -291,14 +294,14 @@ def _batch_split_item_keys(course: Any, lms_connection: Any) -> list[str]:
     ]
 
 
-def _ensure_batch_item(job: Job, batch: ScanBatch) -> None:
-    """Append a JobItem for ``batch`` if the job does not already cover it.
+def _ensure_keyed_item(job: Job, key: str) -> None:
+    """Append a JobItem for ``key`` if the job does not already cover it.
 
-    The item-key resolver only returns QUEUED batches, so a FAILED batch
-    retried by re-upload needs an explicit item — otherwise a fresh job
-    would resolve zero items for it and the batch would stay failed.
-    ``total_items`` is incremented in the same transaction so the jobs
-    API's progress totals stay consistent with the actual item count.
+    Item-key resolvers only return currently-pending units, so a FAILED
+    or newly-appeared unit retried by re-upload needs an explicit item —
+    otherwise a fresh job would resolve zero items for it. ``total_items``
+    is incremented in the same transaction so the jobs API's progress
+    totals stay consistent with the actual item count.
     """
     max_pos = (
         JobItem.objects.filter(job=job)
@@ -308,11 +311,16 @@ def _ensure_batch_item(job: Job, batch: ScanBatch) -> None:
     )
     _item, created = JobItem.objects.get_or_create(
         job=job,
-        key=str(batch.pk),
+        key=key,
         defaults={"position": (max_pos or 0) + 1},
     )
     if created:
         Job.objects.filter(pk=job.pk).update(total_items=F("total_items") + 1)
+
+
+def _ensure_batch_item(job: Job, batch: ScanBatch) -> None:
+    """Ensure the job covers ``batch`` (see ``_ensure_keyed_item``)."""
+    _ensure_keyed_item(job, str(batch.pk))
 
 
 def enqueue_batch_split(batch: ScanBatch, *, actor: Any) -> Job:
@@ -576,3 +584,175 @@ def reorder_packet_pages(*, packet: ExamPacket, actor: Any, new_page_map: Any) -
 from apps.jobs.registry import register_job_kind  # noqa: E402
 
 register_job_kind(KIND_BATCH_SPLIT, split_scan_batch, item_keys=_batch_split_item_keys)
+
+
+# --- OCR match suggestions (P03-05) ---------------------------------------
+
+KIND_OCR_MATCH = "exams.ocr_match"
+
+
+def _crop_object_key(course_id: int, assignment_id: int, packet_id: int, digest: str) -> str:
+    return f"identity-crops/{course_id}/{assignment_id}/{packet_id}/{digest[:32]}.png"
+
+
+def _packets_needing_ocr(course: Any, *, assignment: Assignment | None = None) -> list[int]:
+    """Candidate packet IDs lacking IdentityReads for the current revision.
+
+    Reads record the template revision they were produced under, so a
+    template change makes prior reads stale and the packet pending again.
+    """
+    qs = ExamPacket.objects.filter(
+        assignment__course=course, status=PacketStatus.CANDIDATE
+    ).select_related("template__current_revision")
+    if assignment is not None:
+        qs = qs.filter(assignment=assignment)
+    pending: list[int] = []
+    for packet in qs:
+        revision_id = packet.template.current_revision_id
+        if revision_id is None:
+            continue
+        if not packet.identity_reads.filter(template_revision_id=revision_id).exists():
+            pending.append(packet.pk)
+    return pending
+
+
+def _ocr_item_keys(course: Any, lms_connection: Any) -> list[str]:
+    """One job item per candidate packet needing OCR in the course."""
+    if course is None:
+        return []
+    return [str(pk) for pk in _packets_needing_ocr(course)]
+
+
+def enqueue_ocr(assignment: Assignment, *, actor: Any) -> tuple[Job, bool]:
+    """Ensure an OCR job covers this assignment's pending candidate packets.
+
+    ``create_job`` dedups on kind+course (one active OCR job per course,
+    same pattern as batch splits); ``_ensure_keyed_item`` guarantees the
+    requested assignment's pending packets have items even when they
+    postdate an already-active job's resolver run. Returns ``(job,
+    created)``.
+    """
+    course = assignment.course
+    for _attempt in range(2):
+        with transaction.atomic():
+            job, created = create_job(kind=KIND_OCR_MATCH, actor=actor, course=course)
+            locked = Job.objects.select_for_update().get(pk=job.pk)
+            if locked.status in Job.ACTIVE_STATUSES:
+                for packet_id in _packets_needing_ocr(course, assignment=assignment):
+                    _ensure_keyed_item(locked, str(packet_id))
+                return locked, created
+    return job, created
+
+
+def _extract_packet_crops(
+    *, packet: ExamPacket, revision: TemplateRevision
+) -> list[dict[str, Any]]:
+    """Cut every marked identity region from the packet's pages.
+
+    Returns crop descriptors in stable order; the packet PDF's page
+    ``i`` corresponds to template page ``i`` (same convention as the
+    crops preview endpoint).
+    """
+    pdf_bytes = default_store.open(packet.object_key).read()
+    rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
+    regions = revision.regions or []
+    crops: list[dict[str, Any]] = []
+    for page_index in range(len(packet.page_map)):
+        page_regions = [r for r in regions if int(r.get("page", -1)) == page_index]
+        if not page_regions:
+            continue
+        pairs = extract_crops(
+            pdf_bytes,
+            page_index=page_index,
+            regions=page_regions,
+            rotation_degrees=rotation,
+        )
+        for region, (kind, png) in zip(page_regions, pairs, strict=True):
+            crops.append(
+                {
+                    "ordinal": len(crops),
+                    "region": region,
+                    "kind": kind,
+                    "page": page_index,
+                    "png": png,
+                }
+            )
+    return crops
+
+
+def ocr_match_packet(item: JobItem, job: Job) -> None:
+    """OCR one candidate packet's identity crops and store the suggestion.
+
+    Idempotent: reads are replaced wholesale inside the final
+    transaction, so a redelivered item recomputes the same evidence.
+    Confirmed/excluded packets are skipped — suggestions are only for
+    unresolved candidates. OCR failure raises (item FAILED) and leaves
+    prior reads and the manual matching path untouched.
+    """
+    try:
+        packet_id = int(item.key)
+    except (TypeError, ValueError):
+        raise TemplateError("Unrecognized OCR item key.") from None
+    packet = (
+        ExamPacket.objects.select_related("template__current_revision", "assignment__course")
+        .filter(pk=packet_id)
+        .first()
+    )
+    if packet is None or packet.status != PacketStatus.CANDIDATE:
+        return
+    revision = packet.template.current_revision
+    if revision is None:
+        raise TemplateError("Template has no current revision.")
+    crops = _extract_packet_crops(packet=packet, revision=revision)
+    _ensure_not_cancelled(job)
+
+    # Store crop PNGs and run the engine outside the DB transaction;
+    # object puts are content-addressed and idempotent.
+    course_id = packet.assignment.course_id
+    assignment_id = packet.assignment_id
+    stored: list[tuple[dict[str, Any], str, bytes]] = []
+    for crop in crops:
+        digest = hashlib.sha256(crop["png"]).hexdigest()
+        object_key = _crop_object_key(course_id, assignment_id, packet.pk, digest)
+        default_store.put(object_key, crop["png"])
+        stored.append((crop, object_key, crop["png"]))
+    results = ocr.recognize_crops([png for _c, _k, png in stored])
+    version = ocr.engine_version()
+    _ensure_not_cancelled(job)
+
+    with transaction.atomic():
+        packet = ExamPacket.objects.select_for_update().get(pk=packet.pk)
+        if packet.status != PacketStatus.CANDIDATE:
+            return  # confirmed/excluded while OCR ran — discard evidence
+        IdentityRead.objects.filter(packet=packet).delete()
+        for (crop, object_key, _png), result in zip(stored, results, strict=True):
+            error = result.get("error")
+            IdentityRead.objects.create(
+                packet=packet,
+                ordinal=crop["ordinal"],
+                region=crop["region"],
+                kind=crop["kind"],
+                page=crop["page"],
+                crop_object_key=object_key,
+                template_revision=revision,
+                raw_text=str(result.get("text") or ""),
+                normalized_text=(
+                    ocr.normalize_id(str(result.get("text") or ""))
+                    if crop["kind"] == "id"
+                    else ocr.normalize_name(str(result.get("text") or ""))
+                )[:500],
+                confidence=result.get("confidence"),
+                engine=ocr.ENGINE_NAME,
+                engine_version=version,
+                error=str(error)[:500] if error else "",
+            )
+        suggestion = matching.compute_packet_suggestion(packet=packet)
+        enrollment_id = suggestion.get("enrollment_id")
+        packet.suggested_enrollment = (
+            Enrollment.objects.filter(pk=enrollment_id).first() if enrollment_id else None
+        )
+        packet.suggestion = suggestion
+        packet.save(update_fields=["suggested_enrollment", "suggestion", "updated_at"])
+
+
+register_job_kind(KIND_OCR_MATCH, ocr_match_packet, item_keys=_ocr_item_keys, queue="heavy")

@@ -40,6 +40,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0020](0020-server-side-pdf-rendering.md) | Server-side PDF page rendering and identity-crop extraction (pypdfium2) | Accepted |
 | [0021](0021-scan-batch-packet-splitting.md) | Scan batch splitting into fixed-size packets with provenance | Accepted |
 | [0022](0022-packet-match-confirmation.md) | Packet-to-enrollment confirmation and submission creation | Accepted |
+| [0023](0023-local-ocr-suggestions.md) | Queued local OCR pipeline and explainable roster suggestions | Accepted |
 
 ## Pending decisions
 

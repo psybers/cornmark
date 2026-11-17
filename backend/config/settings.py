@@ -223,10 +223,13 @@ CELERY_ACCEPT_CONTENT = ["json"]
 
 # Job execution policy (ADR 0017): late acks + reject-on-worker-lost give
 # at-least-once redelivery; prefetch 1 keeps cancellation checks frequent.
-# Job tasks route to the "sync" queue; a "heavy" queue is reserved for
-# Phase 3 PDF/OCR work. Beat republishes jobs whose dispatch intent was
-# never acknowledged (recoverable dispatch, ADR 0017).
-CELERY_TASK_ROUTES = {"jobs.*": {"queue": "sync"}}
+# Job tasks route by kind: routine sync work uses "sync"; CPU-bound
+# PDF/OCR kinds register queue="heavy" and publish via run_job_heavy.
+# The explicit heavy route precedes the wildcard (first match wins).
+CELERY_TASK_ROUTES = {
+    "jobs.run_job_heavy": {"queue": "heavy"},
+    "jobs.*": {"queue": "sync"},
+}
 CELERY_TASK_DEFAULT_DELIVERY_MODE = "persistent"
 CELERY_TASK_QUEUES = (
     # Default queue for unrouted tasks (e.g. core.smoke); plain
@@ -343,6 +346,14 @@ LMS_PDF_TIMEOUT_SECONDS = _env_int("GRADELY_LMS_PDF_TIMEOUT_SECONDS", 60)
 # (apps/exams/render_core).
 EXAM_RENDER_MAX_MEMORY_BYTES = _env_int("GRADELY_EXAM_RENDER_MAX_MEMORY_BYTES", 1024 * 1024 * 1024)
 EXAM_RENDER_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_RENDER_TIMEOUT_SECONDS", 60)
+
+# OCR inference bounds (P03-05): the sandbox child applies RLIMIT_CPU
+# plus best-effort address-space rlimits; the parent polls RSS and
+# enforces EXAM_OCR_TIMEOUT_SECONDS wall-clock, mirroring the render
+# sandbox. Sized for RapidOCR/PP-OCRv4 ONNX models (~17 MB) plus
+# onnxruntime working set per packet's crop set.
+EXAM_OCR_MAX_MEMORY_BYTES = _env_int("GRADELY_EXAM_OCR_MAX_MEMORY_BYTES", 1536 * 1024 * 1024)
+EXAM_OCR_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_OCR_TIMEOUT_SECONDS", 120)
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
