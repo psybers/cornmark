@@ -46,8 +46,9 @@ safe.
 4. **Override/reassign.** Allowed while ungraded: the packet's prior
    `SubmissionVersion` is marked `superseded` (row preserved), the old
    submission's state is recomputed, and a new version is created on
-   the target enrollment's submission. Post-grading correction remains
-   the dedicated Phase 6 flow per PLAN.md.
+   the target enrollment's submission. Post-grading correction is the
+   dedicated audited instructor flow assigned to Phase 3C per PLAN.md;
+   Phases 6/9 cover grading/export integration and recheck evidence.
 5. **Bulk actions.** `exam-match-bulk` applies an explicit item list
    `{packet_id, action, enrollment_id?, reason?,
    expected_match_version?}`; each item is independent — stale
