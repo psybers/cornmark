@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 
 import {
   ApiError,
+  batchPageImageUrl,
   examTemplatePageImageUrl,
   getCourse,
   getExamTemplate,
@@ -10,6 +11,7 @@ import {
   listScanBatches,
   packetPageImageUrl,
   previewExamTemplateCrops,
+  reorderBatchPages,
   reorderPacketPages,
   updateExamTemplateRevisionForm,
   uploadExamTemplate,
@@ -676,6 +678,13 @@ function BatchDetail({
           {error}
         </p>
       ) : null}
+      <BatchPageOrderStrip
+        courseId={courseId}
+        aid={aid}
+        detail={detail}
+        canEdit={canEdit}
+        onChanged={onChanged}
+      />
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
         {detail.packets.map((p) => (
           <PacketCard
@@ -742,6 +751,97 @@ function PacketCard({
                     type="button"
                     disabled={busy || i === packet.page_map.length - 1}
                     onClick={() => onMove(i, i + 1)}
+                    aria-label="Move page later"
+                    className="rounded border px-1 disabled:opacity-40"
+                  >
+                    →
+                  </button>
+                </span>
+              ) : null}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+
+function BatchPageOrderStrip({
+  courseId,
+  aid,
+  detail,
+  canEdit,
+  onChanged,
+}: {
+  courseId: string;
+  aid: number;
+  detail: ScanBatchDetail;
+  canEdit: boolean;
+  onChanged: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const order =
+    detail.page_order.length === detail.page_count
+      ? detail.page_order
+      : Array.from({ length: detail.page_count }, (_, i) => i);
+
+  const move = async (from: number, to: number) => {
+    const next = [...order];
+    const [item] = next.splice(from, 1);
+    next.splice(to, 0, item);
+    setBusy(true);
+    setError(null);
+    try {
+      await reorderBatchPages(courseId, aid, detail.id, next);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Reorder failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 rounded border border-slate-200 p-2">
+      <p className="text-sm font-medium">
+        Batch page order
+        <span className="ml-2 text-xs font-normal text-slate-500">
+          packets are fixed-size chunks of this order · v
+          {detail.page_order_version}
+        </span>
+      </p>
+      {error ? (
+        <p role="alert" className="mt-1 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {order.map((srcPage, i) => (
+          <figure key={i} className="w-20">
+            <img
+              src={batchPageImageUrl(courseId, aid, detail.id, srcPage)}
+              alt={`Batch page position ${i + 1} (source page ${srcPage})`}
+              className="w-full rounded border border-slate-200"
+            />
+            <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
+              <span>src {srcPage}</span>
+              {canEdit ? (
+                <span className="flex gap-1">
+                  <button
+                    type="button"
+                    disabled={busy || i === 0}
+                    onClick={() => void move(i, i - 1)}
+                    aria-label="Move page earlier"
+                    className="rounded border px-1 disabled:opacity-40"
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || i === order.length - 1}
+                    onClick={() => void move(i, i + 1)}
                     aria-label="Move page later"
                     className="rounded border px-1 disabled:opacity-40"
                   >

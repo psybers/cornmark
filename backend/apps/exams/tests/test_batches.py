@@ -397,3 +397,112 @@ def test_api_batches_require_instructor(
     upload = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
     assert client.post(_url(course, assignment), {"file": upload}).status_code == 403
     assert client.get(_url(course, assignment)).status_code == 403
+
+
+# --- batch page-order / boundary correction -------------------------------
+
+
+@pytest.mark.django_db
+def test_reorder_batch_pages_moves_page_across_boundary(
+    private_root: Path, batch: ScanBatch
+) -> None:
+    """Boundary fix: swap source pages 2 and 3 across the packet boundary."""
+    _run_split(batch)
+    # Original chunks: {0,1,2} | {3,4,5}. New order puts source page 3
+    # into packet 0 and source page 2 into packet 1 — the boundary moved.
+    new_order = [0, 1, 3, 2, 4, 5]
+    services.reorder_batch_pages(batch=batch, actor=None, new_page_order=new_order)
+    batch.refresh_from_db()
+    assert batch.page_order == new_order
+    assert batch.page_order_version == 2
+    assert batch.page_order_history[0]["page_order"] == [0, 1, 2, 3, 4, 5]
+
+    packets = list(ExamPacket.objects.filter(batch=batch).order_by("packet_index"))
+    assert packets[0].page_map == [0, 1, 3]
+    assert packets[1].page_map == [2, 4, 5]
+    # Fixed size preserved: both packets still have exactly 3 pages.
+    assert all(len(p.page_map) == 3 for p in packets)
+
+    # Regenerated PDFs reflect the new membership: packet 0's third page
+    # is source page 3 ("packet page 3"), packet 1's first is source 2.
+    import io
+
+    from pypdf import PdfReader
+
+    p0 = PdfReader(io.BytesIO(default_store.open(packets[0].object_key).read()))
+    assert "packet page 3" in p0.pages[2].extract_text()
+    p1 = PdfReader(io.BytesIO(default_store.open(packets[1].object_key).read()))
+    assert "packet page 2" in p1.pages[0].extract_text()
+    # Both packets got history entries; batch history recorded the change.
+    assert packets[0].page_map_history[0]["page_map"] == [0, 1, 2]
+    assert packets[1].page_map_history[0]["page_map"] == [3, 4, 5]
+
+
+@pytest.mark.django_db
+def test_reorder_batch_pages_rejects_non_permutation(private_root: Path, batch: ScanBatch) -> None:
+    _run_split(batch)
+    for bad in ([0, 1, 2, 3, 4], [0, 1, 2, 3, 4, 4], "x", [0, 1, 2, 3, 4, "5"]):
+        with pytest.raises(services.TemplateError):
+            services.reorder_batch_pages(batch=batch, actor=None, new_page_order=bad)
+
+
+@pytest.mark.django_db
+def test_reorder_batch_pages_requires_ready(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    b, _ = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_6PAGE)
+    with pytest.raises(services.TemplateError, match="ready"):
+        services.reorder_batch_pages(batch=b, actor=None, new_page_order=[0, 1, 2, 3, 4, 5])
+
+
+@pytest.mark.django_db
+def test_packet_reorder_still_constrained_to_own_pages(
+    private_root: Path, batch: ScanBatch
+) -> None:
+    """In-packet reorder keeps membership; it cannot borrow a neighbor's page."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    # Borrowing source page 3 from packet 1 is rejected.
+    with pytest.raises(services.TemplateError):
+        services.reorder_packet_pages(packet=packet, actor=None, new_page_map=[0, 1, 3])
+    # In-packet permutation still works and only rewrites that packet.
+    services.reorder_packet_pages(packet=packet, actor=None, new_page_map=[2, 0, 1])
+    packet.refresh_from_db()
+    assert packet.page_map == [2, 0, 1]
+    other = ExamPacket.objects.get(batch=batch, packet_index=1)
+    assert other.page_map == [3, 4, 5]
+    assert other.page_order_version == 1  # untouched
+
+
+@pytest.mark.django_db
+def test_api_batch_page_order_boundary_correction(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    batch: ScanBatch,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    _run_split(batch)
+    url = (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/exam-batches/{batch.pk}/page-order/"
+    )
+    resp = client.put(
+        url,
+        data={"page_order": [0, 1, 3, 2, 4, 5]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["page_order"] == [0, 1, 3, 2, 4, 5]
+    assert body["page_order_version"] == 2
+    maps = {p["packet_index"]: p["page_map"] for p in body["packets"]}
+    assert maps[0] == [0, 1, 3]
+    assert maps[1] == [2, 4, 5]
+
+    # Non-permutation → 400.
+    resp2 = client.put(url, data={"page_order": [0, 1, 2]}, content_type="application/json")
+    assert resp2.status_code == 400
