@@ -26,6 +26,7 @@ from apps.exams import services
 from apps.exams.models import ExamTemplate, TemplateRevision
 from apps.exams.render import RenderError, extract_crops, render_page_png
 from apps.lms.models import Assignment
+from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
 from config.exceptions import ConflictError
 
@@ -231,6 +232,12 @@ class CropPreviewView(APIView):
         except (TypeError, ValueError):
             raise exceptions.ValidationError({"page": "Must be an integer."}) from None
         scan_bytes = upload.read()
+        # Same untrusted-PDF bounds as template uploads (ADR 0018):
+        # byte cap, signature, bounded parse before PDFium ever sees it.
+        try:
+            validate_pdf_bytes(scan_bytes)
+        except PdfValidationError as exc:
+            raise exceptions.ValidationError({"file": str(exc)}) from exc
         settings_dict = rev.settings or {}
         rotation = float(settings_dict.get("rotation_degrees", 0.0))
         try:
