@@ -42,17 +42,21 @@ def _reject_oversized_upload_request(request: Request) -> None:
 
     ``request.FILES``/``request.data`` access triggers Django's
     multipart parser, which can spool large uploads to temp disk before
-    the view ever sees them. A declared Content-Length over the cap
-    plus framing allowance is rejected up front; chunked requests
-    without Content-Length still fall through to the bounded read.
+    the view ever sees them, and the parser has no cumulative byte cap.
+    Requests without a valid Content-Length are therefore rejected
+    outright — browsers and fetch always send one for FormData posts —
+    and a declared length over the cap plus framing allowance is
+    rejected before parsing begins.
     """
     length = request.META.get("CONTENT_LENGTH")
-    if not length:
-        return
     try:
-        total = int(length)
+        total = int(length) if length else None
     except ValueError:
-        return
+        total = None
+    if total is None or total < 0:
+        raise exceptions.ValidationError(
+            {"file": "A valid Content-Length header is required for uploads."}
+        )
     limit = settings.LMS_MAX_FILE_BYTES + _UPLOAD_FRAMING_ALLOWANCE
     if total > limit:
         raise exceptions.ValidationError(
