@@ -433,25 +433,28 @@ class TestWorkerRecovery:
         # Wait until the worker is inside a provider call, then kill it.
         _wait_for(lambda: "get_file" in broker.calls(), timeout=60)
         broker.worker.kill()
-        # Simulate lease expiry for the abandoned claim, clear the delay
-        # fault, and let the sweeper republish the stalled job.
+        # Simulate lease expiry for the abandoned claim and clear the
+        # delay fault so the redelivery can reclaim and re-run quickly.
         JobItem.objects.filter(job=job).update(
             claimed_at=timezone.now() - timedelta(minutes=20),
             updated_at=timezone.now() - timedelta(minutes=20),
         )
         broker.clear_faults()
         broker.worker.restart()
-        # The broker requeued the unacked message on worker death, so the
-        # restarted worker redelivers and reclaims the stale claim — the
-        # sweeper is a second recovery path and may or may not find work.
-        sweep_dispatch()
-        done = _wait_job(job.pk, timeout=120)
+        # Recovery must come from RabbitMQ redelivering the unacked
+        # message — the sweeper is deliberately NOT invoked here, so a
+        # pass proves broker redelivery (PLAN.md/TESTING.md), not the
+        # sweeper's stalled-job republication path.
+        done = _wait_job(job.pk, timeout=180)
         assert done.status == Job.Status.SUCCEEDED
         pending.refresh_from_db()
         assert pending.status == SubmissionFile.Status.IMPORTED
         assert pending.sha256 and len(pending.sha256) == 64
         item = JobItem.objects.get(job=done)
         assert item.attempts >= 2  # reclaimed and re-executed after worker loss
+        # With the job already complete, the sweeper has nothing to
+        # republish — confirming redelivery, not the sweeper, recovered it.
+        assert sweep_dispatch() == 0
 
 
 # --- fake provider through the real worker ------------------------------------
