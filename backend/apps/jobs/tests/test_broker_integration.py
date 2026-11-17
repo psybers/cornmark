@@ -1,0 +1,613 @@
+"""Real RabbitMQ/Celery broker + worker integration tests (P02-07).
+
+These tests exercise the *actual* dispatch pipeline — post-commit
+publish, durable Job/JobItem state in PostgreSQL, at-least-once
+delivery, sweeper recovery, worker/broker restart — plus the LMS job
+kinds against the deterministic fake provider. They spawn a real
+``celery worker`` subprocess bound to the pytest test database; the
+in-test ``CELERY_TASK_ALWAYS_EAGER`` setting is disabled so ``.delay()``
+truly traverses RabbitMQ.
+
+Skipped automatically when the configured broker is unreachable.
+``GRADELY_BROKER_CONTAINER`` names a docker container to restart for
+the broker-outage scenario (optional).
+"""
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import uuid
+from collections.abc import Callable
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote, urlparse
+
+import pytest
+from django.conf import settings
+from django.db import connections, transaction
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.courses.models import Course
+from apps.jobs import services
+from apps.jobs.models import Job, JobItem
+from apps.jobs.tasks import TERMINAL_ITEM_STATUSES, run_job, sweep_dispatch
+from apps.lms import fixtures
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+    Submission,
+    SubmissionFile,
+    SubmissionVersion,
+)
+from apps.storage import default_store
+
+BACKEND_ROOT = Path(__file__).resolve().parents[3]
+pytestmark = [pytest.mark.django_db(transaction=True)]
+
+
+def _broker_address() -> tuple[str, int]:
+    parts = urlparse(settings.CELERY_BROKER_URL)
+    return parts.hostname or "localhost", parts.port or (5671 if parts.scheme == "amqps" else 5672)
+
+
+def _broker_reachable(timeout: float = 2.0) -> bool:
+    host, port = _broker_address()
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+BROKER_UP = _broker_reachable()
+pytestmark.append(
+    pytest.mark.skipif(not BROKER_UP, reason="configured Celery broker is unreachable")
+)
+
+
+# --- worker subprocess --------------------------------------------------------
+
+
+class _Worker:
+    """A real ``celery worker`` process the tests can kill and restart."""
+
+    def __init__(self, env: dict[str, str], log_path: Path) -> None:
+        self._env = env
+        self._log_path = log_path
+        self._log = log_path.open("ab")
+        self.proc: subprocess.Popen[bytes] | None = None
+        self._log_offset = 0
+
+    def start(self) -> None:
+        celery = Path(sys.executable).with_name("celery")
+        if celery.exists():
+            cmd = [str(celery)]
+        elif shutil.which("celery"):
+            cmd = [shutil.which("celery") or "celery"]
+        else:
+            cmd = [sys.executable, "-m", "celery"]
+        # Only scan bytes written by *this* process for the ready line —
+        # restarts append to the same log.
+        self._log_offset = self._log_path.stat().st_size
+        self.proc = subprocess.Popen(
+            [
+                *cmd,
+                "-A",
+                "config",
+                "worker",
+                "--pool=solo",
+                "--loglevel=INFO",
+                "-Q",
+                "sync,celery",
+            ],
+            cwd=BACKEND_ROOT,
+            env=self._env,
+            stdout=self._log,
+            stderr=subprocess.STDOUT,
+        )
+        self._wait_ready()
+
+    def _wait_ready(self, timeout: float = 90.0) -> None:
+        assert self.proc is not None
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.proc.poll() is not None:
+                raise RuntimeError(
+                    f"celery worker exited early (rc={self.proc.returncode}); see {self._log_path}"
+                )
+            try:
+                data = self._log_path.read_bytes()
+                if b"ready." in data[self._log_offset :]:
+                    return
+            except OSError:
+                pass
+            time.sleep(0.5)
+        raise RuntimeError(f"celery worker did not become ready; see {self._log_path}")
+
+    def alive(self) -> bool:
+        return self.proc is not None and self.proc.poll() is None
+
+    def kill(self) -> None:
+        assert self.proc is not None
+        self.proc.kill()
+        self.proc.wait(timeout=10)
+
+    def restart(self) -> None:
+        self.start()
+
+    def stop(self) -> None:
+        if self.proc is not None and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait(timeout=10)
+        self._log.close()
+
+
+class _Broker:
+    """Shared fixture state: worker process plus fault/log/root paths."""
+
+    def __init__(self, worker: _Worker, faults: Path, calls_log: Path, private_root: Path) -> None:
+        self.worker = worker
+        self.faults = faults
+        self.calls_log = calls_log
+        self.private_root = private_root
+
+    def write_faults(self, payload: dict[str, Any]) -> None:
+        self.faults.write_text(json.dumps(payload), encoding="utf-8")
+
+    def clear_faults(self) -> None:
+        self.write_faults({})
+
+    def calls(self) -> str:
+        return self.calls_log.read_text() if self.calls_log.exists() else ""
+
+
+def _test_db_url() -> str:
+    db = connections["default"].settings_dict
+    assert db["ENGINE"].endswith("postgresql"), "broker tests require PostgreSQL"
+    return "postgres://{}:{}@{}:{}/{}".format(
+        quote(str(db["USER"]), safe=""),
+        quote(str(db["PASSWORD"]), safe=""),
+        db["HOST"] or "localhost",
+        db["PORT"] or 5432,
+        db["NAME"],
+    )
+
+
+@pytest.fixture(scope="module")
+def broker(tmp_path_factory: pytest.TempPathFactory, django_db_setup: None) -> Any:
+    # django_db_setup must run first: the worker's DATABASE_URL is built
+    # from the *test* database name, which only exists after setup.
+    root = tmp_path_factory.mktemp("broker-integration")
+    faults = root / "faults.json"
+    faults.write_text("{}", encoding="utf-8")
+    calls_log = root / "calls.log"
+    private_root = root / "private-files"
+    env = dict(os.environ)
+    env.update(
+        {
+            "DJANGO_SETTINGS_MODULE": "config.settings",
+            "DJANGO_DEBUG": "1",
+            "DJANGO_SECRET_KEY": "broker-integration-only",
+            # pytest-env forces eager for in-process tests; the worker and
+            # any test-side publish must traverse the real broker instead.
+            "CELERY_TASK_ALWAYS_EAGER": "0",
+            "DATABASE_URL": _test_db_url(),
+            "CELERY_BROKER_URL": settings.CELERY_BROKER_URL,
+            "PYTHONPATH": str(BACKEND_ROOT),
+            "GRADELY_FAKE_LMS_FAULTS": str(faults),
+            "DJANGO_PRIVATE_FILE_ROOT": str(private_root),
+        }
+    )
+    worker = _Worker(env, root / "worker.log")
+    # The pytest process itself must publish through the real broker too:
+    # pytest-env sets CELERY_TASK_ALWAYS_EAGER=1, which would make every
+    # test-side .delay() execute in-process. Disabled for this module and
+    # restored afterwards so other suites keep eager execution.
+    from config.celery import app as celery_app
+
+    celery_app.conf.task_always_eager = False
+    worker.start()
+    broker_state = _Broker(worker, faults, calls_log, private_root)
+    try:
+        yield broker_state
+    finally:
+        worker.stop()
+        celery_app.conf.task_always_eager = True
+
+
+@pytest.fixture(autouse=True)
+def _clean_faults(broker: _Broker) -> None:
+    """Reset the shared fault file and call log before every test."""
+    broker.clear_faults()
+    if broker.calls_log.exists():
+        broker.calls_log.unlink()
+
+
+# --- helpers ------------------------------------------------------------------
+
+
+def _wait_for(
+    predicate: Callable[[], bool], *, timeout: float = 60.0, interval: float = 0.3
+) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return
+        time.sleep(interval)
+    raise AssertionError("timed out waiting for condition")
+
+
+def _wait_job(job_id: int, *, timeout: float = 90.0) -> Job:
+    def done() -> bool:
+        return Job.objects.filter(pk=job_id, status__in=Job.TERMINAL_STATUSES).exists()
+
+    _wait_for(done, timeout=timeout)
+    return Job.objects.get(pk=job_id)
+
+
+def _course(name: str = "Broker Test") -> Course:
+    return Course.objects.create(name=name)
+
+
+def _connection() -> LmsConnection:
+    owner = User.objects.create_user(
+        email=f"owner-{uuid.uuid4().hex[:8]}@example.com", password="pw"
+    )
+    return LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://fake.example.com",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+
+def _linked_course(connection: LmsConnection) -> Course:
+    return Course.objects.create(
+        name="Bio 101",
+        lms_connection=connection,
+        external_course_id=fixtures.COURSE_ID,
+    )
+
+
+def _assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id=fixtures.ASSIGNMENT_ID,
+        name="Exam 1",
+        points_possible=Decimal("10"),
+    )
+
+
+def _pending_file(
+    assignment: Assignment, provider_file_id: str, *, position: int = 0
+) -> SubmissionFile:
+    connection = assignment.course.lms_connection
+    assert connection is not None
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id=f"u-{provider_file_id}-{position}",
+        name="Student",
+    )
+    enrollment = Enrollment.objects.create(course=assignment.course, student=student)
+    submission = Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    version = SubmissionVersion.objects.create(
+        submission=submission,
+        attempt=1,
+        provider_submission_id=f"ps-{provider_file_id}-{position}",
+    )
+    return SubmissionFile.objects.create(
+        version=version,
+        position=position,
+        provider_file_id=provider_file_id,
+        filename=f"{provider_file_id}.pdf",
+        content_type="application/pdf",
+        size_bytes=1,
+        status=SubmissionFile.Status.PENDING,
+    )
+
+
+def _seed_roster_enrollments(course: Course, connection: LmsConnection) -> None:
+    """Enroll every fixture student that has provider submissions so the
+    submission import maps them instead of skipping unknown users."""
+    user_ids = {s.user_id for s in fixtures.SUBMISSIONS if s.course_id == fixtures.COURSE_ID}
+    for provider_user_id in user_ids:
+        student = Student.objects.create(
+            connection=connection, provider_user_id=provider_user_id, name="Student"
+        )
+        Enrollment.objects.create(course=course, student=student)
+
+
+# --- broker/worker lifecycle ---------------------------------------------------
+
+
+class TestBrokerLifecycle:
+    def test_post_commit_dispatch_runs_job_to_success(self, broker: _Broker) -> None:
+        """A committed job row is visible to the worker and completes."""
+        course = _course()
+        job, created = services.create_job(kind="jobs.selftest", actor=None, course=course)
+        assert created
+        done = _wait_job(job.pk)
+        assert done.status == Job.Status.SUCCEEDED
+        assert done.dispatch_pending is False
+        item = JobItem.objects.get(job=done)
+        assert item.status == JobItem.Status.SUCCEEDED
+
+    def test_rolled_back_creation_never_dispatches(self, broker: _Broker) -> None:
+        """A job created inside a rolled-back transaction leaves no row and
+        therefore nothing for the broker to execute."""
+        try:
+            with transaction.atomic():
+                services.create_job(kind="jobs.selftest", actor=None, course=_course())
+                raise RuntimeError("rollback")
+        except RuntimeError:
+            pass
+        assert not Job.objects.filter(kind="jobs.selftest").exists()
+        # Give any stray publish a moment, then confirm nothing executed:
+        # the sweeper finds no pending dispatch to recover.
+        time.sleep(2)
+        assert sweep_dispatch() == 0
+
+    def test_sweeper_recovers_missed_publication(self, broker: _Broker) -> None:
+        """dispatch_pending past the grace period is republished by the
+        sweeper — the missed-publication recovery path."""
+        course = _course()
+        job = Job.objects.create(
+            course=course,
+            kind="jobs.selftest",
+            dedup_key=f"jobs.selftest:course:{course.pk}",
+            dispatch_pending=True,
+        )
+        JobItem.objects.create(job=job, key="main", position=0)
+        Job.objects.filter(pk=job.pk).update(created_at=timezone.now() - timedelta(seconds=120))
+        assert sweep_dispatch() == 1
+        done = _wait_job(job.pk)
+        assert done.status == Job.Status.SUCCEEDED
+
+    def test_duplicate_delivery_runs_handler_once(self, broker: _Broker) -> None:
+        """A second delivery of the same job message is guarded: the item
+        is claimed once and the duplicate delivery is a no-op."""
+        course = _course()
+        job, _ = services.create_job(kind="jobs.selftest", actor=None, course=course)
+        run_job.delay(job.pk)  # explicit duplicate alongside the auto publish
+        done = _wait_job(job.pk)
+        assert done.status == Job.Status.SUCCEEDED
+        item = JobItem.objects.get(job=done)
+        assert item.attempts == 1
+
+    @pytest.mark.skipif(
+        not os.environ.get("GRADELY_BROKER_CONTAINER"),
+        reason="GRADELY_BROKER_CONTAINER not set",
+    )
+    def test_broker_restart_recovers_queued_dispatch(self, broker: _Broker) -> None:
+        """A job created while the broker is down keeps dispatch_pending;
+        after the broker returns, the sweeper delivers it."""
+        container = os.environ["GRADELY_BROKER_CONTAINER"]
+        subprocess.run(["docker", "stop", container], check=True, timeout=120)
+        try:
+            assert not _broker_reachable(timeout=5)
+            course = _course()
+            job, _ = services.create_job(kind="jobs.selftest", actor=None, course=course)
+            job.refresh_from_db()
+            assert job.dispatch_pending is True
+            assert job.status == Job.Status.PENDING
+        finally:
+            subprocess.run(["docker", "start", container], check=True, timeout=120)
+        _wait_for(lambda: _broker_reachable(timeout=5), timeout=90)
+        Job.objects.filter(pk=job.pk).update(created_at=timezone.now() - timedelta(seconds=120))
+        # TCP reachability precedes AMQP readiness; failed publishes keep
+        # dispatch_pending, so retry the sweep until it lands.
+        _wait_for(lambda: sweep_dispatch() >= 1, timeout=90)
+        done = _wait_job(job.pk, timeout=120)
+        assert done.status == Job.Status.SUCCEEDED
+
+
+class TestWorkerRecovery:
+    def test_worker_kill_mid_download_recovers_and_completes(
+        self, broker: _Broker, settings: Any
+    ) -> None:
+        """SIGKILL the worker mid-download: the unacked message is
+        requeued, the stale claim is reclaimed after lease backdate, and
+        the idempotent re-run completes the import exactly once."""
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        connection = _connection()
+        course = _linked_course(connection)
+        assignment = _assignment(course)
+        pending = _pending_file(assignment, "file-work-a")
+        broker.write_faults({"delay_seconds": 10.0, "log": str(broker.calls_log)})
+        job, _ = services.create_job(kind="lms.file_import", actor=None, course=course)
+        # Wait until the worker is inside a provider call, then kill it.
+        _wait_for(lambda: "get_file" in broker.calls(), timeout=60)
+        broker.worker.kill()
+        # Simulate lease expiry for the abandoned claim and clear the
+        # delay fault so the redelivery can reclaim and re-run quickly.
+        JobItem.objects.filter(job=job).update(
+            claimed_at=timezone.now() - timedelta(minutes=20),
+            updated_at=timezone.now() - timedelta(minutes=20),
+        )
+        broker.clear_faults()
+        broker.worker.restart()
+        # Recovery must come from RabbitMQ redelivering the unacked
+        # message — the sweeper is deliberately NOT invoked here, so a
+        # pass proves broker redelivery (PLAN.md/TESTING.md), not the
+        # sweeper's stalled-job republication path.
+        done = _wait_job(job.pk, timeout=180)
+        assert done.status == Job.Status.SUCCEEDED
+        pending.refresh_from_db()
+        assert pending.status == SubmissionFile.Status.IMPORTED
+        assert pending.sha256 and len(pending.sha256) == 64
+        item = JobItem.objects.get(job=done)
+        assert item.attempts >= 2  # reclaimed and re-executed after worker loss
+        # With the job already complete, the sweeper has nothing to
+        # republish — confirming redelivery, not the sweeper, recovered it.
+        assert sweep_dispatch() == 0
+
+
+# --- fake provider through the real worker ------------------------------------
+
+
+class TestFakeProviderThroughWorker:
+    def test_file_import_caches_pdf_end_to_end(self, broker: _Broker, settings: Any) -> None:
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        connection = _connection()
+        course = _linked_course(connection)
+        assignment = _assignment(course)
+        pending = _pending_file(assignment, "file-work-a")
+        broker.write_faults({"log": str(broker.calls_log)})
+        job, _ = services.create_job(kind="lms.file_import", actor=None, course=course)
+        done = _wait_job(job.pk)
+        assert done.status == Job.Status.SUCCEEDED
+        pending.refresh_from_db()
+        assert pending.status == SubmissionFile.Status.IMPORTED
+        assert pending.sha256 and len(pending.sha256) == 64
+        assert pending.page_count and pending.page_count > 0
+        assert pending.object_key
+        assert default_store.exists(pending.object_key)
+        # Provider evidence: the worker really called the fake adapter.
+        assert "get_file" in broker.calls()
+
+    def test_submission_import_auto_fanout_caches_pdfs(
+        self, broker: _Broker, settings: Any
+    ) -> None:
+        """lms.submission_import creates pending files and auto-fans-out
+        lms.file_import inside the worker; PDFs end up cached."""
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        connection = _connection()
+        course = _linked_course(connection)
+        _assignment(course)
+        _seed_roster_enrollments(course, connection)
+        broker.write_faults({"log": str(broker.calls_log)})
+        job, _ = services.create_job(kind="lms.submission_import", actor=None, course=course)
+        done = _wait_job(job.pk, timeout=120)
+        assert done.status == Job.Status.SUCCEEDED
+        _wait_for(
+            lambda: (
+                not SubmissionFile.objects.filter(status=SubmissionFile.Status.PENDING).exists()
+            ),
+            timeout=120,
+        )
+        imported = SubmissionFile.objects.filter(status=SubmissionFile.Status.IMPORTED)
+        assert imported.exists()
+        assert all(f.sha256 and f.object_key for f in imported)
+        # The auto-created file-import job also ran to completion.
+        fanout = Job.objects.filter(kind="lms.file_import", course=course).first()
+        assert fanout is not None and fanout.status == Job.Status.SUCCEEDED
+        assert "list_submissions" in broker.calls()
+
+    def test_partial_success_mixed_file_outcomes(self, broker: _Broker) -> None:
+        """One missing provider file fails permanently while its sibling
+        imports — partial success survives a failed unit."""
+        connection = _connection()
+        course = _linked_course(connection)
+        assignment = _assignment(course)
+        good = _pending_file(assignment, "file-work-a", position=0)
+        bad = _pending_file(assignment, "file-work-b", position=1)
+        broker.write_faults({"errors": {"get_file:file-work-b": "not_found"}})
+        job, _ = services.create_job(kind="lms.file_import", actor=None, course=course)
+        done = _wait_job(job.pk)
+        assert done.status == Job.Status.SUCCEEDED
+        good.refresh_from_db()
+        bad.refresh_from_db()
+        assert good.status == SubmissionFile.Status.IMPORTED
+        assert bad.status == SubmissionFile.Status.FAILED
+        assert bad.import_error
+
+    def test_transient_provider_error_stays_pending_then_recovers(
+        self, broker: _Broker, settings: Any
+    ) -> None:
+        """An interrupted download leaves the file PENDING with a
+        sanitized error; clearing the fault and re-running imports it."""
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        connection = _connection()
+        course = _linked_course(connection)
+        assignment = _assignment(course)
+        pending = _pending_file(assignment, "file-work-a")
+        broker.write_faults({"errors": {"get_file": "provider"}})
+        job, _ = services.create_job(kind="lms.file_import", actor=None, course=course)
+        done = _wait_job(job.pk)
+        assert done.status == Job.Status.SUCCEEDED  # item records error, job completes
+        pending.refresh_from_db()
+        assert pending.status == SubmissionFile.Status.PENDING
+        assert pending.import_error
+        broker.clear_faults()
+        job2, created2 = services.create_job(kind="lms.file_import", actor=None, course=course)
+        assert created2
+        done2 = _wait_job(job2.pk)
+        assert done2.status == Job.Status.SUCCEEDED
+        pending.refresh_from_db()
+        assert pending.status == SubmissionFile.Status.IMPORTED
+
+    def test_rate_limit_backoff_recovers(self, broker: _Broker, settings: Any) -> None:
+        """A single throttled provider call is retried after bounded
+        backoff and the job still succeeds."""
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        connection = _connection()
+        course = _linked_course(connection)
+        assignment = _assignment(course)
+        pending = _pending_file(assignment, "file-work-a")
+        broker.write_faults({"once": {"list_submissions": "rate_limit"}})
+        job, _ = services.create_job(kind="lms.file_import", actor=None, course=course)
+        done = _wait_job(job.pk, timeout=120)
+        assert done.status == Job.Status.SUCCEEDED
+        pending.refresh_from_db()
+        assert pending.status == SubmissionFile.Status.IMPORTED
+
+    def test_token_revocation_revokes_connection_and_fails_item(self, broker: _Broker) -> None:
+        """An auth failure marks the connection revoked and fails the
+        item rather than silently continuing."""
+        connection = _connection()
+        course = _linked_course(connection)
+        assignment = _assignment(course)
+        pending = _pending_file(assignment, "file-work-a")
+        broker.write_faults({"once": {"get_file": "auth"}})
+        job, _ = services.create_job(kind="lms.file_import", actor=None, course=course)
+        done = _wait_job(job.pk)
+        assert done.status == Job.Status.FAILED
+        connection.refresh_from_db()
+        assert connection.status == LmsConnection.Status.REVOKED
+        pending.refresh_from_db()
+        assert pending.status == SubmissionFile.Status.PENDING
+
+    def test_cancellation_skips_remaining_files(self, broker: _Broker, settings: Any) -> None:
+        """Cancelling mid-item stops before the next file: the first
+        imports, the second stays pending, the job ends cancelled."""
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        connection = _connection()
+        course = _linked_course(connection)
+        assignment = _assignment(course)
+        first = _pending_file(assignment, "file-work-a", position=0)
+        second = _pending_file(assignment, "file-work-b", position=1)
+        broker.write_faults({"delay_seconds": 4.0, "log": str(broker.calls_log)})
+        job, _ = services.create_job(kind="lms.file_import", actor=None, course=course)
+        # Wait until the first download is in flight, then cancel.
+        _wait_for(lambda: "get_file" in broker.calls(), timeout=60)
+        services.request_cancel(job)
+        # request_cancel flips job.status immediately; the worker may still
+        # be mid-handler. Wait for the item to reach a terminal state —
+        # JobAborted marks it SKIPPED — before asserting file outcomes.
+        item = JobItem.objects.get(job=job)
+        _wait_for(
+            lambda: JobItem.objects.filter(pk=item.pk, status__in=TERMINAL_ITEM_STATUSES).exists(),
+            timeout=120,
+        )
+        done = Job.objects.get(pk=job.pk)
+        assert done.status == Job.Status.CANCELLED
+        first.refresh_from_db()
+        second.refresh_from_db()
+        assert first.status == SubmissionFile.Status.IMPORTED
+        assert second.status == SubmissionFile.Status.PENDING
+        assert "get_file fake-course-bio101 file-work-b" not in broker.calls()
