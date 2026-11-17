@@ -10,6 +10,7 @@ import hashlib
 from typing import Any
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 from rest_framework import exceptions
 
@@ -296,16 +297,22 @@ def _ensure_batch_item(job: Job, batch: ScanBatch) -> None:
     The item-key resolver only returns QUEUED batches, so a FAILED batch
     retried by re-upload needs an explicit item — otherwise a fresh job
     would resolve zero items for it and the batch would stay failed.
+    ``total_items`` is incremented in the same transaction so the jobs
+    API's progress totals stay consistent with the actual item count.
     """
-    if JobItem.objects.filter(job=job, key=str(batch.pk)).exists():
-        return
     max_pos = (
         JobItem.objects.filter(job=job)
         .order_by("-position")
         .values_list("position", flat=True)
         .first()
     )
-    JobItem.objects.create(job=job, key=str(batch.pk), position=(max_pos or 0) + 1)
+    _item, created = JobItem.objects.get_or_create(
+        job=job,
+        key=str(batch.pk),
+        defaults={"position": (max_pos or 0) + 1},
+    )
+    if created:
+        Job.objects.filter(pk=job.pk).update(total_items=F("total_items") + 1)
 
 
 def enqueue_batch_split(batch: ScanBatch, *, actor: Any) -> Job:

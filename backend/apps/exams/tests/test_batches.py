@@ -581,13 +581,19 @@ def test_api_reupload_does_not_duplicate_item_on_active_job(
     duplicate the batch's job item."""
     _member(course, instructor, CourseMember.Role.INSTRUCTOR)
     client.force_login(instructor)
-    for _ in range(2):
-        upload = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
+    scan2 = build_pdf([PdfPage(f"other p{i}") for i in range(6)])
+    for data in (SCAN_6PAGE, scan2):
+        upload = SimpleUploadedFile("scan.pdf", data, content_type="application/pdf")
         resp = client.post(_url(course, assignment), {"file": upload})
         assert resp.status_code in (200, 201)
-    batch = ScanBatch.objects.get()
+    assert ScanBatch.objects.count() == 2
     job_id = resp.json()["job_id"]
-    assert JobItem.objects.filter(job_id=job_id, key=str(batch.pk)).count() == 1
+    # The second (different-bytes) upload appended an item to the
+    # still-active job; total_items must reflect both items, not just
+    # the resolver's original set.
+    job = Job.objects.get(pk=job_id)
+    assert job.total_items == 2
+    assert JobItem.objects.filter(job_id=job_id).count() == 2
 
 
 @pytest.mark.django_db
@@ -636,6 +642,9 @@ def test_api_reupload_retries_failed_batch_after_job_terminal(
     assert body["job_id"] != old_job_id
     item = JobItem.objects.get(job_id=body["job_id"], key=str(batch_id))
     assert item.status == JobItem.Status.PENDING
+    # The ensured item is counted: this batch was FAILED, so the
+    # resolver contributed zero items and total_items must be exactly 1.
+    assert Job.objects.get(pk=body["job_id"]).total_items == 1
 
     # And the retried item actually splits the batch to READY.
     _run_split(ScanBatch.objects.get(pk=batch_id))
