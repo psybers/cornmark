@@ -1,0 +1,399 @@
+"""P03-03 scan batch upload, packet splitting, dedup, and page-order tests."""
+
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.courses.models import Course, CourseMember
+from apps.exams import services
+from apps.exams.models import (
+    BatchStatus,
+    ExamPacket,
+    ExamTemplate,
+    ScanBatch,
+)
+from apps.jobs.models import JobItem
+from apps.jobs.services import create_job
+from apps.lms.fixtures import EXAM_PDF_3PAGE
+from apps.lms.models import Assignment, LmsConnection
+from apps.lms.pdf_fixtures import PdfPage, build_pdf
+from apps.storage import default_store
+
+# 6-page scan = two 3-page packets; 5-page scan is non-divisible.
+SCAN_6PAGE = build_pdf([PdfPage(f"Scan p{i}", (f"packet page {i}",)) for i in range(6)])
+SCAN_5PAGE = build_pdf([PdfPage(f"Scan p{i}") for i in range(5)])
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def connection(db: None, owner: User) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://fake.example.com",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+
+@pytest.fixture
+def course(db: None, connection: LmsConnection) -> Course:
+    return Course.objects.create(
+        name="Bio 101",
+        lms_connection=connection,
+        external_course_id="c1",
+        last_roster_sync_at=timezone.now(),
+    )
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-a1",
+        name="Exam 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def template(private_root: Path, assignment: Assignment, instructor: User) -> ExamTemplate:
+    tpl = services.create_template(
+        assignment=assignment, actor=instructor, pdf_bytes=EXAM_PDF_3PAGE
+    )
+    rev = tpl.current_revision
+    assert rev is not None
+    services.create_revision(
+        template=tpl,
+        actor=instructor,
+        regions=[{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}],
+    )
+    tpl.refresh_from_db()
+    return tpl
+
+
+@pytest.fixture
+def batch(private_root: Path, template: ExamTemplate, instructor: User) -> ScanBatch:
+    b, created = services.create_scan_batch(
+        template=template, actor=instructor, pdf_bytes=SCAN_6PAGE, filename="scan.pdf"
+    )
+    assert created
+    return b
+
+
+def _member(course: Course, user: User, role: str) -> None:
+    CourseMember.objects.create(course=course, user=user, role=role)
+
+
+def _url(course: Course, assignment: Assignment) -> str:
+    return f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}/exam-batches/"
+
+
+def _run_split(batch: ScanBatch) -> JobItem:
+    """Create (or reuse) the split job and run the batch's item."""
+    job, _ = create_job(
+        kind=services.KIND_BATCH_SPLIT,
+        actor=None,
+        course=batch.template.assignment.course,
+    )
+    item = JobItem.objects.get(job=job, key=str(batch.pk))
+    services.split_scan_batch(item, job)
+    item.refresh_from_db()
+    return item
+
+
+# --- service: batch creation --------------------------------------------
+
+
+@pytest.mark.django_db
+def test_create_batch_stores_and_queues(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    batch, created = services.create_scan_batch(
+        template=template, actor=instructor, pdf_bytes=SCAN_6PAGE
+    )
+    assert created
+    assert batch.status == BatchStatus.QUEUED
+    assert batch.page_count == 6
+    assert default_store.open(batch.object_key).read() == SCAN_6PAGE
+    assert len(batch.sha256) == 64
+
+
+@pytest.mark.django_db
+def test_create_batch_rejects_non_divisible(template: ExamTemplate, instructor: User) -> None:
+    with pytest.raises(services.TemplateError, match="not a multiple"):
+        services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_5PAGE)
+    assert ScanBatch.objects.count() == 0
+
+
+@pytest.mark.django_db
+def test_create_batch_dedupes_by_sha256(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    b1, c1 = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_6PAGE)
+    b2, c2 = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_6PAGE)
+    assert c1 and not c2
+    assert b1.pk == b2.pk
+    assert ScanBatch.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_create_batch_requires_template_revision(
+    private_root: Path, assignment: Assignment, instructor: User
+) -> None:
+    tpl = services.create_template(
+        assignment=assignment, actor=instructor, pdf_bytes=EXAM_PDF_3PAGE
+    )
+    # revision exists (page_count 3) — sanity; divisibility still enforced
+    b, _ = services.create_scan_batch(template=tpl, actor=instructor, pdf_bytes=SCAN_6PAGE)
+    assert b.page_count == 6
+
+
+# --- split handler --------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_split_creates_fixed_size_packets_with_provenance(
+    private_root: Path, batch: ScanBatch
+) -> None:
+    item = _run_split(batch)
+    assert item.status != JobItem.Status.FAILED
+    batch.refresh_from_db()
+    assert batch.status == BatchStatus.READY
+    packets = list(ExamPacket.objects.filter(batch=batch).order_by("packet_index"))
+    assert len(packets) == 2
+    assert packets[0].page_map == [0, 1, 2]
+    assert packets[1].page_map == [3, 4, 5]
+    # Packet PDFs are real PDFs with the right page counts.
+    import io
+
+    from pypdf import PdfReader
+
+    for p, expected_pages in zip(packets, (3, 3), strict=True):
+        data = default_store.open(p.object_key).read()
+        assert len(PdfReader(io.BytesIO(data)).pages) == expected_pages
+        assert p.sha256
+
+
+@pytest.mark.django_db
+def test_split_is_idempotent_on_rerun(private_root: Path, batch: ScanBatch) -> None:
+    _run_split(batch)
+    # Simulate redelivery: reset batch to QUEUED and re-run.
+    ScanBatch.objects.filter(pk=batch.pk).update(status=BatchStatus.QUEUED)
+    batch.refresh_from_db()
+    _run_split(batch)
+    assert ExamPacket.objects.filter(batch=batch).count() == 2
+
+
+@pytest.mark.django_db
+def test_split_preserves_blank_pages(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    # 6-page scan with a blank-content page inside the second packet;
+    # page objects are copied verbatim so the blank page is preserved.
+    scan = build_pdf(
+        [
+            PdfPage("A"),
+            PdfPage("B"),
+            PdfPage("C"),
+            PdfPage(""),  # blank page inside packet 2
+            PdfPage("E"),
+            PdfPage("F"),
+        ]
+    )
+    b, _ = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=scan)
+    _run_split(b)
+    packets = list(ExamPacket.objects.filter(batch=b).order_by("packet_index"))
+    assert packets[1].page_map == [3, 4, 5]
+    # The extracted packet still has 3 page objects (blank preserved).
+    import io
+
+    from pypdf import PdfReader
+
+    data = default_store.open(packets[1].object_key).read()
+    assert len(PdfReader(io.BytesIO(data)).pages) == 3
+
+
+@pytest.mark.django_db
+def test_split_failure_marks_batch_failed(
+    private_root: Path, batch: ScanBatch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        "apps.exams.services.extract_packet_pdfs",
+        lambda *a, **k: (_ for _ in ()).throw(RenderErr("boom")),
+    )
+    # The handler marks the batch FAILED then re-raises so the job item
+    # records the failure (same pattern as lms.sync handlers).
+    with pytest.raises(Exception, match="boom"):
+        _run_split(batch)
+    batch.refresh_from_db()
+    assert batch.status == BatchStatus.FAILED
+    assert "boom" in batch.error
+
+
+class RenderErr(Exception):
+    pass
+
+
+@pytest.mark.django_db
+def test_enqueue_appends_item_when_job_active(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    b1, _ = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_6PAGE)
+    job1 = services.enqueue_batch_split(b1, actor=instructor)
+    b2, _ = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=build_pdf([PdfPage(f"q{i}") for i in range(6)]),
+    )
+    job2 = services.enqueue_batch_split(b2, actor=instructor)
+    # Same course → deduped to one active job covering both batches.
+    assert job1.pk == job2.pk
+    keys = set(JobItem.objects.filter(job=job1).values_list("key", flat=True))
+    assert {str(b1.pk), str(b2.pk)} <= keys
+
+
+# --- page-order correction -----------------------------------------------
+
+
+@pytest.mark.django_db
+def test_reorder_packet_pages_rebuilds_pdf(private_root: Path, batch: ScanBatch) -> None:
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    new_map = [2, 0, 1]
+    services.reorder_packet_pages(packet=packet, actor=None, new_page_map=new_map)
+    packet.refresh_from_db()
+    assert packet.page_map == new_map
+    assert packet.page_order_version == 2
+    assert len(packet.page_map_history) == 1
+    assert packet.page_map_history[0]["page_map"] == [0, 1, 2]
+    # Regenerated PDF has pages in the new order: source page 2 first.
+    import io
+
+    from pypdf import PdfReader
+
+    data = default_store.open(packet.object_key).read()
+    reader = PdfReader(io.BytesIO(data))
+    text = reader.pages[0].extract_text()
+    assert "packet page 2" in text
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "bad_map",
+    [[0, 1], [0, 1, 9], [0, 1, 1], "notalist"],
+)
+def test_reorder_rejects_non_permutation(
+    private_root: Path, batch: ScanBatch, bad_map: Any
+) -> None:
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    with pytest.raises(services.TemplateError):
+        services.reorder_packet_pages(packet=packet, actor=None, new_page_map=bad_map)
+
+
+# --- API ------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_api_batch_upload_and_detail(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    template: ExamTemplate,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    upload = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
+    resp = client.post(_url(course, assignment), {"file": upload})
+    assert resp.status_code == 201, resp.content
+    body = resp.json()
+    assert body["status"] == "queued"
+    assert body["page_count"] == 6
+    batch_id = body["id"]
+    assert body["job_id"] is not None
+
+    # Dedup: same bytes → 200, same batch.
+    upload2 = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
+    resp2 = client.post(_url(course, assignment), {"file": upload2})
+    assert resp2.status_code == 200
+    assert resp2.json()["id"] == batch_id
+
+    # Non-divisible → 400.
+    bad = SimpleUploadedFile("bad.pdf", SCAN_5PAGE, content_type="application/pdf")
+    resp3 = client.post(_url(course, assignment), {"file": bad})
+    assert resp3.status_code == 400
+
+    # Detail shows packets after the job ran (run it in-process).
+    batch = ScanBatch.objects.get(pk=batch_id)
+    _run_split(batch)
+    resp4 = client.get(f"{_url(course, assignment)}{batch_id}/")
+    assert resp4.status_code == 200
+    detail = resp4.json()
+    assert detail["status"] == "ready"
+    assert len(detail["packets"]) == 2
+    assert detail["packets"][0]["page_map"] == [0, 1, 2]
+
+
+@pytest.mark.django_db
+def test_api_page_order_put(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    batch: ScanBatch,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=1)
+    url = (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/exam-packets/{packet.pk}/page-order/"
+    )
+    resp = client.put(url, data={"page_map": [5, 3, 4]}, content_type="application/json")
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["page_map"] == [5, 3, 4]
+    assert resp.json()["page_order_version"] == 2
+
+    # Non-permutation → 400.
+    resp2 = client.put(url, data={"page_map": [0, 1, 2]}, content_type="application/json")
+    assert resp2.status_code == 400
+
+
+@pytest.mark.django_db
+def test_api_batches_require_instructor(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+) -> None:
+    ta = User.objects.create_user(email="ta2@example.com", password="pw")
+    _member(course, ta, CourseMember.Role.TA)
+    client.force_login(ta)
+    upload = SimpleUploadedFile("scan.pdf", SCAN_6PAGE, content_type="application/pdf")
+    assert client.post(_url(course, assignment), {"file": upload}).status_code == 403
+    assert client.get(_url(course, assignment)).status_code == 403

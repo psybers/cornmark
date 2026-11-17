@@ -325,3 +325,83 @@ export function updateExamTemplateRevisionForm(
     { method: "PUT", body: form },
   );
 }
+
+// --- Scan batches and packets (P03-03) ----------------------------------
+
+export type ScanBatch = {
+  id: number;
+  packet_count: number;
+  job_id: number | null;
+  original_filename: string;
+  page_count: number;
+  status: string;
+  error: string;
+  created_at: string;
+};
+
+export type ExamPacket = {
+  id: number;
+  packet_index: number;
+  page_map: number[];
+  page_map_history: unknown[];
+  page_order_version: number;
+  status: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type ScanBatchDetail = ScanBatch & { packets: ExamPacket[] };
+
+function batchBase(courseId: string, assignmentId: number): string {
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-batches`;
+}
+
+export function listScanBatches(
+  courseId: string,
+  assignmentId: number,
+): Promise<{ results: ScanBatch[] }> {
+  return apiFetch<{ results: ScanBatch[] }>(`${batchBase(courseId, assignmentId)}/`);
+}
+
+export function uploadScanBatch(
+  courseId: string,
+  assignmentId: number,
+  file: File,
+): Promise<ScanBatch> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<ScanBatch>(`${batchBase(courseId, assignmentId)}/`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function getScanBatch(
+  courseId: string,
+  assignmentId: number,
+  batchId: number,
+): Promise<ScanBatchDetail> {
+  return apiFetch<ScanBatchDetail>(`${batchBase(courseId, assignmentId)}/${batchId}/`);
+}
+
+export function reorderPacketPages(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+  pageMap: number[],
+): Promise<ExamPacket> {
+  return apiFetch<ExamPacket>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-packets/${packetId}/page-order/`,
+    { method: "PUT", body: JSON.stringify({ page_map: pageMap }) },
+  );
+}
+
+/** Same-origin URL for a rendered packet page (session cookie auth). */
+export function packetPageImageUrl(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+  page: number,
+): string {
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-packets/${packetId}/pages/${page}/render/`;
+}

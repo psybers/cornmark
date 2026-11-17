@@ -11,6 +11,7 @@ from typing import Any
 
 import pypdfium2 as pdfium
 from PIL import Image
+from pypdf import PdfReader, PdfWriter
 
 MAX_RENDER_PIXELS = 4_000_000
 MIN_DPI = 36.0
@@ -120,6 +121,28 @@ def extract_crops(
     return crops
 
 
+def extract_packets(pdf_bytes: bytes, orders: list[list[int]]) -> list[str]:
+    """Extract page subsets into new PDFs; returns base64 PDF strings.
+
+    ``orders`` is a list of page-index lists (0-based, batch PDF order);
+    each entry becomes one output PDF preserving the given order —
+    including blank pages.
+    """
+    reader = PdfReader(io.BytesIO(pdf_bytes))
+    page_count = len(reader.pages)
+    packets: list[str] = []
+    for order in orders:
+        writer = PdfWriter()
+        for idx in order:
+            if idx < 0 or idx >= page_count:
+                raise RenderCoreError("Packet page index out of range.")
+            writer.add_page(reader.pages[idx])
+        buf = io.BytesIO()
+        writer.write(buf)
+        packets.append(base64.b64encode(buf.getvalue()).decode("ascii"))
+    return packets
+
+
 def run_request(request: dict[str, Any]) -> dict[str, Any]:
     """Dispatch one sandbox request; returns the JSON-able result body."""
     pdf_b64 = request.get("pdf_b64")
@@ -146,5 +169,12 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
                 rotation_degrees=float(request.get("rotation_degrees", 0.0)),
                 dpi=float(request.get("dpi", 150.0)),
             )
+        }
+    if op == "extract_packets":
+        orders = request.get("orders")
+        if not isinstance(orders, list):
+            raise RenderCoreError("Missing orders.")
+        return {
+            "packets": extract_packets(pdf_bytes, [[int(i) for i in order] for order in orders])
         }
     raise RenderCoreError(f"Unknown render op: {op!r}")
