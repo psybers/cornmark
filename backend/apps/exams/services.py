@@ -10,10 +10,22 @@ import hashlib
 from typing import Any
 
 from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
 from rest_framework import exceptions
 
-from apps.exams.models import ExamTemplate, RegionKind, TemplateRevision
-from apps.exams.render import template_page_dimensions
+from apps.exams.models import (
+    BatchStatus,
+    ExamPacket,
+    ExamTemplate,
+    RegionKind,
+    ScanBatch,
+    TemplateRevision,
+)
+from apps.exams.render import extract_packet_pdfs, template_page_dimensions
+from apps.jobs.models import Job, JobItem
+from apps.jobs.services import create_job
+from apps.jobs.tasks import JobAborted
 from apps.lms.models import Assignment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
@@ -194,3 +206,367 @@ def create_revision(
 
 def template_for_assignment(assignment: Assignment) -> ExamTemplate | None:
     return ExamTemplate.objects.filter(assignment=assignment).first()
+
+
+# --- Scan batches and packet splitting (P03-03) -------------------------
+
+KIND_BATCH_SPLIT = "exams.batch_split"
+
+
+def _batch_object_key(course_id: int, assignment_id: int, digest: str) -> str:
+    return f"scan-batches/{course_id}/{assignment_id}/{digest[:32]}.pdf"
+
+
+def _packet_object_key(course_id: int, assignment_id: int, digest: str) -> str:
+    return f"exam-packets/{course_id}/{assignment_id}/{digest[:32]}.pdf"
+
+
+@transaction.atomic
+def create_scan_batch(
+    *,
+    template: ExamTemplate,
+    actor: Any,
+    pdf_bytes: bytes,
+    filename: str = "",
+) -> tuple[ScanBatch, bool]:
+    """Validate, store, and queue a scan batch for packet splitting.
+
+    Returns ``(batch, created)``; ``created=False`` means an identical
+    upload (same sha256) already exists for this template and is
+    returned unchanged — re-uploads never duplicate batches or packets.
+    Non-divisible batches (page count not a multiple of the template
+    page count) are rejected before any row is written.
+    """
+    try:
+        page_count = validate_pdf_bytes(pdf_bytes)
+    except PdfValidationError as exc:
+        raise TemplateError(str(exc)) from exc
+    current_revision = template.current_revision
+    packet_size = current_revision.page_count if current_revision else 0
+    if packet_size <= 0:
+        raise TemplateError("Template has no current revision.")
+    if page_count % packet_size != 0:
+        raise TemplateError(
+            f"Batch has {page_count} pages, which is not a multiple of the "
+            f"template's {packet_size} pages; incomplete packets are rejected."
+        )
+    try:
+        page_dimensions = template_page_dimensions(pdf_bytes)
+    except Exception as exc:
+        raise TemplateError("Batch PDF could not be rendered for page geometry.") from exc
+    if len(page_dimensions) != page_count:
+        raise TemplateError("Batch page geometry is inconsistent.")
+
+    digest = hashlib.sha256(pdf_bytes).hexdigest()
+    existing = ScanBatch.objects.filter(template=template, sha256=digest).first()
+    if existing is not None:
+        return existing, False
+
+    object_key = _batch_object_key(template.assignment.course_id, template.assignment_id, digest)
+    default_store.put(object_key, pdf_bytes)
+    batch = ScanBatch.objects.create(
+        template=template,
+        uploaded_by=actor,
+        object_key=object_key,
+        sha256=digest,
+        original_filename=filename[:255],
+        page_count=page_count,
+        page_dimensions=page_dimensions,
+        status=BatchStatus.QUEUED,
+        packet_size=packet_size,
+        split_revision=current_revision,
+    )
+    return batch, True
+
+
+def _batch_split_item_keys(course: Any, lms_connection: Any) -> list[str]:
+    """One job item per queued scan batch in the course's templates."""
+    if course is None:
+        return []
+    return [
+        str(pk)
+        for pk in ScanBatch.objects.filter(
+            template__assignment__course=course, status=BatchStatus.QUEUED
+        ).values_list("pk", flat=True)
+    ]
+
+
+def _ensure_batch_item(job: Job, batch: ScanBatch) -> None:
+    """Append a JobItem for ``batch`` if the job does not already cover it.
+
+    The item-key resolver only returns QUEUED batches, so a FAILED batch
+    retried by re-upload needs an explicit item — otherwise a fresh job
+    would resolve zero items for it and the batch would stay failed.
+    ``total_items`` is incremented in the same transaction so the jobs
+    API's progress totals stay consistent with the actual item count.
+    """
+    max_pos = (
+        JobItem.objects.filter(job=job)
+        .order_by("-position")
+        .values_list("position", flat=True)
+        .first()
+    )
+    _item, created = JobItem.objects.get_or_create(
+        job=job,
+        key=str(batch.pk),
+        defaults={"position": (max_pos or 0) + 1},
+    )
+    if created:
+        Job.objects.filter(pk=job.pk).update(total_items=F("total_items") + 1)
+
+
+def enqueue_batch_split(batch: ScanBatch, *, actor: Any) -> Job:
+    """Ensure a job covers ``batch``.
+
+    ``create_job`` dedups on kind+course, so uploads share one active
+    job per course; ``_ensure_batch_item`` guarantees this batch has an
+    item whether it was resolved as QUEUED or appended explicitly as a
+    FAILED retry. If the job went terminal between calls, a fresh
+    ``create_job`` picks up every still-QUEUED batch and we ensure this
+    batch's item there too.
+    """
+    course = batch.template.assignment.course
+    # Each attempt runs in one transaction so a freshly created job's
+    # resolver items, the ensured batch item, and the post-commit
+    # dispatch publish all commit atomically — the worker can never see
+    # a job whose items are not yet committed.
+    for _attempt in range(2):
+        with transaction.atomic():
+            job, _created = create_job(kind=KIND_BATCH_SPLIT, actor=actor, course=course)
+            locked = Job.objects.select_for_update().get(pk=job.pk)
+            if locked.status in Job.ACTIVE_STATUSES:
+                _ensure_batch_item(locked, batch)
+                ScanBatch.objects.filter(pk=batch.pk).update(job=locked)
+                return locked
+    # Both attempts found a terminal job (pathological); return the last
+    # job so the caller still gets a record reference.
+    ScanBatch.objects.filter(pk=batch.pk).update(job=job)
+    return job
+
+
+def _ensure_not_cancelled(job: Job) -> None:
+    if Job.objects.filter(pk=job.pk, status=Job.Status.CANCELLED).exists():
+        raise JobAborted()
+
+
+def split_scan_batch(item: JobItem, job: Job) -> None:
+    """Split one queued batch into fixed-size packets (idempotent).
+
+    Packet creation is get-or-create per (batch, packet_index), so a
+    retried/redelivered item never duplicates packets. The batch PDF is
+    the provenance source; packet PDFs are content-addressed.
+    """
+    try:
+        batch_id = int(item.key)
+    except (TypeError, ValueError):
+        raise TemplateError("Unrecognized batch-split item key.") from None
+    batch = ScanBatch.objects.select_related("template__assignment").filter(pk=batch_id).first()
+    if batch is None or batch.status == BatchStatus.READY:
+        return
+    template = batch.template
+    # packet_size is pinned at upload; the fallback covers rows created
+    # before pinning existed.
+    packet_size = batch.packet_size or 0
+    if packet_size <= 0:
+        current = template.current_revision
+        packet_size = current.page_count if current else 0
+    if packet_size <= 0:
+        batch.status = BatchStatus.FAILED
+        batch.error = "Batch has no pinned packet size and the template has no revision."
+        batch.save(update_fields=["status", "error"])
+        return
+    batch.status = BatchStatus.PROCESSING
+    batch.save(update_fields=["status"])
+    try:
+        pdf_bytes = default_store.open(batch.object_key).read()
+        orders = _chunk_orders(batch.effective_page_order(), packet_size)
+        packet_datas = extract_packet_pdfs(pdf_bytes, orders)
+        if len(packet_datas) != len(orders):
+            raise TemplateError("Packet extraction count mismatch.")
+        _ensure_not_cancelled(job)
+        course_id = template.assignment.course_id
+        assignment_id = template.assignment_id
+        for packet_index, data in enumerate(packet_datas):
+            _ensure_not_cancelled(job)
+            digest = hashlib.sha256(data).hexdigest()
+            object_key = _packet_object_key(course_id, assignment_id, digest)
+            default_store.put(object_key, data)
+            ExamPacket.objects.get_or_create(
+                batch=batch,
+                packet_index=packet_index,
+                defaults={
+                    "template": template,
+                    "page_map": orders[packet_index],
+                    "object_key": object_key,
+                    "sha256": digest,
+                },
+            )
+        ScanBatch.objects.filter(pk=batch.pk).update(status=BatchStatus.READY, error="")
+    except JobAborted:
+        # Leave status PROCESSING? No — revert to QUEUED so a later run
+        # (or the sweeper) can resume; packets already written are
+        # idempotent get_or_create.
+        ScanBatch.objects.filter(pk=batch.pk).update(status=BatchStatus.QUEUED)
+        raise
+    except Exception as exc:
+        ScanBatch.objects.filter(pk=batch.pk).update(
+            status=BatchStatus.FAILED, error=str(exc)[:500]
+        )
+        raise
+
+
+def _chunk_orders(order: list[int], size: int) -> list[list[int]]:
+    return [order[start : start + size] for start in range(0, len(order), size)]
+
+
+def _packet_size(batch: ScanBatch) -> int:
+    """Packet size the batch was split at (from existing packets)."""
+    first = batch.packets.order_by("packet_index").first()
+    if first is not None and first.page_map:
+        return len(first.page_map)
+    revision = batch.template.current_revision
+    return revision.page_count if revision else 0
+
+
+def _validate_page_order(batch: ScanBatch, page_order: Any) -> list[int]:
+    if (
+        not isinstance(page_order, list)
+        or len(page_order) != batch.page_count
+        or any(not isinstance(p, int) or isinstance(p, bool) for p in page_order)
+        or sorted(page_order) != list(range(batch.page_count))
+    ):
+        raise TemplateError("page_order must be a permutation of the batch's page indices.")
+    return list(page_order)
+
+
+def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> ScanBatch:
+    """Chunk ``new_order`` into fixed-size packets and regenerate PDFs.
+
+    Only packets whose ``page_map`` actually changed are rewritten;
+    unchanged packets keep their content-addressed object keys. Every
+    changed packet gets an append-only history entry, and the batch
+    records the prior effective order in ``page_order_history``.
+    """
+    packet_size = _packet_size(batch)
+    if packet_size <= 0:
+        raise TemplateError("Batch has no packet size to reorder against.")
+    orders = _chunk_orders(new_order, packet_size)
+    pdf_bytes = default_store.open(batch.object_key).read()
+    packet_datas = extract_packet_pdfs(pdf_bytes, orders)
+    if len(packet_datas) != len(orders):
+        raise TemplateError("Packet extraction count mismatch.")
+    template = batch.template
+    course_id = template.assignment.course_id
+    assignment_id = template.assignment_id
+    now = timezone.now().isoformat()
+    with transaction.atomic():
+        existing = {
+            p.packet_index: p for p in ExamPacket.objects.select_for_update().filter(batch=batch)
+        }
+        for packet_index, (order, data) in enumerate(zip(orders, packet_datas, strict=True)):
+            digest = hashlib.sha256(data).hexdigest()
+            packet = existing.get(packet_index)
+            if packet is not None and packet.page_map == order:
+                continue
+            object_key = _packet_object_key(course_id, assignment_id, digest)
+            default_store.put(object_key, data)
+            history = list(packet.page_map_history) if packet else []
+            if packet is not None:
+                history.append(
+                    {
+                        "page_map": packet.page_map,
+                        "page_order_version": packet.page_order_version,
+                        "by": getattr(actor, "pk", None),
+                        "at": now,
+                    }
+                )
+            if packet is None:
+                ExamPacket.objects.create(
+                    batch=batch,
+                    packet_index=packet_index,
+                    template=template,
+                    page_map=order,
+                    page_map_history=history,
+                    object_key=object_key,
+                    sha256=digest,
+                )
+            else:
+                packet.page_map = order
+                packet.page_map_history = history
+                packet.page_order_version += 1
+                packet.object_key = object_key
+                packet.sha256 = digest
+                packet.save(
+                    update_fields=[
+                        "page_map",
+                        "page_map_history",
+                        "page_order_version",
+                        "object_key",
+                        "sha256",
+                        "updated_at",
+                    ]
+                )
+        history = list(batch.page_order_history or [])
+        history.append(
+            {
+                "page_order": batch.effective_page_order(),
+                "page_order_version": batch.page_order_version,
+                "by": getattr(actor, "pk", None),
+                "at": now,
+            }
+        )
+        batch.page_order = new_order
+        batch.page_order_history = history
+        batch.page_order_version += 1
+        batch.save(update_fields=["page_order", "page_order_history", "page_order_version"])
+    return batch
+
+
+def reorder_batch_pages(*, batch: ScanBatch, actor: Any, new_page_order: Any) -> ScanBatch:
+    """Correct the batch's page order — including packet boundaries.
+
+    ``new_page_order`` must be a permutation of ``range(page_count)``.
+    Packets are re-chunked at the fixed template page count, so moving a
+    page across a chunk boundary corrects mis-split scans while every
+    packet keeps exactly the template page count and ``page_map`` keeps
+    full source provenance. The original scan bytes are never modified.
+    """
+    batch.refresh_from_db()
+    if batch.status != BatchStatus.READY:
+        raise TemplateError("Only a processed (ready) batch can be reordered.")
+    order = _validate_page_order(batch, new_page_order)
+    return _apply_page_order(batch=batch, new_order=order, actor=actor)
+
+
+def reorder_packet_pages(*, packet: ExamPacket, actor: Any, new_page_map: Any) -> ExamPacket:
+    """Permute one packet's page order (in-packet reorder only).
+
+    Implemented as a constrained batch-order edit: the packet's slice of
+    the batch ``page_order`` is replaced by the permutation, so packet
+    membership stays fixed. For boundary correction use
+    ``reorder_batch_pages``.
+    """
+    if (
+        not isinstance(new_page_map, list)
+        or len(new_page_map) != len(packet.page_map)
+        or any(not isinstance(p, int) or isinstance(p, bool) for p in new_page_map)
+    ):
+        raise TemplateError("page_map must contain the same number of pages.")
+    if sorted(new_page_map) != sorted(packet.page_map):
+        raise TemplateError("page_map must be a permutation of the current pages.")
+    batch = packet.batch
+    packet_size = _packet_size(batch)
+    order = batch.effective_page_order()
+    start = packet.packet_index * packet_size
+    end = start + packet_size
+    if order[start:end] != packet.page_map:
+        raise TemplateError("Packet page map is inconsistent with the batch order.")
+    new_order = order[:start] + list(new_page_map) + order[end:]
+    _apply_page_order(batch=batch, new_order=new_order, actor=actor)
+    packet.refresh_from_db()
+    return packet
+
+
+from apps.jobs.registry import register_job_kind  # noqa: E402
+
+register_job_kind(KIND_BATCH_SPLIT, split_scan_batch, item_keys=_batch_split_item_keys)

@@ -181,6 +181,20 @@ def extract_crops(
     ]
 
 
+def extract_packet_pdfs(pdf_bytes: bytes, orders: list[list[int]]) -> list[bytes]:
+    """Split ``pdf_bytes`` into per-order PDFs inside the sandbox.
+
+    Each entry of ``orders`` is an ordered list of 0-based source page
+    indices; returns the packet PDFs in the same order. Used for batch
+    splitting (P03-03) and page-order correction.
+    """
+    result = _run_in_sandbox(_payload(pdf_bytes, op="extract_packets", orders=orders))
+    packets = result.get("packets")
+    if not isinstance(packets, list):
+        raise RenderError("PDF packets could not be extracted.")
+    return [base64.b64decode(str(p)) for p in packets]
+
+
 def template_page_dimensions(pdf_bytes: bytes) -> list[dict[str, float]]:
     """Page dimensions in points for template storage/validation."""
     return [{"width_pt": s.width_pt, "height_pt": s.height_pt} for s in page_sizes(pdf_bytes)]
