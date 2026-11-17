@@ -560,6 +560,20 @@ def test_api_rejects_oversized_multipart_before_parse(
     assert resp.status_code == 400
 
 
+def test_upload_gate_rejects_missing_or_invalid_content_length() -> None:
+    """Chunked/invalid-length uploads are refused before parsing."""
+    from django.http import HttpRequest
+    from rest_framework.request import Request
+
+    from apps.exams.api import _reject_oversized_upload_request
+
+    for meta in ({}, {"CONTENT_LENGTH": "not-a-number"}, {"CONTENT_LENGTH": "-5"}):
+        http_req = HttpRequest()
+        http_req.META.update(meta)
+        with pytest.raises(exceptions.ValidationError):
+            _reject_oversized_upload_request(Request(http_req))
+
+
 @pytest.mark.django_db
 def test_api_rejects_bad_upload(
     client: Client,
