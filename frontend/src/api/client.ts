@@ -191,6 +191,16 @@ export function listRoster(courseId: string): Promise<RosterListResponse> {
   return apiFetch<RosterListResponse>(`/api/v1/courses/${courseId}/roster/`);
 }
 
+/** Search the cached roster by name/ID (P03-04 Verify Matches). */
+export function searchRoster(
+  courseId: string,
+  q: string,
+): Promise<RosterListResponse> {
+  return apiFetch<RosterListResponse>(
+    `/api/v1/courses/${courseId}/roster/?q=${encodeURIComponent(q)}`,
+  );
+}
+
 /** Fetch every roster page; the API paginates at 50 rows. */
 export async function listAllRoster(courseId: string): Promise<RosterEnrollment[]> {
   const all: RosterEnrollment[] = [];
@@ -431,4 +441,128 @@ export function packetPageImageUrl(
   page: number,
 ): string {
   return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-packets/${packetId}/pages/${page}/render/`;
+}
+
+// --- Verify Matches (P03-04) ---------------------------------------------
+
+export type ExamPacketMatch = {
+  id: number;
+  batch_id: number;
+  packet_index: number;
+  page_map: number[];
+  status: "candidate" | "confirmed" | "excluded" | string;
+  enrollment_id: number | null;
+  student_name: string | null;
+  confirmed_at: string | null;
+  excluded_reason: string;
+  match_version: number;
+  created_at: string;
+};
+
+export type ExamPacketPage = {
+  count: number;
+  next: string | null;
+  previous: string | null;
+  results: ExamPacketMatch[];
+};
+
+export type IdentityCrop = { kind: string; page: number; image: string };
+
+export type BulkMatchItem = {
+  packet_id: number;
+  action: "confirm" | "exclude";
+  enrollment_id?: number;
+  reason?: string;
+  expected_match_version?: number;
+};
+
+export type BulkMatchResponse = {
+  results: { packet_id: number; ok: boolean; error?: string; conflict?: boolean }[];
+  applied: number;
+  failed: number;
+};
+
+function packetsBase(courseId: string, assignmentId: number): string {
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-packets`;
+}
+
+export function listExamPackets(
+  courseId: string,
+  assignmentId: number,
+  params: { status?: string; batch?: number; q?: string; page?: number } = {},
+): Promise<ExamPacketPage> {
+  const qs = new URLSearchParams();
+  if (params.status) qs.set("status", params.status);
+  if (params.batch) qs.set("batch", String(params.batch));
+  if (params.q) qs.set("q", params.q);
+  if (params.page) qs.set("page", String(params.page));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<ExamPacketPage>(`${packetsBase(courseId, assignmentId)}/${suffix}`);
+}
+
+export function confirmExamPacket(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+  enrollmentId: number,
+  expectedMatchVersion?: number,
+): Promise<ExamPacketMatch> {
+  return apiFetch<ExamPacketMatch>(
+    `${packetsBase(courseId, assignmentId)}/${packetId}/confirm/`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        enrollment_id: enrollmentId,
+        expected_match_version: expectedMatchVersion,
+      }),
+    },
+  );
+}
+
+export function excludeExamPacket(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+  reason: string,
+  expectedMatchVersion?: number,
+): Promise<ExamPacketMatch> {
+  return apiFetch<ExamPacketMatch>(
+    `${packetsBase(courseId, assignmentId)}/${packetId}/exclude/`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        reason,
+        expected_match_version: expectedMatchVersion,
+      }),
+    },
+  );
+}
+
+export function bulkExamMatch(
+  courseId: string,
+  assignmentId: number,
+  items: BulkMatchItem[],
+): Promise<BulkMatchResponse> {
+  return apiFetch<BulkMatchResponse>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-match-bulk/`,
+    { method: "POST", body: JSON.stringify({ items }) },
+  );
+}
+
+export function examPacketFileUrl(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+): string {
+  return `${packetsBase(courseId, assignmentId)}/${packetId}/file/`;
+}
+
+export function examPacketCrops(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+): Promise<{ crops: IdentityCrop[] }> {
+  return apiFetch<{ crops: IdentityCrop[] }>(
+    `${packetsBase(courseId, assignmentId)}/${packetId}/crops/`,
+  );
 }

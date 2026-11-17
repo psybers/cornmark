@@ -4,6 +4,12 @@ from django.urls import path
 
 from apps.exams.api import (
     CropPreviewView,
+    ExamMatchBulkView,
+    ExamPacketConfirmView,
+    ExamPacketCropsView,
+    ExamPacketExcludeView,
+    ExamPacketFileView,
+    ExamPacketListView,
     ExamTemplateDetailView,
     PacketPageOrderView,
     PacketPageRenderView,
@@ -60,6 +66,36 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/page-order/",
         PacketPageOrderView.as_view(),
         name="exam-packet-page-order",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/",
+        ExamPacketListView.as_view(),
+        name="exam-packet-list",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-match-bulk/",
+        ExamMatchBulkView.as_view(),
+        name="exam-match-bulk",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/confirm/",
+        ExamPacketConfirmView.as_view(),
+        name="exam-packet-confirm",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/exclude/",
+        ExamPacketExcludeView.as_view(),
+        name="exam-packet-exclude",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/file/",
+        ExamPacketFileView.as_view(),
+        name="exam-packet-file",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/crops/",
+        ExamPacketCropsView.as_view(),
+        name="exam-packet-crops",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/pages/<int:page>/render/",
