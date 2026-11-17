@@ -16,6 +16,8 @@ dependencies = [
     "cryptography>=50.0.2",
     "httpx>=0.28.1",
     "pypdf>=5.1,<7",
+    "pypdfium2>=5.15.2",
+    "pillow>=13.0.0",
 ]
 
 [dependency-groups]
@@ -50,7 +52,7 @@ warn_unused_ignores = true
 exclude = ["migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "kombu.*"]
+module = ["celery.*", "kombu.*", "pypdfium2.*"]
 ignore_missing_imports = true
 
 [tool.django-stubs]

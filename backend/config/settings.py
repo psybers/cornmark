@@ -86,6 +86,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.lms",
     "apps.jobs",
+    "apps.exams",
 ]
 
 MIDDLEWARE = [
