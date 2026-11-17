@@ -30,6 +30,35 @@ from apps.lms.models import Assignment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
 
+# Multipart framing (boundaries, field headers, the JSON fields on PUT)
+# adds bytes around the file payload; the file-byte cap stays enforced
+# exactly by _read_pdf_upload_bounded. This allowance only bounds the
+# whole-request size checked before parsing begins.
+_UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
+
+
+def _reject_oversized_upload_request(request: Request) -> None:
+    """Reject before multipart parsing buffers/spills the upload.
+
+    ``request.FILES``/``request.data`` access triggers Django's
+    multipart parser, which can spool large uploads to temp disk before
+    the view ever sees them. A declared Content-Length over the cap
+    plus framing allowance is rejected up front; chunked requests
+    without Content-Length still fall through to the bounded read.
+    """
+    length = request.META.get("CONTENT_LENGTH")
+    if not length:
+        return
+    try:
+        total = int(length)
+    except ValueError:
+        return
+    limit = settings.LMS_MAX_FILE_BYTES + _UPLOAD_FRAMING_ALLOWANCE
+    if total > limit:
+        raise exceptions.ValidationError(
+            {"file": f"Upload exceeds the {settings.LMS_MAX_FILE_BYTES}-byte limit."}
+        )
+
 
 def _read_pdf_upload_bounded(upload: Any) -> bytes:
     """Read an uploaded PDF without buffering past the configured cap.
@@ -132,6 +161,7 @@ class ExamTemplateDetailView(APIView):
         responses={201: ExamTemplateSerializer},
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _reject_oversized_upload_request(request)
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         upload = request.FILES.get("file")
         if upload is None:
@@ -160,6 +190,7 @@ class RevisionCreateView(APIView):
     ) -> Response:
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for(assignment)
+        _reject_oversized_upload_request(request)
         payload = request.data
         if request.content_type and "multipart" in request.content_type:
             # Multipart fields arrive as strings; regions/settings are
@@ -238,6 +269,7 @@ class CropPreviewView(APIView):
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for(assignment)
         rev = get_object_or_404(TemplateRevision, pk=revision_id, template=template)
+        _reject_oversized_upload_request(request)
         upload = request.FILES.get("file")
         if upload is None:
             raise exceptions.ValidationError({"file": "A scan PDF is required."})
