@@ -24,7 +24,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.exams import services
-from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
+from apps.exams.models import BatchStatus, ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
 from apps.exams.render import RenderError, extract_crops, render_page_png
 from apps.lms.models import Assignment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
@@ -431,9 +431,13 @@ class ScanBatchListCreateView(APIView):
             )
         except services.TemplateError as exc:
             raise exceptions.ValidationError({"file": exc.detail}) from exc
-        if created:
+        # Enqueue whenever the batch still needs processing: new uploads,
+        # plus dedup hits on QUEUED batches stranded by cancellation and
+        # FAILED batches an instructor retries by re-uploading.
+        if batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED):
             services.enqueue_batch_split(batch, actor=request.user)
             batch.refresh_from_db()
+        if created:
             return Response(ScanBatchSerializer(batch).data, status=status.HTTP_201_CREATED)
         return Response(ScanBatchSerializer(batch).data)
 
