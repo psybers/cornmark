@@ -10,7 +10,9 @@ the token before sync can proceed.
 from typing import Any, ClassVar, cast
 
 from django.db.models import QuerySet
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.generics import ListAPIView, ListCreateAPIView
@@ -19,11 +21,14 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
+from apps.courses import services as course_services
+from apps.courses.models import Course
 from apps.jobs import services as job_services
 from apps.jobs.api import JobSerializer
 from apps.jobs.models import Job
 from apps.lms import services
-from apps.lms.models import LmsConnection
+from apps.lms.models import LmsConnection, SubmissionFile
+from apps.storage import UnsafeObjectKeyError, default_store
 
 
 class LmsConnectionSerializer(serializers.ModelSerializer[LmsConnection]):
@@ -124,3 +129,47 @@ class ConnectionJobListView(ListAPIView[Job]):
     def get_queryset(self) -> QuerySet[Job]:
         connection = _owned_connection(self.request, int(self.kwargs["connection_id"]))
         return Job.objects.filter(lms_connection=connection)
+
+
+class SubmissionFileDownloadView(APIView):
+    """Stream a cached submission PDF to course members (P02-06).
+
+    Bytes come only from private storage — never the LMS — so files stay
+    readable after provider download URLs expire. Any course member
+    (instructor or TA) may download; non-members and files outside the
+    course get the same 404. Only IMPORTED files with stored bytes are
+    served; pending/failed/unsupported records are not downloadable.
+    """
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    def get(self, request: Request, course_id: str, file_id: int) -> FileResponse:
+        try:
+            pk = int(course_id)
+        except ValueError:
+            raise Http404 from None
+        course = get_object_or_404(Course, pk=pk)
+        if course_services.membership_for(cast(User, request.user), course) is None:
+            raise Http404
+        submission_file = get_object_or_404(
+            SubmissionFile.objects.all(),
+            pk=file_id,
+            version__submission__assignment__course=course,
+        )
+        if (
+            submission_file.status != SubmissionFile.Status.IMPORTED
+            or not submission_file.object_key
+        ):
+            raise Http404
+        try:
+            stream = default_store.open(submission_file.object_key)
+        except (FileNotFoundError, UnsafeObjectKeyError):
+            raise Http404 from None
+        response = FileResponse(stream, content_type="application/pdf")
+        # Server-generated filename — provider filenames are untrusted and
+        # never echoed into headers.
+        response["Content-Disposition"] = (
+            f'inline; filename="submission-file-{submission_file.pk}.pdf"'
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response

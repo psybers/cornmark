@@ -1,6 +1,6 @@
-"""LMS metadata sync job handlers (P02-03).
+"""LMS sync/import job handlers (P02-03 through P02-06).
 
-Two kinds registered here:
+Registered kinds:
 
 - ``lms.course_metadata`` (course-scoped): paginates the course's
   provider assignments and upserts ``Assignment`` rows. Upserts are
@@ -12,11 +12,24 @@ Two kinds registered here:
   ``Course`` rows, ensures the requester is an instructor member, then
   fans out per-course ``lms.course_metadata`` jobs (deduped, so repeat
   syncs/navigation never create duplicate jobs).
+- ``lms.roster_sync`` (course-scoped): full-fetch-then-write roster
+  import into ``Student``/``Enrollment`` with reconciliation.
+- ``lms.submission_import`` (course-scoped, one item per assignment):
+  imports provider submission attempts into ``Submission``/
+  ``SubmissionVersion``/``SubmissionFile`` records, then fans out a
+  deduped ``lms.file_import`` job for pending files.
+- ``lms.file_import`` (course-scoped, one item per assignment with
+  pending files): downloads bytes via ``get_file``, validates PDFs
+  (signature/limits/encryption/corruption), caches them under
+  ``PRIVATE_FILE_ROOT`` with immutable checksums, and marks explicit
+  failed/pending states (P02-06, ADR 0018).
 """
 
+import hashlib
 import time
 from typing import Any
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.utils import timezone
@@ -28,6 +41,8 @@ from apps.jobs.services import create_job, sanitize_error
 from apps.jobs.tasks import JobAborted
 from apps.lms.adapter import (
     LMSAuthError,
+    LMSFileTooLargeError,
+    LMSNotFoundError,
     LMSProviderError,
     LMSRateLimitError,
     ensure_point_precision,
@@ -41,12 +56,15 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.lms.registry import adapter_for_connection
+from apps.storage import default_store
 
 KIND_COURSE = "lms.course_metadata"
 KIND_CONNECTION = "lms.connection_metadata"
 KIND_ROSTER = "lms.roster_sync"
 KIND_SUBMISSION_IMPORT = "lms.submission_import"
+KIND_FILE_IMPORT = "lms.file_import"
 PER_PAGE = 50
 MAX_RATE_LIMIT_RETRIES = 4
 MAX_BACKOFF_SECONDS = 30
@@ -658,6 +676,163 @@ def sync_submission_import(item: JobItem, job: Job) -> None:
         ).update(import_error=None)
     if errors:
         JobItem.objects.filter(pk=item.pk).update(error="; ".join(errors)[:500])
+    # Newly pending files get their own download job so cached PDFs are
+    # servable without a second manual trigger. create_job dedups against
+    # any active file-import job, and its resolver yields no items when
+    # nothing is pending.
+    if SubmissionFile.objects.filter(
+        version__submission__assignment=assignment,
+        status=SubmissionFile.Status.PENDING,
+    ).exists():
+        create_job(kind=KIND_FILE_IMPORT, actor=job.requested_by, course=course)
+
+
+# --- private PDF file import (P02-06) ----------------------------------------
+
+
+def _file_import_item_keys(
+    course: Course | None, lms_connection: LmsConnection | None
+) -> list[str]:
+    """One JobItem per assignment that has PENDING (metadata-only) files."""
+    assert course is not None
+    assignment_ids = (
+        SubmissionFile.objects.filter(
+            status=SubmissionFile.Status.PENDING,
+            version__submission__assignment__course=course,
+        )
+        .values_list("version__submission__assignment_id", flat=True)
+        .distinct()
+    )
+    return [
+        f"{_ASSIGNMENT_ITEM_PREFIX}{pk}"
+        for pk in Assignment.objects.filter(course=course, pk__in=assignment_ids)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    ]
+
+
+def _prefetch_provider_file_urls(
+    adapter: Any, connection: LmsConnection, course: Course, assignment: Assignment, job: Job
+) -> None:
+    """Page through the assignment's submissions to populate the adapter's
+    file-URL map. Canvas resolves download URLs during ``list_submissions``
+    and ``get_file`` requires a prior listing on the same adapter instance;
+    the returned records themselves are not needed here."""
+    page = 1
+    while True:
+        _ensure_not_cancelled(job)
+        result = _fetch_with_revocation_guard(
+            connection,
+            lambda page=page: adapter.list_submissions(
+                course.external_course_id,
+                assignment.external_assignment_id,
+                page=page,
+                per_page=PER_PAGE,
+            ),
+        )
+        if result.next_page is None:
+            return
+        page = result.next_page
+
+
+def _mark_file_failed(submission_file: SubmissionFile, message: str, errors: list[str]) -> None:
+    SubmissionFile.objects.filter(pk=submission_file.pk).update(
+        status=SubmissionFile.Status.FAILED, import_error=message[:500]
+    )
+    errors.append(f"file {submission_file.pk}: {message}")
+
+
+def _cache_submission_file(
+    submission_file: SubmissionFile, data: bytes, *, course: Course, assignment: Assignment
+) -> None:
+    """Validate bytes and atomically cache them under a server-generated key.
+
+    ``object_key``/``sha256``/``page_count`` are written once and never
+    rewritten: the storage put is atomic and the row update follows it, so
+    a crash between the two leaves the file PENDING and a retry simply
+    rewrites the same deterministic key.
+    """
+    page_count = validate_pdf_bytes(data)
+    object_key = f"imports/{course.pk}/{assignment.pk}/{submission_file.pk}.pdf"
+    default_store.put(object_key, data)
+    SubmissionFile.objects.filter(pk=submission_file.pk).update(
+        object_key=object_key,
+        sha256=hashlib.sha256(data).hexdigest(),
+        size_bytes=len(data),
+        page_count=page_count,
+        status=SubmissionFile.Status.IMPORTED,
+        import_error=None,
+    )
+
+
+def sync_file_import(item: JobItem, job: Job) -> None:
+    """Download, validate, and cache pending submission PDFs (P02-06).
+
+    Permanent problems — the provider file is gone, or the bytes fail PDF
+    validation (signature/MIME mismatch, size/page limits, encrypted or
+    corrupt) — mark the file FAILED with a sanitized reason. Transient
+    provider errors leave the file PENDING with the last error recorded so
+    a later run retries; auth failures revoke the connection and rate
+    limits propagate for item-level retry. IMPORTED files are immutable
+    and skipped, and provider metadata re-imports never clear their
+    object key or checksum.
+    """
+    if job.course_id is None:
+        raise LMSProviderError("File import job has no course scope.")
+    course = Course.objects.select_related("lms_connection").get(pk=job.course_id)
+    connection = course.lms_connection
+    if connection is None or not course.external_course_id:
+        raise LMSProviderError("Course is not linked to an LMS connection.")
+    assignment_pk = _assignment_pk_from_item_key(item.key)
+    if assignment_pk is None:
+        raise LMSProviderError("Unrecognized file-import item key.")
+    assignment = Assignment.objects.filter(pk=assignment_pk, course=course).first()
+    if assignment is None:
+        # Assignment removed after job creation — nothing to download.
+        return
+    pending = list(
+        SubmissionFile.objects.filter(
+            status=SubmissionFile.Status.PENDING,
+            version__submission__assignment=assignment,
+        ).order_by("version__submission_id", "position", "id")
+    )
+    if not pending:
+        return
+    adapter = adapter_for_connection(connection)
+    _prefetch_provider_file_urls(adapter, connection, course, assignment, job)
+    errors: list[str] = []
+    for submission_file in pending:
+        _ensure_not_cancelled(job)
+        try:
+            data = _fetch_with_revocation_guard(
+                connection,
+                lambda sf=submission_file: adapter.get_file(
+                    course.external_course_id,
+                    sf.provider_file_id,
+                    max_bytes=settings.LMS_MAX_FILE_BYTES,
+                ),
+            )
+        except LMSNotFoundError as exc:
+            _mark_file_failed(submission_file, sanitize_error(exc), errors)
+            continue
+        except LMSFileTooLargeError as exc:
+            # The byte cap is enforced during download, before the body is
+            # fully buffered — an oversized file is a permanent failure.
+            _mark_file_failed(submission_file, sanitize_error(exc), errors)
+            continue
+        except LMSProviderError as exc:
+            # Transient/unclassified provider failure: keep the file
+            # PENDING so a later run retries; record the sanitized reason.
+            message = sanitize_error(exc)
+            SubmissionFile.objects.filter(pk=submission_file.pk).update(import_error=message[:500])
+            errors.append(f"file {submission_file.pk}: {message}")
+            continue
+        try:
+            _cache_submission_file(submission_file, data, course=course, assignment=assignment)
+        except PdfValidationError as exc:
+            _mark_file_failed(submission_file, str(exc), errors)
+    if errors:
+        JobItem.objects.filter(pk=item.pk).update(error="; ".join(errors)[:500])
 
 
 register_job_kind(KIND_COURSE, sync_course_metadata)
@@ -666,3 +841,4 @@ register_job_kind(KIND_ROSTER, sync_course_roster)
 register_job_kind(
     KIND_SUBMISSION_IMPORT, sync_submission_import, item_keys=_submission_import_item_keys
 )
+register_job_kind(KIND_FILE_IMPORT, sync_file_import, item_keys=_file_import_item_keys)

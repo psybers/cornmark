@@ -13,6 +13,7 @@ from django.test import override_settings
 
 from apps.lms.adapter import (
     LMSAuthError,
+    LMSFileTooLargeError,
     LMSNotFoundError,
     LMSProviderError,
     LMSRateLimitError,
@@ -442,6 +443,58 @@ class TestSubmissionsAndFiles:
         adapter = make_adapter(handler)
         adapter.list_submissions("c", "a")
         assert adapter.get_file("c", "9") == b"pdf-bytes"
+
+    def _seed_file_url(self, adapter: CanvasAdapter) -> None:
+        adapter._file_urls["9"] = "https://canvas.test.edu/files/9/download"
+
+    def test_get_file_rejects_oversized_content_length_before_body(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, headers={"content-length": "999"}, content=b"x" * 999)
+
+        adapter = make_adapter(handler)
+        self._seed_file_url(adapter)
+        with pytest.raises(LMSFileTooLargeError):
+            adapter.get_file("c", "9", max_bytes=100)
+
+    def test_get_file_aborts_stream_once_cap_exceeded(self) -> None:
+        consumed: list[bytes] = []
+
+        def body() -> Any:
+            for chunk in (b"a" * 60, b"b" * 60, b"c" * 60):
+                consumed.append(chunk)
+                yield chunk
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=body())
+
+        adapter = make_adapter(handler)
+        self._seed_file_url(adapter)
+        with pytest.raises(LMSFileTooLargeError):
+            adapter.get_file("c", "9", max_bytes=100)
+        # The third chunk was never pulled: the download aborted mid-stream
+        # instead of buffering the whole body first.
+        assert len(consumed) == 2
+
+    def test_get_file_under_cap_returns_bytes(self) -> None:
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=b"small-pdf")
+
+        adapter = make_adapter(handler)
+        self._seed_file_url(adapter)
+        assert adapter.get_file("c", "9", max_bytes=100) == b"small-pdf"
+
+    def test_get_file_mid_stream_error_is_retryable_provider_error(self) -> None:
+        def body() -> Any:
+            yield b"partial"
+            raise httpx.ReadError("connection reset")
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(200, content=body())
+
+        adapter = make_adapter(handler)
+        self._seed_file_url(adapter)
+        with pytest.raises(LMSProviderError, match="interrupted"):
+            adapter.get_file("c", "9", max_bytes=100)
 
 
 class TestUpdateGrade:
