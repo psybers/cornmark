@@ -544,6 +544,23 @@ def test_api_rejects_oversized_upload_before_parse(
 
 
 @pytest.mark.django_db
+def test_api_rejects_oversized_multipart_before_parse(
+    client: Client,
+    settings: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+) -> None:
+    """Content-Length over cap+framing is rejected before FILES parsing."""
+    settings.LMS_MAX_FILE_BYTES = 1024
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    big = b"%PDF-1.4 " + b"x" * (80 * 1024)
+    resp = client.post(_url(course, assignment), {"file": _upload(big)})
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db
 def test_api_rejects_bad_upload(
     client: Client,
     instructor: User,
