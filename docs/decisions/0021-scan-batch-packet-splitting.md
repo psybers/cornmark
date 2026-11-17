@@ -5,8 +5,8 @@
   incomplete-batch rejection, deduplication), §4 (bulk PDF work in
   Celery), §6 Phase 3 task 3A; Issue #23 user decisions (2026-11-17):
   packet-boundary correction implemented as editable page order now;
-  splitting runs as one Celery job per uploaded batch (deduplicated
-  per course through the existing job infra); [ADR 0017](0017-job-dispatch-and-recovery.md)
+  splitting runs as per-batch processing units under the durable job
+  infra (one active course job, one JobItem per batch); [ADR 0017](0017-job-dispatch-and-recovery.md)
   for job semantics; [ADR 0018](0018-pdf-validation-and-private-file-import.md)
   for upload validation; [ADR 0020](0020-server-side-pdf-rendering.md)
   for the render sandbox reused by packet page previews.
@@ -54,12 +54,17 @@ splitting is scheduled.
    source provenance are preserved by construction. The per-packet
    page-order endpoint remains as a constrained convenience (it edits
    only the packet's slice of the batch order).
-4. **Scheduling.** (a) One Celery job per batch — chosen by user
-   decision; (b) one job per course resolving all queued batches —
-   rejected because per-batch jobs give independent status/error/
-   cancellation per upload. Implementation detail: `create_job` dedups
-   by kind+course, so concurrent uploads share one active job whose
-   item set grows via `JobItem` appends; each item key is a batch id.
+4. **Scheduling.** (a) Per-batch processing units — chosen by user
+   decision; (b) a single opaque per-course job — rejected because
+   per-batch units give independent status/error/cancellation per
+   upload. Implementation: the durable job infra dedups `create_job`
+   by kind+course, so all of a course's batch splits share **one
+   active `Job`** whose `JobItem`s are keyed by batch id — each batch
+   is still an independent cancellable/error-reporting unit (via its
+   `ScanBatch` row and `JobItem`), and `enqueue_batch_split` appends
+   items to the active job or starts a fresh one once it goes
+   terminal. This is the same fan-out pattern `lms.submission_import`
+   uses for per-assignment items.
 
 ## Decision
 
@@ -111,8 +116,10 @@ splitting is scheduled.
 - Failed batches retain their stored PDF and error for instructor
   review; re-upload of identical bytes dedupes to the failed batch —
   a corrected scan is a different sha256 and appends as a new batch.
-- Per-item jobs mean N batches → N job items (one active job per
-  course), giving per-batch cancellation and status without new infra.
+- Per-batch units mean N batches → N `JobItem`s under one active
+  course job, giving per-batch cancellation (via `ScanBatch`/item
+  state) and status/error reporting without new infra; the `Job`
+  itself aggregates progress.
 - Extraction cost is one sandboxed pass per batch (~subprocess per
   `extract_packet_pdfs` call); acceptable at exam-batch scale.
 
