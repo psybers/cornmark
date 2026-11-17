@@ -293,8 +293,8 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 
 ### Verified commands — P03-03 (run 2026-11-17, macOS)
 
-- `uv run pytest apps/exams -q` — 61 passed (26 batch tests: dedup, divisibility rejection, provenance, blank-page preservation, idempotent re-run, failure marking, job append, boundary correction across packets, in-packet reorder constraints, permutation validation, READY guard, cancelled/failed batch resume on re-upload (incl. FAILED retry after terminal job), API authz + end-to-end).
-- `cd backend && GRADELY_BROKER_CONTAINER=gradely-broker-test DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q` — **335 passed, 0 skipped** (real RabbitMQ + worker subprocess; run before the pinned-revision and resume-on-reupload deltas, which are covered by the 25/25 batch tests above).
+- `uv run pytest apps/exams -q` — 65 passed (26 batch + 39 template tests: dedup, divisibility rejection, provenance, blank-page preservation, idempotent re-run, failure marking, job append, boundary correction across packets, in-packet reorder constraints, permutation validation, READY guard, cancelled/failed batch resume on re-upload (incl. FAILED retry after terminal job), API authz + end-to-end).
+- `cd backend && GRADELY_BROKER_CONTAINER=gradely-broker-test DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run pytest -q` — **339 passed, 0 skipped** (real RabbitMQ + worker subprocess; includes all P03-03 deltas — pinned revision, resume-on-reupload, FAILED-retry item ensure).
 - `manage.py spectacular --validate` + `pnpm api:types` — contracts regenerated; `scripts/check-api-drift.sh` run post-commit.
 - Frontend: `pnpm typecheck`, `pnpm lint`, `pnpm test` (27 passed), `pnpm build`.
 - Backend: `ruff check`, `ruff format`, `mypy` (100 files), `manage.py check`, `makemigrations --check`.
