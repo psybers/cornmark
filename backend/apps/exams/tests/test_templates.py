@@ -357,6 +357,46 @@ def test_api_instructor_full_flow(
 
 
 @pytest.mark.django_db
+def test_api_stale_revision_put_conflicts(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    template: ExamTemplate,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    rev1_id = template.current_revision.id  # type: ignore[union-attr]
+    payload = {"regions": [], "settings": {"rotation_degrees": 1.0}}
+    first = client.put(
+        _rev_url(course, assignment, rev1_id), data=payload, content_type="application/json"
+    )
+    assert first.status_code == 201
+    # Same revision id again → the template moved on; must conflict, not 500.
+    second = client.put(
+        _rev_url(course, assignment, rev1_id), data=payload, content_type="application/json"
+    )
+    assert second.status_code == 409
+
+
+@pytest.mark.django_db
+def test_service_rejects_stale_expected_revision(template: ExamTemplate, instructor: User) -> None:
+    from config.exceptions import ConflictError
+
+    rev1 = template.current_revision
+    assert rev1 is not None
+    services.create_revision(template=template, actor=instructor, regions=[])
+    with pytest.raises(ConflictError):
+        services.create_revision(
+            template=template,
+            actor=instructor,
+            expected_revision_id=rev1.id,
+            regions=[],
+        )
+
+
+@pytest.mark.django_db
 def test_api_rejects_bad_upload(
     client: Client,
     instructor: User,

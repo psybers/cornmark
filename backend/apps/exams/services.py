@@ -17,6 +17,7 @@ from apps.exams.render import template_page_dimensions
 from apps.lms.models import Assignment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 MAX_REGIONS = 20
 MAX_ROTATION_DEGREES = 10.0
@@ -127,6 +128,7 @@ def create_revision(
     *,
     template: ExamTemplate,
     actor: Any,
+    expected_revision_id: int | None = None,
     pdf_bytes: bytes | None = None,
     regions: Any = None,
     settings: Any = None,
@@ -137,7 +139,18 @@ def create_revision(
     revision's object key/checksum/page geometry are carried forward.
     ``regions``/``settings`` fully replace the previous values when
     provided (validated); omitted values carry forward.
+
+    When ``expected_revision_id`` is given, the template row is locked
+    and the check re-run inside this transaction, so concurrent
+    revisions serialize on the row lock instead of racing to the same
+    revision number (unique constraint → 409, not 500).
     """
+    if expected_revision_id is not None:
+        template = ExamTemplate.objects.select_for_update().get(pk=template.pk)
+        if template.current_revision_id != expected_revision_id:
+            raise ConflictError(
+                "Template changed since this revision was loaded; reload and retry."
+            )
     current = template.current_revision
     if current is None:
         raise TemplateError("Template has no current revision.")

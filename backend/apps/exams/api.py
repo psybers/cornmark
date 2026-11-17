@@ -28,7 +28,6 @@ from apps.exams.render import RenderError, extract_crops, render_page_png
 from apps.lms.models import Assignment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
-from config.exceptions import ConflictError
 
 
 def _course_assignment_instructor(
@@ -143,10 +142,6 @@ class RevisionCreateView(APIView):
     ) -> Response:
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for(assignment)
-        if template.current_revision_id != revision_id:
-            raise ConflictError(
-                "Template changed since this revision was loaded; reload and retry."
-            )
         payload = request.data
         if request.content_type and "multipart" in request.content_type:
             # Multipart fields arrive as strings; regions/settings are
@@ -169,6 +164,7 @@ class RevisionCreateView(APIView):
         rev = services.create_revision(
             template=template,
             actor=request.user,
+            expected_revision_id=revision_id,
             pdf_bytes=pdf_bytes,
             regions=validated.get("regions"),
             settings=validated.get("settings"),
