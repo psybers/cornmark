@@ -24,7 +24,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.exams import services
-from apps.exams.models import ExamTemplate, TemplateRevision
+from apps.exams.models import BatchStatus, ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
 from apps.exams.render import RenderError, extract_crops, render_page_png
 from apps.lms.models import Assignment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
@@ -310,3 +310,266 @@ class CropPreviewView(APIView):
                 ]
             }
         )
+
+
+# --- Scan batches and packets (P03-03) ----------------------------------
+
+
+class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
+    packet_count = serializers.SerializerMethodField()
+    job_id = serializers.IntegerField(read_only=True, allow_null=True)
+
+    class Meta:
+        model = ScanBatch
+        fields: ClassVar[list[str]] = [
+            "id",
+            "packet_count",
+            "job_id",
+            "original_filename",
+            "page_count",
+            "status",
+            "error",
+            "created_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+    def get_packet_count(self, instance: ScanBatch) -> int:
+        return instance.packets.count()
+
+
+class ExamPacketSerializer(serializers.ModelSerializer[ExamPacket]):
+    class Meta:
+        model = ExamPacket
+        fields: ClassVar[list[str]] = [
+            "id",
+            "packet_index",
+            "page_map",
+            "page_map_history",
+            "page_order_version",
+            "status",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class ScanBatchDetailSerializer(ScanBatchSerializer):
+    packets = ExamPacketSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = ScanBatch
+        fields: ClassVar[list[str]] = [
+            "id",
+            "packet_count",
+            "job_id",
+            "original_filename",
+            "page_count",
+            "packet_size",
+            "status",
+            "error",
+            "page_order",
+            "page_order_history",
+            "page_order_version",
+            "created_at",
+            "packets",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class PageOrderSerializer(serializers.Serializer[Any]):
+    page_map = serializers.ListField(child=serializers.IntegerField())
+
+
+class BatchPageOrderSerializer(serializers.Serializer[Any]):
+    page_order = serializers.ListField(child=serializers.IntegerField())
+
+
+def _template_for_assignment_strict(assignment: Assignment) -> ExamTemplate:
+    template = services.template_for_assignment(assignment)
+    if template is None:
+        raise Http404
+    return template
+
+
+class ScanBatchListCreateView(APIView):
+    """GET scan batches; POST upload a batch PDF (multipart ``file``)."""
+
+    serializer_class = ScanBatchSerializer
+
+    @extend_schema(operation_id="exam_batch_list")
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for_assignment_strict(assignment)
+        batches = ScanBatch.objects.filter(template=template).prefetch_related("packets")
+        return Response({"results": ScanBatchSerializer(batches, many=True).data})
+
+    @extend_schema(
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {"file": {"type": "string", "format": "binary"}},
+                "required": ["file"],
+            }
+        },
+        responses={201: ScanBatchSerializer, 200: ScanBatchSerializer},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _reject_oversized_upload_request(request)
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        services.require_roster_synced(assignment.course)
+        template = _template_for_assignment_strict(assignment)
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise exceptions.ValidationError({"file": "A PDF file is required."})
+        data = _read_pdf_upload_bounded(upload)
+        try:
+            batch, created = services.create_scan_batch(
+                template=template,
+                actor=request.user,
+                pdf_bytes=data,
+                filename=getattr(upload, "name", "") or "",
+            )
+        except services.TemplateError as exc:
+            raise exceptions.ValidationError({"file": exc.detail}) from exc
+        # Enqueue whenever the batch still needs processing: new uploads,
+        # plus dedup hits on QUEUED batches stranded by cancellation and
+        # FAILED batches an instructor retries by re-uploading.
+        if batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED):
+            services.enqueue_batch_split(batch, actor=request.user)
+            batch.refresh_from_db()
+        if created:
+            return Response(ScanBatchSerializer(batch).data, status=status.HTTP_201_CREATED)
+        return Response(ScanBatchSerializer(batch).data)
+
+
+class ScanBatchDetailView(APIView):
+    """GET one batch with its packets and page provenance."""
+
+    serializer_class = ScanBatchDetailSerializer
+
+    @extend_schema(operation_id="exam_batch_retrieve")
+    def get(self, request: Request, course_id: str, assignment_id: int, batch_id: int) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for_assignment_strict(assignment)
+        batch = get_object_or_404(
+            ScanBatch.objects.prefetch_related("packets"), pk=batch_id, template=template
+        )
+        return Response(ScanBatchDetailSerializer(batch).data)
+
+
+class PacketPageOrderView(APIView):
+    """PUT a permutation of a packet's page_map to correct page order."""
+
+    @extend_schema(request=PageOrderSerializer, responses={200: ExamPacketSerializer})
+    def put(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        packet_id: int,
+    ) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for_assignment_strict(assignment)
+        packet = get_object_or_404(
+            ExamPacket.objects.select_related("batch", "template"),
+            pk=packet_id,
+            template=template,
+        )
+        serializer = PageOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            packet = services.reorder_packet_pages(
+                packet=packet,
+                actor=request.user,
+                new_page_map=serializer.validated_data["page_map"],
+            )
+        except (services.TemplateError, RenderError) as exc:
+            raise exceptions.ValidationError({"page_map": str(exc)}) from exc
+        return Response(ExamPacketSerializer(packet).data)
+
+
+class ScanBatchPageOrderView(APIView):
+    """PUT a permutation of the batch's page order (boundary correction)."""
+
+    @extend_schema(request=BatchPageOrderSerializer, responses={200: ScanBatchDetailSerializer})
+    def put(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        batch_id: int,
+    ) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for_assignment_strict(assignment)
+        batch = get_object_or_404(
+            ScanBatch.objects.prefetch_related("packets"), pk=batch_id, template=template
+        )
+        serializer = BatchPageOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            batch = services.reorder_batch_pages(
+                batch=batch,
+                actor=request.user,
+                new_page_order=serializer.validated_data["page_order"],
+            )
+        except services.TemplateError as exc:
+            raise exceptions.ValidationError({"page_order": exc.detail}) from exc
+        return Response(ScanBatchDetailSerializer(batch).data)
+
+
+class ScanBatchPageRenderView(APIView):
+    """GET a rendered PNG of one page of the stored batch scan PDF."""
+
+    @extend_schema(
+        parameters=[OpenApiParameter("page", int, OpenApiParameter.PATH)],
+        responses={200: OpenApiTypes.BINARY},
+    )
+    def get(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        batch_id: int,
+        page: int,
+    ) -> HttpResponse:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for_assignment_strict(assignment)
+        batch = get_object_or_404(ScanBatch, pk=batch_id, template=template)
+        if page < 0 or page >= batch.page_count:
+            raise Http404
+        try:
+            pdf_bytes = default_store.open(batch.object_key).read()
+            png = render_page_png(pdf_bytes, page)
+        except RenderError as exc:
+            raise exceptions.ValidationError({"page": str(exc)}) from exc
+        return HttpResponse(png, content_type="image/png")
+
+
+class PacketPageRenderView(APIView):
+    """GET a rendered PNG of one page of a packet's stored PDF."""
+
+    @extend_schema(
+        parameters=[OpenApiParameter("page", int, OpenApiParameter.PATH)],
+        responses={200: OpenApiTypes.BINARY},
+    )
+    def get(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        packet_id: int,
+        page: int,
+    ) -> HttpResponse:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for_assignment_strict(assignment)
+        packet = get_object_or_404(
+            ExamPacket.objects.select_related("batch"), pk=packet_id, template=template
+        )
+        if page < 0 or page >= len(packet.page_map):
+            raise Http404
+        try:
+            pdf_bytes = default_store.open(packet.object_key).read()
+            png = render_page_png(pdf_bytes, page)
+        except RenderError as exc:
+            raise exceptions.ValidationError({"page": str(exc)}) from exc
+        return HttpResponse(png, content_type="image/png")

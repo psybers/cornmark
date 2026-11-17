@@ -13,6 +13,7 @@ from django.conf import settings as django_settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from apps.jobs.models import Job
 from apps.lms.models import Assignment
 
 
@@ -83,3 +84,115 @@ class ExamTemplate(models.Model):
 
     def __str__(self) -> str:
         return f"Exam template for {self.assignment}"
+
+
+class BatchStatus(models.TextChoices):
+    QUEUED = "queued", _("Queued")
+    PROCESSING = "processing", _("Processing")
+    READY = "ready", _("Ready")
+    FAILED = "failed", _("Failed")
+
+
+class ScanBatch(models.Model):
+    """One uploaded scan PDF batch for an exam template (P03-03).
+
+    The original scan is stored privately and never rewritten; packets
+    are derived from it. ``page_count`` must be a positive multiple of
+    the template's page count — non-divisible batches are rejected at
+    upload. ``sha256`` deduplicates re-uploads per template.
+    """
+
+    template = models.ForeignKey(
+        ExamTemplate, on_delete=models.CASCADE, related_name="scan_batches"
+    )
+    uploaded_by = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    object_key = models.CharField(max_length=512)
+    sha256 = models.CharField(max_length=64)
+    original_filename = models.CharField(max_length=255, blank=True)
+    page_count = models.PositiveIntegerField()
+    page_dimensions = models.JSONField(default=list)
+    status = models.CharField(
+        max_length=16, choices=BatchStatus.choices, default=BatchStatus.QUEUED
+    )
+    error = models.TextField(blank=True)
+    job = models.ForeignKey(Job, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    # Effective page order: a permutation of range(page_count) that
+    # packets are chunked from at the template page count. Empty means
+    # identity (original scan order). Corrections — including boundary
+    # fixes that move pages between packets — are permutations of this
+    # list; each change is audited in page_order_history.
+    page_order = models.JSONField(default=list)
+    page_order_history = models.JSONField(default=list)
+    page_order_version = models.PositiveIntegerField(default=1)
+    # The template revision/page count this batch was validated and will
+    # be split against. Pinned at upload so a later template revision
+    # cannot change packet size mid-flight; null only on rows created
+    # before pinning (split falls back to the current revision).
+    packet_size = models.PositiveIntegerField(null=True, blank=True)
+    split_revision = models.ForeignKey(
+        "exams.TemplateRevision",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("template", "sha256"), name="unique_batch_sha_per_template"
+            ),
+        )
+
+    def effective_page_order(self) -> list[int]:
+        """The batch page order packets are chunked from (identity if unset)."""
+        order = self.page_order or list(range(self.page_count))
+        return [int(p) for p in order]
+
+    def __str__(self) -> str:
+        return f"Scan batch {self.pk} ({self.status})"
+
+
+class ExamPacket(models.Model):
+    """One fixed-size candidate packet split from a scan batch.
+
+    ``page_map`` is the ordered list of source page indices (0-based,
+    within the batch PDF) that make up this packet — it preserves page
+    order and blank pages, and is the provenance record. Instructors may
+    permute it (same pages, new order) via the page-order endpoint; each
+    change regenerates the packet PDF from the batch source and appends
+    to ``page_map_history``.
+    """
+
+    template = models.ForeignKey(
+        ExamTemplate, on_delete=models.CASCADE, related_name="exam_packets"
+    )
+    batch = models.ForeignKey(ScanBatch, on_delete=models.CASCADE, related_name="packets")
+    packet_index = models.PositiveIntegerField()
+    page_map = models.JSONField(default=list)
+    page_map_history = models.JSONField(default=list)
+    page_order_version = models.PositiveIntegerField(default=1)
+    object_key = models.CharField(max_length=512)
+    sha256 = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, default="candidate")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("batch_id", "packet_index")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("batch", "packet_index"), name="unique_packet_per_batch"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"Packet {self.batch_id}/{self.packet_index}"
