@@ -524,6 +524,26 @@ def test_service_rejects_stale_expected_revision(template: ExamTemplate, instruc
 
 
 @pytest.mark.django_db
+def test_api_rejects_oversized_upload_before_parse(
+    client: Client,
+    settings: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+) -> None:
+    """The byte cap rejects before the file is buffered/parsed."""
+    settings.LMS_MAX_FILE_BYTES = 16
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course, assignment),
+        {"file": _upload(b"%PDF-1.4 " + b"x" * 64)},
+    )
+    assert resp.status_code == 400
+    assert "byte limit" in resp.json()["detail"] or "byte limit" in str(resp.json())
+
+
+@pytest.mark.django_db
 def test_api_rejects_bad_upload(
     client: Client,
     instructor: User,
