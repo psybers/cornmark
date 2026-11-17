@@ -290,45 +290,51 @@ def _batch_split_item_keys(course: Any, lms_connection: Any) -> list[str]:
     ]
 
 
+def _ensure_batch_item(job: Job, batch: ScanBatch) -> None:
+    """Append a JobItem for ``batch`` if the job does not already cover it.
+
+    The item-key resolver only returns QUEUED batches, so a FAILED batch
+    retried by re-upload needs an explicit item — otherwise a fresh job
+    would resolve zero items for it and the batch would stay failed.
+    """
+    if JobItem.objects.filter(job=job, key=str(batch.pk)).exists():
+        return
+    max_pos = (
+        JobItem.objects.filter(job=job)
+        .order_by("-position")
+        .values_list("position", flat=True)
+        .first()
+    )
+    JobItem.objects.create(job=job, key=str(batch.pk), position=(max_pos or 0) + 1)
+
+
 def enqueue_batch_split(batch: ScanBatch, *, actor: Any) -> Job:
     """Ensure a job covers ``batch``.
 
-    ``create_job`` dedups on kind+course, so a second upload during an
-    active job returns the existing job; in that case we append a
-    JobItem for the new batch (the worker's unfinished-item check keeps
-    the job alive until it is processed). If the job finished in the
-    meantime, a fresh ``create_job`` resolves all still-QUEUED batches.
+    ``create_job`` dedups on kind+course, so uploads share one active
+    job per course; ``_ensure_batch_item`` guarantees this batch has an
+    item whether it was resolved as QUEUED or appended explicitly as a
+    FAILED retry. If the job went terminal between calls, a fresh
+    ``create_job`` picks up every still-QUEUED batch and we ensure this
+    batch's item there too.
     """
     course = batch.template.assignment.course
-    job, created = create_job(kind=KIND_BATCH_SPLIT, actor=actor, course=course)
-    if created:
-        ScanBatch.objects.filter(pk=batch.pk).update(job=job)
-        return job
-    # Active duplicate: append an item for this batch if the job is
-    # still running; otherwise start a fresh job that resolves it.
-    with transaction.atomic():
-        locked = Job.objects.select_for_update().get(pk=job.pk)
-        if locked.status in Job.ACTIVE_STATUSES:
-            max_pos = (
-                JobItem.objects.filter(job=locked)
-                .order_by("-position")
-                .values_list("position", flat=True)
-                .first()
-            )
-            # get_or_create: a re-upload of an already-covered batch must
-            # not violate unique_job_item_key.
-            JobItem.objects.get_or_create(
-                job=locked,
-                key=str(batch.pk),
-                defaults={"position": (max_pos or 0) + 1},
-            )
-            ScanBatch.objects.filter(pk=batch.pk).update(job=locked)
-            return locked
-    # Job went terminal between create_job and the lock — a new job's
-    # resolver picks up every still-QUEUED batch including this one.
-    job2, _ = create_job(kind=KIND_BATCH_SPLIT, actor=actor, course=course)
-    ScanBatch.objects.filter(pk=batch.pk).update(job=job2)
-    return job2
+    # Each attempt runs in one transaction so a freshly created job's
+    # resolver items, the ensured batch item, and the post-commit
+    # dispatch publish all commit atomically — the worker can never see
+    # a job whose items are not yet committed.
+    for _attempt in range(2):
+        with transaction.atomic():
+            job, _created = create_job(kind=KIND_BATCH_SPLIT, actor=actor, course=course)
+            locked = Job.objects.select_for_update().get(pk=job.pk)
+            if locked.status in Job.ACTIVE_STATUSES:
+                _ensure_batch_item(locked, batch)
+                ScanBatch.objects.filter(pk=batch.pk).update(job=locked)
+                return locked
+    # Both attempts found a terminal job (pathological); return the last
+    # job so the caller still gets a record reference.
+    ScanBatch.objects.filter(pk=batch.pk).update(job=job)
+    return job
 
 
 def _ensure_not_cancelled(job: Job) -> None:
