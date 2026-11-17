@@ -353,10 +353,7 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
     batch.save(update_fields=["status"])
     try:
         pdf_bytes = default_store.open(batch.object_key).read()
-        orders = [
-            list(range(start, start + packet_size))
-            for start in range(0, batch.page_count, packet_size)
-        ]
+        orders = _chunk_orders(batch.effective_page_order(), packet_size)
         packet_datas = extract_packet_pdfs(pdf_bytes, orders)
         if len(packet_datas) != len(orders):
             raise TemplateError("Packet extraction count mismatch.")
@@ -392,49 +389,155 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
         raise
 
 
-def reorder_packet_pages(*, packet: ExamPacket, actor: Any, new_page_map: Any) -> ExamPacket:
-    """Permute a packet's page order (same pages, new order).
+def _chunk_orders(order: list[int], size: int) -> list[list[int]]:
+    return [order[start : start + size] for start in range(0, len(order), size)]
 
-    The packet PDF is regenerated from the *batch* source so provenance
-    stays anchored to the original scan. ``new_page_map`` must be a
-    permutation of the current map — pages can be reordered but never
-    added, removed, or borrowed from sibling packets.
+
+def _packet_size(batch: ScanBatch) -> int:
+    """Packet size the batch was split at (from existing packets)."""
+    first = batch.packets.order_by("packet_index").first()
+    if first is not None and first.page_map:
+        return len(first.page_map)
+    revision = batch.template.current_revision
+    return revision.page_count if revision else 0
+
+
+def _validate_page_order(batch: ScanBatch, page_order: Any) -> list[int]:
+    if (
+        not isinstance(page_order, list)
+        or len(page_order) != batch.page_count
+        or any(not isinstance(p, int) or isinstance(p, bool) for p in page_order)
+        or sorted(page_order) != list(range(batch.page_count))
+    ):
+        raise TemplateError("page_order must be a permutation of the batch's page indices.")
+    return list(page_order)
+
+
+def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> ScanBatch:
+    """Chunk ``new_order`` into fixed-size packets and regenerate PDFs.
+
+    Only packets whose ``page_map`` actually changed are rewritten;
+    unchanged packets keep their content-addressed object keys. Every
+    changed packet gets an append-only history entry, and the batch
+    records the prior effective order in ``page_order_history``.
     """
-    if not isinstance(new_page_map, list) or len(new_page_map) != len(packet.page_map):
+    packet_size = _packet_size(batch)
+    if packet_size <= 0:
+        raise TemplateError("Batch has no packet size to reorder against.")
+    orders = _chunk_orders(new_order, packet_size)
+    pdf_bytes = default_store.open(batch.object_key).read()
+    packet_datas = extract_packet_pdfs(pdf_bytes, orders)
+    if len(packet_datas) != len(orders):
+        raise TemplateError("Packet extraction count mismatch.")
+    template = batch.template
+    course_id = template.assignment.course_id
+    assignment_id = template.assignment_id
+    now = timezone.now().isoformat()
+    with transaction.atomic():
+        existing = {
+            p.packet_index: p for p in ExamPacket.objects.select_for_update().filter(batch=batch)
+        }
+        for packet_index, (order, data) in enumerate(zip(orders, packet_datas, strict=True)):
+            digest = hashlib.sha256(data).hexdigest()
+            packet = existing.get(packet_index)
+            if packet is not None and packet.page_map == order:
+                continue
+            object_key = _packet_object_key(course_id, assignment_id, digest)
+            default_store.put(object_key, data)
+            history = list(packet.page_map_history) if packet else []
+            if packet is not None:
+                history.append(
+                    {
+                        "page_map": packet.page_map,
+                        "page_order_version": packet.page_order_version,
+                        "by": getattr(actor, "pk", None),
+                        "at": now,
+                    }
+                )
+            if packet is None:
+                ExamPacket.objects.create(
+                    batch=batch,
+                    packet_index=packet_index,
+                    template=template,
+                    page_map=order,
+                    page_map_history=history,
+                    object_key=object_key,
+                    sha256=digest,
+                )
+            else:
+                packet.page_map = order
+                packet.page_map_history = history
+                packet.page_order_version += 1
+                packet.object_key = object_key
+                packet.sha256 = digest
+                packet.save(
+                    update_fields=[
+                        "page_map",
+                        "page_map_history",
+                        "page_order_version",
+                        "object_key",
+                        "sha256",
+                        "updated_at",
+                    ]
+                )
+        history = list(batch.page_order_history or [])
+        history.append(
+            {
+                "page_order": batch.effective_page_order(),
+                "page_order_version": batch.page_order_version,
+                "by": getattr(actor, "pk", None),
+                "at": now,
+            }
+        )
+        batch.page_order = new_order
+        batch.page_order_history = history
+        batch.page_order_version += 1
+        batch.save(update_fields=["page_order", "page_order_history", "page_order_version"])
+    return batch
+
+
+def reorder_batch_pages(*, batch: ScanBatch, actor: Any, new_page_order: Any) -> ScanBatch:
+    """Correct the batch's page order — including packet boundaries.
+
+    ``new_page_order`` must be a permutation of ``range(page_count)``.
+    Packets are re-chunked at the fixed template page count, so moving a
+    page across a chunk boundary corrects mis-split scans while every
+    packet keeps exactly the template page count and ``page_map`` keeps
+    full source provenance. The original scan bytes are never modified.
+    """
+    batch.refresh_from_db()
+    if batch.status != BatchStatus.READY:
+        raise TemplateError("Only a processed (ready) batch can be reordered.")
+    order = _validate_page_order(batch, new_page_order)
+    return _apply_page_order(batch=batch, new_order=order, actor=actor)
+
+
+def reorder_packet_pages(*, packet: ExamPacket, actor: Any, new_page_map: Any) -> ExamPacket:
+    """Permute one packet's page order (in-packet reorder only).
+
+    Implemented as a constrained batch-order edit: the packet's slice of
+    the batch ``page_order`` is replaced by the permutation, so packet
+    membership stays fixed. For boundary correction use
+    ``reorder_batch_pages``.
+    """
+    if (
+        not isinstance(new_page_map, list)
+        or len(new_page_map) != len(packet.page_map)
+        or any(not isinstance(p, int) or isinstance(p, bool) for p in new_page_map)
+    ):
         raise TemplateError("page_map must contain the same number of pages.")
     if sorted(new_page_map) != sorted(packet.page_map):
         raise TemplateError("page_map must be a permutation of the current pages.")
     batch = packet.batch
-    pdf_bytes = default_store.open(batch.object_key).read()
-    packet_bytes = extract_packet_pdfs(pdf_bytes, [new_page_map])[0]
-    digest = hashlib.sha256(packet_bytes).hexdigest()
-    template = packet.template
-    object_key = _packet_object_key(template.assignment.course_id, template.assignment_id, digest)
-    default_store.put(object_key, packet_bytes)
-    history = list(packet.page_map_history or [])
-    history.append(
-        {
-            "page_map": packet.page_map,
-            "page_order_version": packet.page_order_version,
-            "by": getattr(actor, "pk", None),
-            "at": timezone.now().isoformat(),
-        }
-    )
-    packet.page_map = new_page_map
-    packet.page_map_history = history
-    packet.page_order_version += 1
-    packet.object_key = object_key
-    packet.sha256 = digest
-    packet.save(
-        update_fields=[
-            "page_map",
-            "page_map_history",
-            "page_order_version",
-            "object_key",
-            "sha256",
-            "updated_at",
-        ]
-    )
+    packet_size = _packet_size(batch)
+    order = batch.effective_page_order()
+    start = packet.packet_index * packet_size
+    end = start + packet_size
+    if order[start:end] != packet.page_map:
+        raise TemplateError("Packet page map is inconsistent with the batch order.")
+    new_order = order[:start] + list(new_page_map) + order[end:]
+    _apply_page_order(batch=batch, new_order=new_order, actor=actor)
+    packet.refresh_from_db()
     return packet
 
 

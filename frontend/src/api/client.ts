@@ -350,7 +350,12 @@ export type ExamPacket = {
   updated_at: string;
 };
 
-export type ScanBatchDetail = ScanBatch & { packets: ExamPacket[] };
+export type ScanBatchDetail = ScanBatch & {
+  packets: ExamPacket[];
+  page_order: number[];
+  page_order_history: unknown[];
+  page_order_version: number;
+};
 
 function batchBase(courseId: string, assignmentId: number): string {
   return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-batches`;
@@ -394,6 +399,28 @@ export function reorderPacketPages(
     `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-packets/${packetId}/page-order/`,
     { method: "PUT", body: JSON.stringify({ page_map: pageMap }) },
   );
+}
+
+export function reorderBatchPages(
+  courseId: string,
+  assignmentId: number,
+  batchId: number,
+  pageOrder: number[],
+): Promise<ScanBatchDetail> {
+  return apiFetch<ScanBatchDetail>(
+    `${batchBase(courseId, assignmentId)}/${batchId}/page-order/`,
+    { method: "PUT", body: JSON.stringify({ page_order: pageOrder }) },
+  );
+}
+
+/** Same-origin URL for a rendered batch scan page (session cookie auth). */
+export function batchPageImageUrl(
+  courseId: string,
+  assignmentId: number,
+  batchId: number,
+  page: number,
+): string {
+  return `${batchBase(courseId, assignmentId)}/${batchId}/pages/${page}/render/`;
 }
 
 /** Same-origin URL for a rendered packet page (session cookie auth). */

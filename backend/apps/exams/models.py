@@ -122,6 +122,14 @@ class ScanBatch(models.Model):
     )
     error = models.TextField(blank=True)
     job = models.ForeignKey(Job, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    # Effective page order: a permutation of range(page_count) that
+    # packets are chunked from at the template page count. Empty means
+    # identity (original scan order). Corrections — including boundary
+    # fixes that move pages between packets — are permutations of this
+    # list; each change is audited in page_order_history.
+    page_order = models.JSONField(default=list)
+    page_order_history = models.JSONField(default=list)
+    page_order_version = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -131,6 +139,11 @@ class ScanBatch(models.Model):
                 fields=("template", "sha256"), name="unique_batch_sha_per_template"
             ),
         )
+
+    def effective_page_order(self) -> list[int]:
+        """The batch page order packets are chunked from (identity if unset)."""
+        order = self.page_order or list(range(self.page_count))
+        return [int(p) for p in order]
 
     def __str__(self) -> str:
         return f"Scan batch {self.pk} ({self.status})"

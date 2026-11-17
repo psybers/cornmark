@@ -44,10 +44,16 @@ splitting is scheduled.
    downstream consumer (OCR, grading, export) must re-implement
    multi-source PDF assembly; packet bytes would not be independently
    verifiable.
-3. **Correction model.** (a) Editable page order permutation — chosen;
-   (b) editable packet boundaries — deferred; boundaries are fixed by
-   the template page count per PLAN.md, and "correction" in the issue
-   covers page order within a packet.
+3. **Correction model.** (a) Batch-level page-order permutation —
+   chosen; (b) per-packet-only permutation — rejected because PLAN.md
+   §3 and the issue explicitly require boundary correction, and a
+   per-packet map cannot move a page across a chunk boundary. The
+   batch's ``page_order`` is the single source of truth: packets are
+   consecutive fixed-size chunks of it, so any boundary fix is a
+   permutation re-chunked at the template page count — packet size and
+   source provenance are preserved by construction. The per-packet
+   page-order endpoint remains as a constrained convenience (it edits
+   only the packet's slice of the batch order).
 4. **Scheduling.** (a) One Celery job per batch — chosen by user
    decision; (b) one job per course resolving all queued batches —
    rejected because per-batch jobs give independent status/error/
@@ -71,11 +77,14 @@ splitting is scheduled.
   the ADR-0020 render sandbox (`extract_packet_pdfs`), checks
   cancellation between packets, marks the batch READY or FAILED with a
   sanitized error, and re-raises so the job item records the failure.
-- `reorder_packet_pages` accepts only a permutation of the current
-  `page_map` (same pages, new order — pages can never be added,
-  removed, or borrowed across packets), rebuilds the packet PDF from
-  the batch source, bumps `page_order_version`, and appends the prior
-  map to `page_map_history`.
+- `ScanBatch.page_order` holds the effective page order (empty =
+  identity) with `page_order_history`/`page_order_version` audit.
+  `reorder_batch_pages` accepts only a permutation of
+  `range(page_count)` on READY batches and re-chunks all packets at the
+  fixed size, regenerating only packets whose `page_map` changed;
+  `reorder_packet_pages` remains as an in-packet-only convenience that
+  edits the packet's slice of the batch order. Both append audit
+  history and never modify the original scan bytes.
 - Uploads reuse the P03-02 gate: bounded `Content-Length` check before
   multipart parsing, bounded read, ADR-0018 PDF validation, roster-sync
   prerequisite, instructor-only authorization.
@@ -87,10 +96,13 @@ splitting is scheduled.
 - Packet PDFs are self-contained and content-addressed; provenance is
   explicit via `page_map` → batch page indices, and the batch PDF
   remains the immutable source of truth.
-- Reordering is audited (history + version) and cannot change packet
-  membership; true boundary correction (moving a page to a different
-  packet) is not supported — rejected as a PLAN.md scope change if
-  requested later.
+- Corrections are audited at both levels (batch `page_order_history`
+  plus per-packet `page_map_history`) and can move pages across packet
+  boundaries, but every packet always keeps exactly the template page
+  count and `page_map` always records full source-page provenance.
+  Arbitrary non-consecutive membership is possible only through an
+  explicit audited instructor permutation — the automatic split
+  remains consecutive.
 - Failed batches retain their stored PDF and error for instructor
   review; re-upload of identical bytes dedupes to the failed batch —
   a corrected scan is a different sha256 and appends as a new batch.
@@ -101,8 +113,10 @@ splitting is scheduled.
 
 ## Verification
 
-- 17 tests in `apps/exams/tests/test_batches.py`: creation/dedup/
+- 22 tests in `apps/exams/tests/test_batches.py`: creation/dedup/
   divisibility rejection, split provenance and blank-page preservation,
   idempotent re-run, failure marking, job item append on active job,
-  reorder permutation validation + PDF regeneration + history, API
+  batch-level boundary correction (page moved across a chunk boundary,
+  fixed size preserved, PDFs regenerated, audit history), in-packet
+  reorder constraints, permutation validation, READY-state guard, API
   authorization (instructor-only) and end-to-end upload/detail/reorder.

@@ -366,6 +366,9 @@ class ScanBatchDetailSerializer(ScanBatchSerializer):
             "page_count",
             "status",
             "error",
+            "page_order",
+            "page_order_history",
+            "page_order_version",
             "created_at",
             "packets",
         ]
@@ -374,6 +377,10 @@ class ScanBatchDetailSerializer(ScanBatchSerializer):
 
 class PageOrderSerializer(serializers.Serializer[Any]):
     page_map = serializers.ListField(child=serializers.IntegerField())
+
+
+class BatchPageOrderSerializer(serializers.Serializer[Any]):
+    page_order = serializers.ListField(child=serializers.IntegerField())
 
 
 def _template_for_assignment_strict(assignment: Assignment) -> ExamTemplate:
@@ -474,6 +481,63 @@ class PacketPageOrderView(APIView):
         except (services.TemplateError, RenderError) as exc:
             raise exceptions.ValidationError({"page_map": str(exc)}) from exc
         return Response(ExamPacketSerializer(packet).data)
+
+
+class ScanBatchPageOrderView(APIView):
+    """PUT a permutation of the batch's page order (boundary correction)."""
+
+    @extend_schema(request=BatchPageOrderSerializer, responses={200: ScanBatchDetailSerializer})
+    def put(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        batch_id: int,
+    ) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for_assignment_strict(assignment)
+        batch = get_object_or_404(
+            ScanBatch.objects.prefetch_related("packets"), pk=batch_id, template=template
+        )
+        serializer = BatchPageOrderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            batch = services.reorder_batch_pages(
+                batch=batch,
+                actor=request.user,
+                new_page_order=serializer.validated_data["page_order"],
+            )
+        except services.TemplateError as exc:
+            raise exceptions.ValidationError({"page_order": exc.detail}) from exc
+        return Response(ScanBatchDetailSerializer(batch).data)
+
+
+class ScanBatchPageRenderView(APIView):
+    """GET a rendered PNG of one page of the stored batch scan PDF."""
+
+    @extend_schema(
+        parameters=[OpenApiParameter("page", int, OpenApiParameter.PATH)],
+        responses={200: OpenApiTypes.BINARY},
+    )
+    def get(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        batch_id: int,
+        page: int,
+    ) -> HttpResponse:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for_assignment_strict(assignment)
+        batch = get_object_or_404(ScanBatch, pk=batch_id, template=template)
+        if page < 0 or page >= batch.page_count:
+            raise Http404
+        try:
+            pdf_bytes = default_store.open(batch.object_key).read()
+            png = render_page_png(pdf_bytes, page)
+        except RenderError as exc:
+            raise exceptions.ValidationError({"page": str(exc)}) from exc
+        return HttpResponse(png, content_type="image/png")
 
 
 class PacketPageRenderView(APIView):
