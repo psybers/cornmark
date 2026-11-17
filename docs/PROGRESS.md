@@ -134,7 +134,7 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 
 - Phase 1 complete and gate-verified. Next: Phase 2 (LMS connection, jobs, submission import) per PLAN.md §6 — builds on the `apps.lms` models/adapter seam and extends demo fixtures per TESTING.md.
 
-## Phase 2 — LMS connections and submission import (in progress)
+## Phase 2 — LMS connections and submission import (complete — gate passed via #20)
 
 ### Completed
 
@@ -245,10 +245,38 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 - **Coverage:** post-commit dispatch → real broker → worker execution → PostgreSQL job state; duplicate `run_job` delivery idempotency; job created while the broker is down keeps `dispatch_pending` and the `sweep_dispatch` beat path republishes after restart (requires `GRADELY_BROKER_CONTAINER`); SIGKILL mid-download → unacked message requeued, stale claim reclaimed after lease backdate, idempotent re-run completes exactly once (`attempts >= 2`) — recovery is proven to come from RabbitMQ redelivery alone (the sweeper is not invoked and is asserted to find nothing afterwards); `lms.file_import` end-to-end through the worker (private storage, sha256, page_count); `lms.submission_import` auto fan-out creating and completing `lms.file_import`; partial success (one `not_found` file `FAILED`, sibling `IMPORTED`); transient provider error leaves file `PENDING` for retry then succeeds on re-run; auth fault revokes the connection; rate-limit fault retries via backoff; cancellation mid-item — first file `IMPORTED`, second stays `PENDING` and is never requested (`JobAborted` → item `SKIPPED`, job `CANCELLED`).
 - **Test-isolation fixes found by the suite:** the cancellation test originally waited on `job.status == CANCELLED`, which `request_cancel` sets before the worker finishes — assertions raced the in-flight handler (and teardown truncation produced a worker-side `Job.DoesNotExist`). It now waits for the `JobItem` to reach a terminal state. The worker-kill test raced the post-download cache window; moving the fake's calls.log write to call entry makes kill/cancel deterministically land mid-call. The broker-restart test now retries `sweep_dispatch` because TCP reachability precedes AMQP readiness.
 
-### Verified commands — P02-07 (run 2026-11-17, macOS)
+### Verified commands — P02-07 (run 2026-11-16, macOS)
 
 - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key CELERY_TASK_ALWAYS_EAGER=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` — **274 passed, 0 skipped** (13 broker-integration tests against a real RabbitMQ container + real `celery worker` subprocess; throwaway broker `docker run -d -p 5672:5672 --name gradely-broker-test rabbitmq:3.13`).
 - Without `GRADELY_BROKER_CONTAINER`: 273 passed, 1 skipped (broker-restart test only).
 - `uv run ruff check .` / `ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (88 files); `manage.py check` — 0 issues; `makemigrations --check --dry-run` — no changes (no model changes).
 - Unrun checks: **live Canvas** provider paths remain mocked/fake-adapter only — no authorized test-course credentials. The suite proves broker/worker/job semantics, not Canvas wire compatibility.
 - Blockers: none. Next task: P02-GATE (#20) Phase 2 acceptance gate, then P03-01 (#21).
+
+### Phase 2 gate evidence
+
+PLAN.md §6 Phase 2 gate criteria mapped to concrete tests (all run green in the gate run below):
+
+- **Fake-adapter pytest proofs** — pagination: `test_pagination_fetches_all_pages` (submission import), `test_roster_sync_upserts_across_pages_and_preserves_ids`, `test_course_metadata_upserts_and_dedups`; retry/throttling: `test_course_metadata_rate_limit_backoff`, `test_roster_sync_rate_limit_backoff`, `test_transient_provider_error_stays_pending_then_recovers` + `test_rate_limit_backoff_recovers` (real worker); deduplication: `test_create_job_dedups_active`, `test_reimport_is_idempotent`, roster re-run assertions inside `test_roster_sync_upserts_across_pages_and_preserves_ids`; resubmission preservation: `test_resubmission_preserves_history_and_flags_pending_replacement` (+ `test_reimport_never_downgrades_file_status`, `test_known_provider_id_changing_attempt_is_a_conflict`); partial failure: `test_partial_failure_records_import_error_without_blocking_others`, `test_course_metadata_partial_failure_preserves_records`, `test_roster_sync_partial_page_failure_preserves_data`, `test_partial_success_mixed_file_outcomes` (real worker); worker/broker restart recovery: `test_worker_kill_mid_download_recovers_and_completes`, `test_broker_restart_recovers_queued_dispatch`, `test_sweeper_recovers_missed_publication` (real broker).
+- **Real RabbitMQ/Celery proofs** (`apps/jobs/tests/test_broker_integration.py`, real worker subprocess, not eager): post-commit visibility — `test_post_commit_dispatch_runs_job_to_success` + `test_rolled_back_creation_never_dispatches`; dispatch-failure recovery — `test_sweeper_recovers_missed_publication` + `test_broker_restart_recovers_queued_dispatch` (+ unit `test_dispatch_failure_leaves_pending_for_sweep`); duplicate-delivery safety — `test_duplicate_delivery_runs_handler_once` (+ unit `test_run_job_skips_terminal_and_duplicate`); acknowledgment/redelivery — `test_worker_kill_mid_download_recovers_and_completes` (SIGKILL mid-download, unacked requeue, stale-claim reclaim, `attempts >= 2`, recovery proven to come from broker redelivery alone — sweeper asserted to find nothing afterwards); cancellation between units — `test_cancellation_skips_remaining_files` (first file `IMPORTED`, second `PENDING` and never requested) + unit `test_run_job_cancellation_between_items` / `test_cancellation_between_pages`.
+- **Roster re-sync** — `test_roster_sync_upserts_across_pages_and_preserves_ids`: idempotent re-run produces no duplicate `Student`/`Enrollment` rows, preserves provider IDs needed for manual matching, and asserts learners never become login `User`s; identity-change flagging covered by `test_roster_sync_reconciles_and_flags_changes` / `test_roster_sync_identity_change_flags_enrollments_in_other_courses`.
+- **Submission re-sync** — `test_reimport_is_idempotent`: repeating submission sync creates no duplicate versions/files.
+- **PDFs after source URL expiry** — `test_cached_pdf_survives_source_expiry` (serving reads only private storage).
+- **Cross-course file access denied** — `test_cross_course_file_id_denied` + `test_non_member_and_unauthenticated_denied`.
+- **Live Canvas read smoke test** — documented as optional/manual in DEVELOPMENT.md ("Live Canvas read and passback tests are separate, explicit, optional smoke tests against an authorized test course/assignment … mock/fake evidence does not establish live Canvas compatibility"); not run — no authorized credentials.
+
+### Phase 2 gate run — P02-GATE (#20) (run 2026-11-16, macOS, branch `p02-gate` at merged main `3b7ecd5`)
+
+Full acceptance workflow re-run end to end; every command below was actually executed.
+
+- `cd backend && uv sync --frozen && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key CELERY_TASK_ALWAYS_EAGER=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` — **274 passed, 0 skipped** (includes the 13 real-RabbitMQ/worker-subprocess broker-integration tests against throwaway broker container `gradely-broker-test`; without `GRADELY_BROKER_CONTAINER` the broker-restart test skips — 273 passed, 1 skipped).
+- `uv run ruff check .` / `uv run ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (88 files); `manage.py check` — 0 issues; `makemigrations --check --dry-run` — no changes.
+- `cd frontend && pnpm install --frozen-lockfile && pnpm typecheck && pnpm lint` — clean; `pnpm vitest run` — **27 passed**; `pnpm build` clean; `pnpm test:e2e` — **3 passed, 3 skipped** (live-backend spec gated on `GRADELY_E2E_LIVE`, expected without a running backend).
+- `./scripts/check-api-drift.sh` — "API contract artifacts are up to date".
+- Demo workflow (dev DB `gradely-pg`, `manage.py migrate` applied pending `lms.0005` cleanly): `DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py seed_demo` and `reset_demo` both report identical counts — users 2 / connections 1 / courses 2 / memberships 4 / students 6 / enrollments 7 / assignments 2 / submissions 7 / files 7 — deterministic reseed without network access.
+- Unrun checks: **live Canvas read/write smoke** — no authorized test-course credentials; optional per the gate and documented in DEVELOPMENT.md. Fake-adapter and real-broker evidence does not establish live Canvas wire compatibility.
+- Blockers: none. Next task: P03-01 (#21) per PLAN.md §6.
+
+### Not yet done / next
+
+- Phase 2 complete and gate-verified. Next: Phase 3 (exam templates, batch splitting, roster matching) per PLAN.md §6 — P03-01 (#21) resolves the exam-processing library choices flagged in ARCHITECTURE.md.
