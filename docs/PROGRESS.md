@@ -291,12 +291,12 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 
 ### Verified commands — P03-02 (run 2026-11-16, macOS)
 
-- `uv run pytest apps/exams -q` — 31 passed (incl. sandbox timeout/memory bound tests).
+- `uv run pytest apps/exams -q` — 36 passed (incl. sandbox timeout/memory bound tests and raster-scan crop-geometry checks).
 - `uv run pytest -q` (full suite, `GRADELY_BROKER_CONTAINER=gradely-broker-test`) — see PR body / final report.
 - `manage.py spectacular --validate` + `pnpm api:types` — contracts/openapi.json and schema.d.ts regenerated; `scripts/check-api-drift.sh` clean.
 - Frontend: `pnpm typecheck`, `pnpm lint`, `pnpm test` (27 passed), `pnpm build`.
 - Backend: `ruff check`, `ruff format --check`, `mypy`, `manage.py check`, `makemigrations --check`.
-- Unrun checks: real scanned-exam crop quality — fixture PDFs are vector-text; OCR accuracy remains a P03-05 obligation per ADR 0019; live Canvas — unchanged, no credentials.
+- Crop-geometry evidence: `_raster_scan_pdf()` builds an image-only PDF (Pillow) with black/gray/white markers at known normalized rects; tests assert crop luminance ordering proves name/ID/blank regions map correctly, including under ±5° rotation, and the API `preview-crops` flow returns content-verified crops. Real scanned-exam OCR accuracy remains a P03-05 obligation per ADR 0019; live Canvas — unchanged, no credentials.
 - Blockers: none. Next task: P03-03 (#23) batch upload/splitting per PLAN.md §6.
 
 ### Verified commands — P03-01 (run 2026-11-16, macOS)
