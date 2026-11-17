@@ -10,6 +10,7 @@ import base64
 import json
 from typing import Any, ClassVar, cast
 
+from django.conf import settings
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -28,6 +29,23 @@ from apps.exams.render import RenderError, extract_crops, render_page_png
 from apps.lms.models import Assignment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
+
+
+def _read_pdf_upload_bounded(upload: Any) -> bytes:
+    """Read an uploaded PDF without buffering past the configured cap.
+
+    ``upload.size`` is checked first (multipart already parsed it), then
+    a bounded ``read(limit + 1)`` guards the case where size is absent —
+    the file is never fully buffered before the limit rejects it.
+    """
+    limit = settings.LMS_MAX_FILE_BYTES
+    size = getattr(upload, "size", None)
+    if size is not None and size > limit:
+        raise exceptions.ValidationError({"file": f"PDF exceeds the {limit}-byte limit."})
+    data: bytes = upload.read(limit + 1)
+    if len(data) > limit:
+        raise exceptions.ValidationError({"file": f"PDF exceeds the {limit}-byte limit."})
+    return data
 
 
 def _course_assignment_instructor(
@@ -118,7 +136,7 @@ class ExamTemplateDetailView(APIView):
         upload = request.FILES.get("file")
         if upload is None:
             raise exceptions.ValidationError({"file": "A PDF file is required."})
-        data = upload.read()
+        data = _read_pdf_upload_bounded(upload)
         template = services.create_template(
             assignment=assignment, actor=request.user, pdf_bytes=data
         )
@@ -159,7 +177,7 @@ class RevisionCreateView(APIView):
         pdf_bytes = None
         upload = request.FILES.get("file")
         if upload is not None:
-            pdf_bytes = upload.read()
+            pdf_bytes = _read_pdf_upload_bounded(upload)
         validated = cast(dict[str, Any], serializer.validated_data)
         rev = services.create_revision(
             template=template,
@@ -227,7 +245,7 @@ class CropPreviewView(APIView):
             page = int(cast(dict[str, Any], request.data).get("page", "0"))
         except (TypeError, ValueError):
             raise exceptions.ValidationError({"page": "Must be an integer."}) from None
-        scan_bytes = upload.read()
+        scan_bytes = _read_pdf_upload_bounded(upload)
         # Same untrusted-PDF bounds as template uploads (ADR 0018):
         # byte cap, signature, bounded parse before PDFium ever sees it.
         try:
