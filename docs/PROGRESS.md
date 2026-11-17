@@ -245,7 +245,7 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 - **Coverage:** post-commit dispatch → real broker → worker execution → PostgreSQL job state; duplicate `run_job` delivery idempotency; job created while the broker is down keeps `dispatch_pending` and the `sweep_dispatch` beat path republishes after restart (requires `GRADELY_BROKER_CONTAINER`); SIGKILL mid-download → unacked message requeued, stale claim reclaimed after lease backdate, idempotent re-run completes exactly once (`attempts >= 2`) — recovery is proven to come from RabbitMQ redelivery alone (the sweeper is not invoked and is asserted to find nothing afterwards); `lms.file_import` end-to-end through the worker (private storage, sha256, page_count); `lms.submission_import` auto fan-out creating and completing `lms.file_import`; partial success (one `not_found` file `FAILED`, sibling `IMPORTED`); transient provider error leaves file `PENDING` for retry then succeeds on re-run; auth fault revokes the connection; rate-limit fault retries via backoff; cancellation mid-item — first file `IMPORTED`, second stays `PENDING` and is never requested (`JobAborted` → item `SKIPPED`, job `CANCELLED`).
 - **Test-isolation fixes found by the suite:** the cancellation test originally waited on `job.status == CANCELLED`, which `request_cancel` sets before the worker finishes — assertions raced the in-flight handler (and teardown truncation produced a worker-side `Job.DoesNotExist`). It now waits for the `JobItem` to reach a terminal state. The worker-kill test raced the post-download cache window; moving the fake's calls.log write to call entry makes kill/cancel deterministically land mid-call. The broker-restart test now retries `sweep_dispatch` because TCP reachability precedes AMQP readiness.
 
-### Verified commands — P02-07 (run 2026-11-17, macOS)
+### Verified commands — P02-07 (run 2026-11-16, macOS)
 
 - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key CELERY_TASK_ALWAYS_EAGER=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` — **274 passed, 0 skipped** (13 broker-integration tests against a real RabbitMQ container + real `celery worker` subprocess; throwaway broker `docker run -d -p 5672:5672 --name gradely-broker-test rabbitmq:3.13`).
 - Without `GRADELY_BROKER_CONTAINER`: 273 passed, 1 skipped (broker-restart test only).
@@ -265,7 +265,7 @@ PLAN.md §6 Phase 2 gate criteria mapped to concrete tests (all run green in the
 - **Cross-course file access denied** — `test_cross_course_file_id_denied` + `test_non_member_and_unauthenticated_denied`.
 - **Live Canvas read smoke test** — documented as optional/manual in DEVELOPMENT.md ("Live Canvas read and passback tests are separate, explicit, optional smoke tests against an authorized test course/assignment … mock/fake evidence does not establish live Canvas compatibility"); not run — no authorized credentials.
 
-### Phase 2 gate run — P02-GATE (#20) (run 2026-11-17, macOS, branch `p02-gate` at merged main `3b7ecd5`)
+### Phase 2 gate run — P02-GATE (#20) (run 2026-11-16, macOS, branch `p02-gate` at merged main `3b7ecd5`)
 
 Full acceptance workflow re-run end to end; every command below was actually executed.
 
