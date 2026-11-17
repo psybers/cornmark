@@ -1,6 +1,7 @@
 """P03-02 exam template tests: services, API authorization, render/crops."""
 
 import base64
+import io
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -9,6 +10,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
+from PIL import Image
 from rest_framework import exceptions
 
 from apps.accounts.models import User
@@ -102,6 +104,57 @@ def _upload(data: bytes = PDF_BYTES, name: str = "blank.pdf") -> SimpleUploadedF
     return SimpleUploadedFile(name, data, content_type="application/pdf")
 
 
+# Normalized regions used by the raster-scan geometry tests. The scan
+# image is 1224x1584 px; Pillow PDF coordinates are top-left origin,
+# matching the normalized rect convention.
+NAME_RECT = [0.1, 0.1, 0.5, 0.08]
+ID_RECT = [0.1, 0.2, 0.5, 0.06]
+BLANK_RECT = [0.6, 0.5, 0.2, 0.1]
+
+
+def _raster_scan_pdf() -> bytes:
+    """Image-only 'scanned' PDF with known markers at the region rects.
+
+    Solid black fills the name rect, mid-gray fills the ID rect, and the
+    blank-rect area stays white — so crop luminance proves the normalized
+    geometry end-to-end (PDF → render → crop), not just PNG magic bytes.
+    """
+    from PIL import ImageDraw
+
+    img = Image.new("RGB", (1224, 1584), "white")
+    draw = ImageDraw.Draw(img)
+
+    def box(rect: list[float]) -> tuple[int, int, int, int]:
+        x, y, w, h = rect
+        return (
+            int(x * 1224),
+            int(y * 1584),
+            int((x + w) * 1224),
+            int((y + h) * 1584),
+        )
+
+    draw.rectangle(box(NAME_RECT), fill="black")
+    draw.rectangle(box(ID_RECT), fill=(160, 160, 160))
+    buf = io.BytesIO()
+    img.save(buf, "PDF", resolution=150.0)
+    return buf.getvalue()
+
+
+def _luminance(img: Image.Image) -> float:
+    img = img.convert("L")
+    hist = img.histogram()
+    total = sum(hist)
+    return sum(i * n for i, n in enumerate(hist)) / total
+
+
+def _mean_luminance(png_bytes: bytes) -> float:
+    return _luminance(Image.open(io.BytesIO(png_bytes)))
+
+
+def _mean_luminance_png(img: Image.Image) -> float:
+    return _luminance(img)
+
+
 # --- render unit tests -------------------------------------------------
 
 
@@ -151,6 +204,40 @@ def test_render_memory_limit_kills_sandbox(settings: Any) -> None:
     settings.EXAM_RENDER_MAX_MEMORY_BYTES = 1
     with pytest.raises(RenderError, match="memory limit"):
         render_page_png(PDF_BYTES, 0)
+
+
+@pytest.mark.django_db
+def test_extract_crops_match_raster_scan_content() -> None:
+    """Crop contents prove normalized geometry against a raster scan."""
+    scan = _raster_scan_pdf()
+    regions = [
+        {"kind": RegionKind.NAME, "page": 0, "rect": NAME_RECT},
+        {"kind": RegionKind.ID, "page": 0, "rect": ID_RECT},
+        {"kind": RegionKind.NAME, "page": 0, "rect": BLANK_RECT},
+    ]
+    crops = extract_crops(scan, page_index=0, regions=regions)
+    assert [kind for kind, _ in crops] == ["name", "id", "name"]
+    name_lum = _mean_luminance(crops[0][1])
+    id_lum = _mean_luminance(crops[1][1])
+    blank_lum = _mean_luminance(crops[2][1])
+    # Black name marker ≈ 0, gray ID marker ≈ 160, untouched area ≈ 255.
+    assert name_lum < 60
+    assert 120 < id_lum < 210
+    assert blank_lum > 240
+    assert name_lum < id_lum < blank_lum
+
+
+@pytest.mark.django_db
+def test_extract_crops_rotation_preserves_region_contents() -> None:
+    """A small rotation still lands the marker inside its crop."""
+    scan = _raster_scan_pdf()
+    regions = [{"kind": RegionKind.NAME, "page": 0, "rect": NAME_RECT}]
+    plain = extract_crops(scan, page_index=0, regions=regions)
+    rotated = extract_crops(scan, page_index=0, regions=regions, rotation_degrees=5.0)
+    # Both crops contain the black marker: rotation is applied around the
+    # page center before cropping, so the rect still covers it.
+    assert _mean_luminance(plain[0][1]) < 60
+    assert _mean_luminance(rotated[0][1]) < 90
 
 
 # --- service tests -----------------------------------------------------
@@ -354,6 +441,46 @@ def test_api_instructor_full_flow(
     assert [c["kind"] for c in crops] == ["name", "id"]
     assert crops[0]["image"].startswith("data:image/png;base64,")
     assert base64.b64decode(crops[0]["image"].split(",", 1)[1]).startswith(b"\x89PNG")
+
+
+@pytest.mark.django_db
+def test_api_preview_crops_verify_scan_geometry(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    template: ExamTemplate,
+) -> None:
+    """Issue #22 evidence: crops previewed against a synthetic *scan*
+    (rasterized image PDF) contain the expected marked content."""
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    rev1 = template.current_revision
+    assert rev1 is not None
+    regions = [
+        {"kind": "name", "page": 0, "rect": NAME_RECT},
+        {"kind": "id", "page": 0, "rect": ID_RECT},
+    ]
+    resp = client.put(
+        _rev_url(course, assignment, rev1.id),
+        data={"regions": regions, "settings": {"rotation_degrees": 0}},
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    rev2_id = resp.json()["id"]
+
+    resp = client.post(
+        _rev_url(course, assignment, rev2_id) + "preview-crops/",
+        {"file": _upload(_raster_scan_pdf(), "scan.pdf"), "page": "0"},
+    )
+    assert resp.status_code == 200, resp.content
+    crops = resp.json()["crops"]
+    assert [c["kind"] for c in crops] == ["name", "id"]
+    name_img = Image.open(io.BytesIO(base64.b64decode(crops[0]["image"].split(",", 1)[1])))
+    id_img = Image.open(io.BytesIO(base64.b64decode(crops[1]["image"].split(",", 1)[1])))
+    assert _mean_luminance_png(name_img) < 60
+    assert 120 < _mean_luminance_png(id_img) < 210
 
 
 @pytest.mark.django_db
