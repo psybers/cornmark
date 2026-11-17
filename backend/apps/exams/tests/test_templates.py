@@ -136,6 +136,23 @@ def test_extract_crops_rotation_applies() -> None:
     assert rotated[0][1].startswith(b"\x89PNG")
 
 
+# --- render sandbox bounds ----------------------------------------------
+
+
+@pytest.mark.django_db
+def test_render_timeout_kills_sandbox(settings: Any) -> None:
+    settings.EXAM_RENDER_TIMEOUT_SECONDS = 0
+    with pytest.raises(RenderError, match="second limit"):
+        render_page_png(PDF_BYTES, 0)
+
+
+@pytest.mark.django_db
+def test_render_memory_limit_kills_sandbox(settings: Any) -> None:
+    settings.EXAM_RENDER_MAX_MEMORY_BYTES = 1
+    with pytest.raises(RenderError, match="memory limit"):
+        render_page_png(PDF_BYTES, 0)
+
+
 # --- service tests -----------------------------------------------------
 
 

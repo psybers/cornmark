@@ -1,0 +1,150 @@
+"""PDFium render/crop core — runs inside the resource-limited sandbox.
+
+No Django imports: this module is loaded by ``apps.exams.render_sandbox``
+in a fresh interpreter after rlimits are applied. All inputs arrive as
+plain JSON-able dicts; outputs are base64 PNG strings.
+"""
+
+import base64
+import io
+from typing import Any
+
+import pypdfium2 as pdfium
+from PIL import Image
+
+MAX_RENDER_PIXELS = 4_000_000
+MIN_DPI = 36.0
+MAX_DPI = 300.0
+
+
+class RenderCoreError(ValueError):
+    """Render request is invalid or the PDF cannot be rasterized."""
+
+
+def _clamped_dpi(dpi: float) -> float:
+    return min(max(dpi, MIN_DPI), MAX_DPI)
+
+
+def _scale_for(width_pt: float, height_pt: float, dpi: float) -> float:
+    scale = dpi / 72.0
+    px_w, px_h = width_pt * scale, height_pt * scale
+    if px_w * px_h > MAX_RENDER_PIXELS:
+        scale *= (MAX_RENDER_PIXELS / (px_w * px_h)) ** 0.5
+    return scale
+
+
+def _render_page(pdf: pdfium.PdfDocument, page_index: int, dpi: float) -> Image.Image:
+    if page_index < 0 or page_index >= len(pdf):
+        raise RenderCoreError("Page index out of range.")
+    page = pdf[page_index]
+    try:
+        w_pt, h_pt = page.get_size()
+        scale = _scale_for(float(w_pt), float(h_pt), _clamped_dpi(dpi))
+        img: Image.Image = page.render(scale=scale).to_pil()
+        return img.convert("RGB")
+    finally:
+        page.close()
+
+
+def _png_b64(img: Image.Image) -> str:
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def page_sizes(pdf_bytes: bytes) -> list[dict[str, float]]:
+    pdf = pdfium.PdfDocument(pdf_bytes)
+    try:
+        sizes = []
+        for i in range(len(pdf)):
+            page = pdf[i]
+            w, h = page.get_size()
+            sizes.append({"width_pt": round(float(w), 2), "height_pt": round(float(h), 2)})
+            page.close()
+        return sizes
+    finally:
+        pdf.close()
+
+
+def render_page_png(pdf_bytes: bytes, page_index: int, dpi: float) -> str:
+    """Return base64 PNG for one rendered page."""
+    pdf = pdfium.PdfDocument(pdf_bytes)
+    try:
+        img = _render_page(pdf, page_index, dpi)
+    finally:
+        pdf.close()
+    return _png_b64(img)
+
+
+def extract_crops(
+    pdf_bytes: bytes,
+    *,
+    page_index: int,
+    regions: list[dict[str, Any]],
+    rotation_degrees: float,
+    dpi: float,
+) -> list[dict[str, str]]:
+    """Cut normalized regions from one rendered page → [{kind, png_b64}]."""
+    targets = [r for r in regions if int(r.get("page", -1)) == page_index]
+    if not targets:
+        return []
+    pdf = pdfium.PdfDocument(pdf_bytes)
+    try:
+        img = _render_page(pdf, page_index, dpi)
+    finally:
+        pdf.close()
+    if rotation_degrees:
+        img = img.rotate(
+            -rotation_degrees,
+            resample=Image.Resampling.BICUBIC,
+            fillcolor=(255, 255, 255),
+        )
+    px_w, px_h = img.size
+    crops: list[dict[str, str]] = []
+    for region in targets:
+        x, y, w, h = (float(v) for v in region["rect"])
+        box = (
+            max(0, int(x * px_w)),
+            max(0, int(y * px_h)),
+            min(px_w, int((x + w) * px_w)),
+            min(px_h, int((y + h) * px_h)),
+        )
+        if box[2] <= box[0] or box[3] <= box[1]:
+            raise RenderCoreError("Region resolves to an empty crop.")
+        crops.append(
+            {
+                "kind": str(region.get("kind", "region")),
+                "png_b64": _png_b64(img.crop(box)),
+            }
+        )
+    return crops
+
+
+def run_request(request: dict[str, Any]) -> dict[str, Any]:
+    """Dispatch one sandbox request; returns the JSON-able result body."""
+    pdf_b64 = request.get("pdf_b64")
+    if not isinstance(pdf_b64, str):
+        raise RenderCoreError("Missing pdf_b64.")
+    pdf_bytes = base64.b64decode(pdf_b64)
+    op = request.get("op")
+    if op == "sizes":
+        return {"sizes": page_sizes(pdf_bytes)}
+    if op == "render":
+        return {
+            "png_b64": render_page_png(
+                pdf_bytes,
+                int(request.get("page", 0)),
+                float(request.get("dpi", 150.0)),
+            )
+        }
+    if op == "crops":
+        return {
+            "crops": extract_crops(
+                pdf_bytes,
+                page_index=int(request.get("page", 0)),
+                regions=list(request.get("regions") or []),
+                rotation_degrees=float(request.get("rotation_degrees", 0.0)),
+                dpi=float(request.get("dpi", 150.0)),
+            )
+        }
+    raise RenderCoreError(f"Unknown render op: {op!r}")
