@@ -12,6 +12,8 @@ import {
   listExamPackets,
   packetPageImageUrl,
   searchRoster,
+  type BulkMatchItem,
+  type BulkMatchResponse,
   type ExamPacketMatch,
   type IdentityCrop,
   type RosterEnrollment,
@@ -49,6 +51,9 @@ export function VerifyMatchesPage() {
   const [bulkReason, setBulkReason] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<string | null>(null);
+  const [bulkDetails, setBulkDetails] = useState<
+    BulkMatchResponse["results"] | null
+  >(null);
 
   const load = useCallback(async () => {
     if (!courseId || !aid) return;
@@ -94,6 +99,43 @@ export function VerifyMatchesPage() {
   };
 
   const selectedPackets = packets.filter((p) => selected.has(p.id));
+
+  const runBulk = async (items: BulkMatchItem[]) => {
+    setBulkBusy(true);
+    setBulkResult(null);
+    setBulkDetails(null);
+    try {
+      const res = await bulkExamMatch(courseId!, aid, items);
+      setBulkResult(`Applied ${res.applied}, failed ${res.failed}.`);
+      setBulkDetails(res.results);
+      const failedIds = new Set(
+        res.results.filter((r) => !r.ok).map((r) => r.packet_id),
+      );
+      setSelected(
+        new Set(
+          items
+            .map((i) => i.packet_id)
+            .filter((id) => failedIds.has(id)),
+        ),
+      );
+      if (failedIds.size > 0) {
+        setBulkPicks(
+          (m) => new Map([...m].filter(([id]) => failedIds.has(id))),
+        );
+      } else {
+        setBulkPicks(new Map());
+        setBulkMode(null);
+        setBulkReason("");
+      }
+      await load();
+    } catch (e) {
+      setBulkResult(
+        e instanceof ApiError ? e.message : "Bulk action failed.",
+      );
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -278,38 +320,14 @@ export function VerifyMatchesPage() {
                   bulkBusy || bulkPicks.size !== selectedPackets.length
                 }
                 onClick={() => {
-                  void (async () => {
-                    setBulkBusy(true);
-                    setBulkResult(null);
-                    try {
-                      const items = selectedPackets.map((p) => ({
-                        packet_id: p.id,
-                        action: "confirm" as const,
-                        enrollment_id: Number(bulkPicks.get(p.id)!.id),
-                        expected_match_version: p.match_version,
-                      }));
-                      const res = await bulkExamMatch(
-                        courseId!,
-                        aid,
-                        items,
-                      );
-                      setBulkResult(
-                        `Applied ${res.applied}, failed ${res.failed}.`,
-                      );
-                      setSelected(new Set());
-                      setBulkPicks(new Map());
-                      setBulkMode(null);
-                      await load();
-                    } catch (e) {
-                      setBulkResult(
-                        e instanceof ApiError
-                          ? e.message
-                          : "Bulk action failed.",
-                      );
-                    } finally {
-                      setBulkBusy(false);
-                    }
-                  })();
+                  void runBulk(
+                    selectedPackets.map((p) => ({
+                      packet_id: p.id,
+                      action: "confirm" as const,
+                      enrollment_id: Number(bulkPicks.get(p.id)!.id),
+                      expected_match_version: p.match_version,
+                    })),
+                  );
                 }}
                 className="rounded bg-sky-600 px-3 py-1 text-white disabled:opacity-50"
               >
@@ -337,38 +355,14 @@ export function VerifyMatchesPage() {
                 type="button"
                 disabled={bulkBusy || !bulkReason.trim()}
                 onClick={() => {
-                  void (async () => {
-                    setBulkBusy(true);
-                    setBulkResult(null);
-                    try {
-                      const items = selectedPackets.map((p) => ({
-                        packet_id: p.id,
-                        action: "exclude" as const,
-                        reason: bulkReason.trim(),
-                        expected_match_version: p.match_version,
-                      }));
-                      const res = await bulkExamMatch(
-                        courseId!,
-                        aid,
-                        items,
-                      );
-                      setBulkResult(
-                        `Applied ${res.applied}, failed ${res.failed}.`,
-                      );
-                      setSelected(new Set());
-                      setBulkReason("");
-                      setBulkMode(null);
-                      await load();
-                    } catch (e) {
-                      setBulkResult(
-                        e instanceof ApiError
-                          ? e.message
-                          : "Bulk action failed.",
-                      );
-                    } finally {
-                      setBulkBusy(false);
-                    }
-                  })();
+                  void runBulk(
+                    selectedPackets.map((p) => ({
+                      packet_id: p.id,
+                      action: "exclude" as const,
+                      reason: bulkReason.trim(),
+                      expected_match_version: p.match_version,
+                    })),
+                  );
                 }}
                 className="rounded bg-slate-600 px-3 py-1 text-white disabled:opacity-50"
               >
@@ -377,6 +371,34 @@ export function VerifyMatchesPage() {
               </button>
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {bulkDetails && bulkDetails.some((r) => !r.ok) ? (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm">
+          <p className="font-medium text-red-800">
+            {bulkDetails.filter((r) => !r.ok).length} packet
+            {bulkDetails.filter((r) => !r.ok).length === 1 ? "" : "s"} failed
+            — still selected for retry:
+          </p>
+          <ul className="mt-1 space-y-1">
+            {bulkDetails
+              .filter((r) => !r.ok)
+              .map((r) => {
+                const p = packets.find((x) => x.id === r.packet_id);
+                return (
+                  <li key={r.packet_id}>
+                    <strong>
+                      Packet {p ? p.packet_index + 1 : `#${r.packet_id}`}
+                    </strong>
+                    {p ? ` (batch ${p.batch_id})` : ""}:{" "}
+                    {r.conflict
+                      ? "conflict — the packet changed since it was loaded; reload and retry."
+                      : (r.error ?? "failed.")}
+                  </li>
+                );
+              })}
+          </ul>
         </div>
       ) : null}
 
