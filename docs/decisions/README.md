@@ -41,6 +41,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0021](0021-scan-batch-packet-splitting.md) | Scan batch splitting into fixed-size packets with provenance | Accepted |
 | [0022](0022-packet-match-confirmation.md) | Packet-to-enrollment confirmation and submission creation | Accepted |
 | [0023](0023-local-ocr-suggestions.md) | Queued local OCR pipeline and explainable roster suggestions | Accepted |
+| [0024](0024-match-integrity-and-reprocessing.md) | Match-integrity audit, derived verification state, and revision-scoped OCR evidence | Accepted |
 
 ## Pending decisions
 
