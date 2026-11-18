@@ -402,7 +402,7 @@ Integration/verification pass over the merged Phase 3 tree; gate evidence was pr
 - **Unrun checks:** live Canvas — no authorized credentials (out of Phase 3 scope); browser OCR evidence uses deterministic `demo-seed` fixtures, not the real RapidOCR engine — real-engine accuracy evidence remains the recorded 72-scan evaluation (P03-05); the UI-driven batch in test 2 splits via the real job pipeline but its packets carry no OCR reads (OCR enqueue is optional and heavy-queue — engine-path evidence stays at API/evaluation level).
 - **Blockers:** none. Phase 3 gate passed. Next task: Phase 4 per PLAN.md §6.
 
-## Phase 4 — Outline configuration
+## Phase 4 — Outline configuration (gate run via #31; **gate open** — publish-blocking criterion awaits P05-03)
 
 ### Completed — P04-01 (#29) draft outline tree and point invariants (branch `p04-01-outline`)
 
@@ -432,7 +432,20 @@ Integration/verification pass over the merged Phase 3 tree; gate evidence was pr
 - `cd frontend && pnpm exec tsc --noEmit` — clean; `pnpm lint` — clean; `pnpm vitest run` — **36 passed** (9 new); `pnpm build` — clean.
 - No API/contract changes (consumes P04-01 endpoints); `check-api-drift.sh` unaffected. Backend untouched — `apps/assignments` suite remains the contract authority (17 tests from P04-01).
 
+### Phase 4 gate run — P04-GATE (#31) (run 2026-11-18, macOS, branch `p04-gate` at merged main `0caab0b`)
+
+Integration/verification pass over the merged Phase 4 tree; gate evidence was produced by P04-01 (#29) and P04-02 (#30, both closed; PRs #92/#93 merged). Additions: browser evidence (`frontend/e2e/outline-workflow.spec.ts`, `GRADELY_E2E_LIVE`-gated like the Phase 3 specs) — no production code changes were needed.
+
+- `cd backend && GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` — **409 passed, 0 skipped** in 173.80s (real PostgreSQL + RabbitMQ + independent Celery worker subprocesses).
+- `uv run ruff check .` / `uv run ruff format --check .` — clean (118 files); `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (118 files); `manage.py check` — 0 issues; `makemigrations --check --dry-run` — no changes.
+- `cd frontend && pnpm exec tsc --noEmit` — clean; `pnpm lint` — clean; `pnpm vitest run` — **36 passed**; `pnpm build` — clean; `./scripts/check-api-drift.sh` — up to date.
+- **Browser workflow evidence** — `frontend/e2e/outline-workflow.spec.ts` run 2026-11-18 against `manage.py runserver` + `reset_demo`-seeded demo DB: **2 passed**. Test 1 drives the full editor flow on Biology 101 / "Exam 1 - Written" (LMS maximum 100.00): course page → Outline link → empty-state banner → create top-level "Section A" → two leaf children (40 + 60 pts) via "+ Child" → derived "total 100" on the parent and "Outline complete" banner → **page reload proves the nested tree persists** (DOM nesting asserted) → outdent/re-indent "Question 2" via button alternatives → sibling reorder via Move up/down → points edit to 50 surfaces the "does not match … 90" mismatch banner → restore to 60 → leaf delete with "Delete?" preview → subtree delete preview "Delete and its 2 descendant(s)?" → back to empty state. Test 2 logs in as the demo TA, seeds one question via the API as the instructor (separate browser context), and verifies the outline renders read-only: question visible, "(read-only)" marker, zero mutation controls. `pnpm exec playwright test` without `GRADELY_E2E_LIVE` → 3 passed, 7 skipped (live specs skip as designed).
+- **Gate criteria coverage** (PLAN.md §6 Phase 4 gate → evidence): nested outline survives reload — e2e reload + DOM-nesting assertions plus `test_outline.py` persistence/renumbering tests; cycles, invalid points, cross-assignment parents, and TA edits rejected on the server — `apps/assignments/tests/test_outline.py` (17 tests: cycle/self/cross-assignment rejection, points validation matrix, parent-points rejection, TA 403 / non-member 404 / scoped-id 404); parent totals correct — derived `total_points`/`leaf_total` service+API tests and the e2e "total 100" assertion; LMS-total mismatch visible — `summary.points_match`/`points_possible` API tests and the e2e mismatch banner; **LMS-total mismatch cannot be published — NOT VERIFIED: no publication path exists yet (P05-03 scope), so this criterion remains unmet and the Phase 4 gate stays open** (see ADR 0025 and P04-01/P04-02 notes; the deferral does not satisfy the gate).
+- **Demo steps** (seeded demo): instructor login → course → assignment row → Outline → "+ Add question" / "+ Child" / Edit (title+points) / Move ↑↓ / Indent / Outdent / Delete (inline preview, subtree count) → completion banner reports complete only with ≥1 pointed leaf and `points_match`; drag handles additionally support pointer + keyboard drag-and-drop.
+- **Unrun checks:** live Canvas — not applicable to Phase 4 (no LMS writes in scope); pointer drag-and-drop gestures are not exercised in the browser spec — the button alternatives cover the same operations and dnd-kit keyboard sensor behavior is covered by component tests; OCR/grading flows are Phase 3/6 scope.
+- **Blockers:** the "cannot be published" criterion cannot be verified until P05-03 lands the publication path with `points_match` enforcement — **Phase 4 gate NOT passed; #31 stays open** pending that work. Next task: Phase 5 per PLAN.md §6 (earliest incomplete phase; P05-01 rubric/scoring configuration).
+
 ### Not yet done / next
 
-- P04-GATE (#31): Phase 4 acceptance gate — includes live/browser evidence for this editor and the still-open "mismatch cannot be published" criterion (blocked on P05-03 publication path per PLAN.md).
+- ~~P04-GATE (#31)~~ — gate run executed and evidence recorded above; **gate remains open** because the "LMS-total mismatch cannot be published" criterion is unverifiable until P05-03 publication exists.
 - Deferred by design: scoring mode/rubric/bounds fields (P05-01), immutable published configuration revisions (P05-03 — will snapshot this draft), publish-blocking on `points_match` (P05-03 — required by the Phase 4 gate's "cannot be published" criterion, so the gate stays open until then).
