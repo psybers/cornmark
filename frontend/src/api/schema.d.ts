@@ -461,6 +461,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-verification/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the assignment's match-verification rollup.
+         *
+         *     Derived state (P03-06): ``all_candidates_resolved`` is true when no
+         *     candidate packets remain; ``complete`` follows the PLAN.md Verify
+         *     Matches rule — at least one confirmed student packet and every
+         *     candidate confirmed or explicitly excluded. Uploading a new batch
+         *     adds candidates and reopens verification automatically; confirmed
+         *     packets are unaffected.
+         */
+        get: operations["courses_assignments_exam_verification_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/jobs/": {
         parameters: {
             query?: never;
@@ -816,6 +842,8 @@ export interface components {
             readonly suggested_enrollment_id: number | null;
             readonly suggested_student_name: string;
             readonly suggestion: unknown;
+            readonly suggestion_stale: boolean;
+            readonly match_history: unknown;
             /** Format: date-time */
             readonly confirmed_at: string | null;
             readonly excluded_reason: string;
@@ -831,6 +859,14 @@ export interface components {
             readonly created_at: string;
             /** Format: date-time */
             readonly updated_at: string;
+        };
+        ExamVerification: {
+            total: number;
+            candidate: number;
+            confirmed: number;
+            excluded: number;
+            all_candidates_resolved: boolean;
+            complete: boolean;
         };
         Health: {
             status: string;
@@ -3348,6 +3384,73 @@ export interface operations {
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_exam_verification_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamVerification"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

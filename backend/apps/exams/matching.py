@@ -315,9 +315,18 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
     from apps.exams import ocr
 
     reads = list(packet.identity_reads.all())
-    usable = [r for r in reads if r.normalized_text and ocr.confidence_usable(r.confidence)]
+    revision = packet.template.current_revision
+    # Only reads produced under the template's current revision are
+    # evidence; reads from superseded revisions may still be present
+    # (a re-run has not happened yet, or the packet is confirmed and
+    # skipped) but must not drive a fresh suggestion (P03-06).
+    current_reads = (
+        [r for r in reads if r.template_revision_id == revision.pk] if revision is not None else []
+    )
+    stale_reads = len(reads) - len(current_reads)
+    usable = [r for r in current_reads if r.normalized_text and ocr.confidence_usable(r.confidence)]
     low_confidence = sum(
-        1 for r in reads if r.normalized_text and not ocr.confidence_usable(r.confidence)
+        1 for r in current_reads if r.normalized_text and not ocr.confidence_usable(r.confidence)
     )
     id_texts = [r.normalized_text for r in usable if r.kind == "id"]
     name_texts = [r.normalized_text for r in usable if r.kind == "name"]
@@ -428,9 +437,13 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
         reasons.append(f"{low_confidence} low-confidence read(s) were not used as evidence.")
     if not usable:
         reasons.append("No usable OCR text was recognized on the identity regions.")
+    if stale_reads:
+        reasons.append(
+            f"{stale_reads} read(s) predate the current template revision "
+            "and were not used as evidence; re-run OCR to refresh."
+        )
 
-    revision = packet.template.current_revision
-    first = next((r for r in reads if r.engine), None)
+    first = next((r for r in current_reads if r.engine), None)
     return {
         "status": status,
         "basis": basis,
@@ -439,7 +452,8 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
         "template_revision": revision.pk if revision else None,
         "engine": first.engine if first else "",
         "engine_version": first.engine_version if first else "",
-        "reads": len(reads),
+        "reads": len(current_reads),
         "low_confidence_reads": low_confidence,
+        "stale_reads": stale_reads,
         "computed_at": timezone.now().isoformat(),
     }

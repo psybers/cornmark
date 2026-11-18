@@ -11,6 +11,7 @@ import json
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
+from django.db.models import Count, Q
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -605,6 +606,10 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
     # The OCR suggestion evidence blob (status/basis/reasons/engine
     # provenance) computed by P03-05; empty until a run completes.
     suggestion = serializers.JSONField(read_only=True)
+    # Append-only match audit trail (confirm/override/exclude actions
+    # with actor, timestamp, and prior state) recorded by P03-04/P03-06.
+    match_history = serializers.JSONField(read_only=True)
+    suggestion_stale = serializers.SerializerMethodField()
 
     class Meta:
         model = ExamPacket
@@ -619,12 +624,36 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
             "suggested_enrollment_id",
             "suggested_student_name",
             "suggestion",
+            "suggestion_stale",
+            "match_history",
             "confirmed_at",
             "excluded_reason",
             "match_version",
             "created_at",
         ]
         read_only_fields: ClassVar[list[str]] = fields
+
+    def get_suggestion_stale(self, obj: ExamPacket) -> bool:
+        suggestion = obj.suggestion or {}
+        revision_id = suggestion.get("template_revision")
+        if not suggestion or revision_id is None:
+            return False
+        current = obj.template.current_revision_id
+        return current is not None and revision_id != current
+
+
+class ExamVerificationSerializer(serializers.Serializer[Any]):
+    total = serializers.IntegerField()
+    candidate = serializers.IntegerField()
+    confirmed = serializers.IntegerField()
+    excluded = serializers.IntegerField()
+    # Every candidate resolved (confirmed or excluded) — a weaker signal
+    # than workflow completion; kept distinct so an all-excluded or
+    # empty assignment does not look "complete".
+    all_candidates_resolved = serializers.BooleanField()
+    # PLAN.md Verify Matches completion: at least one confirmed student
+    # packet AND every candidate confirmed or explicitly excluded.
+    complete = serializers.BooleanField()
 
 
 class PacketConfirmSerializer(serializers.Serializer[Any]):
@@ -667,7 +696,7 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
     def get_queryset(self) -> Any:
         qs = (
             ExamPacket.objects.filter(assignment=self.assignment)
-            .select_related("batch", "enrollment__student")
+            .select_related("batch", "enrollment__student", "template__current_revision")
             .order_by("batch_id", "packet_index")
         )
         status_filter = self.request.query_params.get("status")
@@ -685,6 +714,34 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
         elif suggestion == "pending":
             qs = qs.exclude(suggestion__has_key="status")
         return qs
+
+
+class ExamVerificationView(APIView):
+    """GET the assignment's match-verification rollup.
+
+    Derived state (P03-06): ``all_candidates_resolved`` is true when no
+    candidate packets remain; ``complete`` follows the PLAN.md Verify
+    Matches rule — at least one confirmed student packet and every
+    candidate confirmed or explicitly excluded. Uploading a new batch
+    adds candidates and reopens verification automatically; confirmed
+    packets are unaffected.
+    """
+
+    @extend_schema(responses={200: ExamVerificationSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        counts = ExamPacket.objects.filter(assignment=assignment).aggregate(
+            total=Count("pk"),
+            candidate=Count("pk", filter=Q(status=PacketStatus.CANDIDATE)),
+            confirmed=Count("pk", filter=Q(status=PacketStatus.CONFIRMED)),
+            excluded=Count("pk", filter=Q(status=PacketStatus.EXCLUDED)),
+        )
+        body = {
+            **counts,
+            "all_candidates_resolved": counts["candidate"] == 0,
+            "complete": counts["candidate"] == 0 and counts["confirmed"] >= 1,
+        }
+        return Response(ExamVerificationSerializer(body).data)
 
 
 def _packet_for_assignment(
