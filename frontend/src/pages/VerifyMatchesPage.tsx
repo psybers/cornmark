@@ -185,8 +185,15 @@ export function VerifyMatchesPage() {
       {verification ? (
         verification.complete ? (
           <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            Verification complete — all {verification.total} packets are
-            confirmed or excluded.
+            Verification complete — {verification.confirmed} confirmed,{" "}
+            {verification.excluded} excluded, no candidates remaining.
+          </p>
+        ) : verification.all_candidates_resolved ? (
+          <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            All packets reviewed, but verification is not complete — at
+            least one packet must be confirmed to a student (
+            {verification.confirmed} confirmed,{" "}
+            {verification.excluded} excluded).
           </p>
         ) : (
           <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">

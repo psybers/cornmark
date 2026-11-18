@@ -647,6 +647,12 @@ class ExamVerificationSerializer(serializers.Serializer[Any]):
     candidate = serializers.IntegerField()
     confirmed = serializers.IntegerField()
     excluded = serializers.IntegerField()
+    # Every candidate resolved (confirmed or excluded) — a weaker signal
+    # than workflow completion; kept distinct so an all-excluded or
+    # empty assignment does not look "complete".
+    all_candidates_resolved = serializers.BooleanField()
+    # PLAN.md Verify Matches completion: at least one confirmed student
+    # packet AND every candidate confirmed or explicitly excluded.
     complete = serializers.BooleanField()
 
 
@@ -713,10 +719,12 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
 class ExamVerificationView(APIView):
     """GET the assignment's match-verification rollup.
 
-    Derived state (P03-06): ``complete`` is true only when no candidate
-    packets remain — every packet is confirmed or explicitly excluded.
-    Uploading a new batch adds candidates and reopens verification
-    automatically; confirmed packets are unaffected.
+    Derived state (P03-06): ``all_candidates_resolved`` is true when no
+    candidate packets remain; ``complete`` follows the PLAN.md Verify
+    Matches rule — at least one confirmed student packet and every
+    candidate confirmed or explicitly excluded. Uploading a new batch
+    adds candidates and reopens verification automatically; confirmed
+    packets are unaffected.
     """
 
     @extend_schema(responses={200: ExamVerificationSerializer})
@@ -728,7 +736,11 @@ class ExamVerificationView(APIView):
             confirmed=Count("pk", filter=Q(status=PacketStatus.CONFIRMED)),
             excluded=Count("pk", filter=Q(status=PacketStatus.EXCLUDED)),
         )
-        body = {**counts, "complete": counts["candidate"] == 0}
+        body = {
+            **counts,
+            "all_candidates_resolved": counts["candidate"] == 0,
+            "complete": counts["candidate"] == 0 and counts["confirmed"] >= 1,
+        }
         return Response(ExamVerificationSerializer(body).data)
 
 

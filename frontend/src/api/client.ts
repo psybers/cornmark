@@ -537,6 +537,7 @@ export type ExamVerification = {
   candidate: number;
   confirmed: number;
   excluded: number;
+  all_candidates_resolved: boolean;
   complete: boolean;
 };
 
