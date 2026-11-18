@@ -187,8 +187,29 @@ def _ratio(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b).ratio() if a and b else 0.0
 
 
+# Letters OCR commonly substitutes for digits on handwritten IDs
+# (observed on real scans: 9→g, 1→l, 0→o, 5→s, 2→z, 7→t, 6→b).
+# Applied only to the digit-comparison variant in ``id_similarity`` —
+# the full normalized form is still compared verbatim first.
+_DIGIT_CONFUSABLES = str.maketrans(
+    {
+        "o": "0",
+        "l": "1",
+        "i": "1",
+        "|": "1",
+        "g": "9",
+        "q": "9",
+        "s": "5",
+        "b": "6",
+        "z": "2",
+        "t": "7",
+    }
+)
+
+
 def _digits(text: str) -> str:
-    return "".join(ch for ch in text if ch.isdigit())
+    """Digit-only form with confusable letters mapped to digits."""
+    return "".join(ch for ch in text.casefold().translate(_DIGIT_CONFUSABLES) if ch.isdigit())
 
 
 def _token_f1(a: str, b: str) -> float:
@@ -209,8 +230,10 @@ def id_similarity(ocr_texts: list[str], roster_ids: list[str]) -> float:
 
     Compares the full normalized form (case-folded, whitespace-free —
     leading zeros preserved) and, as a secondary signal, the digit-only
-    form so letter contamination (e.g. a stray "NUID" prefix) does not
-    dominate. Returns 0.0 when either side is empty.
+    form with confusable letters mapped to digits (``g``→9, ``l``→1,
+    ``o``→0, …) so letter contamination (e.g. a stray "NUID" prefix or
+    ``9`` read as ``g``) does not dominate. Returns 0.0 when either
+    side is empty.
     """
     best = 0.0
     for ocr_text in ocr_texts:
