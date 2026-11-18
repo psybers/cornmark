@@ -133,10 +133,12 @@ def create_job(
 
 def _publish(job_id: int) -> None:
     """Best-effort publish; failure leaves dispatch_pending for the sweeper."""
-    from apps.jobs.tasks import run_job
+    from apps.jobs.registry import queue_for_kind
+    from apps.jobs.tasks import dispatch_job
 
     try:
-        run_job.delay(job_id)
+        kind = Job.objects.filter(pk=job_id).values_list("kind", flat=True).first()
+        dispatch_job(int(job_id), queue_for_kind(kind or ""))
     except Exception:
         logger.exception("Job %s dispatch publish failed; sweeper will retry", job_id)
 

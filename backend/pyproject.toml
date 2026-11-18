@@ -18,6 +18,7 @@ dependencies = [
     "pypdf>=5.1,<7",
     "pypdfium2>=5.15.2",
     "pillow>=13.0.0",
+    "rapidocr-onnxruntime>=1.4.4,<2",
 ]
 
 [dependency-groups]

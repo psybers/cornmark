@@ -26,7 +26,7 @@ JobItemHandler = Callable[["JobItem", "Job"], None]
 # (course, lms_connection) -> item keys; exactly one scope arg is set.
 ItemKeyResolver = Callable[["Course | None", "LmsConnection | None"], Sequence[str]]
 
-_JOB_HANDLERS: dict[str, tuple[JobItemHandler, ItemKeyResolver | None]] = {}
+_JOB_HANDLERS: dict[str, tuple[JobItemHandler, ItemKeyResolver | None, str]] = {}
 
 
 def register_job_kind(
@@ -34,9 +34,15 @@ def register_job_kind(
     handler: JobItemHandler,
     *,
     item_keys: ItemKeyResolver | None = None,
+    queue: str = "sync",
 ) -> None:
-    """Register (or replace, for tests) a job kind handler."""
-    _JOB_HANDLERS[kind] = (handler, item_keys)
+    """Register (or replace, for tests) a job kind handler.
+
+    ``queue`` selects the Celery queue the job's ``run_job`` delivery is
+    published to (``sync`` default; CPU-bound work like OCR uses
+    ``heavy`` so it cannot starve routine sync, ADR 0017/0019).
+    """
+    _JOB_HANDLERS[kind] = (handler, item_keys, queue)
 
 
 def unregister_job_kind(kind: str) -> None:
@@ -45,6 +51,12 @@ def unregister_job_kind(kind: str) -> None:
 
 def registered_kinds() -> list[str]:
     return sorted(_JOB_HANDLERS)
+
+
+def queue_for_kind(kind: str) -> str:
+    """Return the Celery queue a kind's deliveries route to."""
+    entry = _JOB_HANDLERS.get(kind)
+    return entry[2] if entry is not None else "sync"
 
 
 def get_handler(kind: str) -> JobItemHandler | None:

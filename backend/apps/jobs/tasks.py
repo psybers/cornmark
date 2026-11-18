@@ -22,7 +22,7 @@ from django.utils import timezone
 
 from apps.courses.models import CourseMember
 from apps.jobs.models import Job, JobItem
-from apps.jobs.registry import get_handler
+from apps.jobs.registry import get_handler, queue_for_kind
 from apps.jobs.services import sanitize_error
 
 logger = logging.getLogger(__name__)
@@ -252,6 +252,19 @@ def _run_job_body(job_id: int) -> bool:
 INFLIGHT_RETRY_COUNTDOWN = 60
 
 
+def dispatch_job(job_id: int, queue: str = "sync") -> None:
+    """Publish one job delivery to the queue its kind routes to.
+
+    ``heavy`` kinds (CPU-bound PDF/OCR work, ADR 0017/0019) go to the
+    dedicated heavy queue via ``run_job_heavy``; everything else uses
+    ``run_job`` on the sync queue.
+    """
+    if queue == "heavy":
+        run_job_heavy.delay(job_id)
+    else:
+        run_job.delay(job_id)
+
+
 @shared_task(  # type: ignore[untyped-decorator]
     name="jobs.run_job",
     bind=True,
@@ -266,6 +279,19 @@ def run_job(self: Any, job_id: int) -> None:
         # Reschedule rather than acking-and-forgetting: if the claiming
         # worker died, its fresh claim goes stale and a later delivery
         # reclaims it; if it is alive, it finishes the job itself.
+        self.retry(countdown=INFLIGHT_RETRY_COUNTDOWN)
+
+
+@shared_task(  # type: ignore[untyped-decorator]
+    name="jobs.run_job_heavy",
+    bind=True,
+    acks_late=True,
+    reject_on_worker_lost=True,
+    max_retries=None,
+)
+def run_job_heavy(self: Any, job_id: int) -> None:
+    """Heavy-queue variant of ``run_job`` (OCR/PDF work)."""
+    if not _run_job_body(job_id):
         self.retry(countdown=INFLIGHT_RETRY_COUNTDOWN)
 
 
@@ -296,7 +322,8 @@ def sweep_dispatch() -> int:
     count = 0
     for job_id in stale:
         try:
-            run_job.delay(int(job_id))
+            kind = Job.objects.filter(pk=job_id).values_list("kind", flat=True).first()
+            dispatch_job(int(job_id), queue_for_kind(kind or ""))
             count += 1
         except Exception:
             logger.exception("Dispatch sweep failed to republish job %s", job_id)
