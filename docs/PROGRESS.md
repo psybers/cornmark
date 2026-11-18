@@ -418,8 +418,21 @@ Integration/verification pass over the merged Phase 3 tree; gate evidence was pr
 - `cd frontend && pnpm typecheck && pnpm lint` — clean; `pnpm vitest run` — **27 passed**; `pnpm build` clean; OpenAPI + `schema.d.ts` regenerated (`Outline`, `OutlineQuestion`, `OutlineSummary`, `QuestionCreate`, `PatchedQuestionUpdate`); `./scripts/check-api-drift.sh` — artifacts committed with the change.
 - Full suite: `GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` — **409 passed, 0 skipped** in 182.24s (real PostgreSQL + RabbitMQ + worker subprocesses).
 
+### Completed — P04-02 (#30) accessible outline editor and deletion preview (branch `p04-02-outline-ui`)
+
+- **Page** — `frontend/src/pages/OutlinePage.tsx` at `/courses/:courseId/assignments/:assignmentId/outline`, linked from the course detail assignments table. Loads the outline document + course role in parallel; instructors get full editing, TAs/course members get a read-only tree (no mutation controls rendered — backend remains authoritative).
+- **Editing** — inline title/points editing per leaf (parents show derived `total_points`, points not editable on non-leaves), "+ Add question" (top-level) and "+ Child" per row, all via the typed client (`getOutline`/`createOutlineQuestion`/`updateOutlineQuestion`/`deleteOutlineQuestion` in `api/client.ts`). Every mutation returns the fresh server document — no optimistic state; failed requests surface `role="alert"` errors and keep the last server-acknowledged outline.
+- **Ordering** — `@dnd-kit` sortable per sibling group (nested `SortableContext`s rebuilt from the flat DFS payload) with pointer + keyboard drag sensors, plus button alternatives on every row: move up/down, indent (under previous sibling), outdent (after parent in grandparent group), and a root drop zone. Drops resolve to `parent_id`/`position` PATCH calls; server-side cycle/points invariants reject invalid drops with an actionable alert.
+- **Deletion preview** — delete asks inline; rows with `descendant_count > 0` show "Delete and its N descendant(s)?" and the DELETE carries `confirm_subtree=true` (typed via the regenerated OpenAPI contract).
+- **Completion state** — `role="status"` banner derives Edit Outline completion: complete only when `leaf_count > 0`, every leaf has points, and `points_match` is true; otherwise it names the blocker (no leaves / missing leaf points / leaf-vs-LMS total mismatch with both totals shown). Publication itself is P05-03 scope.
+- **Tests** — `OutlinePage.test.tsx`, 9 tests: hierarchy/totals render, mismatch banner, add/edit/move/indent-outdent request shapes, subtree-confirm DELETE with `confirm_subtree=true`, TA read-only, and API-error alert preserving state.
+
+### Verified commands — P04-02 (run 2026-11-18, macOS)
+
+- `cd frontend && pnpm exec tsc --noEmit` — clean; `pnpm lint` — clean; `pnpm vitest run` — **36 passed** (9 new); `pnpm build` — clean.
+- No API/contract changes (consumes P04-01 endpoints); `check-api-drift.sh` unaffected. Backend untouched — `apps/assignments` suite remains the contract authority (17 tests from P04-01).
+
 ### Not yet done / next
 
-- P04-02 (#30): accessible outline editor UI + deletion preview consuming this API.
-- P04-GATE (#31): Phase 4 acceptance gate.
+- P04-GATE (#31): Phase 4 acceptance gate — includes live/browser evidence for this editor and the still-open "mismatch cannot be published" criterion (blocked on P05-03 publication path per PLAN.md).
 - Deferred by design: scoring mode/rubric/bounds fields (P05-01), immutable published configuration revisions (P05-03 — will snapshot this draft), publish-blocking on `points_match` (P05-03 — required by the Phase 4 gate's "cannot be published" criterion, so the gate stays open until then).

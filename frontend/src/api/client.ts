@@ -661,3 +661,57 @@ export function examPacketCrops(
     `${packetsBase(courseId, assignmentId)}/${packetId}/crops/`,
   );
 }
+
+// --- Assignment outline (P04-02) -----------------------------------------
+
+export type Outline =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/outline/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type OutlineQuestion = Outline["questions"][number];
+export type OutlineSummary = Outline["summary"];
+export type OutlineQuestionCreate = components["schemas"]["QuestionCreate"];
+export type OutlineQuestionUpdate = components["schemas"]["PatchedQuestionUpdate"];
+
+function outlineBase(courseId: string, assignmentId: number): string {
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/outline`;
+}
+
+export function getOutline(courseId: string, assignmentId: number): Promise<Outline> {
+  return apiFetch<Outline>(`${outlineBase(courseId, assignmentId)}/`);
+}
+
+export function createOutlineQuestion(
+  courseId: string,
+  assignmentId: number,
+  body: OutlineQuestionCreate,
+): Promise<Outline> {
+  return apiFetch<Outline>(`${outlineBase(courseId, assignmentId)}/questions/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateOutlineQuestion(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  body: OutlineQuestionUpdate,
+): Promise<Outline> {
+  return apiFetch<Outline>(
+    `${outlineBase(courseId, assignmentId)}/questions/${questionId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+export function deleteOutlineQuestion(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  confirmSubtree = false,
+): Promise<Outline> {
+  const query = confirmSubtree ? "?confirm_subtree=true" : "";
+  return apiFetch<Outline>(
+    `${outlineBase(courseId, assignmentId)}/questions/${questionId}/${query}`,
+    { method: "DELETE" },
+  );
+}

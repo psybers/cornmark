@@ -1,0 +1,620 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useParams } from "react-router";
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+
+import {
+  ApiError,
+  createOutlineQuestion,
+  deleteOutlineQuestion,
+  getCourse,
+  getOutline,
+  updateOutlineQuestion,
+  type Outline,
+  type OutlineQuestion,
+} from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+
+interface TreeNode {
+  q: OutlineQuestion;
+  children: TreeNode[];
+}
+
+function buildTree(questions: OutlineQuestion[]): TreeNode[] {
+  const byId = new Map<number, TreeNode>();
+  const roots: TreeNode[] = [];
+  for (const q of questions) byId.set(q.id, { q, children: [] });
+  for (const q of questions) {
+    const node = byId.get(q.id)!;
+    if (q.parent_id === null) roots.push(node);
+    else byId.get(q.parent_id)?.children.push(node);
+  }
+  return roots;
+}
+
+function errorMessage(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return fallback;
+}
+
+/** Lookup maps over the tree: parent id, index within siblings, flat DFS index, sibling lists. */
+function useTreeIndex(tree: TreeNode[]) {
+  return useMemo(() => {
+    const parentOf = new Map<number, number | null>();
+    const indexOf = new Map<number, number>();
+    const flatIndex = new Map<number, number>();
+    const sibs = new Map<string, TreeNode[]>();
+    let fi = 0;
+    const walk = (nodes: TreeNode[], key: string, pid: number | null) => {
+      sibs.set(key, nodes);
+      nodes.forEach((n, i) => {
+        parentOf.set(n.q.id, pid);
+        indexOf.set(n.q.id, i);
+        flatIndex.set(n.q.id, fi++);
+        walk(n.children, `c-${n.q.id}`, n.q.id);
+      });
+    };
+    walk(tree, "root", null);
+    const siblingsOf = (pid: number | null) => sibs.get(pid === null ? "root" : `c-${pid}`) ?? [];
+    return { parentOf, indexOf, flatIndex, siblingsOf };
+  }, [tree]);
+}
+
+type RowHandlers = {
+  onMove: (q: OutlineQuestion, dir: -1 | 1) => void;
+  onIndent: (q: OutlineQuestion) => void;
+  onOutdent: (q: OutlineQuestion) => void;
+  onAddChild: (q: OutlineQuestion) => void;
+  onSave: (q: OutlineQuestion, patch: { title?: string; points?: string | null }) => void;
+  onRequestDelete: (q: OutlineQuestion) => void;
+  onConfirmDelete: (q: OutlineQuestion) => void;
+  onCancelDelete: () => void;
+};
+
+function QuestionRow({
+  node,
+  depth,
+  siblings,
+  index,
+  isInstructor,
+  busy,
+  confirmingDelete,
+  handlers,
+  children,
+}: {
+  node: TreeNode;
+  depth: number;
+  siblings: TreeNode[];
+  index: number;
+  isInstructor: boolean;
+  busy: boolean;
+  confirmingDelete: number | null;
+  handlers: RowHandlers;
+  children?: ReactNode;
+}) {
+  const { q } = node;
+  const isLeaf = q.descendant_count === 0;
+  const [title, setTitle] = useState(q.title);
+  const [points, setPoints] = useState(q.points ?? "");
+  const [editing, setEditing] = useState(false);
+
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: `q-${q.id}`, disabled: !isInstructor || busy });
+
+  const prevSibling = index > 0 ? siblings[index - 1] : null;
+  const canOutdent = q.parent_id !== null;
+
+  const startEdit = () => {
+    setTitle(q.title);
+    setPoints(q.points ?? "");
+    setEditing(true);
+  };
+
+  const commit = () => {
+    const patch: { title?: string; points?: string | null } = {};
+    if (title.trim() !== q.title) patch.title = title.trim();
+    if (isLeaf) {
+      const next = points.trim() === "" ? null : points.trim();
+      if (next !== q.points) patch.points = next;
+    }
+    if (Object.keys(patch).length > 0) handlers.onSave(q, patch);
+    setEditing(false);
+  };
+
+  return (
+    <li
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={`rounded border border-slate-200 bg-white px-3 py-2 ${isDragging ? "opacity-50" : ""}`}
+    >
+      <div className="flex flex-wrap items-center gap-2" style={{ paddingLeft: depth * 20 }}>
+        {isInstructor ? (
+          <button
+            type="button"
+            aria-label={`Drag to reorder ${q.title}`}
+            className="cursor-grab rounded px-1 text-slate-400 hover:text-slate-600 focus-visible:outline-2 focus-visible:outline-sky-600"
+            {...attributes}
+            {...listeners}
+          >
+            ⠿
+          </button>
+        ) : null}
+        {editing ? (
+          <>
+            <input
+              aria-label={`Title for ${q.title}`}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-48 rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+            {isLeaf ? (
+              <input
+                aria-label={`Points for ${q.title}`}
+                value={points}
+                onChange={(e) => setPoints(e.target.value)}
+                placeholder="points"
+                className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+              />
+            ) : null}
+            <button
+              type="button"
+              onClick={commit}
+              disabled={busy || !title.trim()}
+              className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+            >
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditing(false)}
+              className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
+            >
+              Cancel
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="text-sm font-medium text-slate-800">{q.title}</span>
+            <span className="text-xs text-slate-500">
+              {isLeaf ? (q.points ?? "no points") : `total ${q.total_points}`}
+            </span>
+            {isInstructor ? (
+              <button
+                type="button"
+                onClick={startEdit}
+                className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
+              >
+                Edit
+              </button>
+            ) : null}
+          </>
+        )}
+        {isInstructor && !editing ? (
+          <span className="ml-auto flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              aria-label={`Move ${q.title} up`}
+              disabled={busy || index === 0}
+              onClick={() => handlers.onMove(q, -1)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              aria-label={`Move ${q.title} down`}
+              disabled={busy || index === siblings.length - 1}
+              onClick={() => handlers.onMove(q, 1)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              aria-label={`Indent ${q.title} under previous sibling`}
+              disabled={busy || !prevSibling}
+              onClick={() => handlers.onIndent(q)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              Indent
+            </button>
+            <button
+              type="button"
+              aria-label={`Outdent ${q.title}`}
+              disabled={busy || !canOutdent}
+              onClick={() => handlers.onOutdent(q)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              Outdent
+            </button>
+            <button
+              type="button"
+              onClick={() => handlers.onAddChild(q)}
+              disabled={busy}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              + Child
+            </button>
+            {confirmingDelete === q.id ? (
+              <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
+                {q.descendant_count > 0
+                  ? `Delete and its ${q.descendant_count} descendant(s)?`
+                  : "Delete?"}
+                <button
+                  type="button"
+                  onClick={() => handlers.onConfirmDelete(q)}
+                  disabled={busy}
+                  className="font-semibold underline"
+                >
+                  Confirm
+                </button>
+                <button type="button" onClick={handlers.onCancelDelete} className="underline">
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Delete ${q.title}`}
+                onClick={() => handlers.onRequestDelete(q)}
+                disabled={busy}
+                className="rounded border border-red-200 px-1.5 py-0.5 text-xs text-red-700 disabled:opacity-40"
+              >
+                Delete
+              </button>
+            )}
+          </span>
+        ) : null}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+function Group({
+  nodes,
+  depth,
+  isInstructor,
+  busy,
+  confirmingDelete,
+  handlers,
+}: {
+  nodes: TreeNode[];
+  depth: number;
+  isInstructor: boolean;
+  busy: boolean;
+  confirmingDelete: number | null;
+  handlers: RowHandlers;
+}) {
+  return (
+    <SortableContext items={nodes.map((n) => `q-${n.q.id}`)} strategy={verticalListSortingStrategy}>
+      <ul className="space-y-1">
+        {nodes.map((node, index) => (
+          <QuestionRow
+            key={node.q.id}
+            node={node}
+            depth={depth}
+            siblings={nodes}
+            index={index}
+            isInstructor={isInstructor}
+            busy={busy}
+            confirmingDelete={confirmingDelete}
+            handlers={handlers}
+          >
+            <DropZone id={`c-${node.q.id}`} empty={node.children.length === 0}>
+              {node.children.length > 0 ? (
+                <Group
+                  nodes={node.children}
+                  depth={depth + 1}
+                  isInstructor={isInstructor}
+                  busy={busy}
+                  confirmingDelete={confirmingDelete}
+                  handlers={handlers}
+                />
+              ) : null}
+            </DropZone>
+          </QuestionRow>
+        ))}
+      </ul>
+    </SortableContext>
+  );
+}
+
+function DropZone({
+  id,
+  children,
+  label,
+  empty = false,
+}: {
+  id: string;
+  children?: ReactNode;
+  label?: string;
+  empty?: boolean;
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <div
+      ref={setNodeRef}
+      className={`rounded ${empty ? "min-h-2" : ""} ${isOver ? "bg-sky-50 ring-1 ring-sky-300" : ""}`}
+    >
+      {children}
+      {label ? <div className="px-2 py-1 text-center text-xs text-slate-400">{label}</div> : null}
+    </div>
+  );
+}
+
+function TreeView({
+  nodes,
+  depth,
+  isInstructor,
+  busy,
+  confirmingDelete,
+  handlers,
+}: {
+  nodes: TreeNode[];
+  depth: number;
+  isInstructor: boolean;
+  busy: boolean;
+  confirmingDelete: number | null;
+  handlers: RowHandlers;
+}) {
+  return (
+    <Group
+      nodes={nodes}
+      depth={depth}
+      isInstructor={isInstructor}
+      busy={busy}
+      confirmingDelete={confirmingDelete}
+      handlers={handlers}
+    />
+  );
+}
+
+export function OutlinePage() {
+  const { courseId, assignmentId } = useParams<{ courseId: string; assignmentId: string }>();
+  const aid = Number(assignmentId);
+
+  const [outline, setOutline] = useState<Outline | null>(null);
+  const [isInstructor, setIsInstructor] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+
+  const load = useCallback(async () => {
+    if (!courseId || !aid) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [doc, course] = await Promise.all([getOutline(courseId, aid), getCourse(courseId)]);
+      setOutline(doc);
+      setIsInstructor(course.role === "instructor");
+    } catch (e) {
+      setError(errorMessage(e, "Failed to load the outline."));
+    } finally {
+      setLoading(false);
+    }
+  }, [courseId, aid]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  const run = useCallback(async (fn: () => Promise<Outline>) => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      setOutline(await fn());
+    } catch (e) {
+      setActionError(errorMessage(e, "The change was rejected."));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  const tree = useMemo(() => buildTree(outline?.questions ?? []), [outline]);
+  const idx = useTreeIndex(tree);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  /** Insert `activeId` into target sibling group at `insertIndex` (index in the group *with* the node still present). */
+  const commitMove = useCallback(
+    (activeId: number, targetParent: number | null, members: TreeNode[], insertIndex: number) => {
+      if (!courseId) return;
+      const currentParent = idx.parentOf.get(activeId) ?? null;
+      const without = members.filter((n) => n.q.id !== activeId);
+      let pos = insertIndex;
+      const activeIdx = members.findIndex((n) => n.q.id === activeId);
+      if (activeIdx !== -1 && activeIdx < insertIndex) pos -= 1;
+      pos = Math.max(0, Math.min(pos, without.length));
+      if (currentParent === targetParent && pos === (idx.indexOf.get(activeId) ?? -1)) return;
+      const patch: { parent_id?: number | null; position: number } = { position: pos };
+      if (currentParent !== targetParent) patch.parent_id = targetParent;
+      void run(() => updateOutlineQuestion(courseId, aid, activeId, patch));
+    },
+    [courseId, aid, idx, run],
+  );
+
+  const handleDragEnd = useCallback(
+    (event: DragEndEvent) => {
+      const { active, over } = event;
+      if (!over) return;
+      const activeId = Number(String(active.id).replace(/^q-/, ""));
+      const overId = String(over.id);
+
+      if (overId === "root" || overId.startsWith("c-")) {
+        const targetParent = overId === "root" ? null : Number(overId.slice(2));
+        const members = idx.siblingsOf(targetParent);
+        commitMove(activeId, targetParent, members, members.length);
+        return;
+      }
+
+      const overQid = Number(overId.replace(/^q-/, ""));
+      const targetParent = idx.parentOf.get(overQid) ?? null;
+      const members = idx.siblingsOf(targetParent);
+      const overIndex = idx.indexOf.get(overQid) ?? 0;
+      // Drop below the over item's midpoint → insert after it.
+      const activeRect = active.rect.current.translated;
+      const activeCenter =
+        (activeRect?.top ?? active.rect.current.initial?.top ?? 0) +
+        (active.rect.current.initial?.height ?? 0) / 2;
+      const overCenter = over.rect.top + over.rect.height / 2;
+      const insertIndex = overIndex + (activeCenter > overCenter ? 1 : 0);
+      commitMove(activeId, targetParent, members, insertIndex);
+    },
+    [idx, commitMove],
+  );
+
+  const handlers: RowHandlers = {
+    onMove: (q, dir) => {
+      const p = idx.parentOf.get(q.id) ?? null;
+      const sibs = idx.siblingsOf(p);
+      const ni = (idx.indexOf.get(q.id) ?? 0) + dir;
+      if (ni < 0 || ni >= sibs.length) return;
+      void run(() => updateOutlineQuestion(courseId!, aid, q.id, { position: ni }));
+    },
+    onIndent: (q) => {
+      const p = idx.parentOf.get(q.id) ?? null;
+      const sibs = idx.siblingsOf(p);
+      const prev = sibs[(idx.indexOf.get(q.id) ?? 0) - 1];
+      if (!prev) return;
+      void run(() => updateOutlineQuestion(courseId!, aid, q.id, { parent_id: prev.q.id }));
+    },
+    onOutdent: (q) => {
+      const p = idx.parentOf.get(q.id);
+      if (p === null || p === undefined) return;
+      const gp = idx.parentOf.get(p) ?? null;
+      const parentIndex = idx.indexOf.get(p) ?? 0;
+      void run(() =>
+        updateOutlineQuestion(courseId!, aid, q.id, { parent_id: gp, position: parentIndex + 1 }),
+      );
+    },
+    onAddChild: (q) => {
+      void run(() =>
+        createOutlineQuestion(courseId!, aid, { title: "New question", parent_id: q.id }),
+      );
+    },
+    onSave: (q, patch) => {
+      void run(() => updateOutlineQuestion(courseId!, aid, q.id, patch));
+    },
+    onRequestDelete: (q) => setConfirmingDelete(q.id),
+    onConfirmDelete: (q) => {
+      setConfirmingDelete(null);
+      void run(() => deleteOutlineQuestion(courseId!, aid, q.id, q.descendant_count > 0));
+    },
+    onCancelDelete: () => setConfirmingDelete(null),
+  };
+
+  if (loading) return <LoadingState label="Loading outline…" />;
+  if (error)
+    return <ErrorState title="Could not load outline" detail={error} onRetry={() => void load()} />;
+  if (!outline) return null;
+
+  const s = outline.summary;
+  const missingPoints = outline.questions.filter(
+    (q) => q.descendant_count === 0 && q.points === null,
+  ).length;
+  const complete = s.leaf_count > 0 && s.points_match && missingPoints === 0;
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-4 p-6">
+      <div>
+        <Link to={`/courses/${courseId}`} className="text-sm text-sky-700 hover:underline">
+          ← Course
+        </Link>
+        <h1 className="mt-1 text-2xl font-semibold text-slate-900">Outline</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Leaf total <strong>{s.leaf_total}</strong> / LMS maximum{" "}
+          <strong>{s.points_possible ?? "—"}</strong>
+          {s.points_match ? " — totals match" : " — totals differ"}
+          {!isInstructor ? " (read-only)" : ""}
+        </p>
+      </div>
+
+      <div
+        role="status"
+        className={`rounded-lg border p-3 text-sm ${
+          complete
+            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+            : "border-amber-200 bg-amber-50 text-amber-800"
+        }`}
+      >
+        {complete
+          ? `Outline complete — ${s.leaf_count} leaf question(s) totaling ${s.leaf_total} points.`
+          : s.leaf_count === 0
+            ? "Add at least one leaf question with points to complete the outline."
+            : !s.points_match
+              ? `Leaf total ${s.leaf_total} does not match the LMS maximum ${s.points_possible ?? "—"}; it must match before publishing.`
+              : `${missingPoints} leaf question(s) have no points; every leaf needs points before publishing.`}
+      </div>
+
+      {actionError ? (
+        <p role="alert" className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800">
+          {actionError}
+        </p>
+      ) : null}
+
+      {isInstructor ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void run(() => createOutlineQuestion(courseId!, aid, { title: "New question" }))
+          }
+          className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+        >
+          + Add question
+        </button>
+      ) : null}
+
+      {outline.questions.length === 0 ? (
+        <EmptyState
+          title="No outline yet"
+          description={
+            isInstructor
+              ? "Add questions to build the assignment outline."
+              : "An instructor has not built an outline for this assignment."
+          }
+        />
+      ) : (
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <DropZone id="root" label="Drop here for top level" />
+          <TreeView
+            nodes={tree}
+            depth={0}
+            isInstructor={isInstructor}
+            busy={busy}
+            confirmingDelete={confirmingDelete}
+            handlers={handlers}
+          />
+        </DndContext>
+      )}
+    </div>
+  );
+}
