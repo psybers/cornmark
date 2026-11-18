@@ -109,7 +109,7 @@ OCR can assist but never authorize a submission.
   costs ~0.1–0.3 s per crop plus ~1–3 s engine load per packet sandbox.
 - `OCR_CONFIDENCE_FLOOR = 0.5` is a conservative PP-OCRv4 line-score
   floor. The real-scan evaluation (72 pages, 2026-11-17 — ADR 0019 /
-  PROGRESS.md) measured 35% exact-ID extraction with misreads carrying
+  PROGRESS.md) measured 36% exact-ID extraction with misreads carrying
   high engine confidence (~0.7–0.97), so the floor does not filter bad
   reads; the exact-match roster rules are what keep them unresolved.
   Handwriting accuracy is genuinely limited — the manual matching path
