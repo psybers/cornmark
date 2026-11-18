@@ -3664,6 +3664,14 @@
                         "required": true
                     },
                     {
+                        "in": "query",
+                        "name": "confirm_subtree",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "Set true to confirm deleting the node's whole subtree; required when the node has descendants."
+                    },
+                    {
                         "in": "path",
                         "name": "course_id",
                         "schema": {
