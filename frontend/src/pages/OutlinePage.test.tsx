@@ -282,5 +282,8 @@ describe("OutlinePage", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/2 decimal places|rejected/i);
     // Outline still rendered — local state not lost.
     expect(screen.getByText("Section A")).toBeInTheDocument();
+    // Edit draft preserved: inputs remain open with the typed values.
+    expect(screen.getByLabelText("Points for Question 1")).toHaveValue("5.555");
+    expect(screen.getByLabelText("Title for Question 1")).toHaveValue("Question 1");
   });
 });
