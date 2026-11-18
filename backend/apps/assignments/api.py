@@ -45,7 +45,15 @@ def _course_assignment(
 
 def _outline_response(assignment: Assignment) -> dict[str, Any]:
     questions, summary = services.outline_document(assignment)
-    return {"questions": questions, "summary": summary}
+    publication = services.publication_for(assignment)
+    return {
+        "questions": questions,
+        "summary": summary,
+        "published_at": publication.published_at.isoformat() if publication else None,
+        "published_by_email": (
+            publication.published_by.email if publication and publication.published_by else None
+        ),
+    }
 
 
 class OutlineQuestionSerializer(serializers.Serializer[dict[str, Any]]):
@@ -72,6 +80,8 @@ class OutlineSummarySerializer(serializers.Serializer[dict[str, Any]]):
 class OutlineSerializer(serializers.Serializer[dict[str, Any]]):
     questions = OutlineQuestionSerializer(many=True, read_only=True)
     summary = OutlineSummarySerializer(read_only=True)
+    published_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    published_by_email = serializers.CharField(allow_null=True, read_only=True)
 
 
 class QuestionCreateSerializer(serializers.Serializer[dict[str, Any]]):
@@ -203,4 +213,35 @@ class QuestionDetailView(_QuestionScopedMixin, APIView):
         assignment, question = self._question(request, course_id, assignment_id, question_id)
         confirm = request.query_params.get("confirm_subtree") in ("true", "1")
         services.delete_question(question=question, confirm_subtree=confirm)
+        return Response(_outline_response(assignment))
+
+
+class OutlinePublishView(APIView):
+    """POST publishes / DELETE unpublishes grading setup (instructor only).
+
+    Publishing validates the whole outline and rejects LMS-total
+    mismatches, missing leaf points, empty outlines, and non-positive
+    leaf totals (the Phase 4 gate criterion). While published, outline
+    mutations are locked until unpublish; immutable revisions and
+    rubric readiness are P05-03 scope (ADR 0026).
+    """
+
+    serializer_class = OutlineSerializer
+
+    def _assignment(self, request: Request, course_id: str, assignment_id: int) -> Assignment:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        if membership.role != CourseMember.Role.INSTRUCTOR:
+            raise exceptions.PermissionDenied("Only course instructors can publish grading setup.")
+        return assignment
+
+    @extend_schema(responses={200: OutlineSerializer})
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        assignment = self._assignment(request, course_id, assignment_id)
+        services.publish_outline(assignment=assignment, actor=cast(User, request.user))
+        return Response(_outline_response(assignment))
+
+    @extend_schema(responses={200: OutlineSerializer})
+    def delete(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        assignment = self._assignment(request, course_id, assignment_id)
+        services.unpublish_outline(assignment=assignment)
         return Response(_outline_response(assignment))
