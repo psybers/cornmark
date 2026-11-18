@@ -3749,7 +3749,10 @@ export interface operations {
     };
     courses_assignments_outline_questions_destroy: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Set true to confirm deleting the node's whole subtree; required when the node has descendants. */
+                confirm_subtree?: boolean;
+            };
             header?: never;
             path: {
                 assignment_id: number;

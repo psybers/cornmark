@@ -14,7 +14,7 @@ from typing import Any, cast
 
 from django.http import Http404
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import exceptions, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -178,7 +178,21 @@ class QuestionDetailView(_QuestionScopedMixin, APIView):
         )
         return Response(_outline_response(assignment))
 
-    @extend_schema(responses={200: OutlineSerializer})
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="confirm_subtree",
+                type=bool,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Set true to confirm deleting the node's whole "
+                    "subtree; required when the node has descendants."
+                ),
+            )
+        ],
+        responses={200: OutlineSerializer},
+    )
     def delete(
         self,
         request: Request,
