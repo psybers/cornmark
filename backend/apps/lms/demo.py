@@ -311,9 +311,7 @@ def reset_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
     # clear the pointer before the assignment cascade can reach them.
     from apps.exams.models import ExamTemplate, TemplateRevision
 
-    exam_templates = ExamTemplate.objects.filter(
-        assignment__course_id__in=demo_course_ids
-    )
+    exam_templates = ExamTemplate.objects.filter(assignment__course_id__in=demo_course_ids)
     ExamTemplate.objects.filter(pk__in=exam_templates).update(current_revision=None)
     TemplateRevision.objects.filter(template__in=exam_templates).delete()
     exam_templates.delete()
