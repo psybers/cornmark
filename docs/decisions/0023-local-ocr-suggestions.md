@@ -79,7 +79,7 @@ how re-runs stay idempotent.
   similarity — `0.6 * ID-similarity + 0.4 * name-similarity` (single
   evidence kinds stand alone). ID similarity is the better of
   full-normalized and digit-only string ratios (the digit form maps
-  OCR-confusable letters — g→9, l→1, o→0, s→5, etc. — observed on
+  OCR-confusable letters — case-sensitive map (g→9 but G→6, l→1, o→0, s→5, etc.) observed on
   real scans); name similarity is the
   better of full-string ratio and token F1. A candidate is suggested
   only when its score ≥ `APPROX_SCORE_MIN` (0.72) *and* it beats the
