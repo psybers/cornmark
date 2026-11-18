@@ -250,10 +250,14 @@ def id_similarity(ocr_texts: list[str], roster_ids: list[str]) -> float:
     best = 0.0
     for ocr_text in ocr_texts:
         on = normalize_id(ocr_text)
-        od = _digits(on)
+        # Digit variant uses the RAW text: normalize_id case-folds,
+        # which would collapse the case-sensitive confusable map
+        # (G→6 vs g→9). _digits keeps only digits anyway, so skipping
+        # normalization here loses nothing.
+        od = _digits(ocr_text)
         for roster_id in roster_ids:
             rn = normalize_id(roster_id or "")
-            rd = _digits(rn)
+            rd = _digits(roster_id or "")
             if not on or not rn:
                 continue
             sim = _ratio(on, rn)
