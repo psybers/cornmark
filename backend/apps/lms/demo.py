@@ -132,6 +132,11 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             },
         )
         courses[provider_course.provider_course_id] = course
+        # Demo enrollments are fixture-seeded, so mark the roster as
+        # synced — exam-template upload requires a prior roster sync.
+        if course.last_roster_sync_at is None:
+            course.last_roster_sync_at = timezone.now()
+            course.save(update_fields=["last_roster_sync_at"])
 
     # Both staff identities hold their fixture role in every demo course,
     # mirroring the fake provider roster which lists staff in both courses.
