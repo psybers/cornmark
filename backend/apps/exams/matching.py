@@ -236,19 +236,15 @@ def bulk_apply_matches(
     never blocks the rest — and reported back for the UI.
     """
     results: list[dict[str, Any]] = []
-    packet_ids = [
-        int(i["packet_id"]) for i in items if isinstance(i.get("packet_id"), int)
-    ]
+    packet_ids = [int(i["packet_id"]) for i in items if isinstance(i.get("packet_id"), int)]
     packets = {
         p.pk: p
-        for p in ExamPacket.objects.filter(
-            assignment=assignment, pk__in=packet_ids
-        ).select_related("enrollment__student")
+        for p in ExamPacket.objects.filter(assignment=assignment, pk__in=packet_ids).select_related(
+            "enrollment__student"
+        )
     }
     enrollment_ids = [
-        int(i["enrollment_id"])
-        for i in items
-        if isinstance(i.get("enrollment_id"), int)
+        int(i["enrollment_id"]) for i in items if isinstance(i.get("enrollment_id"), int)
     ]
     enrollments = {
         e.pk: e
@@ -300,4 +296,150 @@ def bulk_apply_matches(
         "results": results,
         "applied": sum(1 for r in results if r["ok"]),
         "failed": sum(1 for r in results if not r["ok"]),
+    }
+
+
+# --- OCR roster suggestions (P03-05) --------------------------------------
+
+
+def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
+    """Derive an explainable roster suggestion from a packet's reads.
+
+    Rules (PLAN.md §3, ADR 0019): only reads at/above the OCR confidence
+    floor count as evidence; a unique exact normalized institutional ID
+    (SIS or login ID — leading zeros preserved) is the strongest
+    evidence; names are supporting evidence only. Multiple candidates,
+    conflicting name/ID evidence, and no evidence all stay unresolved
+    or ambiguous — a suggestion never confirms the packet.
+    """
+    from apps.exams import ocr
+
+    reads = list(packet.identity_reads.all())
+    usable = [r for r in reads if r.normalized_text and ocr.confidence_usable(r.confidence)]
+    low_confidence = sum(
+        1 for r in reads if r.normalized_text and not ocr.confidence_usable(r.confidence)
+    )
+    id_texts = [r.normalized_text for r in usable if r.kind == "id"]
+    name_texts = [r.normalized_text for r in usable if r.kind == "name"]
+
+    enrollments = list(
+        Enrollment.objects.filter(
+            course=packet.assignment.course, state=Enrollment.State.ACTIVE
+        ).select_related("student")
+    )
+
+    id_index: dict[str, list[Enrollment]] = {}
+    name_index: dict[str, list[Enrollment]] = {}
+    for enr in enrollments:
+        st = enr.student
+        for raw in (st.sis_user_id, st.login_id):
+            norm = ocr.normalize_id(raw or "")
+            if norm:
+                id_index.setdefault(norm, []).append(enr)
+        norm_name = ocr.normalize_name(st.name)
+        if norm_name:
+            name_index.setdefault(norm_name, []).append(enr)
+
+    id_candidates: dict[int, Enrollment] = {}
+    for text in id_texts:
+        for enr in id_index.get(text, []):
+            id_candidates[enr.pk] = enr
+    name_candidates: dict[int, Enrollment] = {}
+    for text in name_texts:
+        for enr in name_index.get(text, []):
+            name_candidates[enr.pk] = enr
+
+    reasons: list[str] = []
+    status = "unresolved"
+    basis: str | None = None
+    chosen: Enrollment | None = None
+
+    if id_candidates:
+        if len(id_candidates) == 1:
+            only = next(iter(id_candidates.values()))
+            others = set(name_candidates) - {only.pk}
+            if others:
+                status = "ambiguous"
+                reasons.append(
+                    "Recognized ID points to one student but the name "
+                    "evidence points to a different student."
+                )
+            else:
+                status = "suggested"
+                basis = "id"
+                chosen = only
+                reasons.append("Unique exact institutional-ID match.")
+                if only.pk in name_candidates:
+                    reasons.append("Name evidence is consistent.")
+        else:
+            status = "ambiguous"
+            reasons.append(f"Recognized ID matches {len(id_candidates)} students on the roster.")
+    elif name_candidates:
+        if len(name_candidates) == 1:
+            only = next(iter(name_candidates.values()))
+            status = "suggested"
+            basis = "name"
+            chosen = only
+            reasons.append("Unique name match; no institutional-ID evidence.")
+        else:
+            status = "ambiguous"
+            reasons.append(
+                f"Recognized name matches {len(name_candidates)} students on the roster."
+            )
+    else:
+        # No exact evidence: rank roster enrollments by combined
+        # name+ID similarity and suggest only a clear unique best
+        # (ADR 0023). Ambiguous/conflicting exact outcomes above are
+        # never fuzzy-resolved.
+        scored: list[tuple[float, float, float, Enrollment]] = []
+        for enr in enrollments:
+            st = enr.student
+            score, id_sim, name_sim = ocr.approximate_score(
+                id_texts=id_texts,
+                name_texts=name_texts,
+                roster_ids=[i for i in (st.sis_user_id, st.login_id) if i],
+                roster_name=st.name,
+            )
+            scored.append((score, id_sim, name_sim, enr))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        best_score = scored[0][0] if scored else 0.0
+        margin = best_score - scored[1][0] if len(scored) > 1 else best_score
+        if scored and best_score >= ocr.APPROX_SCORE_MIN and margin >= ocr.APPROX_MARGIN_MIN:
+            _score, id_sim, name_sim, top = scored[0]
+            status = "suggested"
+            basis = "approximate"
+            chosen = top
+            reasons.append(
+                "Approximate match: no exact ID/name evidence; "
+                f"combined similarity {best_score:.2f} "
+                f"(ID {id_sim:.2f}, name {name_sim:.2f}), "
+                f"runner-up margin {margin:.2f}."
+            )
+        else:
+            reasons.append("No roster student matches the recognized identity text.")
+            if scored and best_score > 0:
+                reasons.append(
+                    "Best approximate candidate scored "
+                    f"{best_score:.2f} (margin {margin:.2f}); below the "
+                    "suggestion threshold."
+                )
+
+    if low_confidence:
+        reasons.append(f"{low_confidence} low-confidence read(s) were not used as evidence.")
+    if not usable:
+        reasons.append("No usable OCR text was recognized on the identity regions.")
+
+    revision = packet.template.current_revision
+    first = next((r for r in reads if r.engine), None)
+    return {
+        "status": status,
+        "basis": basis,
+        "enrollment_id": chosen.pk if chosen else None,
+        "reasons": reasons,
+        "template_revision": revision.pk if revision else None,
+        "engine": first.engine if first else "",
+        "engine_version": first.engine_version if first else "",
+        "reads": len(reads),
+        "low_confidence_reads": low_confidence,
+        "computed_at": timezone.now().isoformat(),
     }

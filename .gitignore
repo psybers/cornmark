@@ -231,3 +231,7 @@ private-files/
 node_modules/
 dist/
 coverage/
+
+# Editor swap files
+*.swp
+*.swo

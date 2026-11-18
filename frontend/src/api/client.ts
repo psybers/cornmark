@@ -445,6 +445,19 @@ export function packetPageImageUrl(
 
 // --- Verify Matches (P03-04) ---------------------------------------------
 
+export type ExamSuggestion = {
+  status?: "suggested" | "ambiguous" | "unresolved" | string;
+  basis?: "id" | "name" | "approximate" | null;
+  enrollment_id?: number | null;
+  reasons?: string[];
+  template_revision?: number | null;
+  engine?: string;
+  engine_version?: string;
+  reads?: number;
+  low_confidence_reads?: number;
+  computed_at?: string;
+};
+
 export type ExamPacketMatch = {
   id: number;
   batch_id: number;
@@ -453,10 +466,34 @@ export type ExamPacketMatch = {
   status: "candidate" | "confirmed" | "excluded" | string;
   enrollment_id: number | null;
   student_name: string | null;
+  suggested_enrollment_id: number | null;
+  suggested_student_name: string | null;
+  suggestion: ExamSuggestion;
   confirmed_at: string | null;
   excluded_reason: string;
   match_version: number;
   created_at: string;
+};
+
+export type IdentityRead = {
+  id: number;
+  ordinal: number;
+  kind: string;
+  page: number;
+  region: Record<string, unknown>;
+  raw_text: string;
+  normalized_text: string;
+  confidence: number | null;
+  engine: string;
+  engine_version: string;
+  error: string;
+  created_at: string;
+};
+
+export type PacketMatchSuggestion = {
+  suggestion: ExamSuggestion;
+  suggested_enrollment_id: number | null;
+  reads: IdentityRead[];
 };
 
 export type ExamPacketPage = {
@@ -489,12 +526,19 @@ function packetsBase(courseId: string, assignmentId: number): string {
 export function listExamPackets(
   courseId: string,
   assignmentId: number,
-  params: { status?: string; batch?: number; q?: string; page?: number } = {},
+  params: {
+    status?: string;
+    batch?: number;
+    q?: string;
+    suggestion?: string;
+    page?: number;
+  } = {},
 ): Promise<ExamPacketPage> {
   const qs = new URLSearchParams();
   if (params.status) qs.set("status", params.status);
   if (params.batch) qs.set("batch", String(params.batch));
   if (params.q) qs.set("q", params.q);
+  if (params.suggestion) qs.set("suggestion", params.suggestion);
   if (params.page) qs.set("page", String(params.page));
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   return apiFetch<ExamPacketPage>(`${packetsBase(courseId, assignmentId)}/${suffix}`);
@@ -555,6 +599,26 @@ export function examPacketFileUrl(
   packetId: number,
 ): string {
   return `${packetsBase(courseId, assignmentId)}/${packetId}/file/`;
+}
+
+export function runExamOcr(
+  courseId: string,
+  assignmentId: number,
+): Promise<Job> {
+  return apiFetch<Job>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-ocr/`,
+    { method: "POST" },
+  );
+}
+
+export function getPacketMatchSuggestion(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+): Promise<PacketMatchSuggestion> {
+  return apiFetch<PacketMatchSuggestion>(
+    `${packetsBase(courseId, assignmentId)}/${packetId}/match-suggestion/`,
+  );
 }
 
 export function examPacketCrops(

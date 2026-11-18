@@ -9,13 +9,16 @@ import {
   examPacketFileUrl,
   excludeExamPacket,
   getCourse,
+  getPacketMatchSuggestion,
   listExamPackets,
   packetPageImageUrl,
+  runExamOcr,
   searchRoster,
   type BulkMatchItem,
   type BulkMatchResponse,
   type ExamPacketMatch,
   type IdentityCrop,
+  type PacketMatchSuggestion,
   type RosterEnrollment,
 } from "../api/client";
 import { EmptyState, LoadingState } from "../components/states";
@@ -25,6 +28,14 @@ const STATUS_FILTERS = [
   { value: "candidate", label: "Unmatched" },
   { value: "confirmed", label: "Confirmed" },
   { value: "excluded", label: "Excluded" },
+] as const;
+
+const SUGGESTION_FILTERS = [
+  { value: "", label: "Any OCR" },
+  { value: "suggested", label: "Suggested" },
+  { value: "ambiguous", label: "Ambiguous" },
+  { value: "unresolved", label: "Unresolved" },
+  { value: "pending", label: "OCR pending" },
 ] as const;
 
 export function VerifyMatchesPage() {
@@ -40,7 +51,10 @@ export function VerifyMatchesPage() {
   const [hasNext, setHasNext] = useState(false);
   const [hasPrev, setHasPrev] = useState(false);
   const [status, setStatus] = useState("");
+  const [suggestion, setSuggestion] = useState("");
   const [q, setQ] = useState("");
+  const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrMessage, setOcrMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -61,6 +75,7 @@ export function VerifyMatchesPage() {
     try {
       const res = await listExamPackets(courseId, aid, {
         status: status || undefined,
+        suggestion: suggestion || undefined,
         q: q || undefined,
         page,
       });
@@ -74,7 +89,7 @@ export function VerifyMatchesPage() {
     } finally {
       setLoading(false);
     }
-  }, [courseId, aid, status, q, page]);
+  }, [courseId, aid, status, suggestion, q, page]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -99,6 +114,10 @@ export function VerifyMatchesPage() {
   };
 
   const selectedPackets = packets.filter((p) => selected.has(p.id));
+  const suggestedPicks = selectedPackets.filter(
+    (p) =>
+      p.suggestion?.status === "suggested" && p.suggested_enrollment_id != null,
+  );
 
   const runBulk = async (items: BulkMatchItem[]) => {
     setBulkBusy(true);
@@ -181,6 +200,51 @@ export function VerifyMatchesPage() {
           className="rounded border border-slate-300 px-2 py-1 text-sm"
           aria-label="Search confirmed student"
         />
+        <select
+          value={suggestion}
+          onChange={(e) => {
+            setSuggestion(e.target.value);
+            setPage(1);
+          }}
+          className="rounded border border-slate-300 px-2 py-1 text-sm"
+          aria-label="OCR suggestion filter"
+        >
+          {SUGGESTION_FILTERS.map((f) => (
+            <option key={f.value} value={f.value}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+        {isInstructor ? (
+          <button
+            type="button"
+            disabled={ocrBusy}
+            onClick={() => {
+              void (async () => {
+                setOcrBusy(true);
+                setOcrMessage(null);
+                try {
+                  const job = await runExamOcr(courseId!, aid);
+                  setOcrMessage(
+                    `OCR job #${job.id} queued (${job.total_items} packets).`,
+                  );
+                } catch (e) {
+                  setOcrMessage(
+                    e instanceof ApiError ? e.message : "OCR run failed.",
+                  );
+                } finally {
+                  setOcrBusy(false);
+                }
+              })();
+            }}
+            className="rounded bg-violet-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+          >
+            {ocrBusy ? "Queueing…" : "Run OCR"}
+          </button>
+        ) : null}
+        {ocrMessage ? (
+          <span className="text-sm text-slate-600">{ocrMessage}</span>
+        ) : null}
         <span className="text-sm text-slate-500">{count} packets</span>
       </div>
 
@@ -223,6 +287,29 @@ export function VerifyMatchesPage() {
         <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <span>{selectedPackets.length} selected</span>
+            <button
+              type="button"
+              disabled={bulkBusy || suggestedPicks.length === 0}
+              title={
+                suggestedPicks.length === 0
+                  ? "No selected packet has an OCR suggestion to confirm."
+                  : undefined
+              }
+              onClick={() => {
+                void runBulk(
+                  suggestedPicks.map((p) => ({
+                    packet_id: p.id,
+                    action: "confirm" as const,
+                    enrollment_id: p.suggested_enrollment_id!,
+                    expected_match_version: p.match_version,
+                  })),
+                );
+              }}
+              className="rounded bg-emerald-600 px-3 py-1 text-white disabled:opacity-50"
+            >
+              Confirm {suggestedPicks.length} suggestion
+              {suggestedPicks.length === 1 ? "" : "s"}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -529,6 +616,8 @@ function PacketCard({
   const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
   const [showCrops, setShowCrops] = useState(false);
   const [excludeReason, setExcludeReason] = useState("");
+  const [ocrDetail, setOcrDetail] = useState<PacketMatchSuggestion | null>(null);
+  const [ocrDetailLoading, setOcrDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -543,6 +632,21 @@ function PacketCard({
       setShowCrops(true);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Failed to load crops.");
+    }
+  };
+
+  const toggleOcrDetail = async () => {
+    if (ocrDetail !== null) {
+      setOcrDetail(null);
+      return;
+    }
+    setOcrDetailLoading(true);
+    try {
+      setOcrDetail(await getPacketMatchSuggestion(courseId, aid, packet.id));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Failed to load OCR detail.");
+    } finally {
+      setOcrDetailLoading(false);
     }
   };
 
@@ -632,6 +736,77 @@ function PacketCard({
         <p className="mt-1 text-sm text-slate-600">
           Excluded: {packet.excluded_reason}
         </p>
+      ) : null}
+
+      {packet.suggestion?.status ? (
+        <div className="mt-2 rounded border border-violet-200 bg-violet-50 p-2 text-sm">
+          <p>
+            <span className="font-medium">OCR suggestion:</span>{" "}
+            <span
+              className={
+                packet.suggestion.status === "suggested"
+                  ? "text-emerald-700"
+                  : packet.suggestion.status === "ambiguous"
+                    ? "text-amber-700"
+                    : "text-slate-600"
+              }
+            >
+              {packet.suggestion.status}
+            </span>
+            {packet.suggestion.basis
+              ? ` (${packet.suggestion.basis}-based)`
+              : ""}
+            {packet.suggested_student_name
+              ? ` → ${packet.suggested_student_name}`
+              : ""}
+          </p>
+          {packet.suggestion.reasons && packet.suggestion.reasons.length > 0 ? (
+            <ul className="mt-1 list-inside list-disc text-xs text-slate-600">
+              {packet.suggestion.reasons.map((r, i) => (
+                <li key={i}>{r}</li>
+              ))}
+            </ul>
+          ) : null}
+          <p className="mt-1 text-xs">
+            <button
+              type="button"
+              onClick={() => void toggleOcrDetail()}
+              className="text-violet-700 hover:underline"
+            >
+              {ocrDetail !== null ? "Hide" : "Show"} OCR text
+              {ocrDetailLoading ? "…" : ""}
+            </button>
+            {packet.suggestion.engine
+              ? ` · ${packet.suggestion.engine} ${packet.suggestion.engine_version ?? ""}`
+              : ""}
+          </p>
+          {ocrDetail ? (
+            <ul className="mt-1 space-y-1 text-xs">
+              {ocrDetail.reads.length === 0 ? (
+                <li className="text-slate-500">No identity reads recorded.</li>
+              ) : (
+                ocrDetail.reads.map((r) => (
+                  <li key={r.id}>
+                    <span className="font-medium">
+                      {r.kind} p{r.page + 1}
+                    </span>
+                    {r.error ? (
+                      <span className="text-red-600"> — error: {r.error}</span>
+                    ) : (
+                      <>
+                        {": "}
+                        <code>{r.raw_text || "(empty)"}</code>
+                        {r.confidence != null
+                          ? ` (${Math.round(r.confidence * 100)}%)`
+                          : ""}
+                      </>
+                    )}
+                  </li>
+                ))
+              )}
+            </ul>
+          ) : null}
+        </div>
       ) : null}
 
       <div className="mt-2 flex flex-wrap gap-1">
