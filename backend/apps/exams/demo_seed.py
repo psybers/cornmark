@@ -13,17 +13,20 @@ the fixture tree. Idempotent via ``get_or_create`` on natural keys.
 import hashlib
 from typing import Any
 
+from django.utils import timezone
+
 from apps.courses.models import Course
 from apps.exams.models import (
     BatchStatus,
     ExamPacket,
     ExamTemplate,
+    IdentityRead,
     PacketStatus,
     RegionKind,
     ScanBatch,
     TemplateRevision,
 )
-from apps.lms.models import Assignment
+from apps.lms.models import Assignment, Enrollment
 from apps.lms.pdf_fixtures import PdfPage, build_pdf
 from apps.storage import default_store
 
@@ -101,6 +104,155 @@ def _put_demo_pdf(object_key: str, content: bytes) -> tuple[str, int]:
     return digest, len(content)
 
 
+# OCR-suggestion fixtures per (batch filename, packet index). These are
+# deterministic demo rows — engine is honestly labeled ``demo-seed`` —
+# so the Verify Matches UI can demonstrate suggestion review, an
+# incorrect suggestion, ambiguity, and the unresolved/pending paths
+# without running OCR. Applied only to packets still ``candidate`` with
+# no suggestion, so instructor resolutions are never overwritten.
+_SUGGESTION_FIXTURES = {
+    ("batch-a.pdf", 0): "suggested_casey",
+    ("batch-a.pdf", 1): "ambiguous",
+    ("batch-b.pdf", 0): "unresolved",
+    ("batch-b.pdf", 1): "pending",
+}
+
+_DEMO_ENGINE = "demo-seed"
+_DEMO_ENGINE_VERSION = "fixture"
+
+
+def _enrollment(course: Course, student_name: str) -> Enrollment:
+    return Enrollment.objects.get(course=course, student__name=student_name)
+
+
+def _write_identity_reads(
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    reads: list[tuple[str, str, str, float]],
+) -> None:
+    IdentityRead.objects.filter(packet=packet).delete()
+    rects = {r["kind"]: r["rect"] for r in DEMO_REGIONS}
+    for ordinal, (kind, raw, normalized, confidence) in enumerate(reads):
+        IdentityRead.objects.create(
+            packet=packet,
+            ordinal=ordinal,
+            region={"kind": kind, "page": 0, "rect": rects[kind]},
+            kind=kind,
+            page=0,
+            template_revision=revision,
+            raw_text=raw,
+            normalized_text=normalized,
+            confidence=confidence,
+            engine=_DEMO_ENGINE,
+            engine_version=_DEMO_ENGINE_VERSION,
+        )
+
+
+def _suggestion_blob(
+    *,
+    status: str,
+    basis: str,
+    reasons: list[str],
+    revision: TemplateRevision,
+    enrollment_id: int | None = None,
+    reads: int = 0,
+) -> dict[str, Any]:
+    return {
+        "status": status,
+        "basis": basis,
+        "enrollment_id": enrollment_id,
+        "reasons": reasons,
+        "template_revision": revision.pk,
+        "engine": _DEMO_ENGINE,
+        "engine_version": _DEMO_ENGINE_VERSION,
+        "reads": reads,
+        "low_confidence_reads": 0,
+        "stale_reads": 0,
+        "computed_at": timezone.now().isoformat(),
+    }
+
+
+def _apply_suggestion_fixtures(
+    *,
+    packet: ExamPacket,
+    course: Course,
+    revision: TemplateRevision,
+    fixture: str,
+) -> None:
+    if packet.status != PacketStatus.CANDIDATE or packet.suggestion:
+        return
+    if fixture == "suggested_casey":
+        # Incorrect suggestion: OCR "read" Casey's ID on a packet that is
+        # not hers — the walkthrough overrides it to the right student.
+        casey = _enrollment(course, "Casey Learner")
+        _write_identity_reads(
+            packet,
+            revision,
+            [
+                ("name", "Casey Learner", "casey learner", 0.92),
+                ("id", "S0001002", "0001002", 0.88),
+            ],
+        )
+        packet.suggested_enrollment = casey
+        packet.suggestion = _suggestion_blob(
+            status="suggested",
+            basis="id",
+            reasons=["Demo fixture: ID read matched Casey Learner."],
+            revision=revision,
+            enrollment_id=casey.pk,
+            reads=2,
+        )
+    elif fixture == "ambiguous":
+        _write_identity_reads(
+            packet,
+            revision,
+            [
+                ("name", "Casey Learner", "casey learner", 0.81),
+                ("id", "", "", 0.4),
+            ],
+        )
+        packet.suggested_enrollment = None
+        packet.suggestion = _suggestion_blob(
+            status="ambiguous",
+            basis="",
+            reasons=[
+                "Demo fixture: name evidence matches multiple roster students; ID unreadable."
+            ],
+            revision=revision,
+            reads=2,
+        )
+    elif fixture == "unresolved":
+        _write_identity_reads(
+            packet,
+            revision,
+            [
+                ("name", "illegible", "illegible", 0.31),
+                ("id", "8B3", "8b3", 0.27),
+            ],
+        )
+        packet.suggested_enrollment = None
+        packet.suggestion = _suggestion_blob(
+            status="unresolved",
+            basis="",
+            reasons=["Demo fixture: no confident roster match."],
+            revision=revision,
+            reads=2,
+        )
+    elif fixture == "pending":
+        # No reads at all — the packet awaits an OCR run.
+        packet.suggested_enrollment = None
+        packet.suggestion = _suggestion_blob(
+            status="pending",
+            basis="",
+            reasons=["Demo fixture: OCR has not run for this packet."],
+            revision=revision,
+            reads=0,
+        )
+    else:
+        return
+    packet.save(update_fields=["suggested_enrollment", "suggestion"])
+
+
 def seed_exam_demo(*, course: Course, assignment: Assignment, actor: Any) -> dict[str, int]:
     """Create the demo exam template/batches/packets for ``assignment``.
 
@@ -162,7 +314,7 @@ def seed_exam_demo(*, course: Course, assignment: Assignment, actor: Any) -> dic
                 f"demo/exam-packets/{course.pk}/{assignment.pk}/"
                 f"{filename.removesuffix('.pdf')}-p{packet_index + 1}.pdf"
             )
-            ExamPacket.objects.get_or_create(
+            packet, _ = ExamPacket.objects.get_or_create(
                 batch=batch,
                 packet_index=packet_index,
                 defaults={
@@ -178,6 +330,11 @@ def seed_exam_demo(*, course: Course, assignment: Assignment, actor: Any) -> dic
                 },
             )
             _put_demo_pdf(packet_key, packet_bytes)
+            fixture = _SUGGESTION_FIXTURES.get((filename, packet_index))
+            if fixture is not None:
+                _apply_suggestion_fixtures(
+                    packet=packet, course=course, revision=current, fixture=fixture
+                )
             packet_count += 1
 
     return {
