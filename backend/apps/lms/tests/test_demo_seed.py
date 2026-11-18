@@ -256,9 +256,7 @@ def test_reset_replaces_private_pdf_files(db: None, demo_env: Path) -> None:
     from apps.exams.models import ExamPacket, ScanBatch, TemplateRevision
 
     expected += (
-        TemplateRevision.objects.count()
-        + ScanBatch.objects.count()
-        + ExamPacket.objects.count()
+        TemplateRevision.objects.count() + ScanBatch.objects.count() + ExamPacket.objects.count()
     )
     assert len(list(demo_env.rglob("*.pdf"))) == expected
     # A stray file under the demo prefix is removed by reset.
