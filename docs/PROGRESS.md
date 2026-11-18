@@ -281,7 +281,7 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 
 - Phase 2 complete and gate-verified. P03-01 (#21) resolved the exam-processing choices (ADR 0019). P03-02 (#22) delivered exam mode, template revisions, and identity regions (see Phase 3 log). Next: P03-03 (#23) batch upload/splitting per PLAN.md §6.
 
-## Phase 3 — Exam templates, batch splitting, and roster matching (complete — gate passed via #27)
+## Phase 3 — Exam templates, batch splitting, and roster matching (complete — gate passed via #28)
 
 ### Completed
 
@@ -387,3 +387,16 @@ PLAN.md §6 Phase 3 gate criteria mapped to concrete tests (all run green in the
 - **Phase 3 evidence dependency clarification:** the PLAN.md Phase 3 gate does not include post-grading correction integrity; that requirement is stated in the §3 identity-correction domain rule and enforced by the Phase 9 gate (traceability: Phases 3, 6, 9). Per the user-confirmed Phase-3↔6 dependency, Phase 3 implements and unit-tests the match-integrity mechanics (supersede-on-override, append-only history, collision rejection, revision-scoped reprocessing); end-to-end proof against real grading/review/export lands in Phases 6/9. This matches ARCHITECTURE.md's flagged dependency and does not weaken the Phase 3 gate.
 - Unrun checks: **live Canvas** — unchanged, no authorized credentials (out of Phase 3 scope); **live UI walkthrough** of the gate scenario — covered by API/service-level tests plus existing Playwright coverage for auth/navigation; no exam-specific e2e spec exists.
 - Blockers: none. Next task: Phase 4 per PLAN.md §6.
+
+### Phase 3 gate run — P03-GATE (#28) (run 2026-11-18, macOS, branch `p03-gate` at merged main `91c7b2f`)
+
+Integration/verification pass over the merged Phase 3 tree — no implementation changes; all gate evidence was produced by P03-01…P03-07 (#21–#27, all closed) and is re-verified here end-to-end.
+
+- `cd backend && GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` — **391 passed, 0 skipped** in 179.36s (real PostgreSQL + RabbitMQ + independent Celery worker subprocesses, `CELERY_TASK_ALWAYS_EAGER` disabled; includes `test_phase3_gate.py` 4-test acceptance scenario and `test_exam_ocr_job_recovers_after_heavy_worker_kill` heavy-queue SIGKILL/redelivery recovery).
+- `uv run ruff check .` / `uv run ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (108 files); `manage.py check` — 0 issues; `makemigrations --check --dry-run` — no changes.
+- `cd frontend && pnpm typecheck && pnpm lint` — clean; `pnpm vitest run` — **27 passed**; `pnpm build` clean; `./scripts/check-api-drift.sh` — up to date.
+- **Gate scenario coverage** (PLAN.md §6 Phase 3 gate → tests): instructor roster sync → template/region marking → two-batch upload → fixed-size boundary verification → all-candidate Verify Matches → crop/OCR-suggestion review → incorrect-match override → manual unmatched resolution → unique confirmed submissions: `test_phase3_gate_end_to_end_scenario` (API/service level, stub OCR). Blank-page preservation, non-divisible rejection, repeated-upload/job dedup, verification reopen, provenance, collisions, stale matches, TA/cross-course denial, OCR-failure manual fallback, and worker restart (incl. the real heavy-queue kill/restart): mapped test-by-test in "Phase 3 gate evidence" above.
+- **Demo steps** (seeded demo or any course with a synced roster): course → assignment → Exam template (upload blank PDF, mark name/ID regions, save revision) → Scan batches (upload two divisible scan PDFs, watch split job, verify packet boundaries/provenance) → Verify Matches (Run OCR optional; review suggestions/crops; confirm, override, exclude-with-reason, bulk-confirm reviewed sets) → verification banner shows `complete` only with ≥1 confirmed packet and zero candidates.
+- **Local OCR evidence:** recorded separately from deterministic stub tests — RapidOCR PP-OCRv4 72-real-scan evaluation (26/72 exact IDs, 0.826 digit accuracy; matcher 53/72 suggested, 0 wrong) under P03-05; handwriting accuracy not guaranteed, suggestions are instructor-verified only (ADR 0019/0023).
+- **Unrun checks:** live Canvas — no authorized credentials (out of Phase 3 scope); exam-specific Playwright e2e — gate scenario is covered at API/service level plus existing auth/navigation e2e; no live UI walkthrough performed.
+- **Blockers:** none. Phase 3 gate passed. Next task: Phase 4 per PLAN.md §6.
