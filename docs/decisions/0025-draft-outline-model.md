@@ -48,8 +48,11 @@ structure, positions, and point rules are enforced in
 assignment row locked (`select_for_update`), which serializes all
 outline edits for that assignment. The API exposes the tree plus a
 `summary` (`leaf_total`, `leaf_count`, `points_possible`,
-`points_match`) so the LMS-total mismatch is visible before P05-03
-makes it publish-blocking.
+`points_match`) so the LMS-total mismatch is visible now.
+Enforcing that a mismatched outline cannot be published is P05-03
+scope; the Phase 4 gate's "cannot be published" criterion therefore
+remains unmet until the publication path lands — this deferral does
+not weaken the gate.
 
 Specific rules:
 
@@ -91,10 +94,14 @@ no-silent-mutation conventions.
 ## Consequences and tradeoffs
 
 - P05-03 must snapshot/copy the draft into immutable configuration
-  revisions at publish time; the current schema does not pre-bake that
-  linkage. If publication instead requires questions to be
-  revision-scoped from the start, a migration will be needed — flagged
-  here so the choice is deliberate.
+  revisions at publish time and enforce complete publish validation —
+  including rejecting publication when `points_match` is false, which
+  the Phase 4 gate requires ("an LMS-total mismatch is visible and
+  cannot be published"). Until that path exists the gate criterion is
+  unmet; the current schema does not pre-bake revision linkage. If
+  publication instead requires questions to be revision-scoped from
+  the start, a migration will be needed — flagged here so the choice
+  is deliberate.
 - Scoring mode, rubric items/groups, and bounds policy remain P05-01
   scope and are absent from the model; adding them later is additive.
 - Outline edits are synchronous request-path work (no Celery job);
