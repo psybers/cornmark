@@ -143,16 +143,22 @@ export function CourseDetailPage() {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    {canSync ? (
+                    <span className="flex gap-3">
                       <Link
-                        to={`/courses/${courseId}/assignments/${a.id}/exam-template`}
+                        to={`/courses/${courseId}/assignments/${a.id}/outline`}
                         className="text-sky-700 hover:underline"
                       >
-                        Template
+                        Outline
                       </Link>
-                    ) : (
-                      <span className="text-slate-400">—</span>
-                    )}
+                      {canSync ? (
+                        <Link
+                          to={`/courses/${courseId}/assignments/${a.id}/exam-template`}
+                          className="text-sky-700 hover:underline"
+                        >
+                          Template
+                        </Link>
+                      ) : null}
+                    </span>
                   </td>
                 </tr>
               ))}
