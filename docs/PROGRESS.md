@@ -281,7 +281,7 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 
 - Phase 2 complete and gate-verified. P03-01 (#21) resolved the exam-processing choices (ADR 0019). P03-02 (#22) delivered exam mode, template revisions, and identity regions (see Phase 3 log). Next: P03-03 (#23) batch upload/splitting per PLAN.md §6.
 
-## Phase 3 — Exam templates, batch splitting, and roster matching (in progress)
+## Phase 3 — Exam templates, batch splitting, and roster matching (complete — gate passed via #27)
 
 ### Completed
 
@@ -357,3 +357,33 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 - OCR evaluation (scratch env `/tmp/ocr-eval`, Pillow 13.0.0 + rapidocr_onnxruntime 1.4.4 + system Tesseract 5.5.4): `python gen_crops.py` → 24 crops + manifest; `python run_eval.py` → per-engine raw outputs, exact-ID and character-accuracy scores, latencies (results summarized in ADR 0019; scripts are throwaway evaluation tooling, not project code).
 - `git diff` review — documentation/ADR-only change; no code, contract, or migration changes, so backend/frontend suites were not re-run for this task (last full green run: P02-GATE, 274 passed).
 - Unrun checks: real scanned-exam OCR accuracy — no real exam fixtures exist yet (P03 fixtures are Phase 3 scope); live Canvas — unchanged, no credentials.
+
+### Phase 3 gate evidence
+
+PLAN.md §6 Phase 3 gate criteria mapped to concrete tests (all run green in the gate run below). Deterministic tests use stub OCR; real-engine smoke/evaluation evidence is recorded separately under P03-05 and is not claimed here.
+
+- **Instructor workflow, two batches, edge-case fixtures** — `test_phase3_gate_end_to_end_scenario` (new, `apps/exams/tests/test_phase3_gate.py`): roster-sync-prerequisite template + regions, two scan batches split into fixed 3-page packets with `page_map` provenance asserted, non-divisible 5-page batch rejected, identical re-upload deduped by sha256, re-split idempotent (no duplicate packets). OCR fixtures cover an *incorrect* ID suggestion (reads another student's ID), an *ambiguous* duplicate-name suggestion, a name-only suggestion for a student with **no institutional ID**, a leading-zero ID match, and an *unresolved* unreadable packet. All four packets are then resolved through the real API — bulk confirm with a per-item collision failure, manual override of the wrong suggestion, manual resolution of the ambiguous and unresolved packets — ending with 4 unique submissions and `exam-verification` `complete=true`.
+- **All-candidate visibility** — `test_api_packet_list_filters_and_fields`, `test_phase3_gate_end_to_end_scenario` (list returns every packet across both batches before any resolution).
+- **Crop images and OCR suggestions** — `test_api_packet_file_and_crops`, `test_api_run_ocr_and_suggestion_endpoint`, `test_unique_id_match_suggests_with_leading_zeros`, `test_duplicate_id_is_ambiguous`, `test_conflicting_name_and_id_evidence_is_ambiguous`, `test_unknown_student_is_unresolved`, `test_low_confidence_reads_are_not_evidence`, approximate-matcher tests (`test_approximate_*`); private crop evidence asserted via `crop_object_key` prefix in the gate scenario.
+- **Manual fallback on OCR failure** — `test_ocr_failure_preserves_manual_path` + `test_phase3_gate_ocr_failure_keeps_manual_path` (engine exception fails the item, no reads/suggestion written, manual confirm still creates the submission).
+- **Blank-page preservation and provenance** — `test_split_preserves_blank_pages`, `test_split_creates_fixed_size_packets_with_provenance`, page-order/boundary-correction tests in `test_batches.py`.
+- **Non-divisible batch rejection** — `test_create_batch_rejects_non_divisible` + gate scenario `SCAN_ODD` rejection.
+- **Repeated uploads/jobs — no duplicates** — `test_create_batch_dedupes_by_sha256`, `test_split_is_idempotent_on_rerun`, `test_api_reupload_*` trio, `test_phase3_gate_repeated_upload_and_split_idempotency`.
+- **Re-opening verification after another batch** — `test_verification_rollup_reopens_for_new_batch`.
+- **Stale concurrent matches / collisions** — `test_stale_match_version_conflicts`, `test_confirm_rejects_student_collision`, `test_bulk_apply_mixed_results`, bulk collision assertion in the gate scenario; DB-level `unique_confirmed_packet_per_enrollment` constraint.
+- **Denied TA / cross-course access** — `test_api_match_endpoints_require_instructor`, `test_api_ocr_requires_instructor`, `test_api_suggestion_denies_other_course`, `test_api_cross_course_assignment_denied`, `test_phase3_gate_denied_ta_and_cross_course_access`.
+- **Worker/broker restart recovery** — shared job infrastructure proven in `apps/jobs/tests/test_broker_integration.py` (real RabbitMQ + worker subprocess): `test_broker_restart_recovers_queued_dispatch`, `test_worker_kill_mid_download_recovers_and_completes`, `test_sweeper_recovers_missed_publication`, `test_duplicate_delivery_runs_handler_once`; exam handlers are idempotent on redelivery (`test_split_is_idempotent_on_rerun`, `test_rerun_replaces_reads_idempotently`).
+- **Post-grading correction integrity** — mechanics implemented and tested in Phase 3 (`test_override_moves_packet_and_supersedes_old_version`, `test_match_history_records_confirm_override_exclude`, `test_reprocess_requeues_candidates_but_not_confirmed`); real grading/export integration evidence is deferred to Phases 6/9 per the confirmed Phase-3↔6 dependency (ARCHITECTURE.md, ADR 0019, user-confirmed 2026-11-16) — the Phase 3 gate itself is unchanged.
+
+### Phase 3 gate run — P03-07 (#27) (run 2026-11-17, macOS, branch `p03-07-phase3-gate` at merged main `5e32618`)
+
+- `cd backend && uv run pytest apps/exams/tests/test_phase3_gate.py -q` — **4 passed** (end-to-end scenario, TA/cross-course denial, OCR-failure manual fallback, repeated-upload/split idempotency).
+- `uv run pytest apps/exams -q` — **116 passed**.
+- `GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` — **390 passed, 0 skipped** in 169.53s (real RabbitMQ + worker subprocess).
+- `uv run ruff check .` / `uv run ruff format --check .` — clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (108 files); `manage.py check` — 0 issues; `makemigrations --check --dry-run` — no changes.
+- `cd frontend && pnpm typecheck && pnpm lint` — clean; `pnpm test` — **27 passed**; `pnpm build` clean.
+- `./scripts/check-api-drift.sh` — clean post-commit (no API changes in this task).
+- **Local OCR evidence recorded separately from stub tests:** deterministic suite uses stub OCR throughout; real-engine evidence is the P03-05 evaluation — RapidOCR PP-OCRv4 smoke test `test_real_rapidocr_recognizes_printed_text` plus the 72-real-scan evaluation recorded under P03-05 (26/72 exact IDs, 0.826 digit accuracy; matcher 53/72 suggested, 0 wrong). Handwriting accuracy is explicitly not guaranteed — suggestions are instructor-verified only (ADR 0019/0023).
+- **Phase 3 evidence dependency clarification:** the PLAN.md Phase 3 gate lists post-grading correction integrity (scores follow the packet after audited identity correction, review/export invalidation). Per the user-confirmed Phase-3↔6 dependency, Phase 3 implements and unit-tests the match-integrity mechanics (supersede-on-override, append-only history, collision rejection, revision-scoped reprocessing); end-to-end proof against real grading/review/export lands in Phases 6/9. This matches ARCHITECTURE.md's flagged dependency and does not weaken the Phase 3 gate.
+- Unrun checks: **live Canvas** — unchanged, no authorized credentials (out of Phase 3 scope); **live UI walkthrough** of the gate scenario — covered by API/service-level tests plus existing Playwright coverage for auth/navigation; no exam-specific e2e spec exists.
+- Blockers: none. Next task: Phase 4 per PLAN.md §6.
