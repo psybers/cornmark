@@ -78,7 +78,9 @@ how re-runs stay idempotent.
   candidates at all, every active enrollment is scored by combined
   similarity — `0.6 * ID-similarity + 0.4 * name-similarity` (single
   evidence kinds stand alone). ID similarity is the better of
-  full-normalized and digit-only string ratios; name similarity is the
+  full-normalized and digit-only string ratios (the digit form maps
+  OCR-confusable letters — g→9, l→1, o→0, s→5, etc. — observed on
+  real scans); name similarity is the
   better of full-string ratio and token F1. A candidate is suggested
   only when its score ≥ `APPROX_SCORE_MIN` (0.72) *and* it beats the
   runner-up by ≥ `APPROX_MARGIN_MIN` (0.12) — the pairwise-uniqueness
@@ -135,17 +137,17 @@ OCR can assist but never authorize a submission.
 
 ## Verification
 
-- 20 tests in `apps/exams/tests/test_ocr.py`: unique-ID suggestion with
+- 24 tests in `apps/exams/tests/test_ocr.py`: unique-ID suggestion with
   leading zeros, zero-significance, duplicate-ID ambiguity, name-only
   weak suggestion, name/ID conflict, unknown student, low-confidence
   exclusion, approximate-match suggestion/margin/name-only paths,
-  approximate never overriding exact ambiguity, idempotent re-run,
+  approximate never overriding exact ambiguity, confusable-digit mapping, word-order name similarity, idempotent re-run,
   confirmed-packet skip, engine-failure manual fallback, enqueue
   scoping/dedup, heavy-queue routing, API authz/filters/suggestion
   endpoint, and a real RapidOCR smoke test on a printed-text crop.
 - Real-fixture algorithm evaluation (72 private scanned pages,
-  2026-11-17): exact+approximate pipeline suggested 52/72 packets —
-  **all 52 correct, 0 wrong** (25 exact-ID, 4 exact-name, 23
-  approximate); 20 remained unresolved, 0 ambiguous. Thresholds
+  2026-11-17): exact+approximate pipeline suggested 53/72 packets —
+  **all 53 correct, 0 wrong** (25 exact-ID, 4 exact-name, 24
+  approximate); 19 remained unresolved, 0 ambiguous. Thresholds
   (`APPROX_SCORE_MIN`/`APPROX_MARGIN_MIN`) were calibrated on this set;
   recorded in PROGRESS.md.

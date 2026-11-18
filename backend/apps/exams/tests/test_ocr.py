@@ -589,3 +589,32 @@ def test_approximate_never_overrides_exact_ambiguous(
     packet.refresh_from_db()
     assert packet.suggestion["status"] == "ambiguous"
     assert packet.suggested_enrollment_id is None
+
+
+# --- similarity helpers (pure, no DB) ------------------------------------
+
+
+def test_id_similarity_maps_confusable_letters() -> None:
+    # "0GG53594" is how the engine read 04653594 on a real scan.
+    assert ocr._digits("0GG53594") == "09953594"
+    assert ocr.id_similarity(["0GG53594"], ["04653594"]) > 0.7
+
+
+def test_id_similarity_preserves_leading_zero_distinction() -> None:
+    # Full-form comparison keeps 00123 distinct from 123.
+    assert ocr.id_similarity(["123"], ["00123"]) < ocr.id_similarity(["00123"], ["00123"])
+
+
+def test_name_similarity_handles_word_order() -> None:
+    assert ocr.name_similarity(["kerchal zoe"], ["Zoe Kerchal"]) > 0.8
+
+
+def test_approximate_score_weights_id_over_name() -> None:
+    score, id_sim, name_sim = ocr.approximate_score(
+        id_texts=["00128"],
+        name_texts=["zzzz qqqq"],
+        roster_ids=["00123"],
+        roster_name="Alice A",
+    )
+    assert id_sim > name_sim
+    assert 0.0 < score < 1.0
