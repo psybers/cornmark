@@ -457,7 +457,7 @@ def test_suggestion_stale_flag_in_packet_list(
 
 
 @pytest.mark.django_db
-def test_identity_reads_are_revision_scoped_audit_evidence(
+def test_identity_reads_replaced_per_revision(
     private_root: Any,
     instructor: User,
     template: Any,

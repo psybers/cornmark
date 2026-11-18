@@ -43,8 +43,9 @@ API exposes.
    not complete. New batches add candidates and reopen verification
    automatically. `compute_packet_suggestion` counts only
    `IdentityRead` rows produced under the template's *current*
-   revision; superseded-revision reads are retained for audit but
-   ignored as evidence (`stale_reads` recorded in the suggestion blob).
+   revision; superseded-revision reads — which remain only until the
+   next OCR run replaces a packet's reads wholesale — are ignored as
+   evidence (`stale_reads` recorded in the suggestion blob).
    The packet list exposes `match_history` (the existing append-only
    audit trail) and a `suggestion_stale` flag comparing the blob's
    `template_revision` to the current revision.
@@ -76,10 +77,13 @@ API exposes.
   `template_revision` equals the template's current revision feed
   `compute_packet_suggestion`; stale reads are counted and explained in
   `reasons`, and `suggestion_stale` surfaces the same comparison to the
-  UI. The OCR resolver already re-pends candidates lacking
-  current-revision reads, so re-running OCR produces fresh
-  reviewable proposals; confirmed/excluded packets are skipped and
-  their matches, submissions, and historical reads are untouched.
+  UI. Reads are *not* retained across runs — each OCR run replaces a
+  packet's `IdentityRead` set wholesale (the established P03-05
+  idempotency semantic), so superseded-revision reads survive only
+  until reprocessing or for confirmed/excluded packets the handler
+  skips. Re-running OCR on re-pended candidates produces fresh
+  reviewable proposals; confirmed packets keep their matches,
+  submissions, and their last-run reads untouched.
 - The append-only `match_history` (action, actor, timestamp, prior
   state, enrollment/reason detail) is exposed read-only on the packet
   list serializer — overrides and exclusions are auditable through the

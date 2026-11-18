@@ -317,8 +317,9 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
     reads = list(packet.identity_reads.all())
     revision = packet.template.current_revision
     # Only reads produced under the template's current revision are
-    # evidence; reads from superseded revisions are retained for audit
-    # but must not drive a fresh suggestion (P03-06).
+    # evidence; reads from superseded revisions may still be present
+    # (a re-run has not happened yet, or the packet is confirmed and
+    # skipped) but must not drive a fresh suggestion (P03-06).
     current_reads = (
         [r for r in reads if r.template_revision_id == revision.pk] if revision is not None else []
     )
