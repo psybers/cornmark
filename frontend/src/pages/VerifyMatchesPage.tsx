@@ -9,6 +9,7 @@ import {
   examPacketFileUrl,
   excludeExamPacket,
   getCourse,
+  getExamVerification,
   getPacketMatchSuggestion,
   listExamPackets,
   packetPageImageUrl,
@@ -17,6 +18,7 @@ import {
   type BulkMatchItem,
   type BulkMatchResponse,
   type ExamPacketMatch,
+  type ExamVerification,
   type IdentityCrop,
   type PacketMatchSuggestion,
   type RosterEnrollment,
@@ -55,6 +57,10 @@ export function VerifyMatchesPage() {
   const [q, setQ] = useState("");
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrMessage, setOcrMessage] = useState<string | null>(null);
+  const [verification, setVerification] = useState<ExamVerification | null>(
+    null,
+  );
+  const [verificationError, setVerificationError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -73,12 +79,20 @@ export function VerifyMatchesPage() {
     if (!courseId || !aid) return;
     setLoading(true);
     try {
-      const res = await listExamPackets(courseId, aid, {
-        status: status || undefined,
-        suggestion: suggestion || undefined,
-        q: q || undefined,
-        page,
-      });
+      const [res, ver] = await Promise.all([
+        listExamPackets(courseId, aid, {
+          status: status || undefined,
+          suggestion: suggestion || undefined,
+          q: q || undefined,
+          page,
+        }),
+        getExamVerification(courseId, aid).then(
+          (v) => ({ ok: true as const, v }),
+          () => ({ ok: false as const, v: null }),
+        ),
+      ]);
+      setVerification(ver.ok ? ver.v : null);
+      setVerificationError(!ver.ok);
       setPackets(res.results);
       setCount(res.count);
       setHasNext(res.next !== null);
@@ -172,6 +186,36 @@ export function VerifyMatchesPage() {
           packets cannot be graded.
         </p>
       </div>
+
+      {verification ? (
+        verification.complete ? (
+          <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+            Verification complete — {verification.confirmed} confirmed,{" "}
+            {verification.excluded} excluded, no candidates remaining.
+          </p>
+        ) : verification.all_candidates_resolved ? (
+          <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            All packets reviewed, but verification is not complete — at
+            least one packet must be confirmed to a student (
+            {verification.confirmed} confirmed,{" "}
+            {verification.excluded} excluded).
+          </p>
+        ) : (
+          <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            Verification incomplete — {verification.candidate} of{" "}
+            {verification.total} packets still need review ({" "}
+            {verification.confirmed} confirmed,{" "}
+            {verification.excluded} excluded). New batches reopen
+            verification automatically.
+          </p>
+        )
+      ) : null}
+      {verificationError ? (
+        <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          Verification status unavailable — the rollup request failed.
+          Packet list below may be current; reload to retry.
+        </p>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex gap-1" role="tablist" aria-label="Status filter">
@@ -738,6 +782,28 @@ function PacketCard({
         </p>
       ) : null}
 
+      {packet.match_history.length > 0 ? (
+        <details className="mt-1 text-xs text-slate-500">
+          <summary className="cursor-pointer">
+            Match history ({packet.match_history.length})
+          </summary>
+          <ul className="mt-1 space-y-0.5">
+            {[...packet.match_history].reverse().map((h, i) => (
+              <li key={i}>
+                <span className="font-medium">{h.action}</span>
+                {typeof h.reason === "string" && h.reason
+                  ? ` — ${h.reason}`
+                  : ""}
+                {h.previous && typeof h.previous === "object"
+                  ? ` (was ${h.previous.status ?? "?"})`
+                  : ""}
+                {typeof h.at === "string" ? ` · ${new Date(h.at).toLocaleString()}` : ""}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+
       {packet.suggestion?.status ? (
         <div className="mt-2 rounded border border-violet-200 bg-violet-50 p-2 text-sm">
           <p>
@@ -766,6 +832,12 @@ function PacketCard({
                 <li key={i}>{r}</li>
               ))}
             </ul>
+          ) : null}
+          {packet.suggestion_stale ? (
+            <p className="mt-1 text-xs text-amber-700">
+              Suggestion predates the current template revision — re-run
+              OCR to refresh.
+            </p>
           ) : null}
           <p className="mt-1 text-xs">
             <button

@@ -13,6 +13,7 @@ from apps.exams.api import (
     ExamPacketListView,
     ExamPacketSuggestionView,
     ExamTemplateDetailView,
+    ExamVerificationView,
     PacketPageOrderView,
     PacketPageRenderView,
     RevisionCreateView,
@@ -78,6 +79,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-match-bulk/",
         ExamMatchBulkView.as_view(),
         name="exam-match-bulk",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-verification/",
+        ExamVerificationView.as_view(),
+        name="exam-verification",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-ocr/",
