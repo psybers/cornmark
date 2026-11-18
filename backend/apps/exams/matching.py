@@ -387,7 +387,42 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
                 f"Recognized name matches {len(name_candidates)} students on the roster."
             )
     else:
-        reasons.append("No roster student matches the recognized identity text.")
+        # No exact evidence: rank roster enrollments by combined
+        # name+ID similarity and suggest only a clear unique best
+        # (ADR 0023). Ambiguous/conflicting exact outcomes above are
+        # never fuzzy-resolved.
+        scored: list[tuple[float, float, float, Enrollment]] = []
+        for enr in enrollments:
+            st = enr.student
+            score, id_sim, name_sim = ocr.approximate_score(
+                id_texts=id_texts,
+                name_texts=name_texts,
+                roster_ids=[i for i in (st.sis_user_id, st.login_id) if i],
+                roster_name=st.name,
+            )
+            scored.append((score, id_sim, name_sim, enr))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        best_score = scored[0][0] if scored else 0.0
+        margin = best_score - scored[1][0] if len(scored) > 1 else best_score
+        if scored and best_score >= ocr.APPROX_SCORE_MIN and margin >= ocr.APPROX_MARGIN_MIN:
+            _score, id_sim, name_sim, top = scored[0]
+            status = "suggested"
+            basis = "approximate"
+            chosen = top
+            reasons.append(
+                "Approximate match: no exact ID/name evidence; "
+                f"combined similarity {best_score:.2f} "
+                f"(ID {id_sim:.2f}, name {name_sim:.2f}), "
+                f"runner-up margin {margin:.2f}."
+            )
+        else:
+            reasons.append("No roster student matches the recognized identity text.")
+            if scored and best_score > 0:
+                reasons.append(
+                    "Best approximate candidate scored "
+                    f"{best_score:.2f} (margin {margin:.2f}); below the "
+                    "suggestion threshold."
+                )
 
     if low_confidence:
         reasons.append(f"{low_confidence} low-confidence read(s) were not used as evidence.")

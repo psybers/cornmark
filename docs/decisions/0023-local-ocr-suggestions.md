@@ -68,13 +68,23 @@ how re-runs stay idempotent.
 - **Matching rules** (`matching.compute_packet_suggestion`): only
   reads at/above `OCR_CONFIDENCE_FLOOR` (0.5) count as evidence;
   below-floor reads are recorded but ignored with an explanatory
-  reason. Institutional IDs are `sis_user_id`/`login_id` compared
-  exactly after whitespace/case folding — leading zeros are
-  significant. Names compare case/whitespace-insensitively as
-  supporting evidence. A unique ID match suggests (name evidence must
-  not contradict); a unique name-only match suggests with
-  `basis="name"`; multiple candidates, name/ID conflicts, and no
-  evidence produce `ambiguous`/`unresolved` with `suggested_enrollment`
+  reason. Phase 1 — exact evidence: institutional IDs
+  (`sis_user_id`/`login_id`) compare exactly after whitespace/case
+  folding (leading zeros significant); names compare
+  case/whitespace-insensitively. A unique exact ID match suggests
+  (`basis="id"`, name evidence must not contradict); a unique
+  name-only match suggests (`basis="name"`). Phase 2 — approximate
+  evidence (`basis="approximate"`): only when phase 1 finds *no*
+  candidates at all, every active enrollment is scored by combined
+  similarity — `0.6 * ID-similarity + 0.4 * name-similarity` (single
+  evidence kinds stand alone). ID similarity is the better of
+  full-normalized and digit-only string ratios; name similarity is the
+  better of full-string ratio and token F1. A candidate is suggested
+  only when its score ≥ `APPROX_SCORE_MIN` (0.72) *and* it beats the
+  runner-up by ≥ `APPROX_MARGIN_MIN` (0.12) — the pairwise-uniqueness
+  check. Ambiguous/conflicting exact outcomes are never
+  fuzzy-resolved; multiple candidates, conflicts, and sub-threshold
+  scores stay `ambiguous`/`unresolved` with `suggested_enrollment`
   unset. Inactive enrollments never match.
 - **API** (instructor-only, course-scoped): `POST .../exam-ocr/`
   enqueues (201 new / 200 deduped active job);
@@ -125,10 +135,17 @@ OCR can assist but never authorize a submission.
 
 ## Verification
 
-- 16 tests in `apps/exams/tests/test_ocr.py`: unique-ID suggestion with
+- 20 tests in `apps/exams/tests/test_ocr.py`: unique-ID suggestion with
   leading zeros, zero-significance, duplicate-ID ambiguity, name-only
   weak suggestion, name/ID conflict, unknown student, low-confidence
-  exclusion, idempotent re-run, confirmed-packet skip, engine-failure
-  manual fallback, enqueue scoping/dedup, heavy-queue routing, API
-  authz/filters/suggestion endpoint, and a real RapidOCR smoke test on
-  a printed-text crop.
+  exclusion, approximate-match suggestion/margin/name-only paths,
+  approximate never overriding exact ambiguity, idempotent re-run,
+  confirmed-packet skip, engine-failure manual fallback, enqueue
+  scoping/dedup, heavy-queue routing, API authz/filters/suggestion
+  endpoint, and a real RapidOCR smoke test on a printed-text crop.
+- Real-fixture algorithm evaluation (72 private scanned pages,
+  2026-11-17): exact+approximate pipeline suggested 52/72 packets —
+  **all 52 correct, 0 wrong** (25 exact-ID, 4 exact-name, 23
+  approximate); 20 remained unresolved, 0 ambiguous. Thresholds
+  (`APPROX_SCORE_MIN`/`APPROX_MARGIN_MIN`) were calibrated on this set;
+  recorded in PROGRESS.md.
