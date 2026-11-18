@@ -1,0 +1,73 @@
+"""Assignment outline model (P04-01, PLAN.md §3).
+
+A self-referencing ``Question`` tree forms the assignment's draft
+outline: any node may parent others, leaves carry the gradable point
+maximum, and parent totals are always derived from descendant leaves —
+never stored or edited independently (PLAN.md §3 invariant 1).
+
+The tree hangs directly off ``lms.Assignment`` as the mutable draft;
+immutable published configuration revisions are a Phase 5 concern
+(P05-03, ADR 0025). Scoring mode, rubric items, and bounds policy are
+P05-01 scope and are intentionally absent here.
+"""
+
+from django.db import models
+from django.db.models import Q
+
+from apps.lms.models import Assignment
+
+
+class Question(models.Model):
+    """One node in an assignment's outline tree.
+
+    ``parent=None`` marks a top-level node. ``position`` orders siblings
+    and is unique per sibling group (top-level groups included); the
+    service layer keeps positions dense and renumbers on structural
+    edits. ``points`` is meaningful only on leaves — the service clears
+    it when a node gains children and rejects points on parents.
+    """
+
+    assignment = models.ForeignKey(
+        Assignment, on_delete=models.CASCADE, related_name="outline_questions"
+    )
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="children",
+    )
+    title = models.CharField(max_length=200)
+    points = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Leaf maximum points; null on parents and unscored leaves.",
+    )
+    position = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        constraints = (
+            # Unique per sibling group, top-level included (NULL parents
+            # need their own partial constraint). Non-deferrable, so the
+            # service renumbers via park-then-assign inside the
+            # assignment row lock (apps.assignments.services).
+            models.UniqueConstraint(
+                fields=("assignment", "position"),
+                condition=Q(parent__isnull=True),
+                name="uniq_outline_top_position",
+            ),
+            models.UniqueConstraint(
+                fields=("assignment", "parent", "position"),
+                condition=Q(parent__isnull=False),
+                name="uniq_outline_child_position",
+            ),
+        )
+        indexes = (models.Index(fields=("assignment", "parent", "position")),)
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.assignment_id})"

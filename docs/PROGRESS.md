@@ -401,3 +401,25 @@ Integration/verification pass over the merged Phase 3 tree; gate evidence was pr
 - **Local OCR evidence:** recorded separately from deterministic stub tests — RapidOCR PP-OCRv4 72-real-scan evaluation (26/72 exact IDs, 0.826 digit accuracy; matcher 53/72 suggested, 0 wrong) under P03-05; handwriting accuracy not guaranteed, suggestions are instructor-verified only (ADR 0019/0023).
 - **Unrun checks:** live Canvas — no authorized credentials (out of Phase 3 scope); browser OCR evidence uses deterministic `demo-seed` fixtures, not the real RapidOCR engine — real-engine accuracy evidence remains the recorded 72-scan evaluation (P03-05); the UI-driven batch in test 2 splits via the real job pipeline but its packets carry no OCR reads (OCR enqueue is optional and heavy-queue — engine-path evidence stays at API/evaluation level).
 - **Blockers:** none. Phase 3 gate passed. Next task: Phase 4 per PLAN.md §6.
+
+## Phase 4 — Outline configuration
+
+### Completed — P04-01 (#29) draft outline tree and point invariants (branch `p04-01-outline`)
+
+- **Model** — new `apps/assignments` app with `Question`: self-referencing tree on `lms.Assignment` (`parent` nullable = top-level), `title`, nullable `points` (`DecimalField(8,2)` per ADR 0014), dense per-sibling-group `position`, `created_at`/`updated_at`. A node is a leaf iff it has no children; parent points are never stored — they derive from descendant leaves. Two partial `UniqueConstraint`s keep positions unique per sibling group including top-level (Django cannot defer constraints with conditions, so services renumber via park-then-assign inside the assignment row lock). Read-only admin (domain invariants must not be bypassed). **ADR [0025](decisions/0025-draft-outline-model.md)** records draft-on-assignment vs revision-scoped modeling (publication revisions are P05-03), the flat depth-first API shape (recursive OpenAPI components do not generate usable TS types), and the explicit points-clearing rule.
+- **Services** (`apps/assignments/services.py`) — all mutations run in `transaction.atomic()` under `Assignment.select_for_update()`, serializing outline edits per assignment: `create_question` (sibling insert at clamped position or append), `update_question` (partial title/points/parent/position edit), `delete_question` (subtree delete gated on `confirm_subtree`), `outline_document` (flat DFS node list + summary). Invariants enforced: cycle prevention (self/descendant reparent rejected), cross-assignment parent rejection without existence leak, points validation (decimal, finite, ≥0, ≤2dp, ≤999999.99), points rejected on non-leaves, and nesting under a points-bearing node rejected so no value is silently discarded — callers clear `points` explicitly first.
+- **API** (`/api/v1/courses/{course}/assignments/{assignment}/outline/`) — `GET` returns `{questions: [...flat DFS nodes with parent_id/depth/position/total_points/descendant_count...], summary: {leaf_total, leaf_count, question_count, points_possible, points_match}}`; `POST .../questions/` creates; `PATCH`/`DELETE .../questions/{id}/` edit/delete (`?confirm_subtree=true` for subtree deletes). Reads open to any course member; all mutations instructor-only (TA writes → 403, non-members → 404, cross-assignment/cross-course question ids → 404). Mutations return the fresh outline document. The `points_match` summary surfaces the LMS-total (`points_possible`) mismatch required by the issue; publish-blocking is P05-03.
+- **Tests** — `apps/assignments/tests/test_outline.py`, 17 tests: derived parent totals + LMS mismatch, dense positions/insert/delete renumbering, subtree reparent, cycle/self/cross-assignment rejection, point validation matrix, parent-points rejection + explicit-clear nesting, subtree-delete confirmation, and API authz (login required, member read, TA 403, non-member 404, scoped question ids).
+
+### Verified commands — P04-01 (run 2026-11-18, macOS)
+
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/assignments -q` — **17 passed**.
+- `uv run ruff check .` / `uv run ruff format --check .` — clean (118 files); `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` — no issues (118 files); `manage.py check` — 0 issues; `makemigrations --check --dry-run` — no changes.
+- `cd frontend && pnpm typecheck && pnpm lint` — clean; `pnpm vitest run` — **27 passed**; `pnpm build` clean; OpenAPI + `schema.d.ts` regenerated (`Outline`, `OutlineQuestion`, `OutlineSummary`, `QuestionCreate`, `PatchedQuestionUpdate`); `./scripts/check-api-drift.sh` — artifacts committed with the change.
+- Full suite: `GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` — **409 passed, 0 skipped** in 182.24s (real PostgreSQL + RabbitMQ + worker subprocesses).
+
+### Not yet done / next
+
+- P04-02 (#30): accessible outline editor UI + deletion preview consuming this API.
+- P04-GATE (#31): Phase 4 acceptance gate.
+- Deferred by design: scoring mode/rubric/bounds fields (P05-01), immutable published configuration revisions (P05-03 — will snapshot this draft), publish-blocking on `points_match` (P05-03).

@@ -10,6 +10,7 @@ from apps.accounts.api import (
     LogoutView,
     MeView,
 )
+from apps.assignments.api_urls import urlpatterns as assignment_urlpatterns
 from apps.courses.api_urls import urlpatterns as course_urlpatterns
 from apps.exams.api_urls import urlpatterns as exam_urlpatterns
 from apps.jobs.api_urls import urlpatterns as job_urlpatterns
@@ -23,6 +24,7 @@ urlpatterns = [
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("auth/me/", MeView.as_view(), name="auth-me"),
     *course_urlpatterns,
+    *assignment_urlpatterns,
     *lms_urlpatterns,
     *exam_urlpatterns,
     *job_urlpatterns,
