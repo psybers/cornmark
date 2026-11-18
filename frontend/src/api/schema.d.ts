@@ -471,10 +471,12 @@ export interface paths {
         /**
          * @description GET the assignment's match-verification rollup.
          *
-         *     Derived state (P03-06): ``complete`` is true only when no candidate
-         *     packets remain — every packet is confirmed or explicitly excluded.
-         *     Uploading a new batch adds candidates and reopens verification
-         *     automatically; confirmed packets are unaffected.
+         *     Derived state (P03-06): ``all_candidates_resolved`` is true when no
+         *     candidate packets remain; ``complete`` follows the PLAN.md Verify
+         *     Matches rule — at least one confirmed student packet and every
+         *     candidate confirmed or explicitly excluded. Uploading a new batch
+         *     adds candidates and reopens verification automatically; confirmed
+         *     packets are unaffected.
          */
         get: operations["courses_assignments_exam_verification_retrieve"];
         put?: never;
@@ -863,6 +865,7 @@ export interface components {
             candidate: number;
             confirmed: number;
             excluded: number;
+            all_candidates_resolved: boolean;
             complete: boolean;
         };
         Health: {

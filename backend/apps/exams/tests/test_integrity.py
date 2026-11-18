@@ -185,6 +185,7 @@ def test_verification_rollup_reopens_for_new_batch(
         "candidate": 2,
         "confirmed": 0,
         "excluded": 0,
+        "all_candidates_resolved": False,
         "complete": False,
     }
 
@@ -195,6 +196,7 @@ def test_verification_rollup_reopens_for_new_batch(
 
     body = client.get(f"{base}/exam-verification/").json()
     assert body["complete"] is True
+    assert body["all_candidates_resolved"] is True
     assert body["confirmed"] == 1 and body["excluded"] == 1
 
     # A new batch adds candidates and reopens verification; the
@@ -210,6 +212,43 @@ def test_verification_rollup_reopens_for_new_batch(
     kept = ExamPacket.objects.get(pk=packets[0].pk)
     assert kept.status == PacketStatus.CONFIRMED
     assert kept.enrollment_id == enr_a.pk
+
+
+@pytest.mark.django_db
+def test_verification_complete_requires_a_confirmed_packet(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    template: Any,
+    course: Course,
+    assignment: Assignment,
+    packets: list[ExamPacket],
+) -> None:
+    """PLAN.md: at least one confirmed packet — all-excluded is not complete."""
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    base = _base(course, assignment)
+
+    # Empty assignment: nothing imported yet.
+    empty_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-empty",
+        name="Exam 2",
+        points_possible=Decimal("10"),
+    )
+    body = client.get(f"{_base(course, empty_assignment)}/exam-verification/").json()
+    assert body["total"] == 0
+    assert body["all_candidates_resolved"] is True
+    assert body["complete"] is False
+
+    # Every packet explicitly excluded: resolved but not complete.
+    for p in packets:
+        matching.exclude_packet(packet=p, actor=instructor, reason="not a student scan")
+    body = client.get(f"{base}/exam-verification/").json()
+    assert body["candidate"] == 0
+    assert body["all_candidates_resolved"] is True
+    assert body["confirmed"] == 0
+    assert body["complete"] is False
 
 
 @pytest.mark.django_db

@@ -3172,7 +3172,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-verification/": {
             "get": {
                 "operationId": "courses_assignments_exam_verification_retrieve",
-                "description": "GET the assignment's match-verification rollup.\n\nDerived state (P03-06): ``complete`` is true only when no candidate\npackets remain — every packet is confirmed or explicitly excluded.\nUploading a new batch adds candidates and reopens verification\nautomatically; confirmed packets are unaffected.",
+                "description": "GET the assignment's match-verification rollup.\n\nDerived state (P03-06): ``all_candidates_resolved`` is true when no\ncandidate packets remain; ``complete`` follows the PLAN.md Verify\nMatches rule — at least one confirmed student packet and every\ncandidate confirmed or explicitly excluded. Uploading a new batch\nadds candidates and reopens verification automatically; confirmed\npackets are unaffected.",
                 "parameters": [
                     {
                         "in": "path",
@@ -5734,11 +5734,15 @@
                     "excluded": {
                         "type": "integer"
                     },
+                    "all_candidates_resolved": {
+                        "type": "boolean"
+                    },
                     "complete": {
                         "type": "boolean"
                     }
                 },
                 "required": [
+                    "all_candidates_resolved",
                     "candidate",
                     "complete",
                     "confirmed",

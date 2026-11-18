@@ -34,10 +34,14 @@ API exposes.
 
 1. **Derived verification rollup + revision-scoped suggestion evidence
    (chosen).** `GET .../exam-verification/` computes
-   `{total, candidate, confirmed, excluded, complete}` from packet
-   statuses on every request — no stored flag to drift. `complete` is
-   true iff no candidates remain; new batches add candidates and reopen
-   verification automatically. `compute_packet_suggestion` counts only
+   `{total, candidate, confirmed, excluded, all_candidates_resolved,
+   complete}` from packet statuses on every request — no stored flag to
+   drift. `all_candidates_resolved` is true iff no candidates remain;
+   `complete` follows the PLAN.md Verify Matches rule — at least one
+   confirmed student packet AND every candidate confirmed or explicitly
+   excluded — so an empty or all-excluded assignment is resolved but
+   not complete. New batches add candidates and reopen verification
+   automatically. `compute_packet_suggestion` counts only
    `IdentityRead` rows produced under the template's *current*
    revision; superseded-revision reads are retained for audit but
    ignored as evidence (`stale_reads` recorded in the suggestion blob).
@@ -63,9 +67,11 @@ API exposes.
 
 ## Decision
 
-- Verification completeness is **derived**, never stored: candidates
-  remaining ⇒ incomplete; confirmed/excluded ⇒ resolved. The rollup is
-  instructor-only like every ingestion/matching endpoint.
+- Verification completeness is **derived**, never stored, and split
+  into two signals: `all_candidates_resolved` (no candidates remain)
+  and `complete` (PLAN.md rule — ≥1 confirmed packet plus all
+  candidates resolved). The rollup is instructor-only like every
+  ingestion/matching endpoint.
 - OCR suggestion evidence is **revision-scoped**: only reads whose
   `template_revision` equals the template's current revision feed
   `compute_packet_suggestion`; stale reads are counted and explained in
@@ -96,12 +102,14 @@ API exposes.
 
 ## Verification
 
-- `apps/exams/tests/test_integrity.py` (8 tests): rollup counts and
-  reopen-on-new-batch, instructor-only authorization (TA 403,
-  non-member 404), confirm/override/exclude history contents and API
-  exposure, stale-revision reads excluded from suggestions,
-  candidate-only reprocessing with confirmed packets untouched,
-  `suggestion_stale` flag, wholesale read replacement per revision.
+- `apps/exams/tests/test_integrity.py` (9 tests): rollup counts and
+  reopen-on-new-batch, `complete` requiring ≥1 confirmed packet
+  (all-excluded and empty assignments stay incomplete), instructor-only
+  authorization (TA 403, non-member 404), confirm/override/exclude
+  history contents and API exposure, stale-revision reads excluded from
+  suggestions, candidate-only reprocessing with confirmed packets
+  untouched, `suggestion_stale` flag, wholesale read replacement per
+  revision.
 - Full `apps/exams` suite: 111 passed. API drift check clean after
   OpenAPI/TS regeneration.
 
