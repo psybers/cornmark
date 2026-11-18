@@ -132,6 +132,11 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             },
         )
         courses[provider_course.provider_course_id] = course
+        # Demo enrollments are fixture-seeded, so mark the roster as
+        # synced — exam-template upload requires a prior roster sync.
+        if course.last_roster_sync_at is None:
+            course.last_roster_sync_at = timezone.now()
+            course.save(update_fields=["last_roster_sync_at"])
 
     # Both staff identities hold their fixture role in every demo course,
     # mirroring the fake provider roster which lists staff in both courses.
@@ -185,6 +190,17 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         assignments[(provider_assignment.course_id, provider_assignment.provider_assignment_id)] = (
             assignment
         )
+
+    # Phase 3 demo data: an uploaded-exam assignment with a template
+    # revision, two READY scan batches, and candidate packets for the
+    # Verify Matches walkthrough. Model-level seed — no workers needed.
+    from apps.exams import demo_seed as exam_demo_seed
+
+    exam_summary = exam_demo_seed.seed_exam_demo(
+        course=courses[fixtures.COURSE_ID],
+        assignment=assignments[(fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID)],
+        actor=instructor,
+    )
 
     # One logical Submission per (assignment, enrollment); each provider
     # submission record maps to an immutable attempt version.
@@ -274,6 +290,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         "files": SubmissionFile.objects.filter(
             version__submission__assignment__course__in=courses.values()
         ).count(),
+        **exam_summary,
     }
 
 
@@ -295,6 +312,14 @@ def reset_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
     SubmissionVersion.objects.filter(submission__assignment__course_id__in=demo_course_ids).delete()
     Submission.objects.filter(assignment__course_id__in=demo_course_ids).delete()
     Enrollment.objects.filter(course_id__in=demo_course_ids).delete()
+    # Exam-template revisions are PROTECTed by ``current_revision``;
+    # clear the pointer before the assignment cascade can reach them.
+    from apps.exams.models import ExamTemplate, TemplateRevision
+
+    exam_templates = ExamTemplate.objects.filter(assignment__course_id__in=demo_course_ids)
+    ExamTemplate.objects.filter(pk__in=exam_templates).update(current_revision=None)
+    TemplateRevision.objects.filter(template__in=exam_templates).delete()
+    exam_templates.delete()
     Assignment.objects.filter(course_id__in=demo_course_ids).delete()
     Student.objects.filter(connection__in=connections).delete()
     # Deleting the courses cascades their memberships; deleting the

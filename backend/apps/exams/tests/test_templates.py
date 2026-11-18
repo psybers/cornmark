@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
+from django.test.client import BOUNDARY, MULTIPART_CONTENT, encode_multipart
 from django.utils import timezone
 from PIL import Image
 from rest_framework import exceptions
@@ -441,6 +442,43 @@ def test_api_instructor_full_flow(
     assert [c["kind"] for c in crops] == ["name", "id"]
     assert crops[0]["image"].startswith("data:image/png;base64,")
     assert base64.b64decode(crops[0]["image"].split(",", 1)[1]).startswith(b"\x89PNG")
+
+
+@pytest.mark.django_db
+def test_api_revision_update_multipart_json_fields(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    template: ExamTemplate,
+) -> None:
+    """The UI always PUTs multipart FormData with JSON-encoded
+    regions/settings (updateExamTemplateRevisionForm); the JSON-content-type
+    path alone does not cover it."""
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    rev1 = template.current_revision
+    assert rev1 is not None
+
+    # Django's test client does not multipart-encode PUT bodies, so encode
+    # explicitly the way the browser's FormData does.
+    resp = client.put(
+        _rev_url(course, assignment, rev1.id),
+        data=encode_multipart(
+            BOUNDARY,
+            {
+                "regions": '[{"kind":"name","page":0,"rect":[0.1,0.1,0.5,0.08]}]',
+                "settings": '{"rotation_degrees":1.5}',
+            },
+        ),
+        content_type=MULTIPART_CONTENT,
+    )
+    assert resp.status_code == 201, resp.content
+    rev2 = resp.json()
+    assert rev2["revision"] == 2
+    assert rev2["regions"] == [{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}]
+    assert rev2["settings"] == {"rotation_degrees": 1.5}
 
 
 @pytest.mark.django_db

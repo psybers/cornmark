@@ -9,7 +9,8 @@ from apps.lms.management.commands._demo_base import DemoCommand
 class Command(DemoCommand):
     help = (
         "Seed the deterministic offline demo dataset (fixture users, fake "
-        "LMS connection, courses, roster, submissions, and private PDFs). "
+        "LMS connection, courses, roster, submissions, private PDFs, and "
+        "an uploaded-exam template/batches/packets). "
         "Idempotent; requires GRADELY_DEMO_MODE=1."
     )
 

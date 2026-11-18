@@ -251,6 +251,13 @@ def test_seeded_accounts_use_real_auth_api(db: None, demo_env: Path) -> None:
 def test_reset_replaces_private_pdf_files(db: None, demo_env: Path) -> None:
     call_command("seed_demo")
     expected = sum(len(s.files) for s in fixtures.SUBMISSIONS)
+    # Exam demo data adds one PDF per template revision, scan batch,
+    # and packet under the same demo/ prefix.
+    from apps.exams.models import ExamPacket, ScanBatch, TemplateRevision
+
+    expected += (
+        TemplateRevision.objects.count() + ScanBatch.objects.count() + ExamPacket.objects.count()
+    )
     assert len(list(demo_env.rglob("*.pdf"))) == expected
     # A stray file under the demo prefix is removed by reset.
     stray = demo_env / "demo" / "stray.pdf"

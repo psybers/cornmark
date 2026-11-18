@@ -209,10 +209,12 @@ class RevisionCreateView(APIView):
         payload = request.data
         if request.content_type and "multipart" in request.content_type:
             # Multipart fields arrive as strings; regions/settings are
-            # JSON-encoded by the client.
+            # JSON-encoded by the client. request.data is a QueryDict whose
+            # dict() values are lists, so read scalars via .get().
             payload = dict(request.data)
+            form = request.data
             for key in ("regions", "settings"):
-                raw = payload.get(key)
+                raw = form.get(key) if isinstance(form, dict) else None
                 if isinstance(raw, str) and raw:
                     try:
                         payload[key] = json.loads(raw)
