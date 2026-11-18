@@ -1,0 +1,365 @@
+"""Outline services (P04-01, PLAN.md §3).
+
+Owns the draft-outline invariants: questions form one tree per
+assignment, parents derive points from descendant leaves, positions are
+unique per sibling group, reparenting cannot create cycles or cross
+assignment links, and leaf point input is a bounded two-decimal Decimal.
+
+Mutations serialize on the assignment row lock so sibling renumbering
+and cycle checks cannot interleave. Authorization (member read,
+instructor write) is enforced at the API layer.
+"""
+
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from django.db import transaction
+from rest_framework import exceptions
+
+from apps.assignments.models import Question
+from apps.lms.models import Assignment
+
+POINT_QUANTUM = Decimal("0.01")
+MAX_POINTS = Decimal("999999.99")
+ZERO = Decimal("0")
+
+# Parked positions must exceed any real sibling index (groups are far
+# smaller than this) so phase-1 writes can never collide with live
+# positions; phase-2 then assigns dense finals. The per-group unique
+# constraints are non-deferrable, so every rewrite goes through
+# ``_rewrite_positions``.
+_POSITION_OFFSET = 10_000_000
+
+
+def _validate_points(points: Any) -> Decimal | None:
+    """Reject non-decimal, negative, non-finite, or >2dp point input."""
+    if points is None:
+        return None
+    if isinstance(points, str):
+        try:
+            points = Decimal(points)
+        except InvalidOperation:
+            raise exceptions.ValidationError(
+                {"points": "Points must be a decimal number."}
+            ) from None
+    if not isinstance(points, Decimal) or not points.is_finite():
+        raise exceptions.ValidationError({"points": "Points must be a decimal number."})
+    if points < 0:
+        raise exceptions.ValidationError({"points": "Points cannot be negative."})
+    if points != points.quantize(POINT_QUANTUM):
+        raise exceptions.ValidationError({"points": "Points allow at most two decimal places."})
+    if points > MAX_POINTS:
+        raise exceptions.ValidationError({"points": "Points exceed the supported maximum."})
+    return points.quantize(POINT_QUANTUM)
+
+
+def _lock_assignment(assignment: Assignment) -> None:
+    Assignment.objects.select_for_update().get(pk=assignment.pk)
+
+
+def _load_nodes(assignment_id: int) -> dict[int, Question]:
+    return {
+        q.id: q
+        for q in Question.objects.filter(assignment_id=assignment_id).order_by("position", "id")
+    }
+
+
+def _children_map(nodes: dict[int, Question]) -> dict[int | None, list[Question]]:
+    children: dict[int | None, list[Question]] = {}
+    for node in nodes.values():
+        children.setdefault(node.parent_id, []).append(node)
+    for group in children.values():
+        group.sort(key=lambda n: (n.position, n.id))
+    return children
+
+
+def _is_descendant(
+    ancestor: Question, node: Question, children: dict[int | None, list[Question]]
+) -> bool:
+    """True when ``node`` sits anywhere below ``ancestor`` in the tree."""
+    stack = [ancestor.id]
+    seen = {ancestor.id}
+    while stack:
+        for child in children.get(stack.pop(), []):
+            if child.id == node.id:
+                return True
+            if child.id not in seen:
+                seen.add(child.id)
+                stack.append(child.id)
+    return False
+
+
+def _subtree_ids(node: Question, children: dict[int | None, list[Question]]) -> set[int]:
+    result: set[int] = set()
+    stack = list(children.get(node.id, []))
+    while stack:
+        current = stack.pop()
+        if current.id not in result:
+            result.add(current.id)
+            stack.extend(children.get(current.id, []))
+    return result
+
+
+def _resolve_parent(
+    assignment: Assignment, parent_id: int | None, nodes: dict[int, Question]
+) -> Question | None:
+    """Return the parent node, enforcing same-assignment scoping.
+
+    A parent id that does not resolve inside this assignment's outline
+    is rejected without revealing whether it exists elsewhere.
+    """
+    if parent_id is None:
+        return None
+    parent = nodes.get(parent_id)
+    if parent is None or parent.assignment_id != assignment.id:
+        raise exceptions.ValidationError(
+            {"parent_id": "Parent question not found in this outline."}
+        )
+    return parent
+
+
+def _rewrite_positions(members: list[Question]) -> None:
+    """Assign dense positions ``0..n-1`` to one sibling group, in order.
+
+    ``members`` must be the complete desired membership of the group.
+    Phase 1 parks every member at ``_POSITION_OFFSET + i`` (injective,
+    and clear of any real position), phase 2 writes the dense finals —
+    so the non-deferrable per-group unique constraint never sees a
+    transient duplicate.
+    """
+    for i, node in enumerate(members):
+        node.position = _POSITION_OFFSET + i
+        node.save(update_fields=["position"])
+    for i, node in enumerate(members):
+        node.position = i
+        node.save(update_fields=["position", "updated_at"])
+
+
+def create_question(
+    *,
+    assignment: Assignment,
+    title: str,
+    points: Any = None,
+    parent_id: int | None = None,
+    position: int | None = None,
+) -> Question:
+    """Create a node in the assignment's outline.
+
+    ``position`` is an index within the target sibling group; ``None``
+    appends. A parent that still carries leaf points rejects the new
+    child — callers must clear ``points`` explicitly first so no point
+    value is silently discarded (parent totals are derived).
+    """
+    clean_points = _validate_points(points)
+    with transaction.atomic():
+        _lock_assignment(assignment)
+        nodes = _load_nodes(assignment.id)
+        parent = _resolve_parent(assignment, parent_id, nodes)
+        if parent is not None and parent.points is not None:
+            raise exceptions.ValidationError(
+                {"parent_id": "Clear the parent's points before adding child questions."}
+            )
+        parent_key = parent.id if parent else None
+
+        siblings = _children_map(nodes).get(parent_key, [])
+        index = len(siblings) if position is None else max(0, min(int(position), len(siblings)))
+
+        node = Question.objects.create(
+            assignment=assignment,
+            parent=parent,
+            title=title,
+            points=clean_points,
+            # Temporary park value; _rewrite_positions assigns the real
+            # dense position immediately after.
+            position=_POSITION_OFFSET * 2,
+        )
+        nodes[node.id] = node
+        _rewrite_positions([*siblings[:index], node, *siblings[index:]])
+    return node
+
+
+def update_question(
+    *,
+    question: Question,
+    title: str | None = None,
+    points: Any = None,
+    points_set: bool = False,
+    parent_id: int | None = None,
+    parent_set: bool = False,
+    position: int | None = None,
+    position_set: bool = False,
+) -> Question:
+    """Apply a partial outline edit under the assignment lock.
+
+    Reparenting rejects cycles (the new parent may not be the node
+    itself or one of its descendants). Setting ``points`` on a node that
+    already has children is rejected — parent totals cannot be edited
+    independently. A node that gains a child elsewhere keeps its own
+    points only while it remains a leaf.
+    """
+    clean_points = _validate_points(points) if points_set else None
+    with transaction.atomic():
+        _lock_assignment(question.assignment)
+        nodes = _load_nodes(question.assignment_id)
+        node = nodes[question.id]
+        children = _children_map(nodes)
+
+        new_parent = node.parent
+        if parent_set:
+            new_parent = _resolve_parent(question.assignment, parent_id, nodes)
+            if new_parent is not None and (
+                new_parent.id == node.id or _is_descendant(node, new_parent, children)
+            ):
+                raise exceptions.ValidationError(
+                    {"parent_id": "Cannot move a question inside itself or its descendants."}
+                )
+            if new_parent is not None and new_parent.points is not None:
+                raise exceptions.ValidationError(
+                    {"parent_id": "Clear the parent's points before moving a question under it."}
+                )
+
+        if points_set:
+            if children.get(node.id) and clean_points is not None:
+                raise exceptions.ValidationError(
+                    {"points": "Parent questions derive points from their children."}
+                )
+            node.points = clean_points
+        if title is not None:
+            node.title = title
+
+        if parent_set or position_set:
+            old_parent_id = node.parent_id
+            target_parent_id = new_parent.id if new_parent else None
+            target_siblings = [s for s in children.get(target_parent_id, []) if s.id != node.id]
+            if position_set and position is not None:
+                index = max(0, min(int(position), len(target_siblings)))
+            else:
+                index = len(target_siblings)
+
+            node.parent = new_parent
+            # Park in the target scope so the parent change cannot
+            # transiently duplicate a sibling's position; the rewrite
+            # below assigns the real dense position.
+            node.position = _POSITION_OFFSET * 2
+            fields = {"parent", "position", "updated_at"}
+            if title is not None:
+                fields.add("title")
+            if points_set:
+                fields.add("points")
+            node.save(update_fields=fields)
+
+            _rewrite_positions([*target_siblings[:index], node, *target_siblings[index:]])
+            if old_parent_id != target_parent_id:
+                _rewrite_positions([s for s in children.get(old_parent_id, []) if s.id != node.id])
+        else:
+            fields = {"updated_at"}
+            if title is not None:
+                fields.add("title")
+            if points_set:
+                fields.add("points")
+            node.save(update_fields=fields)
+    return node
+
+
+def delete_question(*, question: Question, confirm_subtree: bool = False) -> int:
+    """Delete a node and its descendants; returns the descendant count.
+
+    Deleting a parent removes its whole subtree, so callers must pass
+    ``confirm_subtree=True`` after an explicit impact confirmation when
+    descendants exist (Phase 4 gate; the UI preview is P04-02).
+    """
+    with transaction.atomic():
+        _lock_assignment(question.assignment)
+        nodes = _load_nodes(question.assignment_id)
+        node = nodes[question.id]
+        children = _children_map(nodes)
+        subtree = _subtree_ids(node, children)
+        if subtree and not confirm_subtree:
+            raise exceptions.ValidationError(
+                {
+                    "detail": (
+                        f"This question has {len(subtree)} descendant "
+                        "question(s); confirm subtree deletion."
+                    )
+                }
+            )
+        parent_id = node.parent_id
+        node.delete()
+        nodes.pop(node.id, None)
+        _rewrite_positions([s for s in children.get(parent_id, []) if s.id != node.id])
+    return len(subtree)
+
+
+def _fill_totals(
+    node: Question,
+    children: dict[int | None, list[Question]],
+    totals: dict[int, tuple[Decimal, int]],
+) -> tuple[Decimal, int]:
+    """Post-order fill of ``(subtree leaf-point total, descendant count)``."""
+    kids = children.get(node.id, [])
+    if not kids:
+        totals[node.id] = (node.points or ZERO, 0)
+        return totals[node.id]
+    total = ZERO
+    count = 0
+    for child in kids:
+        child_total, child_count = _fill_totals(child, children, totals)
+        total += child_total
+        count += 1 + child_count
+    totals[node.id] = (total, count)
+    return totals[node.id]
+
+
+def _decimal_str(value: Decimal) -> str:
+    return str(value.quantize(POINT_QUANTUM))
+
+
+def outline_document(
+    assignment: Assignment,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Return the outline as a flat depth-first node list plus summary.
+
+    Nodes carry ``parent_id`` and ``depth`` so clients can rebuild the
+    tree; ordering is pre-order (each parent precedes its children,
+    siblings by position). ``total_points`` is the derived leaf-point
+    sum of the subtree and ``descendant_count`` supports delete-impact
+    previews.
+    """
+    nodes = _load_nodes(assignment.id)
+    children = _children_map(nodes)
+    totals: dict[int, tuple[Decimal, int]] = {}
+    for root in children.get(None, []):
+        _fill_totals(root, children, totals)
+
+    flat: list[dict[str, Any]] = []
+
+    def visit(node: Question, depth: int) -> None:
+        total, count = totals[node.id]
+        flat.append(
+            {
+                "id": node.id,
+                "parent_id": node.parent_id,
+                "title": node.title,
+                "points": _decimal_str(node.points) if node.points is not None else None,
+                "position": node.position,
+                "depth": depth,
+                "total_points": _decimal_str(total),
+                "descendant_count": count,
+            }
+        )
+        for child in children.get(node.id, []):
+            visit(child, depth + 1)
+
+    for root in children.get(None, []):
+        visit(root, 0)
+
+    leaf_total = sum((totals[n.id][0] for n in children.get(None, [])), ZERO)
+    leaf_count = sum(1 for n in nodes.values() if not children.get(n.id))
+    possible = assignment.points_possible
+    return flat, {
+        "leaf_total": _decimal_str(leaf_total),
+        "leaf_count": leaf_count,
+        "question_count": len(nodes),
+        "points_possible": _decimal_str(possible) if possible is not None else None,
+        "points_match": possible is not None and leaf_total == possible,
+    }
