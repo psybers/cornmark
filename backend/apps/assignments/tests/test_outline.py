@@ -399,3 +399,132 @@ def test_api_invalid_points_rejected(
         content_type="application/json",
     )
     assert resp.status_code == 400
+
+
+# --- publish guard (P04-GATE unblock, ADR 0026) ---
+
+
+def _publish_url(course: Course, assignment: Assignment) -> str:
+    return _url(course, assignment) + "publish/"
+
+
+def _valid_outline(assignment: Assignment) -> None:
+    services.create_question(assignment=assignment, title="Q1", points=Decimal("6"))
+    services.create_question(assignment=assignment, title="Q2", points=Decimal("4"))
+
+
+def test_publish_rejects_incomplete_and_mismatched(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    client.force_login(instructor)
+    url = _publish_url(course, assignment)
+
+    # Empty outline: no leaves at all.
+    resp = client.post(url)
+    assert resp.status_code == 400
+    assert "no leaf questions" in resp.json()["field_errors"]["detail"]
+
+    # A single 5-point leaf mismatches the 10-point LMS maximum.
+    services.create_question(assignment=assignment, title="Q", points=Decimal("5"))
+    resp = client.post(url)
+    assert resp.status_code == 400
+    assert "does not match" in resp.json()["field_errors"]["detail"]
+
+    # An unpointed leaf adds its own blocker alongside the mismatch.
+    services.create_question(assignment=assignment, title="NoPts")
+    resp = client.post(url)
+    assert resp.status_code == 400
+    detail = resp.json()["field_errors"]["detail"]
+    assert "no points" in detail
+    assert "does not match" in detail
+
+    # Completing the outline to exactly 10 points publishes.
+    services.update_question(
+        question=Question.objects.get(title="NoPts"),
+        points=Decimal("5"),
+        points_set=True,
+    )
+    resp = client.post(url)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["published_at"] is not None
+    assert body["published_by_email"] == instructor.email
+
+    # Re-publishing is allowed and refreshes the record.
+    assert client.post(url).status_code == 200
+
+
+def test_publish_rejects_zero_total(assignment: Assignment, instructor: User) -> None:
+    services.create_question(assignment=assignment, title="Zero", points=Decimal("0"))
+    with pytest.raises(exceptions.ValidationError) as exc:
+        services.publish_outline(assignment=assignment, actor=instructor)
+    assert "positive-point" in str(exc.value.detail)
+
+
+def test_published_outline_locks_mutations_until_unpublish(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    _valid_outline(assignment)
+    client.force_login(instructor)
+    base = _url(course, assignment)
+    assert client.post(_publish_url(course, assignment)).status_code == 200
+
+    node = Question.objects.get(title="Q1")
+    # Every outline mutation is rejected while published.
+    assert (
+        client.post(
+            f"{base}questions/",
+            data={"title": "Late", "points": "1"},
+            content_type="application/json",
+        ).status_code
+        == 409
+    )
+    assert (
+        client.patch(
+            f"{base}questions/{node.id}/",
+            data={"title": "Renamed"},
+            content_type="application/json",
+        ).status_code
+        == 409
+    )
+    assert client.delete(f"{base}questions/{node.id}/").status_code == 409
+
+    # Unpublish restores editing; the outline doc reports null publication.
+    resp = client.delete(_publish_url(course, assignment))
+    assert resp.status_code == 200
+    assert resp.json()["published_at"] is None
+    assert (
+        client.post(
+            f"{base}questions/",
+            data={"title": "Late", "points": "1"},
+            content_type="application/json",
+        ).status_code
+        == 201
+    )
+
+
+def test_publish_requires_instructor(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    ta: User,
+    outsider: User,
+    members: None,
+) -> None:
+    _valid_outline(assignment)
+    url = _publish_url(course, assignment)
+
+    client.force_login(ta)
+    assert client.post(url).status_code == 403
+    assert client.delete(url).status_code == 403
+
+    client.force_login(outsider)
+    assert client.post(url).status_code == 404
+    assert client.delete(url).status_code == 404
+
+    # Members can still read the (unpublished) outline state.
+    client.force_login(ta)
+    body = client.get(_url(course, assignment)).json()
+    assert body["published_at"] is None
+    assert body["published_by_email"] is None

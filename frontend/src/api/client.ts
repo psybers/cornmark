@@ -715,3 +715,21 @@ export function deleteOutlineQuestion(
     { method: "DELETE" },
   );
 }
+
+export function publishOutline(
+  courseId: string,
+  assignmentId: number,
+): Promise<Outline> {
+  return apiFetch<Outline>(`${outlineBase(courseId, assignmentId)}/publish/`, {
+    method: "POST",
+  });
+}
+
+export function unpublishOutline(
+  courseId: string,
+  assignmentId: number,
+): Promise<Outline> {
+  return apiFetch<Outline>(`${outlineBase(courseId, assignmentId)}/publish/`, {
+    method: "DELETE",
+  });
+}

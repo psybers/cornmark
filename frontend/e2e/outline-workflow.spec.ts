@@ -173,6 +173,16 @@ test.describe("outline editor workflow", () => {
     await page.getByRole("button", { name: "Save" }).click();
     await expect(banner(page)).toContainText("does not match");
     await expect(banner(page)).toContainText("90");
+
+    // Phase 4 gate: a mismatched outline cannot be published — the
+    // server rejects and the alert surfaces the reason.
+    await page
+      .getByRole("button", { name: "Publish grading setup" })
+      .click();
+    await expect(page.locator('[role="alert"]')).toContainText(
+      /Cannot publish|does not match/i,
+    );
+
     // Restore the matching total.
     await controls(page, "Question 2")
       .getByRole("button", { name: "Edit" })
@@ -180,6 +190,23 @@ test.describe("outline editor workflow", () => {
     await page.getByLabel("Points for Question 2").fill("60");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(banner(page)).toContainText("Outline complete");
+
+    // Publishing a valid outline locks the draft until unpublish.
+    await page
+      .getByRole("button", { name: "Publish grading setup" })
+      .click();
+    await expect(page.getByText(/Grading setup published/)).toBeVisible();
+    await expect(page.getByText(/unpublish to edit/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "+ Add question" }),
+    ).toHaveCount(0);
+    await page
+      .getByRole("button", { name: "Unpublish grading setup" })
+      .click();
+    await expect(
+      controls(page, "Section A").getByRole("button", { name: "Edit" }),
+    ).toBeVisible();
 
     // Leaf deletion with inline preview.
     await page.getByRole("button", { name: "+ Add question" }).click();
