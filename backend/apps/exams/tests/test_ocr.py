@@ -595,9 +595,15 @@ def test_approximate_never_overrides_exact_ambiguous(
 
 
 def test_id_similarity_maps_confusable_letters() -> None:
-    # "0GG53594" is how the engine read 04653594 on a real scan (G→6).
+    # "0GG53594" is how the engine read 04653594 on a real scan.
+    # The case-sensitive map must survive normalize_id's casefold:
+    # G→6 (not g→9), so the read scores closer to the true ID than to
+    # the g→9 misreading.
     assert ocr._digits("0GG53594") == "06653594"
-    assert ocr.id_similarity(["0GG53594"], ["04653594"]) > 0.7
+    assert ocr.id_similarity(["0GG53594"], ["04653594"]) > 0.8
+    assert ocr.id_similarity(["0GG53594"], ["04653594"]) > ocr.id_similarity(
+        ["0GG53594"], ["09953594"]
+    )
 
 
 def test_id_similarity_preserves_leading_zero_distinction() -> None:
