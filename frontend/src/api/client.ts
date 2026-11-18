@@ -447,7 +447,7 @@ export function packetPageImageUrl(
 
 export type ExamSuggestion = {
   status?: "suggested" | "ambiguous" | "unresolved" | string;
-  basis?: "id" | "name" | null;
+  basis?: "id" | "name" | "approximate" | null;
   enrollment_id?: number | null;
   reasons?: string[];
   template_revision?: number | null;

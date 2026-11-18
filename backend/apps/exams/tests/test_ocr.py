@@ -503,3 +503,89 @@ def test_real_rapidocr_recognizes_printed_text() -> None:
     text = results[0]["text"]
     assert "0012345" in ocr.normalize_id(text)
     assert results[0]["confidence"] is not None
+
+
+@pytest.mark.django_db
+def test_approximate_id_and_name_typo_suggests(
+    packets: list[ExamPacket],
+    student_a: Student,
+    student_b: Student,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One-digit ID misread + name typo → approximate suggestion."""
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alicia A", "00128"])  # Alice A is 00123
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggestion["basis"] == "approximate"
+    assert packet.suggested_enrollment_id == _enrollment(student_a, course).pk
+    assert "approximate" in packet.suggestion["reasons"][0].lower()
+
+
+@pytest.mark.django_db
+def test_approximate_requires_clear_margin(
+    packets: list[ExamPacket],
+    student_a: Student,
+    connection: LmsConnection,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two roster students similarly close → stays unresolved."""
+    Student.objects.create(
+        connection=connection,
+        provider_user_id="u-a2",
+        name="Alice B",
+        sis_user_id="00124",
+    )
+    Enrollment.objects.create(course=course, student=Student.objects.get(provider_user_id="u-a2"))
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alicia A", "00129"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "unresolved"
+    assert packet.suggested_enrollment_id is None
+
+
+@pytest.mark.django_db
+def test_approximate_name_only_when_id_unreadable(
+    packets: list[ExamPacket],
+    student_a: Student,
+    student_b: Student,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No usable ID digits → name similarity alone can suggest."""
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alica A", ""])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggestion["basis"] == "approximate"
+    assert packet.suggested_enrollment_id == _enrollment(student_a, course).pk
+
+
+@pytest.mark.django_db
+def test_approximate_never_overrides_exact_ambiguous(
+    packets: list[ExamPacket],
+    student_a: Student,
+    student_b: Student,
+    connection: LmsConnection,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exact duplicate-ID ambiguity is not fuzzy-resolved."""
+    Student.objects.create(
+        connection=connection,
+        provider_user_id="u-c",
+        name="Alice A Clone",
+        sis_user_id="00123",
+    )
+    Enrollment.objects.create(course=course, student=Student.objects.get(provider_user_id="u-c"))
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alicia A", "00123"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "ambiguous"
+    assert packet.suggested_enrollment_id is None

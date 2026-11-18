@@ -20,6 +20,8 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
@@ -162,3 +164,101 @@ def confidence_usable(confidence: float | None) -> bool:
     treated as usable — absence of a score is not low confidence.
     """
     return confidence is None or confidence >= OCR_CONFIDENCE_FLOOR
+
+
+# --- Approximate roster matching ------------------------------------------
+#
+# Exact normalized ID/name matches are decided in
+# ``apps.exams.matching.compute_packet_suggestion``; these helpers score
+# *approximate* similarity for packets with no exact evidence. Scores
+# are ranking signals for an instructor-facing suggestion only — they
+# never confirm a packet (PLAN.md §3, ADR 0019/0023).
+
+# A candidate must reach this combined score and beat the runner-up by
+# APPROX_MARGIN_MIN to be suggested. Calibrated on the 72-page real-scan
+# evaluation (docs/PROGRESS.md P03-05); revisit with more fixture sets.
+APPROX_SCORE_MIN = 0.72
+APPROX_MARGIN_MIN = 0.12
+_ID_WEIGHT = 0.6
+_NAME_WEIGHT = 0.4
+
+
+def _ratio(a: str, b: str) -> float:
+    return SequenceMatcher(None, a, b).ratio() if a and b else 0.0
+
+
+def _digits(text: str) -> str:
+    return "".join(ch for ch in text if ch.isdigit())
+
+
+def _token_f1(a: str, b: str) -> float:
+    """Token-overlap F1 — robust to word-order and partial reads."""
+    ta, tb = a.split(), b.split()
+    if not ta or not tb:
+        return 0.0
+    inter = sum((Counter(ta) & Counter(tb)).values())
+    if not inter:
+        return 0.0
+    precision = inter / len(ta)
+    recall = inter / len(tb)
+    return 2 * precision * recall / (precision + recall)
+
+
+def id_similarity(ocr_texts: list[str], roster_ids: list[str]) -> float:
+    """Best similarity between OCR ID-region text and roster IDs.
+
+    Compares the full normalized form (case-folded, whitespace-free —
+    leading zeros preserved) and, as a secondary signal, the digit-only
+    form so letter contamination (e.g. a stray "NUID" prefix) does not
+    dominate. Returns 0.0 when either side is empty.
+    """
+    best = 0.0
+    for ocr_text in ocr_texts:
+        on = normalize_id(ocr_text)
+        od = _digits(on)
+        for roster_id in roster_ids:
+            rn = normalize_id(roster_id or "")
+            rd = _digits(rn)
+            if not on or not rn:
+                continue
+            sim = _ratio(on, rn)
+            if od and rd:
+                sim = max(sim, _ratio(od, rd))
+            best = max(best, sim)
+    return best
+
+
+def name_similarity(ocr_texts: list[str], roster_names: list[str]) -> float:
+    """Best similarity between OCR name text and roster names.
+
+    Uses the better of full-string ratio and token F1 so reordered or
+    partially recognized names still score.
+    """
+    best = 0.0
+    for ocr_text in ocr_texts:
+        on = normalize_name(ocr_text)
+        for roster_name in roster_names:
+            rn = normalize_name(roster_name or "")
+            if not on or not rn:
+                continue
+            best = max(best, _ratio(on, rn), _token_f1(on, rn))
+    return best
+
+
+def approximate_score(
+    *,
+    id_texts: list[str],
+    name_texts: list[str],
+    roster_ids: list[str],
+    roster_name: str,
+) -> tuple[float, float, float]:
+    """Combined (score, id_sim, name_sim) for one roster enrollment.
+
+    ID evidence weighs more than name evidence when both exist; a
+    single evidence kind stands alone.
+    """
+    id_sim = id_similarity(id_texts, roster_ids) if id_texts else 0.0
+    name_sim = name_similarity(name_texts, [roster_name]) if name_texts else 0.0
+    if id_texts and name_texts:
+        return _ID_WEIGHT * id_sim + _NAME_WEIGHT * name_sim, id_sim, name_sim
+    return max(id_sim, name_sim), id_sim, name_sim
