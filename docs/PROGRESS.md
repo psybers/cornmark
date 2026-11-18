@@ -304,7 +304,7 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 - `manage.py spectacular --file ../contracts/openapi.json --validate` + `pnpm api:types` — contracts regenerated; drift check post-commit.
 - Backend: `ruff check`, `ruff format`, `mypy` (107 files), `manage.py check`, `makemigrations --check` (no model changes — no migration).
 - Frontend: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`.
-- Full backend suite with real RabbitMQ/worker (`GRADELY_BROKER_CONTAINER`): see PR checks.
+- `GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` (full suite, real RabbitMQ + worker) — 385 passed, 0 skipped in 150.81s (run 2026-11-17, macOS).
 - Limitations: verification completeness is exposed for Phase-3 review flow; review-approval/export eligibility enforcement is P06-04+ scope per the Phase-3↔6 dependency. Post-grading identity-correction integration evidence remains a later-phase item.
 - Blockers: none. Next task: P03-GATE or the next open issue per PLAN.md §6.
 
