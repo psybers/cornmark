@@ -60,6 +60,7 @@ export function VerifyMatchesPage() {
   const [verification, setVerification] = useState<ExamVerification | null>(
     null,
   );
+  const [verificationError, setVerificationError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -85,9 +86,13 @@ export function VerifyMatchesPage() {
           q: q || undefined,
           page,
         }),
-        getExamVerification(courseId, aid).catch(() => null),
+        getExamVerification(courseId, aid).then(
+          (v) => ({ ok: true as const, v }),
+          () => ({ ok: false as const, v: null }),
+        ),
       ]);
-      setVerification(ver);
+      setVerification(ver.ok ? ver.v : null);
+      setVerificationError(!ver.ok);
       setPackets(res.results);
       setCount(res.count);
       setHasNext(res.next !== null);
@@ -204,6 +209,12 @@ export function VerifyMatchesPage() {
             verification automatically.
           </p>
         )
+      ) : null}
+      {verificationError ? (
+        <p className="rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+          Verification status unavailable — the rollup request failed.
+          Packet list below may be current; reload to retry.
+        </p>
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
