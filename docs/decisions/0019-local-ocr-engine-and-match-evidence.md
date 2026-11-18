@@ -75,11 +75,11 @@ committed; aggregate results only.
 
 | Engine | Exact 8-digit ID | Mean digit accuracy | Mean latency/scan (2 crops) |
 |---|---|---|---|
-| RapidOCR PP-OCRv4 | **25/72 (35%)** | **0.815** | ~0.28 s (max 0.42 s) |
-| Tesseract 5.5.4, PSM 6 | 0/72 | 0.236 | ~0.08 s |
+| RapidOCR PP-OCRv4 | **26/72 (36%)** | **0.826** | ~0.26 s (max 0.39 s) |
+| Tesseract 5.5.4, PSM 6 | 2/72 | 0.375 | ~0.08 s |
 
 Name region: OCR produced text on all 72 scans; mean character
-accuracy vs roster names 0.650. Cursive handwriting is weakly
+accuracy vs roster names 0.655. Cursive handwriting is weakly
 recognized (often fragments/surnames only) and paper names differ
 from roster names, so name evidence remains supporting-only per the
 matching rules.
