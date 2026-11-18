@@ -595,8 +595,8 @@ def test_approximate_never_overrides_exact_ambiguous(
 
 
 def test_id_similarity_maps_confusable_letters() -> None:
-    # "0GG53594" is how the engine read 04653594 on a real scan.
-    assert ocr._digits("0GG53594") == "09953594"
+    # "0GG53594" is how the engine read 04653594 on a real scan (G→6).
+    assert ocr._digits("0GG53594") == "06653594"
     assert ocr.id_similarity(["0GG53594"], ["04653594"]) > 0.7
 
 

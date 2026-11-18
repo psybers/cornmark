@@ -188,28 +188,39 @@ def _ratio(a: str, b: str) -> float:
 
 
 # Letters OCR commonly substitutes for digits on handwritten IDs
-# (observed on real scans: 9→g, 1→l, 0→o, 5→s, 2→z, 7→t, 6→b).
-# Applied only to the digit-comparison variant in ``id_similarity`` —
-# the full normalized form is still compared verbatim first.
+# (observed on real scans: 9→g, 1→l, 0→o/Q, 5→s, 2→z, 7→t, 6→b/G, 8→B).
+# Case matters: lowercase ``g`` reads as 9 while capital ``G`` reads
+# as 6, so the map is case-sensitive (no casefold here). Applied only
+# to the digit-comparison variant in ``id_similarity`` — the full
+# normalized form is still compared verbatim first.
 _DIGIT_CONFUSABLES = str.maketrans(
     {
         "o": "0",
+        "O": "0",
         "l": "1",
+        "L": "1",
         "i": "1",
+        "I": "1",
         "|": "1",
         "g": "9",
+        "G": "6",
         "q": "9",
+        "Q": "0",
         "s": "5",
+        "S": "5",
         "b": "6",
+        "B": "8",
         "z": "2",
+        "Z": "2",
         "t": "7",
+        "T": "7",
     }
 )
 
 
 def _digits(text: str) -> str:
     """Digit-only form with confusable letters mapped to digits."""
-    return "".join(ch for ch in text.casefold().translate(_DIGIT_CONFUSABLES) if ch.isdigit())
+    return "".join(ch for ch in text.translate(_DIGIT_CONFUSABLES) if ch.isdigit())
 
 
 def _token_f1(a: str, b: str) -> float:
