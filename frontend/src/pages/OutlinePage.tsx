@@ -87,7 +87,7 @@ type RowHandlers = {
   onIndent: (q: OutlineQuestion) => void;
   onOutdent: (q: OutlineQuestion) => void;
   onAddChild: (q: OutlineQuestion) => void;
-  onSave: (q: OutlineQuestion, patch: { title?: string; points?: string | null }) => void;
+  onSave: (q: OutlineQuestion, patch: { title?: string; points?: string | null }) => Promise<boolean>;
   onRequestDelete: (q: OutlineQuestion) => void;
   onConfirmDelete: (q: OutlineQuestion) => void;
   onCancelDelete: () => void;
@@ -132,15 +132,16 @@ function QuestionRow({
     setEditing(true);
   };
 
-  const commit = () => {
+  const commit = async () => {
     const patch: { title?: string; points?: string | null } = {};
     if (title.trim() !== q.title) patch.title = title.trim();
     if (isLeaf) {
       const next = points.trim() === "" ? null : points.trim();
       if (next !== q.points) patch.points = next;
     }
-    if (Object.keys(patch).length > 0) handlers.onSave(q, patch);
-    setEditing(false);
+    if (Object.keys(patch).length === 0 || (await handlers.onSave(q, patch))) {
+      setEditing(false);
+    }
   };
 
   return (
@@ -180,7 +181,7 @@ function QuestionRow({
             ) : null}
             <button
               type="button"
-              onClick={commit}
+              onClick={() => void commit()}
               disabled={busy || !title.trim()}
               className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
             >
@@ -428,8 +429,10 @@ export function OutlinePage() {
     setActionError(null);
     try {
       setOutline(await fn());
+      return true;
     } catch (e) {
       setActionError(errorMessage(e, "The change was rejected."));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -520,9 +523,7 @@ export function OutlinePage() {
         createOutlineQuestion(courseId!, aid, { title: "New question", parent_id: q.id }),
       );
     },
-    onSave: (q, patch) => {
-      void run(() => updateOutlineQuestion(courseId!, aid, q.id, patch));
-    },
+    onSave: (q, patch) => run(() => updateOutlineQuestion(courseId!, aid, q.id, patch)),
     onRequestDelete: (q) => setConfirmingDelete(q.id),
     onConfirmDelete: (q) => {
       setConfirmingDelete(null);
