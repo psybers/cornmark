@@ -455,6 +455,7 @@ export type ExamSuggestion = {
   engine_version?: string;
   reads?: number;
   low_confidence_reads?: number;
+  stale_reads?: number;
   computed_at?: string;
 };
 
@@ -469,6 +470,8 @@ export type ExamPacketMatch = {
   suggested_enrollment_id: number | null;
   suggested_student_name: string | null;
   suggestion: ExamSuggestion;
+  suggestion_stale: boolean;
+  match_history: MatchHistoryEntry[];
   confirmed_at: string | null;
   excluded_reason: string;
   match_version: number;
@@ -518,6 +521,33 @@ export type BulkMatchResponse = {
   applied: number;
   failed: number;
 };
+
+export type MatchHistoryEntry = {
+  action: string;
+  by: number | null;
+  at: string;
+  enrollment_id?: number | null;
+  previous?: { status?: string; enrollment_id?: number | null };
+  reason?: string;
+  [key: string]: unknown;
+};
+
+export type ExamVerification = {
+  total: number;
+  candidate: number;
+  confirmed: number;
+  excluded: number;
+  complete: boolean;
+};
+
+export function getExamVerification(
+  courseId: string,
+  assignmentId: number,
+): Promise<ExamVerification> {
+  return apiFetch<ExamVerification>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-verification/`,
+  );
+}
 
 function packetsBase(courseId: string, assignmentId: number): string {
   return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-packets`;

@@ -3169,6 +3169,100 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-verification/": {
+            "get": {
+                "operationId": "courses_assignments_exam_verification_retrieve",
+                "description": "GET the assignment's match-verification rollup.\n\nDerived state (P03-06): ``complete`` is true only when no candidate\npackets remain — every packet is confirmed or explicitly excluded.\nUploading a new batch adds candidates and reopens verification\nautomatically; confirmed packets are unaffected.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExamVerification"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/jobs/": {
             "get": {
                 "operationId": "courses_jobs_list",
@@ -5541,6 +5635,13 @@
                     "suggestion": {
                         "readOnly": true
                     },
+                    "suggestion_stale": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "match_history": {
+                        "readOnly": true
+                    },
                     "confirmed_at": {
                         "type": "string",
                         "format": "date-time",
@@ -5568,6 +5669,7 @@
                     "enrollment_id",
                     "excluded_reason",
                     "id",
+                    "match_history",
                     "match_version",
                     "packet_index",
                     "page_map",
@@ -5575,7 +5677,8 @@
                     "student_name",
                     "suggested_enrollment_id",
                     "suggested_student_name",
-                    "suggestion"
+                    "suggestion",
+                    "suggestion_stale"
                 ]
             },
             "ExamTemplate": {
@@ -5614,6 +5717,33 @@
                     "current_revision",
                     "id",
                     "updated_at"
+                ]
+            },
+            "ExamVerification": {
+                "type": "object",
+                "properties": {
+                    "total": {
+                        "type": "integer"
+                    },
+                    "candidate": {
+                        "type": "integer"
+                    },
+                    "confirmed": {
+                        "type": "integer"
+                    },
+                    "excluded": {
+                        "type": "integer"
+                    },
+                    "complete": {
+                        "type": "boolean"
+                    }
+                },
+                "required": [
+                    "candidate",
+                    "complete",
+                    "confirmed",
+                    "excluded",
+                    "total"
                 ]
             },
             "Health": {
