@@ -188,7 +188,7 @@ def _ratio(a: str, b: str) -> float:
 
 
 # Letters OCR commonly substitutes for digits on handwritten IDs
-# (observed on real scans: 9→g, 1→l, 0→o/Q, 5→s, 2→z, 7→t, 6→b/G, 8→B).
+# (observed on real scans: 9→g, 1→l, 0→o/Q, 5→s, 2→z, 7→t, 6→b/G, 8→B, 1→/).
 # Case matters: lowercase ``g`` reads as 9 while capital ``G`` reads
 # as 6, so the map is case-sensitive (no casefold here). Applied only
 # to the digit-comparison variant in ``id_similarity`` — the full
@@ -202,6 +202,7 @@ _DIGIT_CONFUSABLES = str.maketrans(
         "i": "1",
         "I": "1",
         "|": "1",
+        "/": "1",
         "g": "9",
         "G": "6",
         "q": "9",
