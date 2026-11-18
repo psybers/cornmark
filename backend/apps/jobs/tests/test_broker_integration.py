@@ -34,7 +34,9 @@ from django.db import connections, transaction
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.courses.models import Course
+from apps.courses.models import Course, CourseMember
+from apps.exams import services as exam_services
+from apps.exams.models import ExamPacket, IdentityRead, PacketStatus
 from apps.jobs import services
 from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import TERMINAL_ITEM_STATUSES, run_job, sweep_dispatch
@@ -48,6 +50,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.lms.pdf_fixtures import PdfPage, build_pdf
 from apps.storage import default_store
 
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
@@ -86,8 +89,12 @@ class _Worker:
         self._log = log_path.open("ab")
         self.proc: subprocess.Popen[bytes] | None = None
         self._log_offset = 0
+        self._queues = "sync,celery"
+        self._nodename: str | None = None
 
-    def start(self) -> None:
+    def start(self, queues: str = "sync,celery", nodename: str | None = None) -> None:
+        self._queues = queues
+        self._nodename = nodename
         celery = Path(sys.executable).with_name("celery")
         if celery.exists():
             cmd = [str(celery)]
@@ -107,7 +114,8 @@ class _Worker:
                 "--pool=solo",
                 "--loglevel=INFO",
                 "-Q",
-                "sync,celery",
+                self._queues,
+                *(["-n", nodename] if nodename else []),
             ],
             cwd=BACKEND_ROOT,
             env=self._env,
@@ -142,7 +150,7 @@ class _Worker:
         self.proc.wait(timeout=10)
 
     def restart(self) -> None:
-        self.start()
+        self.start(self._queues, self._nodename)
 
     def stop(self) -> None:
         if self.proc is not None and self.proc.poll() is None:
@@ -158,11 +166,19 @@ class _Worker:
 class _Broker:
     """Shared fixture state: worker process plus fault/log/root paths."""
 
-    def __init__(self, worker: _Worker, faults: Path, calls_log: Path, private_root: Path) -> None:
+    def __init__(
+        self,
+        worker: _Worker,
+        faults: Path,
+        calls_log: Path,
+        private_root: Path,
+        env: dict[str, str],
+    ) -> None:
         self.worker = worker
         self.faults = faults
         self.calls_log = calls_log
         self.private_root = private_root
+        self.env = env
 
     def write_faults(self, payload: dict[str, Any]) -> None:
         self.faults.write_text(json.dumps(payload), encoding="utf-8")
@@ -220,7 +236,7 @@ def broker(tmp_path_factory: pytest.TempPathFactory, django_db_setup: None) -> A
 
     celery_app.conf.task_always_eager = False
     worker.start()
-    broker_state = _Broker(worker, faults, calls_log, private_root)
+    broker_state = _Broker(worker, faults, calls_log, private_root, env)
     try:
         yield broker_state
     finally:
@@ -611,3 +627,125 @@ class TestFakeProviderThroughWorker:
         assert first.status == SubmissionFile.Status.IMPORTED
         assert second.status == SubmissionFile.Status.PENDING
         assert "get_file fake-course-bio101 file-work-b" not in broker.calls()
+
+
+# --- exam jobs through the real heavy worker ---------------------------------
+
+
+_EXAM_NAME_REGION = {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}
+_EXAM_ID_REGION = {"kind": "id", "page": 0, "rect": [0.1, 0.2, 0.5, 0.06]}
+
+
+def _exam_fixture(broker: _Broker) -> tuple[Any, Any, Any, list[ExamPacket]]:
+    """Template + one split batch of candidate packets, built in-process.
+
+    Splitting is invoked directly (no job dispatch) so the only work the
+    real workers see is the OCR job under test.
+    """
+    from apps.lms.fixtures import EXAM_PDF_3PAGE
+
+    owner = User.objects.create_user(
+        email=f"exam-owner-{uuid.uuid4().hex[:8]}@example.com", password="pw"
+    )
+    instructor = User.objects.create_user(
+        email=f"exam-inst-{uuid.uuid4().hex[:8]}@example.com", password="pw"
+    )
+    connection = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://fake.example.com",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    course = Course.objects.create(
+        name="Gate Bio",
+        lms_connection=connection,
+        external_course_id="cg1",
+        last_roster_sync_at=timezone.now(),
+    )
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-exam-1",
+        name="Exam 1",
+        points_possible=Decimal("10"),
+    )
+    template = exam_services.create_template(
+        assignment=assignment, actor=instructor, pdf_bytes=EXAM_PDF_3PAGE
+    )
+    exam_services.create_revision(
+        template=template,
+        actor=instructor,
+        regions=[_EXAM_NAME_REGION, _EXAM_ID_REGION],
+    )
+    scan = build_pdf([PdfPage(f"scan p{i}", (f"scan page {i}",)) for i in range(12)])
+    batch, _ = exam_services.create_scan_batch(template=template, actor=instructor, pdf_bytes=scan)
+    # Split in-process via a manually-created (undispatched) job row.
+    split_job = Job.objects.create(
+        course=course,
+        kind=exam_services.KIND_BATCH_SPLIT,
+        dedup_key=f"exams.batch_split:course:{course.pk}",
+        total_items=1,
+        dispatch_pending=False,
+    )
+    split_item = JobItem.objects.create(job=split_job, key=str(batch.pk), position=0)
+    exam_services.split_scan_batch(split_item, split_job)
+    packets = list(ExamPacket.objects.filter(batch=batch).order_by("packet_index"))
+    assert len(packets) == 4
+    return course, assignment, instructor, packets
+
+
+class TestExamJobRecovery:
+    def test_exam_ocr_job_recovers_after_heavy_worker_kill(
+        self, broker: _Broker, settings: Any
+    ) -> None:
+        """SIGKILL the heavy worker mid-OCR: the unacked delivery is
+        requeued, the stale claim is reclaimed after lease backdate, and
+        the redelivered job finishes every packet exactly once."""
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        _unused, assignment, instructor, packets = _exam_fixture(broker)
+
+        job, created = exam_services.enqueue_ocr(assignment, actor=instructor)
+        assert created
+
+        heavy = _Worker(broker.env, broker.faults.parent / "heavy-worker.log")
+        heavy.start("heavy", nodename="heavy@%h")
+        try:
+            # Wait until the worker has produced evidence for at least
+            # one packet — proof it is inside the job, not merely queued.
+            _wait_for(lambda: IdentityRead.objects.exists(), timeout=300)
+            assert Job.objects.get(pk=job.pk).status == Job.Status.RUNNING
+            heavy.kill()
+
+            # Simulate lease expiry for the abandoned claim, then let the
+            # restarted worker reclaim it. Recovery must come from the
+            # broker redelivering the unacked message — the sweeper is
+            # deliberately not invoked.
+            JobItem.objects.filter(job=job).update(
+                claimed_at=timezone.now() - timedelta(minutes=20),
+                updated_at=timezone.now() - timedelta(minutes=20),
+            )
+            heavy.restart()
+            done = _wait_job(job.pk, timeout=600)
+            assert done.status == Job.Status.SUCCEEDED
+        finally:
+            heavy.stop()
+
+        # The in-flight item was reclaimed and re-executed after worker
+        # loss; finished items kept their single attempt.
+        attempts = list(JobItem.objects.filter(job=done).values_list("attempts", flat=True))
+        assert max(attempts) >= 2
+        # Wholesale per-run replacement means redelivery cannot
+        # duplicate reads: exactly the region crops per packet.
+        for packet in packets:
+            packet.refresh_from_db()
+            assert packet.status == PacketStatus.CANDIDATE
+            assert packet.identity_reads.count() == 2
+            assert packet.suggestion.get("status") in (
+                "suggested",
+                "ambiguous",
+                "unresolved",
+            )
+        # Nothing was confirmed — suggestions never bypass verification.
+        assert not Submission.objects.filter(assignment=assignment).exists()
+        # With the job terminal, the sweeper has nothing left to publish.
+        assert sweep_dispatch() == 0
