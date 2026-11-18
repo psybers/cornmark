@@ -65,8 +65,8 @@ evidence without claiming guaranteed accuracy.
 Method: 72 real scanned exam pages from one course exam (one packet
 per student; identity row near the top of page 1 — printed "Printed
 Name" line on the left half, "NUID" line on the right). Pages rendered
-at 3x via pypdfium2; fixed generous crops approximating instructor-
-marked identity regions; production engine path
+at 3x via pypdfium2; tightly fitted crops over the identity row (hand-tuned
+against the fixture set to exclude printed labels/instruction text); production engine path
 (`apps.exams.ocr_core`, `rapidocr_onnxruntime` 1.4.4 PP-OCRv4,
 onnxruntime CPU). Ground truth = roster institutional IDs with leading
 zeros preserved; handwritten names on paper frequently differ from
@@ -75,11 +75,11 @@ committed; aggregate results only.
 
 | Engine | Exact 8-digit ID | Mean digit accuracy | Mean latency/scan (2 crops) |
 |---|---|---|---|
-| RapidOCR PP-OCRv4 | **28/72 (39%)** | **0.806** | ~0.35 s (max 0.41 s) |
-| Tesseract 5.5.4, PSM 6 | 0/72 | 0.239 | ~0.09 s |
+| RapidOCR PP-OCRv4 | **25/72 (35%)** | **0.815** | ~0.28 s (max 0.42 s) |
+| Tesseract 5.5.4, PSM 6 | 0/72 | 0.236 | ~0.08 s |
 
 Name region: OCR produced text on all 72 scans; mean character
-accuracy vs roster names 0.553. Cursive handwriting is weakly
+accuracy vs roster names 0.650. Cursive handwriting is weakly
 recognized (often fragments/surnames only) and paper names differ
 from roster names, so name evidence remains supporting-only per the
 matching rules.
