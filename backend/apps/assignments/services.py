@@ -561,15 +561,15 @@ def configuration_snapshot(assignment: Assignment) -> dict[str, Any]:
 
 
 def _grading_started(assignment: Assignment) -> bool:
-    """Whether any grading result exists for the assignment.
+    """Whether grading has begun for the assignment.
 
-    P06-02 replaces this with the real check; until the grading app
-    lands there is nothing to find. Every configuration mutation —
-    including unpublish and the P06 first grading save — takes the same
-    ``_lock_assignment`` row lock, which is what serializes config
-    changes against the first save (ARCHITECTURE.md, ADR 0029).
+    P06-02 sets ``assignment.grading_started_at`` atomically with the
+    first saved grading result, inside the same ``_lock_assignment``
+    row lock every configuration mutation takes — so the flag cannot
+    race a config change (ARCHITECTURE.md, ADR 0029). Callers must
+    refresh the instance after locking before trusting this.
     """
-    return False
+    return assignment.grading_started_at is not None
 
 
 def publish_outline(*, assignment: Assignment, actor: User) -> OutlinePublication:
@@ -581,9 +581,14 @@ def publish_outline(*, assignment: Assignment, actor: User) -> OutlinePublicatio
     publish appends a ``ConfigurationRevision`` snapshot (never updated
     or deleted) and points the publication at it, so saved grading
     work keeps its meaning across later draft edits and republishes.
+    Once grading has begun both publish and unpublish are refused —
+    the published configuration is locked (PLAN.md §3).
     """
     with transaction.atomic():
         _lock_assignment(assignment)
+        assignment.refresh_from_db()
+        if _grading_started(assignment):
+            raise ConflictError("Grading has begun; the published configuration is locked.")
         _flat, summary = outline_document(assignment)
         problems = summary["publish_blockers"]
         if problems:
@@ -625,6 +630,7 @@ def unpublish_outline(*, assignment: Assignment) -> None:
     """
     with transaction.atomic():
         _lock_assignment(assignment)
+        assignment.refresh_from_db()
         if _grading_started(assignment):
             raise ConflictError("Cannot unpublish grading setup after grading has begun.")
         OutlinePublication.objects.filter(assignment=assignment).delete()

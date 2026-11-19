@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
@@ -12,6 +13,7 @@ from apps.assignments import services
 from apps.assignments.models import ConfigurationRevision, Question, RubricEntry
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment
+from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/assignments/{assignment}/outline"
 
@@ -643,3 +645,32 @@ def test_outline_doc_reports_readiness_and_blockers(
     client.post(_publish_url(course, assignment))
     body = client.get(_url(course, assignment)).json()
     assert body["revision"] == 1
+
+
+def test_grading_started_locks_publish_and_unpublish(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """PLAN.md: unpublish/edit only before grading begins. P06-02 sets
+    ``grading_started_at`` with the first saved result; once set, both
+    publish and unpublish are refused (ADR 0029)."""
+    _valid_outline(assignment)
+    client.force_login(instructor)
+    url = _publish_url(course, assignment)
+    assert client.post(url).status_code == 200
+
+    # Simulate the P06-02 first-save marker.
+    Assignment.objects.filter(pk=assignment.pk).update(grading_started_at=timezone.now())
+
+    # Unpublish → 409; republish → 409; publication stays active.
+    assert client.delete(url).status_code == 409
+    assert client.post(url).status_code == 409
+    body = client.get(_url(course, assignment)).json()
+    assert body["published_at"] is not None
+    assert body["revision"] == 1
+
+    # Service layer agrees.
+    assignment.refresh_from_db()
+    with pytest.raises(ConflictError):
+        services.unpublish_outline(assignment=assignment)
+    with pytest.raises(ConflictError):
+        services.publish_outline(assignment=assignment, actor=instructor)
