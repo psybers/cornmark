@@ -550,3 +550,26 @@ Integration/verification pass over the merged Phase 5 tree (P05-01 #32, P05-02 #
 
 - Phase 5 gate: **passed via #35** — all PLAN.md §6 criteria have recorded evidence (see gate-run mapping above).
 - Next task: Phase 6 per PLAN.md §6 — P06-01+ (#36+): transactional grading engine. P06-02 obligation carried from ADR 0029: the first grading-result save must set `Assignment.grading_started_at` atomically under `_lock_assignment` so the publication lock engages.
+
+## Phase 6 — Transactional grading engine
+
+### Implemented — P06-01 (#36) leaf score computation and result states (branch `p06-01-scoring`, ADR 0030)
+
+- **App** — new `apps.grading` (INSTALLED_APPS + API routes mounted at `/api/v1/`).
+- **Models** — `GradingResult` (unique `(version, question)`; `status` draft/graded, `manual_score`, signed `adjustment`, `comment`, authoritative `score` Decimal(8,2), `revision` counter for P06-02 CAS, `first_grader`/`last_grader`, `graded_at`, timestamps; `selected_items` M2M through `GradingResultItem`), `GradingResultItem` (result↔rubric-entry links, unique pair), `GradingResultEntry` (append-only audit: actor, revision, before/after JSON snapshots, timestamp; read-only admin). Migration `0001`. Writes/CAS/audit appends are P06-02 scope — models fix the storage shape now.
+- **Services** — `compute_score(question, *, selected_item_ids, manual_score, adjustment)` implements invariant 6: additive base 0 / deductive base leaf-max / manual base-or-override, plus selected signed item values plus adjustment, `ROUND_HALF_UP` to two decimals, clamped to `[0, leaf max]` unless `allow_negative`/`allow_over_max` relax a bound. Inputs are validated as finite decimals with at most two decimal places (rejected, never silently rounded); floats/bools rejected. Rejects non-leaf and unpointed leaves, unknown/foreign/group selections, sign-inconsistent stored rows, manual score on rubric modes, item selection on manual mode, and manual mode without a base or score. `manual_score` is an optional per-result override of `manual_base` under the same bounds policies (ADR 0030).
+- **API** — `POST /api/v1/courses/{cid}/assignments/{aid}/grading/score-preview/` `{question_id, selected_item_ids?, manual_score?, adjustment?}` → `{score, max_points, scoring_mode}` with decimal-string values; member read (TA allowed — TAs grade), non-member 404, unauthenticated 401, invalid input 400. Non-persisting preview only; no `score` field is accepted. OpenAPI + `schema.d.ts` regenerated; typed `previewScore` client added.
+- **ADR [0030](decisions/0030-leaf-score-computation.md)** records the P06-01/P06-02 boundary (models + scoring + preview now; transactional saves in #37) and the manual-score-over-base semantics.
+- **Scope boundary:** expected-revision CAS saves, atomic audit writes, `grading_started_at` first-save lock (P06-02/#37), eligibility/progress/replacement attempts (P06-03/#38), identity correction (P06-04/#39), and all grading UI (Phase 7) remain deferred.
+
+### Verified commands — P06-01 (run 2026-11-19, macOS)
+
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/grading -x -q` → **35 passed** (TESTING.md scoring table: additive/deductive empty selections, deductive penalties + adjustment = 7.50, additive over-max clamp + policy override, manual zero/override/bounds, >2dp and malformed input rejection, half-up rounding, item ownership/kind/sign checks, non-leaf/unpointed rejection, graded-zero-vs-draft states, unique constraint, API authz matrix).
+- `uv run ruff check`/`format`, `DJANGO_DEBUG=1 uv run mypy apps/grading` (9 files), `manage.py check`, `makemigrations --check --dry-run` → clean.
+- `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**50 passed**) / `pnpm build` → clean; OpenAPI + `schema.d.ts` regenerated (`pnpm api:types`).
+- Full backend suite: `DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` → **501 passed, 0 skipped** in 183.96s (real PostgreSQL + RabbitMQ + worker subprocesses).
+- Not run: live Playwright/browser evidence — no grading UI exists until Phase 7; the preview endpoint is covered by API tests. Drift check passes post-commit (script diffs committed artifacts).
+
+### Not yet done / next
+
+- P06-02 (#37): transactional result saves — expected_revision CAS, atomic input/score/audit writes, concurrent-first-create handling, `grading_started_at` on first save (ADR 0029 obligation).

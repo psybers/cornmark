@@ -857,3 +857,20 @@ export function deleteRubricEntry(
     { method: "DELETE" },
   );
 }
+
+// --- Grading score preview (P06-01) ---------------------------------------
+
+export type ScorePreview =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/score-preview/"]["post"]["responses"][200]["content"]["application/json"];
+export type ScorePreviewRequest = components["schemas"]["ScorePreviewRequest"];
+
+export function previewScore(
+  courseId: string,
+  assignmentId: number,
+  body: ScorePreviewRequest,
+): Promise<ScorePreview> {
+  return apiFetch<ScorePreview>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/score-preview/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
