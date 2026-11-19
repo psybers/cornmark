@@ -284,6 +284,16 @@ def update_question(
                 raise exceptions.ValidationError(
                     {"points": "Parent questions derive points from their children."}
                 )
+            # A leaf maximum is the manual base's upper bound (invariant
+            # 6); lowering it must not strand a stored base — reject so the
+            # instructor adjusts the base or allow_over_max first.
+            if node.manual_base is not None:
+                _validate_manual_base(
+                    node.manual_base,
+                    allow_negative=node.allow_negative,
+                    allow_over_max=node.allow_over_max,
+                    leaf_max=clean_points,
+                )
             node.points = clean_points
         if title is not None:
             node.title = title
