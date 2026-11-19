@@ -605,6 +605,29 @@ export interface paths {
         patch: operations["courses_assignments_outline_questions_rubric_partial_update"];
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/outline/questions/{question_id}/rubric/copy/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST to replace a leaf's rubric with a copy of another leaf's (P05-02).
+         *
+         *     The source course only needs membership (rubric reads are
+         *     member-scoped); the target write is instructor-only and locked while
+         *     published. Manual-mode questions on either side are rejected.
+         */
+        post: operations["courses_assignments_outline_questions_rubric_copy_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/outline/questions/{question_id}/rubric/entries/": {
         parameters: {
             query?: never;
@@ -1358,6 +1381,12 @@ export interface components {
             readonly allow_negative: boolean;
             readonly allow_over_max: boolean;
             readonly entries: components["schemas"]["RubricEntry"][];
+        };
+        /** @description Source rubric location; the source course must be member-readable. */
+        RubricCopy: {
+            source_course_id: number;
+            source_assignment_id: number;
+            source_question_id: number;
         };
         /** @description Flat rubric node in depth-first order; points are decimal strings. */
         RubricEntry: {
@@ -4379,6 +4408,107 @@ export interface operations {
                 "application/json": components["schemas"]["PatchedRubricConfigUpdate"];
                 "application/x-www-form-urlencoded": components["schemas"]["PatchedRubricConfigUpdate"];
                 "multipart/form-data": components["schemas"]["PatchedRubricConfigUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rubric"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_outline_questions_rubric_copy_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RubricCopy"];
+                "application/x-www-form-urlencoded": components["schemas"]["RubricCopy"];
+                "multipart/form-data": components["schemas"]["RubricCopy"];
             };
         };
         responses: {

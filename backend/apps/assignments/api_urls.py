@@ -7,6 +7,7 @@ from apps.assignments.api import (
     OutlineView,
     QuestionCreateView,
     QuestionDetailView,
+    RubricCopyView,
     RubricEntryCreateView,
     RubricEntryDetailView,
     RubricView,
@@ -50,5 +51,13 @@ urlpatterns += [
         "courses/<str:course_id>/assignments/<int:assignment_id>/outline/questions/<int:question_id>/rubric/entries/<int:entry_id>/",
         RubricEntryDetailView.as_view(),
         name="rubric-entry-detail",
+    ),
+]
+
+urlpatterns += [
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/outline/questions/<int:question_id>/rubric/copy/",
+        RubricCopyView.as_view(),
+        name="rubric-copy",
     ),
 ]
