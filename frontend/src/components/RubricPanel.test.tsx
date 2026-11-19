@@ -435,4 +435,47 @@ describe("RubricPanel copy picker", () => {
     // Original rubric still rendered.
     expect(screen.getByText("Part A")).toBeInTheDocument();
   });
+
+  it("loads every page of picker results, not just the first 50", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url === "/api/v1/courses/") {
+          return Promise.resolve(
+            jsonResponse({
+              results: [{ id: 1, name: "Bio 101", role: "instructor" }],
+              next: "/api/v1/courses/?page=2",
+            }),
+          );
+        }
+        if (url === "/api/v1/courses/?page=2") {
+          return Promise.resolve(
+            jsonResponse({
+              results: [{ id: 2, name: "Chem 202", role: "instructor" }],
+              next: null,
+            }),
+          );
+        }
+        if (url.endsWith("/rubric/")) {
+          return Promise.resolve(jsonResponse(method === "GET" ? RUBRIC : RUBRIC));
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    renderPanel();
+    await screen.findByText("Part A");
+    await userEvent.click(screen.getByRole("button", { name: "Copy rubric…" }));
+    const courseSelect = await screen.findByLabelText("Source course");
+    await waitFor(() =>
+      expect(within(courseSelect).getByText("Chem 202")).toBeInTheDocument(),
+    );
+    expect(within(courseSelect).getByText("Bio 101")).toBeInTheDocument();
+  });
 });

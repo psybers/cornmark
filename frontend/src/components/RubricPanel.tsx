@@ -7,8 +7,8 @@ import {
   deleteRubricEntry,
   getOutline,
   getRubric,
-  listAssignments,
-  listCourses,
+  listAllAssignments,
+  listAllCourses,
   updateRubricConfig,
   updateRubricEntry,
   type Assignment,
@@ -242,8 +242,7 @@ export function RubricPanel({
     setPickerError(null);
     setPickerLoading(true);
     try {
-      const res = await listCourses();
-      setCourses(res.results);
+      setCourses(await listAllCourses());
     } catch (e) {
       setPickerError(errorMessage(e, "Failed to load courses."));
     } finally {
@@ -261,8 +260,7 @@ export function RubricPanel({
     setPickerLoading(true);
     setPickerError(null);
     try {
-      const res = await listAssignments(cid);
-      setAssignments(res.results ?? []);
+      setAssignments(await listAllAssignments(cid));
     } catch (e) {
       setPickerError(errorMessage(e, "Failed to load assignments."));
     } finally {
