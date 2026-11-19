@@ -501,3 +501,26 @@ Integration/verification pass over the merged Phase 4 tree; gate evidence was pr
 - `uv run ruff check`/`format`, `DJANGO_DEBUG=1 uv run mypy apps/assignments/`, `manage.py check` → clean.
 - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` → **49 passed** (3 picker tests incl. multi-page course results) / `pnpm build` → clean; OpenAPI + `schema.d.ts` regenerated.
 - Not run: live Playwright pass over the copy picker (deferred to P05-GATE); full backend suite rerun deferred to gate.
+
+### Implemented — P05-03 (#34) publication readiness + immutable revisions (branch `p05-03-publication-revisions`, ADR 0029)
+
+- **Model** — new `ConfigurationRevision` (`assignment`, `revision` unique per assignment, `snapshot` JSONField, `published_at`/`published_by`); `OutlinePublication.active_revision` FK points at the in-force revision (nullable for legacy rows). Revisions are append-only; admin is read-only. Migration `0005`.
+- **Readiness** — `_publication_blockers` now also rejects leaves that are neither manual-scored nor carrying ≥1 rubric *item* (groups alone do not satisfy readiness). The same blockers are exposed read-only as `summary.publish_blockers`; each outline node carries `rubric_ready` (null on parents); the rubric document carries `ready`.
+- **Revisioned publish** — `publish_outline` validates under the assignment row lock, then appends revision N+1 via `configuration_snapshot()` — a self-contained JSON document of every question's id/parent/title/points/position/scoring mode/manual base/bounds plus each leaf's rubric entry tree in DFS order — and points the publication at it. Republish after unpublish+edit appends the next revision; earlier snapshots stay byte-identical.
+- **Grading-aware lock** — `Assignment.grading_started_at` (lms migration `0008`) is the persisted marker P06-02 sets atomically with the first saved grading result under `_lock_assignment`. `_grading_started()` reads it; `publish_outline` and `unpublish_outline` refresh the locked row and raise 409 once set, so republish cannot drift the in-force revision after grading begins either (ADR 0029).
+- **API** — outline response gains `revision` (active revision number); serializers expose `rubric_ready`, `publish_blockers`, `ready`. OpenAPI + `schema.d.ts` regenerated.
+- **Frontend** — `OutlinePage` shows a "Publishing is blocked until:" list from `summary.publish_blockers` while unpublished, a "Rubric incomplete" badge on unready leaves, and the revision number in the published line; `RubricPanel` shows a readiness hint when `ready` is false.
+- **ADR [0029](decisions/0029-publication-readiness-and-revisions.md)** records the JSON-snapshot choice, readiness definition, the `grading_started_at` lock, and the P06-02 obligations.
+- **Scope boundary:** grading result services and setting `grading_started_at` in the first-save path land in P06-02 (documented obligation); the Phase 5 gate verdict belongs to P05-GATE (#35).
+
+### Verified commands — P05-03 (run 2026-11-19, macOS)
+
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/assignments -x -q` → **74 passed** (6 new: readiness matrix incl. group-only rejection + manual leaf, immutable revision append/snapshot integrity across edit+republish, outline-doc readiness/blockers/revision, rubric-doc `ready`, grading-started publish/unpublish lock at service + API level; existing publish tests updated to configure rubrics).
+- `uv run ruff check`/`format`, `DJANGO_DEBUG=1 uv run mypy apps/assignments/`, `manage.py check`, `makemigrations --check --dry-run` → clean.
+- `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` → **50 passed** (1 new publish-blockers/badge test) / `pnpm build` → clean; OpenAPI + `schema.d.ts` regenerated; drift check clean.
+- Full backend suite: `DJANGO_DEBUG=1 uv run pytest -q` → **464 passed, 1 skipped** (172s); the skip is the broker-restart case gated on `GRADELY_BROKER_CONTAINER` — rerun with `GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest apps/jobs/tests/test_broker_integration.py -q` → **14 passed** (54.6s, real RabbitMQ container).
+- Not run: live Playwright pass over publish/revision UI (deferred to P05-GATE).
+
+### Not yet done / next
+
+- P05-GATE (#35): Phase 5 acceptance — grouped/standalone order survives reload/copy, mode/sign mismatches fail, valid config publishes, incomplete leaves fail, unauthorized copying fails, unpublish/edit only before grading. P06-01+ (#36+): grading engine — result services, Decimal math, expected_revision conflicts, first-save config lock.

@@ -19,7 +19,12 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
-from apps.assignments.models import OutlinePublication, Question, RubricEntry
+from apps.assignments.models import (
+    ConfigurationRevision,
+    OutlinePublication,
+    Question,
+    RubricEntry,
+)
 from apps.lms.models import Assignment
 from config.exceptions import ConflictError
 
@@ -403,6 +408,25 @@ def outline_document(
     for root in children.get(None, []):
         _fill_totals(root, children, totals)
 
+    # Rubric readiness (P05-03): a leaf is publish-ready when it is
+    # manual-scored or has at least one rubric *item* — groups alone
+    # organize but do not satisfy readiness. One aggregate query.
+    leaf_ids = [n.id for n in nodes.values() if not children.get(n.id)]
+    item_leaf_ids = (
+        set(
+            RubricEntry.objects.filter(
+                question_id__in=leaf_ids, kind=RubricEntry.Kind.ITEM
+            ).values_list("question_id", flat=True)
+        )
+        if leaf_ids
+        else set()
+    )
+
+    def rubric_ready(node: Question) -> bool | None:
+        if children.get(node.id):
+            return None
+        return node.scoring_mode == "manual" or node.id in item_leaf_ids
+
     flat: list[dict[str, Any]] = []
 
     def visit(node: Question, depth: int) -> None:
@@ -417,6 +441,7 @@ def outline_document(
                 "depth": depth,
                 "total_points": _decimal_str(total),
                 "descendant_count": count,
+                "rubric_ready": rubric_ready(node),
             }
         )
         for child in children.get(node.id, []):
@@ -428,21 +453,25 @@ def outline_document(
     leaf_total = sum((totals[n.id][0] for n in children.get(None, [])), ZERO)
     leaf_count = sum(1 for n in nodes.values() if not children.get(n.id))
     possible = assignment.points_possible
-    return flat, {
+    summary: dict[str, Any] = {
         "leaf_total": _decimal_str(leaf_total),
         "leaf_count": leaf_count,
         "question_count": len(nodes),
         "points_possible": _decimal_str(possible) if possible is not None else None,
         "points_match": possible is not None and leaf_total == possible,
     }
+    summary["publish_blockers"] = _publication_blockers(flat, summary)
+    return flat, summary
 
 
 def _publication_blockers(questions: list[dict[str, Any]], summary: dict[str, Any]) -> list[str]:
-    """Collect publish-blocking outline problems (PLAN.md §3 publish rule).
+    """Collect publish-blocking problems (PLAN.md §3 publish rule, P05-03).
 
-    A published outline needs at least one positive-point leaf, every
-    leaf pointed, and a leaf total exactly equal to the LMS maximum —
-    the Phase 4 gate's "mismatch cannot be published" criterion.
+    A publishable setup needs at least one positive-point leaf, every
+    leaf pointed and rubric-ready (manual-scored or >=1 rubric item),
+    and a leaf total exactly equal to the LMS maximum — the Phase 4
+    gate's "mismatch cannot be published" plus the Phase 5 gate's
+    "incomplete leaves fail" criteria.
     """
     problems: list[str] = []
     if summary["leaf_count"] == 0:
@@ -452,6 +481,11 @@ def _publication_blockers(questions: list[dict[str, Any]], summary: dict[str, An
         problems.append(f"{missing} leaf question(s) have no points")
     if Decimal(summary["leaf_total"]) <= ZERO:
         problems.append("the outline has no positive-point leaf")
+    unready = sum(1 for q in questions if q["descendant_count"] == 0 and q["rubric_ready"] is False)
+    if unready:
+        problems.append(
+            f"{unready} leaf question(s) have no rubric items and are not manual-scored"
+        )
     if not summary["points_match"]:
         possible = summary["points_possible"] or "unknown"
         problems.append(
@@ -460,37 +494,154 @@ def _publication_blockers(questions: list[dict[str, Any]], summary: dict[str, An
     return problems
 
 
-def publish_outline(*, assignment: Assignment, actor: User) -> OutlinePublication:
-    """Validate and record publication of the grading setup.
+def configuration_snapshot(assignment: Assignment) -> dict[str, Any]:
+    """Self-contained JSON snapshot of the published grading setup.
 
-    Re-publishing refreshes ``published_at``/``published_by``; the same
-    validation applies every time. Unpublish is always allowed until
-    grading exists (P06 adds the guard).
+    Captures every question's identity, position, points, scoring mode,
+    bounds policy, and dormant manual base plus each leaf's rubric
+    entry tree (fresh-read IDs, DFS order) — the authoritative
+    configuration P06 grading validates selections against. Built only
+    at publish time; stored immutably on ``ConfigurationRevision``.
+    """
+    flat, summary = outline_document(assignment)
+    questions = {q.id: q for q in Question.objects.filter(assignment=assignment)}
+    by_question: dict[int, list[RubricEntry]] = {}
+    for entry in RubricEntry.objects.filter(question__assignment=assignment).order_by(
+        "question_id", "position", "id"
+    ):
+        by_question.setdefault(entry.question_id, []).append(entry)
+
+    def snapshot_entries(question_id: int) -> list[dict[str, Any]]:
+        entries = {e.id: e for e in by_question.get(question_id, [])}
+        children = _entry_children_map(entries)
+        out: list[dict[str, Any]] = []
+
+        def visit(node: RubricEntry, depth: int) -> None:
+            out.append(
+                {
+                    "id": node.id,
+                    "parent_id": node.parent_id,
+                    "kind": node.kind,
+                    "title": node.title,
+                    "description": node.description,
+                    "points": _decimal_str(node.points) if node.points is not None else None,
+                    "position": node.position,
+                    "depth": depth,
+                }
+            )
+            for child in children.get(node.id, []):
+                visit(child, depth + 1)
+
+        for root in children.get(None, []):
+            visit(root, 0)
+        return out
+
+    snapshot_questions: list[dict[str, Any]] = []
+    for node in flat:
+        q = questions[node["id"]]
+        snapshot_questions.append(
+            {
+                "id": q.id,
+                "parent_id": q.parent_id,
+                "title": q.title,
+                "points": _decimal_str(q.points) if q.points is not None else None,
+                "position": q.position,
+                "scoring_mode": q.scoring_mode,
+                "manual_base": (_decimal_str(q.manual_base) if q.manual_base is not None else None),
+                "allow_negative": q.allow_negative,
+                "allow_over_max": q.allow_over_max,
+                "entries": (snapshot_entries(q.id) if node["descendant_count"] == 0 else []),
+            }
+        )
+    return {
+        "assignment_id": assignment.id,
+        "points_possible": summary["points_possible"],
+        "questions": snapshot_questions,
+    }
+
+
+def _grading_started(assignment: Assignment) -> bool:
+    """Whether grading has begun for the assignment.
+
+    P06-02 sets ``assignment.grading_started_at`` atomically with the
+    first saved grading result, inside the same ``_lock_assignment``
+    row lock every configuration mutation takes — so the flag cannot
+    race a config change (ARCHITECTURE.md, ADR 0029). Callers must
+    refresh the instance after locking before trusting this.
+    """
+    return assignment.grading_started_at is not None
+
+
+def publish_outline(*, assignment: Assignment, actor: User) -> OutlinePublication:
+    """Validate and publish an immutable configuration revision.
+
+    Whole-assignment validation runs under the assignment row lock:
+    positive leaf structure, per-leaf points, rubric/manual readiness
+    for every leaf, and exact LMS-total agreement. Each successful
+    publish appends a ``ConfigurationRevision`` snapshot (never updated
+    or deleted) and points the publication at it, so saved grading
+    work keeps its meaning across later draft edits and republishes.
+    Once grading has begun both publish and unpublish are refused —
+    the published configuration is locked (PLAN.md §3).
     """
     with transaction.atomic():
         _lock_assignment(assignment)
-        questions, summary = outline_document(assignment)
-        problems = _publication_blockers(questions, summary)
+        assignment.refresh_from_db()
+        if _grading_started(assignment):
+            raise ConflictError("Grading has begun; the published configuration is locked.")
+        _flat, summary = outline_document(assignment)
+        problems = summary["publish_blockers"]
         if problems:
             raise exceptions.ValidationError(
                 {"detail": "Cannot publish grading setup: " + "; ".join(problems) + "."}
             )
+        snapshot = configuration_snapshot(assignment)
+        now = timezone.now()
+        last = (
+            ConfigurationRevision.objects.filter(assignment=assignment)
+            .order_by("-revision")
+            .values_list("revision", flat=True)
+            .first()
+        )
+        revision = ConfigurationRevision.objects.create(
+            assignment=assignment,
+            revision=(last or 0) + 1,
+            snapshot=snapshot,
+            published_at=now,
+            published_by=actor,
+        )
         publication, _created = OutlinePublication.objects.update_or_create(
             assignment=assignment,
-            defaults={"published_at": timezone.now(), "published_by": actor},
+            defaults={
+                "active_revision": revision,
+                "published_at": now,
+                "published_by": actor,
+            },
         )
     return publication
 
 
 def unpublish_outline(*, assignment: Assignment) -> None:
-    """Remove the publication record so the draft can be edited again."""
+    """Remove the active publication so the draft can be edited again.
+
+    Allowed only before grading exists (PLAN.md §3); once grading
+    begins the published configuration stays locked. Configuration
+    revisions are retained either way — they are audit history.
+    """
     with transaction.atomic():
         _lock_assignment(assignment)
+        assignment.refresh_from_db()
+        if _grading_started(assignment):
+            raise ConflictError("Cannot unpublish grading setup after grading has begun.")
         OutlinePublication.objects.filter(assignment=assignment).delete()
 
 
 def publication_for(assignment: Assignment) -> OutlinePublication | None:
-    return OutlinePublication.objects.filter(assignment=assignment).first()
+    return (
+        OutlinePublication.objects.filter(assignment=assignment)
+        .select_related("active_revision")
+        .first()
+    )
 
 
 # --- Rubric configuration (P05-01, PLAN.md §3 invariants 4-6) ---
@@ -933,6 +1084,7 @@ def rubric_document(question: Question) -> dict[str, Any]:
         ),
         "allow_negative": question.allow_negative,
         "allow_over_max": question.allow_over_max,
+        "ready": question.scoring_mode == "manual" or any(e["kind"] == "item" for e in flat),
         "entries": flat,
     }
 

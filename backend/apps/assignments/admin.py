@@ -1,7 +1,26 @@
 from django.contrib import admin
 from django.http import HttpRequest
 
-from apps.assignments.models import Question
+from apps.assignments.models import ConfigurationRevision, Question
+
+
+class _ImmutableAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Read-only admin: published configuration must not be editable."""
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: object = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: object = None) -> bool:
+        return False
+
+
+@admin.register(ConfigurationRevision)
+class ConfigurationRevisionAdmin(_ImmutableAdmin):
+    list_display = ("assignment", "revision", "published_at", "published_by")
+    list_filter = ("assignment__course",)
 
 
 @admin.register(Question)

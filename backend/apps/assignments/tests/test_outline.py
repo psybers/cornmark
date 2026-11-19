@@ -5,13 +5,15 @@ from typing import Any
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
 from apps.assignments import services
-from apps.assignments.models import Question
+from apps.assignments.models import ConfigurationRevision, Question, RubricEntry
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment
+from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/assignments/{assignment}/outline"
 
@@ -408,9 +410,16 @@ def _publish_url(course: Course, assignment: Assignment) -> str:
     return _url(course, assignment) + "publish/"
 
 
+def _rubric_item(question: Question) -> None:
+    services.create_rubric_entry(
+        question=question, kind="item", title="Item", points=Decimal("1.00")
+    )
+
+
 def _valid_outline(assignment: Assignment) -> None:
-    services.create_question(assignment=assignment, title="Q1", points=Decimal("6"))
-    services.create_question(assignment=assignment, title="Q2", points=Decimal("4"))
+    for title, points in (("Q1", "6"), ("Q2", "4")):
+        q = services.create_question(assignment=assignment, title=title, points=Decimal(points))
+        _rubric_item(q)
 
 
 def test_publish_rejects_incomplete_and_mismatched(
@@ -425,13 +434,15 @@ def test_publish_rejects_incomplete_and_mismatched(
     assert "no leaf questions" in resp.json()["field_errors"]["detail"]
 
     # A single 5-point leaf mismatches the 10-point LMS maximum.
-    services.create_question(assignment=assignment, title="Q", points=Decimal("5"))
+    q5 = services.create_question(assignment=assignment, title="Q", points=Decimal("5"))
+    _rubric_item(q5)
     resp = client.post(url)
     assert resp.status_code == 400
     assert "does not match" in resp.json()["field_errors"]["detail"]
 
     # An unpointed leaf adds its own blocker alongside the mismatch.
-    services.create_question(assignment=assignment, title="NoPts")
+    no_pts = services.create_question(assignment=assignment, title="NoPts")
+    _rubric_item(no_pts)
     resp = client.post(url)
     assert resp.status_code == 400
     detail = resp.json()["field_errors"]["detail"]
@@ -528,3 +539,138 @@ def test_publish_requires_instructor(
     body = client.get(_url(course, assignment)).json()
     assert body["published_at"] is None
     assert body["published_by_email"] is None
+
+
+# --- P05-03: publication readiness + immutable revisions ---
+
+
+def test_publish_requires_rubric_readiness_per_leaf(
+    assignment: Assignment, instructor: User
+) -> None:
+    """Every leaf needs >=1 rubric item or manual mode (Phase 5 gate:
+    incomplete leaves fail)."""
+    pointed = services.create_question(
+        assignment=assignment, title="Pointed", points=Decimal("10.00")
+    )
+    with pytest.raises(exceptions.ValidationError) as exc:
+        services.publish_outline(assignment=assignment, actor=instructor)
+    assert "no rubric items" in str(exc.value.detail)
+
+    # A group alone does not satisfy readiness — groups only organize.
+    services.create_rubric_entry(question=pointed, kind="group", title="G")
+    with pytest.raises(exceptions.ValidationError):
+        services.publish_outline(assignment=assignment, actor=instructor)
+
+    # An item makes the leaf ready.
+    services.create_rubric_entry(question=pointed, kind="item", title="I", points=Decimal("1.00"))
+    services.publish_outline(assignment=assignment, actor=instructor)
+
+
+def test_publish_manual_leaf_needs_no_items(assignment: Assignment, instructor: User) -> None:
+    q = services.create_question(assignment=assignment, title="M", points=Decimal("10.00"))
+    services.update_rubric_config(
+        question=q,
+        scoring_mode="manual",
+        scoring_mode_set=True,
+        manual_base="5.00",
+        manual_base_set=True,
+    )
+    services.publish_outline(assignment=assignment, actor=instructor)
+
+
+def test_publish_appends_immutable_revisions(assignment: Assignment, instructor: User) -> None:
+    q = services.create_question(assignment=assignment, title="Q", points=Decimal("10.00"))
+    services.create_rubric_entry(
+        question=q, kind="item", title="First item", points=Decimal("1.00")
+    )
+    services.publish_outline(assignment=assignment, actor=instructor)
+
+    rev1 = ConfigurationRevision.objects.get(assignment=assignment)
+    assert rev1.revision == 1
+    snap = rev1.snapshot
+    leaf = snap["questions"][0]
+    assert leaf["id"] == q.id
+    assert leaf["scoring_mode"] == "additive"
+    assert leaf["entries"][0]["title"] == "First item"
+    assert leaf["entries"][0]["points"] == "1.00"
+
+    # Unpublish, edit, republish → revision 2; revision 1 stays intact.
+    services.unpublish_outline(assignment=assignment)
+    services.update_question(question=q, title="Renamed")
+    RubricEntry.objects.filter(question=q).delete()
+    services.create_rubric_entry(
+        question=q, kind="item", title="Second item", points=Decimal("2.00")
+    )
+    services.publish_outline(assignment=assignment, actor=instructor)
+
+    revs = list(ConfigurationRevision.objects.filter(assignment=assignment).order_by("revision"))
+    assert [r.revision for r in revs] == [1, 2]
+    rev1.refresh_from_db()
+    assert rev1.snapshot["questions"][0]["title"] == "Q"
+    assert rev1.snapshot["questions"][0]["entries"][0]["title"] == "First item"
+    assert revs[1].snapshot["questions"][0]["title"] == "Renamed"
+    assert revs[1].snapshot["questions"][0]["entries"][0]["title"] == "Second item"
+
+    publication = services.publication_for(assignment)
+    assert publication is not None and publication.active_revision_id == revs[1].id
+
+
+def test_outline_doc_reports_readiness_and_blockers(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    client.force_login(instructor)
+    # Q (9) + C (1) = 10 = LMS maximum so the final publish succeeds.
+    q = services.create_question(assignment=assignment, title="Q", points=Decimal("9.00"))
+
+    body = client.get(_url(course, assignment)).json()
+    node = body["questions"][0]
+    assert node["rubric_ready"] is False
+    assert any("no rubric items" in b for b in body["summary"]["publish_blockers"])
+    assert body["revision"] is None
+
+    # Parent nodes report null readiness.
+    parent = services.create_question(assignment=assignment, title="P")
+    services.create_question(
+        assignment=assignment, title="C", points=Decimal("1.00"), parent_id=parent.id
+    )
+    _rubric_item(Question.objects.get(title="C"))
+    body = client.get(_url(course, assignment)).json()
+    by_title = {n["title"]: n for n in body["questions"]}
+    assert by_title["P"]["rubric_ready"] is None
+    assert by_title["Q"]["rubric_ready"] is False
+    assert by_title["C"]["rubric_ready"] is True
+
+    # After publishing, the doc carries the active revision number.
+    _rubric_item(q)
+    client.post(_publish_url(course, assignment))
+    body = client.get(_url(course, assignment)).json()
+    assert body["revision"] == 1
+
+
+def test_grading_started_locks_publish_and_unpublish(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """PLAN.md: unpublish/edit only before grading begins. P06-02 sets
+    ``grading_started_at`` with the first saved result; once set, both
+    publish and unpublish are refused (ADR 0029)."""
+    _valid_outline(assignment)
+    client.force_login(instructor)
+    url = _publish_url(course, assignment)
+    assert client.post(url).status_code == 200
+
+    # Simulate the P06-02 first-save marker.
+    Assignment.objects.filter(pk=assignment.pk).update(grading_started_at=timezone.now())
+
+    # Unpublish → 409; republish → 409; publication stays active.
+    assert client.delete(url).status_code == 409
+    assert client.post(url).status_code == 409
+    body = client.get(_url(course, assignment)).json()
+    assert body["published_at"] is not None
+    assert body["revision"] == 1
+
+    # Service layer agrees.
+    assignment.refresh_from_db()
+    with pytest.raises(ConflictError):
+        services.unpublish_outline(assignment=assignment)
+    with pytest.raises(ConflictError):
+        services.publish_outline(assignment=assignment, actor=instructor)

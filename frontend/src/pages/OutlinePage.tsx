@@ -209,6 +209,11 @@ function QuestionRow({
             <span className="text-xs text-slate-500">
               {isLeaf ? (q.points ?? "no points") : `total ${q.total_points}`}
             </span>
+            {isLeaf && q.rubric_ready === false ? (
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
+                Rubric incomplete
+              </span>
+            ) : null}
             {canEdit ? (
               <button
                 type="button"
@@ -605,8 +610,9 @@ export function OutlinePage() {
             {outline.published_by_email ? ` by ${outline.published_by_email}` : ""}
             {outline.published_at
               ? ` at ${new Date(outline.published_at).toLocaleString()}`
-              : ""}{" "}
-            — the outline is locked until it is unpublished.
+              : ""}
+            {outline.revision != null ? ` · revision ${outline.revision}` : ""} — the
+            outline is locked until it is unpublished.
           </p>
         ) : null}
       </div>
@@ -627,6 +633,17 @@ export function OutlinePage() {
               ? `Leaf total ${s.leaf_total} does not match the LMS maximum ${s.points_possible ?? "—"}; it must match before publishing.`
               : `${missingPoints} leaf question(s) have no points; every leaf needs points before publishing.`}
       </div>
+
+      {!published && (s.publish_blockers?.length ?? 0) > 0 ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          <p className="font-medium">Publishing is blocked until:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {(s.publish_blockers ?? []).map((b) => (
+              <li key={b}>{b}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {actionError ? (
         <p role="alert" className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800">
