@@ -639,15 +639,16 @@ def update_rubric_config(
         eff_allow_over_max = (
             allow_over_max if allow_over_max is not None else question.allow_over_max
         )
-        clean_base = (
-            _validate_manual_base(
-                manual_base,
-                allow_negative=eff_allow_negative,
-                allow_over_max=eff_allow_over_max,
-                leaf_max=question.points,
-            )
-            if manual_base_set
-            else None
+        # The *effective* base is re-validated on every config write so a
+        # flag or mode change cannot strand a stored base that violates
+        # the new policy (invariant 6). A dormant base on a non-manual
+        # leaf is still held to the same rule — no invalid states persist.
+        base_input = manual_base if manual_base_set else question.manual_base
+        clean_base = _validate_manual_base(
+            base_input,
+            allow_negative=eff_allow_negative,
+            allow_over_max=eff_allow_over_max,
+            leaf_max=question.points,
         )
 
         mode: str = question.scoring_mode
@@ -656,7 +657,7 @@ def update_rubric_config(
                 raise exceptions.ValidationError({"scoring_mode": "Unknown scoring mode."})
             mode = scoring_mode
 
-        effective_base = clean_base if manual_base_set else question.manual_base
+        effective_base = clean_base
         if mode == "manual":
             if effective_base is None:
                 raise exceptions.ValidationError(

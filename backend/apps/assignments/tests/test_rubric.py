@@ -360,6 +360,45 @@ def test_manual_base_within_bounds_accepted(leaf: Question) -> None:
     assert leaf.manual_base == Decimal("10.00")
 
 
+def test_flag_change_revalidates_stored_manual_base(leaf: Question) -> None:
+    # Store a negative base under allow_negative, then try to revoke the
+    # flag without touching the base — must be rejected atomically.
+    _manual(leaf, base="-2.00", allow_negative=True)
+    leaf.refresh_from_db()
+    assert leaf.manual_base == Decimal("-2.00")
+    with pytest.raises(exceptions.ValidationError):
+        services.update_rubric_config(question=leaf, allow_negative=False)
+    leaf.refresh_from_db()
+    assert leaf.allow_negative is True  # rolled back, not partially applied
+    # Fixing the base first makes the flag change legal.
+    services.update_rubric_config(question=leaf, manual_base="3.00", manual_base_set=True)
+    services.update_rubric_config(question=leaf, allow_negative=False)
+    leaf.refresh_from_db()
+    assert leaf.allow_negative is False
+    assert leaf.manual_base == Decimal("3.00")
+
+
+def test_mode_switch_revalidates_dormant_base(leaf: Question) -> None:
+    # Simulate a legacy/dormant invalid base (unreachable through the
+    # service post-fix) by writing the row directly, then confirm a mode
+    # switch that would make it effective is rejected.
+    Question.objects.filter(pk=leaf.pk).update(manual_base=Decimal("-1.00"), allow_negative=False)
+    leaf.refresh_from_db()
+    with pytest.raises(exceptions.ValidationError):
+        services.update_rubric_config(question=leaf, scoring_mode="manual", scoring_mode_set=True)
+    # Supplying a valid base in the same request repairs the state.
+    services.update_rubric_config(
+        question=leaf,
+        scoring_mode="manual",
+        scoring_mode_set=True,
+        manual_base="2.00",
+        manual_base_set=True,
+    )
+    leaf.refresh_from_db()
+    assert leaf.scoring_mode == "manual"
+    assert leaf.manual_base == Decimal("2.00")
+
+
 def test_manual_base_still_rejects_bad_precision(leaf: Question) -> None:
     with pytest.raises(exceptions.ValidationError):
         _manual(leaf, base="1.005")
@@ -374,37 +413,25 @@ def test_leaf_with_rubric_entries_cannot_gain_children(
     leaf: Question, assignment: Assignment
 ) -> None:
     _unpoint(leaf)
-    services.create_rubric_entry(
-        question=leaf, kind="item", title="I", points=Decimal("1.00")
-    )
+    services.create_rubric_entry(question=leaf, kind="item", title="I", points=Decimal("1.00"))
     with pytest.raises(exceptions.ValidationError):
-        services.create_question(
-            assignment=assignment, title="Child", parent_id=leaf.id
-        )
-    other = services.create_question(
-        assignment=assignment, title="Other", points=Decimal("1.00")
-    )
+        services.create_question(assignment=assignment, title="Child", parent_id=leaf.id)
+    other = services.create_question(assignment=assignment, title="Other", points=Decimal("1.00"))
     with pytest.raises(exceptions.ValidationError):
         services.update_question(question=other, parent_id=leaf.id, parent_set=True)
 
 
-def test_nondefault_rubric_config_blocks_nesting(
-    leaf: Question, assignment: Assignment
-) -> None:
+def test_nondefault_rubric_config_blocks_nesting(leaf: Question, assignment: Assignment) -> None:
     _unpoint(leaf)
     services.update_rubric_config(question=leaf, allow_over_max=True)
     with pytest.raises(exceptions.ValidationError):
-        services.create_question(
-            assignment=assignment, title="Child", parent_id=leaf.id
-        )
+        services.create_question(assignment=assignment, title="Child", parent_id=leaf.id)
     # Restoring default config re-enables the transition — nothing is lost.
     services.update_rubric_config(question=leaf, allow_over_max=False)
     services.create_question(assignment=assignment, title="Child", parent_id=leaf.id)
 
 
-def test_default_config_leaf_can_gain_children(
-    leaf: Question, assignment: Assignment
-) -> None:
+def test_default_config_leaf_can_gain_children(leaf: Question, assignment: Assignment) -> None:
     _unpoint(leaf)
     services.create_question(
         assignment=assignment, title="Child", points=Decimal("4.00"), parent_id=leaf.id
