@@ -365,6 +365,55 @@ def test_manual_base_still_rejects_bad_precision(leaf: Question) -> None:
         _manual(leaf, base="1.005")
 
 
+def _unpoint(leaf: Question) -> None:
+    """Clear leaf points so the rubric guard (not the points guard) fires."""
+    services.update_question(question=leaf, points=None, points_set=True)
+
+
+def test_leaf_with_rubric_entries_cannot_gain_children(
+    leaf: Question, assignment: Assignment
+) -> None:
+    _unpoint(leaf)
+    services.create_rubric_entry(
+        question=leaf, kind="item", title="I", points=Decimal("1.00")
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(
+            assignment=assignment, title="Child", parent_id=leaf.id
+        )
+    other = services.create_question(
+        assignment=assignment, title="Other", points=Decimal("1.00")
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.update_question(question=other, parent_id=leaf.id, parent_set=True)
+
+
+def test_nondefault_rubric_config_blocks_nesting(
+    leaf: Question, assignment: Assignment
+) -> None:
+    _unpoint(leaf)
+    services.update_rubric_config(question=leaf, allow_over_max=True)
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(
+            assignment=assignment, title="Child", parent_id=leaf.id
+        )
+    # Restoring default config re-enables the transition — nothing is lost.
+    services.update_rubric_config(question=leaf, allow_over_max=False)
+    services.create_question(assignment=assignment, title="Child", parent_id=leaf.id)
+
+
+def test_default_config_leaf_can_gain_children(
+    leaf: Question, assignment: Assignment
+) -> None:
+    _unpoint(leaf)
+    services.create_question(
+        assignment=assignment, title="Child", points=Decimal("4.00"), parent_id=leaf.id
+    )
+    # The parent is now non-leaf: rubric endpoints reject it.
+    with pytest.raises(exceptions.ValidationError):
+        services.update_rubric_config(question=leaf, allow_negative=True)
+
+
 # --- API: authorization and contract shape ---
 
 
@@ -558,6 +607,34 @@ def test_api_manual_base_respects_bounds_policies(
     assert resp.status_code == 200
     assert resp.json()["manual_base"] == "-2.00"
     assert resp.json()["allow_negative"] is True
+
+
+def test_api_outline_rejects_child_under_rubric_leaf(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    leaf: Question,
+) -> None:
+    client.force_login(instructor)
+    base = BASE.format(course=course.pk, assignment=assignment.pk)
+    # Clear points via PATCH so the rubric guard is what rejects.
+    resp = _json(client, "patch", f"{base}/questions/{leaf.id}/", {"points": None})
+    assert resp.status_code == 200
+    _json(
+        client,
+        "post",
+        _entries_url(course, assignment, leaf.id),
+        {"kind": "item", "title": "I", "points": "1.00"},
+    )
+    resp = _json(
+        client,
+        "post",
+        f"{base}/questions/",
+        {"title": "Child", "parent_id": leaf.id},
+    )
+    assert resp.status_code == 400
 
 
 def test_api_published_lock(

@@ -161,6 +161,22 @@ def _rewrite_positions(members: list[_PositionedNode]) -> None:
         node.save(update_fields=["position", "updated_at"])
 
 
+def _has_rubric_config(question: Question) -> bool:
+    """True when a leaf carries rubric configuration worth preserving.
+
+    A leaf that gains a child becomes a parent; rubric config is
+    leaf-scoped, so the transition is rejected rather than stranding
+    (or silently discarding) the configuration.
+    """
+    return (
+        question.scoring_mode != "additive"
+        or question.manual_base is not None
+        or question.allow_negative
+        or question.allow_over_max
+        or RubricEntry.objects.filter(question=question).exists()
+    )
+
+
 def create_question(
     *,
     assignment: Assignment,
@@ -185,6 +201,14 @@ def create_question(
         if parent is not None and parent.points is not None:
             raise exceptions.ValidationError(
                 {"parent_id": "Clear the parent's points before adding child questions."}
+            )
+        if parent is not None and _has_rubric_config(parent):
+            raise exceptions.ValidationError(
+                {
+                    "parent_id": (
+                        "Remove the parent's rubric configuration before adding child questions."
+                    )
+                }
             )
         parent_key = parent.id if parent else None
 
@@ -244,6 +268,15 @@ def update_question(
             if new_parent is not None and new_parent.points is not None:
                 raise exceptions.ValidationError(
                     {"parent_id": "Clear the parent's points before moving a question under it."}
+                )
+            if new_parent is not None and _has_rubric_config(new_parent):
+                raise exceptions.ValidationError(
+                    {
+                        "parent_id": (
+                            "Remove the parent's rubric configuration before "
+                            "moving a question under it."
+                        )
+                    }
                 )
 
         if points_set:
