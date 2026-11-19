@@ -14,10 +14,13 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import exceptions
 
-from apps.assignments.models import Question
+from apps.accounts.models import User
+from apps.assignments.models import OutlinePublication, Question
 from apps.lms.models import Assignment
+from config.exceptions import ConflictError
 
 POINT_QUANTUM = Decimal("0.01")
 MAX_POINTS = Decimal("999999.99")
@@ -55,6 +58,16 @@ def _validate_points(points: Any) -> Decimal | None:
 
 def _lock_assignment(assignment: Assignment) -> None:
     Assignment.objects.select_for_update().get(pk=assignment.pk)
+
+
+def _ensure_unpublished(assignment: Assignment) -> None:
+    """Reject draft edits while grading setup is published.
+
+    Unpublish first (allowed until grading exists — the grading-aware
+    guard is P05-03/P06 scope, ADR 0026).
+    """
+    if OutlinePublication.objects.filter(assignment=assignment).exists():
+        raise ConflictError("Unpublish the grading setup before editing the outline.")
 
 
 def _load_nodes(assignment_id: int) -> dict[int, Question]:
@@ -153,6 +166,7 @@ def create_question(
     clean_points = _validate_points(points)
     with transaction.atomic():
         _lock_assignment(assignment)
+        _ensure_unpublished(assignment)
         nodes = _load_nodes(assignment.id)
         parent = _resolve_parent(assignment, parent_id, nodes)
         if parent is not None and parent.points is not None:
@@ -200,6 +214,7 @@ def update_question(
     clean_points = _validate_points(points) if points_set else None
     with transaction.atomic():
         _lock_assignment(question.assignment)
+        _ensure_unpublished(question.assignment)
         nodes = _load_nodes(question.assignment_id)
         node = nodes[question.id]
         children = _children_map(nodes)
@@ -270,6 +285,7 @@ def delete_question(*, question: Question, confirm_subtree: bool = False) -> int
     """
     with transaction.atomic():
         _lock_assignment(question.assignment)
+        _ensure_unpublished(question.assignment)
         nodes = _load_nodes(question.assignment_id)
         node = nodes[question.id]
         children = _children_map(nodes)
@@ -363,3 +379,59 @@ def outline_document(
         "points_possible": _decimal_str(possible) if possible is not None else None,
         "points_match": possible is not None and leaf_total == possible,
     }
+
+
+def _publication_blockers(questions: list[dict[str, Any]], summary: dict[str, Any]) -> list[str]:
+    """Collect publish-blocking outline problems (PLAN.md §3 publish rule).
+
+    A published outline needs at least one positive-point leaf, every
+    leaf pointed, and a leaf total exactly equal to the LMS maximum —
+    the Phase 4 gate's "mismatch cannot be published" criterion.
+    """
+    problems: list[str] = []
+    if summary["leaf_count"] == 0:
+        problems.append("the outline has no leaf questions")
+    missing = sum(1 for q in questions if q["descendant_count"] == 0 and q["points"] is None)
+    if missing:
+        problems.append(f"{missing} leaf question(s) have no points")
+    if Decimal(summary["leaf_total"]) <= ZERO:
+        problems.append("the outline has no positive-point leaf")
+    if not summary["points_match"]:
+        possible = summary["points_possible"] or "unknown"
+        problems.append(
+            f"leaf total {summary['leaf_total']} does not match the LMS maximum {possible}"
+        )
+    return problems
+
+
+def publish_outline(*, assignment: Assignment, actor: User) -> OutlinePublication:
+    """Validate and record publication of the grading setup.
+
+    Re-publishing refreshes ``published_at``/``published_by``; the same
+    validation applies every time. Unpublish is always allowed until
+    grading exists (P06 adds the guard).
+    """
+    with transaction.atomic():
+        _lock_assignment(assignment)
+        questions, summary = outline_document(assignment)
+        problems = _publication_blockers(questions, summary)
+        if problems:
+            raise exceptions.ValidationError(
+                {"detail": "Cannot publish grading setup: " + "; ".join(problems) + "."}
+            )
+        publication, _created = OutlinePublication.objects.update_or_create(
+            assignment=assignment,
+            defaults={"published_at": timezone.now(), "published_by": actor},
+        )
+    return publication
+
+
+def unpublish_outline(*, assignment: Assignment) -> None:
+    """Remove the publication record so the draft can be edited again."""
+    with transaction.atomic():
+        _lock_assignment(assignment)
+        OutlinePublication.objects.filter(assignment=assignment).delete()
+
+
+def publication_for(assignment: Assignment) -> OutlinePublication | None:
+    return OutlinePublication.objects.filter(assignment=assignment).first()

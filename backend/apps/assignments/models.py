@@ -5,16 +5,47 @@ outline: any node may parent others, leaves carry the gradable point
 maximum, and parent totals are always derived from descendant leaves —
 never stored or edited independently (PLAN.md §3 invariant 1).
 
-The tree hangs directly off ``lms.Assignment`` as the mutable draft;
-immutable published configuration revisions are a Phase 5 concern
-(P05-03, ADR 0025). Scoring mode, rubric items, and bounds policy are
-P05-01 scope and are intentionally absent here.
+The tree hangs directly off ``lms.Assignment`` as the mutable draft.
+``OutlinePublication`` records the minimal publish/unpublish guard
+added for the Phase 4 gate; immutable published configuration
+revisions are still a Phase 5 concern (P05-03, ADR 0025/0026). Scoring
+mode, rubric items, and bounds policy are P05-01 scope and are
+intentionally absent here.
 """
 
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
 from apps.lms.models import Assignment
+
+
+class OutlinePublication(models.Model):
+    """Record that an instructor published the assignment's grading setup.
+
+    Minimal Phase-4 publication guard added to satisfy the P04-GATE
+    "an LMS-total mismatch cannot be published" criterion: publishing
+    validates the whole outline (leaf structure, per-leaf points, and
+    exact LMS-total agreement) and locks draft edits until the setup is
+    unpublished. Immutable published configuration revisions, rubric and
+    manual-score readiness checks, and grading-aware unpublish rules are
+    P05-03/P05-01/P06 scope (ADR 0026).
+    """
+
+    assignment = models.OneToOneField(
+        Assignment, on_delete=models.CASCADE, related_name="outline_publication"
+    )
+    published_at = models.DateTimeField()
+    published_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+
+    def __str__(self) -> str:
+        return f"Published outline for {self.assignment_id} at {self.published_at}"
 
 
 class Question(models.Model):

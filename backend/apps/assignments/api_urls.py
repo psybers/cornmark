@@ -3,6 +3,7 @@
 from django.urls import path
 
 from apps.assignments.api import (
+    OutlinePublishView,
     OutlineView,
     QuestionCreateView,
     QuestionDetailView,
@@ -13,6 +14,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/outline/",
         OutlineView.as_view(),
         name="assignment-outline",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/outline/publish/",
+        OutlinePublishView.as_view(),
+        name="outline-publish",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/outline/questions/",

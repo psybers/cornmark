@@ -24,6 +24,8 @@ import {
   deleteOutlineQuestion,
   getCourse,
   getOutline,
+  publishOutline,
+  unpublishOutline,
   updateOutlineQuestion,
   type Outline,
   type OutlineQuestion,
@@ -98,7 +100,7 @@ function QuestionRow({
   depth,
   siblings,
   index,
-  isInstructor,
+  canEdit,
   busy,
   confirmingDelete,
   handlers,
@@ -108,7 +110,7 @@ function QuestionRow({
   depth: number;
   siblings: TreeNode[];
   index: number;
-  isInstructor: boolean;
+  canEdit: boolean;
   busy: boolean;
   confirmingDelete: number | null;
   handlers: RowHandlers;
@@ -121,7 +123,7 @@ function QuestionRow({
   const [editing, setEditing] = useState(false);
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: `q-${q.id}`, disabled: !isInstructor || busy });
+    useSortable({ id: `q-${q.id}`, disabled: !canEdit || busy });
 
   const prevSibling = index > 0 ? siblings[index - 1] : null;
   const canOutdent = q.parent_id !== null;
@@ -151,7 +153,7 @@ function QuestionRow({
       className={`rounded border border-slate-200 bg-white px-3 py-2 ${isDragging ? "opacity-50" : ""}`}
     >
       <div className="flex flex-wrap items-center gap-2" style={{ paddingLeft: depth * 20 }}>
-        {isInstructor ? (
+        {canEdit ? (
           <button
             type="button"
             aria-label={`Drag to reorder ${q.title}`}
@@ -201,7 +203,7 @@ function QuestionRow({
             <span className="text-xs text-slate-500">
               {isLeaf ? (q.points ?? "no points") : `total ${q.total_points}`}
             </span>
-            {isInstructor ? (
+            {canEdit ? (
               <button
                 type="button"
                 onClick={startEdit}
@@ -212,7 +214,7 @@ function QuestionRow({
             ) : null}
           </>
         )}
-        {isInstructor && !editing ? (
+        {canEdit && !editing ? (
           <span className="ml-auto flex flex-wrap items-center gap-1">
             <button
               type="button"
@@ -297,14 +299,14 @@ function QuestionRow({
 function Group({
   nodes,
   depth,
-  isInstructor,
+  canEdit,
   busy,
   confirmingDelete,
   handlers,
 }: {
   nodes: TreeNode[];
   depth: number;
-  isInstructor: boolean;
+  canEdit: boolean;
   busy: boolean;
   confirmingDelete: number | null;
   handlers: RowHandlers;
@@ -319,7 +321,7 @@ function Group({
             depth={depth}
             siblings={nodes}
             index={index}
-            isInstructor={isInstructor}
+            canEdit={canEdit}
             busy={busy}
             confirmingDelete={confirmingDelete}
             handlers={handlers}
@@ -329,7 +331,7 @@ function Group({
                 <Group
                   nodes={node.children}
                   depth={depth + 1}
-                  isInstructor={isInstructor}
+                  canEdit={canEdit}
                   busy={busy}
                   confirmingDelete={confirmingDelete}
                   handlers={handlers}
@@ -369,14 +371,14 @@ function DropZone({
 function TreeView({
   nodes,
   depth,
-  isInstructor,
+  canEdit,
   busy,
   confirmingDelete,
   handlers,
 }: {
   nodes: TreeNode[];
   depth: number;
-  isInstructor: boolean;
+  canEdit: boolean;
   busy: boolean;
   confirmingDelete: number | null;
   handlers: RowHandlers;
@@ -385,7 +387,7 @@ function TreeView({
     <Group
       nodes={nodes}
       depth={depth}
-      isInstructor={isInstructor}
+      canEdit={canEdit}
       busy={busy}
       confirmingDelete={confirmingDelete}
       handlers={handlers}
@@ -537,6 +539,8 @@ export function OutlinePage() {
     return <ErrorState title="Could not load outline" detail={error} onRetry={() => void load()} />;
   if (!outline) return null;
 
+  const published = outline.published_at != null;
+  const canEdit = isInstructor && !published;
   const s = outline.summary;
   const missingPoints = outline.questions.filter(
     (q) => q.descendant_count === 0 && q.points === null,
@@ -554,8 +558,18 @@ export function OutlinePage() {
           Leaf total <strong>{s.leaf_total}</strong> / LMS maximum{" "}
           <strong>{s.points_possible ?? "—"}</strong>
           {s.points_match ? " — totals match" : " — totals differ"}
-          {!isInstructor ? " (read-only)" : ""}
+          {!canEdit ? (published ? " (published — unpublish to edit)" : " (read-only)") : ""}
         </p>
+        {published ? (
+          <p className="mt-1 text-sm text-emerald-700">
+            Grading setup published
+            {outline.published_by_email ? ` by ${outline.published_by_email}` : ""}
+            {outline.published_at
+              ? ` at ${new Date(outline.published_at).toLocaleString()}`
+              : ""}{" "}
+            — the outline is locked until it is unpublished.
+          </p>
+        ) : null}
       </div>
 
       <div
@@ -582,16 +596,41 @@ export function OutlinePage() {
       ) : null}
 
       {isInstructor ? (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            void run(() => createOutlineQuestion(courseId!, aid, { title: "New question" }))
-          }
-          className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
-        >
-          + Add question
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {canEdit ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void run(() =>
+                  createOutlineQuestion(courseId!, aid, { title: "New question" }),
+                )
+              }
+              className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+            >
+              + Add question
+            </button>
+          ) : null}
+          {published ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void run(() => unpublishOutline(courseId!, aid))}
+              className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
+            >
+              Unpublish grading setup
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void run(() => publishOutline(courseId!, aid))}
+              className="rounded border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 disabled:opacity-50"
+            >
+              Publish grading setup
+            </button>
+          )}
+        </div>
       ) : null}
 
       {outline.questions.length === 0 ? (
@@ -609,7 +648,7 @@ export function OutlinePage() {
           <TreeView
             nodes={tree}
             depth={0}
-            isInstructor={isInstructor}
+            canEdit={canEdit}
             busy={busy}
             confirmingDelete={confirmingDelete}
             handlers={handlers}

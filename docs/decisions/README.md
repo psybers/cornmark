@@ -43,6 +43,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0023](0023-local-ocr-suggestions.md) | Queued local OCR pipeline and explainable roster suggestions | Accepted |
 | [0024](0024-match-integrity-and-reprocessing.md) | Match-integrity audit, derived verification state, and revision-scoped OCR evidence | Accepted |
 | [0025](0025-draft-outline-model.md) | Draft outline tree on Assignment with service-enforced invariants | Accepted |
+| [0026](0026-minimal-outline-publication-guard.md) | Minimal outline publication guard ahead of P05-03 | Accepted |
 
 ## Pending decisions
 
