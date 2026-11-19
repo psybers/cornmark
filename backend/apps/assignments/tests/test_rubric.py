@@ -1,11 +1,14 @@
 """P05-01 rubric tests: mode/sign invariants, entry ordering, authorization."""
 
 import json
+import threading
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from rest_framework import exceptions
 
 from apps.accounts.models import User
@@ -1091,3 +1094,75 @@ def test_copy_api_flow_and_authorization(
         "Grouped penalty",
         "Tail penalty",
     ]
+
+
+def _additive_source(assignment: Assignment, title: str = "Src") -> Question:
+    """An additive-mode leaf with a small rubric, for copy tests."""
+    q = services.create_question(assignment=assignment, title=title, points=Decimal("10.00"))
+    services.create_rubric_entry(question=q, kind="item", title="Item", points=Decimal("2.00"))
+    return q
+
+
+def test_copy_locks_assignments_in_pk_order(
+    leaf: Question, assignment: Assignment, assignment2: Assignment, members2: None
+) -> None:
+    """The multi-assignment lock must ORDER BY pk: an unordered pk__in scan
+    lets Postgres acquire row locks in plan-dependent order, so
+    opposite-direction copies could deadlock."""
+    source = _source_leaf(assignment2)
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
+    with CaptureQueriesContext(connection) as ctx:
+        services.copy_rubric(target=leaf, source=source)
+    lock_sql = [
+        q["sql"]
+        for q in ctx.captured_queries
+        if "FOR UPDATE" in q["sql"] and "lms_assignment" in q["sql"]
+    ]
+    assert len(lock_sql) == 1
+    assert "ORDER BY" in lock_sql[0]
+    assert '"lms_assignment"."id" ASC' in lock_sql[0]
+
+
+# transaction=True: each thread gets its own DB connection and sees only
+# committed rows, matching production concurrency (same pattern as the
+# jobs heartbeat test).
+@pytest.mark.django_db(transaction=True)
+def test_copy_opposite_directions_serialize_without_deadlock(
+    assignment: Assignment, assignment2: Assignment
+) -> None:
+    """Two copies locking the same two assignments in opposite directions
+    must serialize on the pk-ordered lock instead of deadlocking."""
+    target1 = services.create_question(assignment=assignment, title="T1", points=Decimal("10.00"))
+    target2 = services.create_question(assignment=assignment2, title="T2", points=Decimal("10.00"))
+    src_in_1 = _additive_source(assignment, "Src in A1")
+    src_in_2 = _additive_source(assignment2, "Src in A2")
+
+    barrier = threading.Barrier(2)
+    errors: list[BaseException] = []
+
+    def worker(target_id: int, source_id: int) -> None:
+        try:
+            barrier.wait(timeout=10)
+            target = Question.objects.get(pk=target_id)
+            source = Question.objects.get(pk=source_id)
+            services.copy_rubric(target=target, source=source)
+        except BaseException as exc:  # report thread failures, don't swallow
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [
+        threading.Thread(target=worker, args=(target1.id, src_in_2.id)),
+        threading.Thread(target=worker, args=(target2.id, src_in_1.id)),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert all(not t.is_alive() for t in threads), "copy threads deadlocked"
+    assert errors == []
+
+    target1.refresh_from_db()
+    target2.refresh_from_db()
+    assert _doc(target1)["entries"][0]["title"] == "Item"
+    assert _doc(target2)["entries"][0]["title"] == "Item"
