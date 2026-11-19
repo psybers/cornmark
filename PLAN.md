@@ -323,7 +323,7 @@ Tasks:
 
 Tasks:
 - Build additive/deductive/manual modes, signed item validation, bounds policy, group ordering, and accessible move controls.
-- Support copying rubrics only from courses the instructor can access. Copy structure into new IDs; reject incompatible scoring settings until resolved.
+- Support copying rubrics only from courses the instructor can access. Copy structure into new IDs; reject incompatible scoring settings until resolved. Approved narrowing (ADR 0028): "incompatible scoring settings" means a scoring-mode mismatch (including manual mode, which has no rubric structure); bounds flags and dormant manual base are copied with the rubric and re-validated against the target leaf.
 - Add whole-assignment publication validation and immutable published revisions.
 
 **Gate:** Grouped/standalone items retain order after reload and copying. Mode/sign mismatches fail validation. Valid configuration publishes; incomplete leaves fail. Unauthorized copying fails. Unpublish/edit is allowed only before grading begins.

@@ -926,9 +926,11 @@ def test_copy_replaces_target_preserving_structure(
     leaf: Question, assignment2: Assignment, members2: None
 ) -> None:
     source = _source_leaf(assignment2)
-    # Target starts with its own additive rubric that must be replaced.
+    # Target starts with its own deductive rubric that must be replaced
+    # (modes must match for the copy to be accepted).
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
     services.create_rubric_entry(
-        question=leaf, kind="item", title="Old item", points=Decimal("9.00")
+        question=leaf, kind="item", title="Old item", points=Decimal("-9.00")
     )
     services.copy_rubric(target=leaf, source=source)
 
@@ -983,6 +985,29 @@ def test_copy_rejects_manual_mode_either_side(
         services.copy_rubric(target=leaf, source=manual_source)
 
 
+def test_copy_rejects_mode_mismatch_until_resolved(
+    leaf: Question, assignment2: Assignment, members2: None
+) -> None:
+    source = _source_leaf(assignment2)  # deductive
+    services.create_rubric_entry(
+        question=leaf, kind="item", title="Keep me", points=Decimal("1.00")
+    )
+    with pytest.raises(exceptions.ValidationError, match="scoring mode"):
+        services.copy_rubric(target=leaf, source=source)
+    leaf.refresh_from_db()
+    doc = _doc(leaf)
+    assert [e["title"] for e in doc["entries"]] == ["Keep me"]
+    assert doc["scoring_mode"] == "additive"
+
+    # Resolution: align the target mode (clearing signed items first),
+    # then the same copy succeeds.
+    RubricEntry.objects.filter(question=leaf).delete()
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
+    services.copy_rubric(target=leaf, source=source)
+    assert _doc(leaf)["scoring_mode"] == "deductive"
+    assert len(_doc(leaf)["entries"]) == 4
+
+
 def test_copy_rejects_nonleaf_source(leaf: Question, assignment2: Assignment) -> None:
     parent = services.create_question(assignment=assignment2, title="Parent")
     services.create_question(
@@ -1001,8 +1026,10 @@ def test_copy_rejects_incompatible_manual_base(
     # And the copied allow_over_max must be off for the bound to bind.
     services.update_rubric_config(question=source, allow_over_max=False)
     services.update_question(question=leaf, points=Decimal("5.00"), points_set=True)
+    # Align modes so the base bound — not the mode check — is exercised.
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
     services.create_rubric_entry(
-        question=leaf, kind="item", title="Keep me", points=Decimal("1.00")
+        question=leaf, kind="item", title="Keep me", points=Decimal("-1.00")
     )
     with pytest.raises(exceptions.ValidationError):
         services.copy_rubric(target=leaf, source=source)
@@ -1011,7 +1038,7 @@ def test_copy_rejects_incompatible_manual_base(
     leaf.refresh_from_db()
     doc = _doc(leaf)
     assert [e["title"] for e in doc["entries"]] == ["Keep me"]
-    assert doc["scoring_mode"] == "additive"
+    assert doc["scoring_mode"] == "deductive"
 
 
 def test_copy_api_flow_and_authorization(
@@ -1034,6 +1061,13 @@ def test_copy_api_flow_and_authorization(
         "source_question_id": source.id,
     }
     url = _copy_url(course, assignment, leaf.id)
+
+    # Mode mismatch rejects until the target mode is aligned.
+    client.force_login(instructor)
+    resp = _json(client, "post", url, payload)
+    assert resp.status_code == 400
+    assert "scoring mode" in resp.json()["field_errors"]["detail"]
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
 
     client.force_login(ta)
     assert _json(client, "post", url, payload).status_code == 403

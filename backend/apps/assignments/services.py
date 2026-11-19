@@ -942,13 +942,16 @@ def copy_rubric(*, target: Question, source: Question) -> Question:
 
     Copies the whole rubric — scoring mode, bounds flags, dormant manual
     base, and the item/group tree — into fresh entry IDs preserving
-    order and parent structure. Manual-mode questions on either side are
-    rejected: manual scoring has no rubric structure to copy or receive,
-    so the instructor must resolve the mode conflict first. The copied
-    manual base is re-validated against the *target* leaf's points and
-    copied flags; incompatible settings reject the whole copy
-    atomically. Source publication state does not matter — copying only
-    reads the source.
+    order and parent structure. A scoring-mode mismatch between target
+    and source is rejected until the instructor aligns the target mode
+    (PLAN.md Phase 5: "reject incompatible scoring settings until
+    resolved"); manual-mode questions on either side are likewise
+    rejected because manual scoring has no rubric structure to copy or
+    receive. Bounds flags and the dormant manual base are copied as part
+    of the operation, and the copied base is re-validated against the
+    *target* leaf's points and copied flags; incompatible settings
+    reject the whole copy atomically. Source publication state does not
+    matter — copying only reads the source.
     """
     with transaction.atomic():
         # Lock both assignments in pk order so cross-course copies cannot
@@ -978,6 +981,16 @@ def copy_rubric(*, target: Question, source: Question) -> Question:
         if source.scoring_mode == "manual":
             raise exceptions.ValidationError(
                 {"detail": "Manual-scored questions have no rubric items to copy."}
+            )
+        if target.scoring_mode != source.scoring_mode:
+            raise exceptions.ValidationError(
+                {
+                    "detail": (
+                        f"Target scoring mode '{target.scoring_mode}' differs "
+                        f"from source '{source.scoring_mode}'. Update the "
+                        "target rubric mode before copying."
+                    )
+                }
             )
 
         source_entries = _entries_map(source)
