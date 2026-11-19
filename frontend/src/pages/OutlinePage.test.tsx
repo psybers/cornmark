@@ -286,4 +286,30 @@ describe("OutlinePage", () => {
     expect(screen.getByLabelText("Points for Question 1")).toHaveValue("5.555");
     expect(screen.getByLabelText("Title for Question 1")).toHaveValue("Question 1");
   });
+  it("shows publish blockers and per-leaf rubric readiness (P05-03)", async () => {
+    const blocked = {
+      questions: [
+        { ...q(1, null, "Section A", null, 0, 0, 2), rubric_ready: null },
+        { ...q(2, 1, "Question 1", "5.00", 0, 1, 0), rubric_ready: false },
+        { ...q(3, 1, "Question 2", "5.00", 1, 1, 0), rubric_ready: true },
+      ],
+      summary: {
+        ...OUTLINE.summary,
+        publish_blockers: [
+          "1 leaf question(s) have no rubric items and are not manual-scored",
+        ],
+      },
+      published_at: null,
+      published_by_email: null,
+      revision: null,
+    };
+    stubApi({ outline: blocked });
+    renderApp();
+    expect(await screen.findByText("Publishing is blocked until:")).toBeInTheDocument();
+    expect(
+      screen.getByText(/no rubric items and are not manual-scored/),
+    ).toBeInTheDocument();
+    // Only the unready leaf is badged.
+    expect(screen.getAllByText("Rubric incomplete")).toHaveLength(1);
+  });
 });

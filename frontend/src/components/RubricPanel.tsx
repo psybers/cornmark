@@ -541,6 +541,12 @@ export function RubricPanel({
       <h3 className="text-sm font-semibold text-slate-800">
         Rubric — {MODE_LABELS[rubric.scoring_mode] ?? rubric.scoring_mode}
       </h3>
+      {rubric.ready ? null : (
+        <p className="mt-1 text-xs text-amber-700">
+          This leaf needs at least one rubric item (or manual scoring) before the
+          assignment can be published.
+        </p>
+      )}
 
       <div className="mt-2 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs text-slate-600">

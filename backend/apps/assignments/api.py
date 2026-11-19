@@ -53,6 +53,11 @@ def _outline_response(assignment: Assignment) -> dict[str, Any]:
         "published_by_email": (
             publication.published_by.email if publication and publication.published_by else None
         ),
+        "revision": (
+            publication.active_revision.revision
+            if publication and publication.active_revision
+            else None
+        ),
     }
 
 
@@ -67,6 +72,7 @@ class OutlineQuestionSerializer(serializers.Serializer[dict[str, Any]]):
     depth = serializers.IntegerField(read_only=True)
     total_points = serializers.CharField(read_only=True)
     descendant_count = serializers.IntegerField(read_only=True)
+    rubric_ready = serializers.BooleanField(allow_null=True, read_only=True)
 
 
 class OutlineSummarySerializer(serializers.Serializer[dict[str, Any]]):
@@ -75,6 +81,7 @@ class OutlineSummarySerializer(serializers.Serializer[dict[str, Any]]):
     question_count = serializers.IntegerField(read_only=True)
     points_possible = serializers.CharField(allow_null=True, read_only=True)
     points_match = serializers.BooleanField(read_only=True)
+    publish_blockers = serializers.ListField(child=serializers.CharField(), read_only=True)
 
 
 class OutlineSerializer(serializers.Serializer[dict[str, Any]]):
@@ -82,6 +89,7 @@ class OutlineSerializer(serializers.Serializer[dict[str, Any]]):
     summary = OutlineSummarySerializer(read_only=True)
     published_at = serializers.DateTimeField(allow_null=True, read_only=True)
     published_by_email = serializers.CharField(allow_null=True, read_only=True)
+    revision = serializers.IntegerField(allow_null=True, read_only=True)
 
 
 class QuestionCreateSerializer(serializers.Serializer[dict[str, Any]]):
@@ -219,11 +227,12 @@ class QuestionDetailView(_QuestionScopedMixin, APIView):
 class OutlinePublishView(APIView):
     """POST publishes / DELETE unpublishes grading setup (instructor only).
 
-    Publishing validates the whole outline and rejects LMS-total
-    mismatches, missing leaf points, empty outlines, and non-positive
-    leaf totals (the Phase 4 gate criterion). While published, outline
-    mutations are locked until unpublish; immutable revisions and
-    rubric readiness are P05-03 scope (ADR 0026).
+    Publishing validates the whole assignment — leaf structure,
+    per-leaf points, rubric/manual readiness on every leaf, and exact
+    LMS-total agreement — then appends an immutable configuration
+    revision (P05-03, ADR 0029). While published, outline mutations are
+    locked until unpublish; unpublish is refused once grading exists
+    (P06-02 wires the check).
     """
 
     serializer_class = OutlineSerializer
@@ -270,6 +279,7 @@ class RubricSerializer(serializers.Serializer[dict[str, Any]]):
     manual_base = serializers.CharField(allow_null=True, read_only=True)
     allow_negative = serializers.BooleanField(read_only=True)
     allow_over_max = serializers.BooleanField(read_only=True)
+    ready = serializers.BooleanField(read_only=True)
     entries = RubricEntrySerializer(many=True, read_only=True)
 
 
