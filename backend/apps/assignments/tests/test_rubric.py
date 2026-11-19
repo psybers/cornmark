@@ -1,11 +1,14 @@
 """P05-01 rubric tests: mode/sign invariants, entry ordering, authorization."""
 
 import json
+import threading
 from decimal import Decimal
 from typing import Any
 
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from rest_framework import exceptions
 
 from apps.accounts.models import User
@@ -57,6 +60,26 @@ def outsider(db: None) -> User:
 def members(course: Course, instructor: User, ta: User) -> None:
     CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+
+
+@pytest.fixture
+def course2(db: None) -> Course:
+    return Course.objects.create(name="Chem 202")
+
+
+@pytest.fixture
+def assignment2(course2: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course2,
+        external_assignment_id="ext-b1",
+        name="Exam 2",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def members2(course2: Course, instructor: User) -> None:
+    CourseMember.objects.create(course=course2, user=instructor, role=CourseMember.Role.INSTRUCTOR)
 
 
 @pytest.fixture
@@ -866,3 +889,280 @@ def test_api_ta_cannot_mutate_entries(
     assert resp.status_code == 403
     resp = client.delete(_rubric_url(course, assignment, leaf.id))
     assert resp.status_code == 405
+
+
+# --- P05-02: rubric copying ---
+
+
+def _copy_url(course: Course, assignment: Assignment, question_id: int) -> str:
+    return _rubric_url(course, assignment, question_id) + "copy/"
+
+
+def _source_leaf(assignment2: Assignment) -> Question:
+    """A deductive leaf with a group + standalone items and bounds flags."""
+    q = services.create_question(assignment=assignment2, title="Source Q", points=Decimal("10.00"))
+    services.update_rubric_config(
+        question=q,
+        scoring_mode="deductive",
+        scoring_mode_set=True,
+        allow_negative=True,
+        allow_over_max=True,
+    )
+    services.create_rubric_entry(
+        question=q, kind="item", title="Standalone penalty", points=Decimal("-1.00")
+    )
+    group = services.create_rubric_entry(question=q, kind="group", title="Group")
+    services.create_rubric_entry(
+        question=q,
+        kind="item",
+        title="Grouped penalty",
+        points=Decimal("-2.50"),
+        parent_id=group.id,
+    )
+    services.create_rubric_entry(
+        question=q, kind="item", title="Tail penalty", points=Decimal("-0.50")
+    )
+    return q
+
+
+def test_copy_replaces_target_preserving_structure(
+    leaf: Question, assignment2: Assignment, members2: None
+) -> None:
+    source = _source_leaf(assignment2)
+    # Target starts with its own deductive rubric that must be replaced
+    # (modes must match for the copy to be accepted).
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
+    services.create_rubric_entry(
+        question=leaf, kind="item", title="Old item", points=Decimal("-9.00")
+    )
+    services.copy_rubric(target=leaf, source=source)
+
+    doc = _doc(leaf)
+    assert doc["scoring_mode"] == "deductive"
+    assert doc["allow_negative"] is True
+    assert doc["allow_over_max"] is True
+    kinds = [
+        (e["kind"], e["title"], e["points"], e["parent_id"] is not None) for e in doc["entries"]
+    ]
+    assert kinds == [
+        ("item", "Standalone penalty", "-1.00", False),
+        ("group", "Group", None, False),
+        ("item", "Grouped penalty", "-2.50", True),
+        ("item", "Tail penalty", "-0.50", False),
+    ]
+    # New IDs — none collide with the source's.
+    source_ids = {e.id for e in RubricEntry.objects.filter(question=source)}
+    target_ids = {e.id for e in RubricEntry.objects.filter(question=leaf)}
+    assert target_ids.isdisjoint(source_ids)
+    # Source untouched.
+    assert RubricEntry.objects.filter(question=source).count() == 4
+    assert _doc(source)["entries"][1]["title"] == "Group"
+
+
+def test_copy_rejects_manual_mode_either_side(
+    leaf: Question, assignment2: Assignment, members2: None
+) -> None:
+    source = _source_leaf(assignment2)
+    services.update_rubric_config(
+        question=leaf,
+        scoring_mode="manual",
+        scoring_mode_set=True,
+        manual_base="5.00",
+        manual_base_set=True,
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.copy_rubric(target=leaf, source=source)
+    # Source manual → reject too (a manual leaf has no entries by rule).
+    services.update_rubric_config(question=leaf, scoring_mode="additive", scoring_mode_set=True)
+    manual_source = services.create_question(
+        assignment=assignment2, title="Manual src", points=Decimal("10.00")
+    )
+    services.update_rubric_config(
+        question=manual_source,
+        scoring_mode="manual",
+        scoring_mode_set=True,
+        manual_base="5.00",
+        manual_base_set=True,
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.copy_rubric(target=leaf, source=manual_source)
+
+
+def test_copy_rejects_mode_mismatch_until_resolved(
+    leaf: Question, assignment2: Assignment, members2: None
+) -> None:
+    source = _source_leaf(assignment2)  # deductive
+    services.create_rubric_entry(
+        question=leaf, kind="item", title="Keep me", points=Decimal("1.00")
+    )
+    with pytest.raises(exceptions.ValidationError, match="scoring mode"):
+        services.copy_rubric(target=leaf, source=source)
+    leaf.refresh_from_db()
+    doc = _doc(leaf)
+    assert [e["title"] for e in doc["entries"]] == ["Keep me"]
+    assert doc["scoring_mode"] == "additive"
+
+    # Resolution: align the target mode (clearing signed items first),
+    # then the same copy succeeds.
+    RubricEntry.objects.filter(question=leaf).delete()
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
+    services.copy_rubric(target=leaf, source=source)
+    assert _doc(leaf)["scoring_mode"] == "deductive"
+    assert len(_doc(leaf)["entries"]) == 4
+
+
+def test_copy_rejects_nonleaf_source(leaf: Question, assignment2: Assignment) -> None:
+    parent = services.create_question(assignment=assignment2, title="Parent")
+    services.create_question(
+        assignment=assignment2, title="Child", points=Decimal("1.00"), parent_id=parent.id
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.copy_rubric(target=leaf, source=parent)
+
+
+def test_copy_rejects_incompatible_manual_base(
+    leaf: Question, assignment2: Assignment, members2: None
+) -> None:
+    source = _source_leaf(assignment2)
+    # Dormant base 8.00 fits the source's 10.00 max but not the target's 5.00.
+    services.update_rubric_config(question=source, manual_base="8.00", manual_base_set=True)
+    # And the copied allow_over_max must be off for the bound to bind.
+    services.update_rubric_config(question=source, allow_over_max=False)
+    services.update_question(question=leaf, points=Decimal("5.00"), points_set=True)
+    # Align modes so the base bound — not the mode check — is exercised.
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
+    services.create_rubric_entry(
+        question=leaf, kind="item", title="Keep me", points=Decimal("-1.00")
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.copy_rubric(target=leaf, source=source)
+    # Atomic: target entries and config are untouched (refresh — the
+    # service mutates the passed instance before the rolled-back save).
+    leaf.refresh_from_db()
+    doc = _doc(leaf)
+    assert [e["title"] for e in doc["entries"]] == ["Keep me"]
+    assert doc["scoring_mode"] == "deductive"
+
+
+def test_copy_api_flow_and_authorization(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    course2: Course,
+    assignment2: Assignment,
+    instructor: User,
+    ta: User,
+    outsider: User,
+    members: None,
+    members2: None,
+    leaf: Question,
+) -> None:
+    source = _source_leaf(assignment2)
+    payload = {
+        "source_course_id": course2.pk,
+        "source_assignment_id": assignment2.pk,
+        "source_question_id": source.id,
+    }
+    url = _copy_url(course, assignment, leaf.id)
+
+    # Mode mismatch rejects until the target mode is aligned.
+    client.force_login(instructor)
+    resp = _json(client, "post", url, payload)
+    assert resp.status_code == 400
+    assert "scoring mode" in resp.json()["field_errors"]["detail"]
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
+
+    client.force_login(ta)
+    assert _json(client, "post", url, payload).status_code == 403
+    client.force_login(outsider)
+    assert _json(client, "post", url, payload).status_code == 404
+
+    # Source course the instructor cannot access → 404.
+    other_course = Course.objects.create(name="No Access")
+    payload["source_course_id"] = other_course.pk
+    client.force_login(instructor)
+    assert _json(client, "post", url, payload).status_code == 404
+    payload["source_course_id"] = course2.pk
+
+    resp = _json(client, "post", url, payload)
+    assert resp.status_code == 200
+    doc = resp.json()
+    assert doc["scoring_mode"] == "deductive"
+    assert [e["title"] for e in doc["entries"]] == [
+        "Standalone penalty",
+        "Group",
+        "Grouped penalty",
+        "Tail penalty",
+    ]
+
+
+def _additive_source(assignment: Assignment, title: str = "Src") -> Question:
+    """An additive-mode leaf with a small rubric, for copy tests."""
+    q = services.create_question(assignment=assignment, title=title, points=Decimal("10.00"))
+    services.create_rubric_entry(question=q, kind="item", title="Item", points=Decimal("2.00"))
+    return q
+
+
+def test_copy_locks_assignments_in_pk_order(
+    leaf: Question, assignment: Assignment, assignment2: Assignment, members2: None
+) -> None:
+    """The multi-assignment lock must ORDER BY pk: an unordered pk__in scan
+    lets Postgres acquire row locks in plan-dependent order, so
+    opposite-direction copies could deadlock."""
+    source = _source_leaf(assignment2)
+    services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
+    with CaptureQueriesContext(connection) as ctx:
+        services.copy_rubric(target=leaf, source=source)
+    lock_sql = [
+        q["sql"]
+        for q in ctx.captured_queries
+        if "FOR UPDATE" in q["sql"] and "lms_assignment" in q["sql"]
+    ]
+    assert len(lock_sql) == 1
+    assert "ORDER BY" in lock_sql[0]
+    assert '"lms_assignment"."id" ASC' in lock_sql[0]
+
+
+# transaction=True: each thread gets its own DB connection and sees only
+# committed rows, matching production concurrency (same pattern as the
+# jobs heartbeat test).
+@pytest.mark.django_db(transaction=True)
+def test_copy_opposite_directions_serialize_without_deadlock(
+    assignment: Assignment, assignment2: Assignment
+) -> None:
+    """Two copies locking the same two assignments in opposite directions
+    must serialize on the pk-ordered lock instead of deadlocking."""
+    target1 = services.create_question(assignment=assignment, title="T1", points=Decimal("10.00"))
+    target2 = services.create_question(assignment=assignment2, title="T2", points=Decimal("10.00"))
+    src_in_1 = _additive_source(assignment, "Src in A1")
+    src_in_2 = _additive_source(assignment2, "Src in A2")
+
+    barrier = threading.Barrier(2)
+    errors: list[BaseException] = []
+
+    def worker(target_id: int, source_id: int) -> None:
+        try:
+            barrier.wait(timeout=10)
+            target = Question.objects.get(pk=target_id)
+            source = Question.objects.get(pk=source_id)
+            services.copy_rubric(target=target, source=source)
+        except BaseException as exc:  # report thread failures, don't swallow
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [
+        threading.Thread(target=worker, args=(target1.id, src_in_2.id)),
+        threading.Thread(target=worker, args=(target2.id, src_in_1.id)),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+    assert all(not t.is_alive() for t in threads), "copy threads deadlocked"
+    assert errors == []
+
+    target1.refresh_from_db()
+    target2.refresh_from_db()
+    assert _doc(target1)["entries"][0]["title"] == "Item"
+    assert _doc(target2)["entries"][0]["title"] == "Item"

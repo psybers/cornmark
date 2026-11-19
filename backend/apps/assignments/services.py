@@ -935,3 +935,106 @@ def rubric_document(question: Question) -> dict[str, Any]:
         "allow_over_max": question.allow_over_max,
         "entries": flat,
     }
+
+
+def copy_rubric(*, target: Question, source: Question) -> Question:
+    """Replace ``target``'s rubric with a copy of ``source``'s (P05-02).
+
+    Copies the whole rubric — scoring mode, bounds flags, dormant manual
+    base, and the item/group tree — into fresh entry IDs preserving
+    order and parent structure. A scoring-mode mismatch between target
+    and source is rejected until the instructor aligns the target mode
+    (PLAN.md Phase 5: "reject incompatible scoring settings until
+    resolved"); manual-mode questions on either side are likewise
+    rejected because manual scoring has no rubric structure to copy or
+    receive. Bounds flags and the dormant manual base are copied as part
+    of the operation, and the copied base is re-validated against the
+    *target* leaf's points and copied flags; incompatible settings
+    reject the whole copy atomically. Source publication state does not
+    matter — copying only reads the source.
+    """
+    with transaction.atomic():
+        # Lock both assignments in pk order so cross-course copies cannot
+        # deadlock against each other. ORDER BY is required: an unordered
+        # pk__in scan gives Postgres no lock-acquisition order, so
+        # opposite-direction copies could lock the same rows in different
+        # orders. (LockRows evaluates after Sort, so order_by fixes it.)
+        locked = {
+            a.pk: a
+            for a in Assignment.objects.select_for_update()
+            .filter(pk__in={target.assignment_id, source.assignment_id})
+            .order_by("pk")
+        }
+        target_assignment = locked[target.assignment_id]
+        _ensure_unpublished(target_assignment)
+        target.refresh_from_db()
+        source.refresh_from_db()
+        _ensure_leaf(target)
+        if Question.objects.filter(parent=source).exists():
+            raise exceptions.ValidationError({"source": "Source question must be a leaf."})
+        if target.scoring_mode == "manual":
+            raise exceptions.ValidationError(
+                {
+                    "detail": (
+                        "Target question uses manual scoring; switch its mode "
+                        "before copying a rubric."
+                    )
+                }
+            )
+        if source.scoring_mode == "manual":
+            raise exceptions.ValidationError(
+                {"detail": "Manual-scored questions have no rubric items to copy."}
+            )
+        if target.scoring_mode != source.scoring_mode:
+            raise exceptions.ValidationError(
+                {
+                    "detail": (
+                        f"Target scoring mode '{target.scoring_mode}' differs "
+                        f"from source '{source.scoring_mode}'. Update the "
+                        "target rubric mode before copying."
+                    )
+                }
+            )
+
+        source_entries = _entries_map(source)
+        source_children = _entry_children_map(source_entries)
+        RubricEntry.objects.filter(question=target).delete()
+
+        def clone(node: RubricEntry, parent: RubricEntry | None, position: int) -> None:
+            new = RubricEntry.objects.create(
+                question=target,
+                parent=parent,
+                kind=node.kind,
+                title=node.title,
+                description=node.description,
+                points=node.points,
+                position=position,
+            )
+            for i, child in enumerate(source_children.get(node.id, [])):
+                clone(child, new, i)
+
+        for i, root in enumerate(source_children.get(None, [])):
+            clone(root, None, i)
+
+        target.scoring_mode = source.scoring_mode
+        target.manual_base = source.manual_base
+        target.allow_negative = source.allow_negative
+        target.allow_over_max = source.allow_over_max
+        # The copied base must satisfy the *target* leaf's bounds —
+        # incompatible settings fail before anything commits.
+        _validate_manual_base(
+            target.manual_base,
+            allow_negative=target.allow_negative,
+            allow_over_max=target.allow_over_max,
+            leaf_max=target.points,
+        )
+        target.save(
+            update_fields=[
+                "scoring_mode",
+                "manual_base",
+                "allow_negative",
+                "allow_over_max",
+                "updated_at",
+            ]
+        )
+    return target

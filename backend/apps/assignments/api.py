@@ -305,6 +305,14 @@ class RubricEntryUpdateSerializer(serializers.Serializer[dict[str, Any]]):
     position = serializers.IntegerField(min_value=0, required=False)
 
 
+class RubricCopySerializer(serializers.Serializer[dict[str, Any]]):
+    """Source rubric location; the source course must be member-readable."""
+
+    source_course_id = serializers.IntegerField()
+    source_assignment_id = serializers.IntegerField()
+    source_question_id = serializers.IntegerField()
+
+
 def _leaf_question(
     request: Request, course_id: str, assignment_id: int, question_id: int
 ) -> tuple[Assignment, Question, CourseMember]:
@@ -463,3 +471,41 @@ class RubricEntryDetailView(_RubricEntryScopedMixin, APIView):
         confirm = request.query_params.get("confirm_subtree") in ("true", "1")
         services.delete_rubric_entry(entry=entry, confirm_subtree=confirm)
         return Response(services.rubric_document(entry.question))
+
+
+class RubricCopyView(APIView):
+    """POST to replace a leaf's rubric with a copy of another leaf's (P05-02).
+
+    The source course only needs membership (rubric reads are
+    member-scoped); the target write is instructor-only and locked while
+    published. Manual-mode questions on either side are rejected.
+    """
+
+    serializer_class = RubricCopySerializer
+
+    @extend_schema(request=RubricCopySerializer, responses={200: RubricSerializer})
+    def post(
+        self, request: Request, course_id: str, assignment_id: int, question_id: int
+    ) -> Response:
+        _assignment, target, membership = _leaf_question(
+            request, course_id, assignment_id, question_id
+        )
+        if membership.role != CourseMember.Role.INSTRUCTOR:
+            raise exceptions.PermissionDenied("Only course instructors can edit rubrics.")
+        serializer = RubricCopySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+
+        source_course = get_object_or_404(Course, pk=data["source_course_id"])
+        source_membership = course_services.membership_for(cast(User, request.user), source_course)
+        if source_membership is None:
+            raise Http404
+        source_assignment = get_object_or_404(
+            Assignment, pk=data["source_assignment_id"], course=source_course
+        )
+        source_question = get_object_or_404(
+            Question, pk=data["source_question_id"], assignment=source_assignment
+        )
+
+        services.copy_rubric(target=target, source=source_question)
+        return Response(services.rubric_document(target))

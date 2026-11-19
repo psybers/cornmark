@@ -157,6 +157,21 @@ export function listCourses(): Promise<CourseListResponse> {
   return apiFetch<CourseListResponse>("/api/v1/courses/");
 }
 
+/** Fetch every course page; the API paginates at 50 rows. */
+export async function listAllCourses(): Promise<CourseListResponse["results"]> {
+  const all: CourseListResponse["results"] = [];
+  let url: string | null = "/api/v1/courses/";
+  while (url) {
+    const page: CourseListResponse = await apiFetch<CourseListResponse>(url);
+    all.push(...page.results);
+    const next = page.next;
+    url = next
+      ? `${new URL(next, window.location.origin).pathname}${new URL(next, window.location.origin).search}`
+      : null;
+  }
+  return all;
+}
+
 export type CourseDetail =
   paths["/api/v1/courses/{course_id}/"]["get"]["responses"][200]["content"]["application/json"];
 
@@ -166,6 +181,23 @@ export function getCourse(courseId: string): Promise<CourseDetail> {
 
 export function listAssignments(courseId: string): Promise<AssignmentListResponse> {
   return apiFetch<AssignmentListResponse>(`/api/v1/courses/${courseId}/assignments/`);
+}
+
+/** Fetch every assignment page for a course; the API paginates at 50 rows. */
+export async function listAllAssignments(
+  courseId: string,
+): Promise<AssignmentListResponse["results"]> {
+  const all: AssignmentListResponse["results"] = [];
+  let url: string | null = `/api/v1/courses/${courseId}/assignments/`;
+  while (url) {
+    const page: AssignmentListResponse = await apiFetch<AssignmentListResponse>(url);
+    all.push(...page.results);
+    const next = page.next;
+    url = next
+      ? `${new URL(next, window.location.origin).pathname}${new URL(next, window.location.origin).search}`
+      : null;
+  }
+  return all;
 }
 
 /** Start (or return the active) assignment-metadata sync for a course. */
@@ -796,6 +828,20 @@ export function updateRubricEntry(
     `${rubricBase(courseId, assignmentId, questionId)}/entries/${entryId}/`,
     { method: "PATCH", body: JSON.stringify(body) },
   );
+}
+
+export type RubricCopyRequest = components["schemas"]["RubricCopy"];
+
+export function copyRubric(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  body: RubricCopyRequest,
+): Promise<Rubric> {
+  return apiFetch<Rubric>(`${rubricBase(courseId, assignmentId, questionId)}/copy/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 }
 
 export function deleteRubricEntry(
