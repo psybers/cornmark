@@ -399,6 +399,23 @@ def test_mode_switch_revalidates_dormant_base(leaf: Question) -> None:
     assert leaf.manual_base == Decimal("2.00")
 
 
+def test_leaf_max_change_revalidates_manual_base(leaf: Question) -> None:
+    # Manual base 8.00 against a 10.00 leaf maximum.
+    _manual(leaf, base="8.00")
+    # Lowering the maximum below the base is rejected — the stored base
+    # would violate the bounds policy.
+    with pytest.raises(exceptions.ValidationError):
+        services.update_question(question=leaf, points=Decimal("5.00"), points_set=True)
+    leaf.refresh_from_db()
+    assert leaf.points == Decimal("10.00")
+    # allow_over_max makes the same change legal.
+    services.update_rubric_config(question=leaf, allow_over_max=True)
+    services.update_question(question=leaf, points=Decimal("5.00"), points_set=True)
+    leaf.refresh_from_db()
+    assert leaf.points == Decimal("5.00")
+    assert leaf.manual_base == Decimal("8.00")
+
+
 def test_manual_base_still_rejects_bad_precision(leaf: Question) -> None:
     with pytest.raises(exceptions.ValidationError):
         _manual(leaf, base="1.005")
@@ -662,6 +679,34 @@ def test_api_outline_rejects_child_under_rubric_leaf(
         {"title": "Child", "parent_id": leaf.id},
     )
     assert resp.status_code == 400
+
+
+def test_api_outline_points_change_revalidates_manual_base(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    leaf: Question,
+) -> None:
+    client.force_login(instructor)
+    base = BASE.format(course=course.pk, assignment=assignment.pk)
+    rubric = _rubric_url(course, assignment, leaf.id)
+    resp = _json(
+        client,
+        "patch",
+        rubric,
+        {"scoring_mode": "manual", "manual_base": "8.00"},
+    )
+    assert resp.status_code == 200
+    # Lowering the leaf maximum below the base → 400.
+    resp = _json(client, "patch", f"{base}/questions/{leaf.id}/", {"points": "5.00"})
+    assert resp.status_code == 400
+    # Enabling allow_over_max first makes it legal.
+    resp = _json(client, "patch", rubric, {"allow_over_max": True})
+    assert resp.status_code == 200
+    resp = _json(client, "patch", f"{base}/questions/{leaf.id}/", {"points": "5.00"})
+    assert resp.status_code == 200
 
 
 def test_api_published_lock(
