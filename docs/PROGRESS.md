@@ -474,7 +474,7 @@ Integration/verification pass over the merged Phase 4 tree; gate evidence was pr
 - **ADR [0027](decisions/0027-leaf-rubric-configuration-model.md)** records the single-`RubricEntry`-tree choice (user-approved over separate item/group models), the endpoint shape, and the write-time mode/sign enforcement boundary.
 - **Scope boundary:** score computation, rubric selection during grading, publish-time rubric-readiness validation, cross-course rubric copying, and immutable published revisions remain P05-02/P05-03 scope. Publish validation still checks outline totals only — "incomplete leaves fail" for rubric readiness lands with P05-03.
 
-### Verified commands — P05-01 (run 2026-05-22, macOS)
+### Verified commands — P05-01 (run 2026-11-19, macOS)
 
 - `cd backend && DJANGO_DEBUG=1 uv run pytest apps/assignments -x -q` → **47 passed** (26 new rubric tests: mode/sign matrix, manual base rules, ordering persistence, parent rules, subtree confirm, publish lock, member/TA/outsider/cross-question authorization).
 - `uv run ruff check apps/assignments/` / `ruff format --check` / `DJANGO_DEBUG=1 uv run mypy apps/assignments/` (10 files) / `manage.py check` / `makemigrations --check --dry-run` → clean.
