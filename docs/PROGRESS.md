@@ -523,7 +523,7 @@ Integration/verification pass over the merged Phase 4 tree; gate evidence was pr
 
 ### Not yet done / next
 
-- P05-GATE (#35): Phase 5 acceptance — grouped/standalone order survives reload/copy, mode/sign mismatches fail, valid config publishes, incomplete leaves fail, unauthorized copying fails, unpublish/edit only before grading. P06-01+ (#36+): grading engine — result services, Decimal math, expected_revision conflicts, first-save config lock.
+- P05-GATE (#35): Phase 5 acceptance — grouped/standalone order survives reload/copy, mode/sign mismatches fail, valid config publishes, incomplete leaves fail, unauthorized copying fails, unpublish/edit only before grading. **Subsequently passed via #35 — see the P05-GATE run below.** P06-01+ (#36+): grading engine — result services, Decimal math, expected_revision conflicts, first-save config lock.
 
 ### Phase 5 gate run — P05-GATE (#35) (run 2026-11-19, macOS, branch `p05-gate` at merged main `09c5afe`)
 
