@@ -733,3 +733,81 @@ export function unpublishOutline(
     method: "DELETE",
   });
 }
+
+
+// --- Leaf rubric configuration (P05-01) ------------------------------------
+
+export type Rubric =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/outline/questions/{question_id}/rubric/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type RubricEntry = Rubric["entries"][number];
+export type RubricConfigUpdate = components["schemas"]["PatchedRubricConfigUpdate"];
+export type RubricEntryCreate = components["schemas"]["RubricEntryCreate"];
+export type RubricEntryUpdate = components["schemas"]["PatchedRubricEntryUpdate"];
+
+function rubricBase(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+): string {
+  return `${outlineBase(courseId, assignmentId)}/questions/${questionId}/rubric`;
+}
+
+export function getRubric(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+): Promise<Rubric> {
+  return apiFetch<Rubric>(`${rubricBase(courseId, assignmentId, questionId)}/`);
+}
+
+export function updateRubricConfig(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  body: RubricConfigUpdate,
+): Promise<Rubric> {
+  return apiFetch<Rubric>(`${rubricBase(courseId, assignmentId, questionId)}/`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function createRubricEntry(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  body: RubricEntryCreate,
+): Promise<Rubric> {
+  return apiFetch<Rubric>(`${rubricBase(courseId, assignmentId, questionId)}/entries/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateRubricEntry(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  entryId: number,
+  body: RubricEntryUpdate,
+): Promise<Rubric> {
+  return apiFetch<Rubric>(
+    `${rubricBase(courseId, assignmentId, questionId)}/entries/${entryId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+export function deleteRubricEntry(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  entryId: number,
+  confirmSubtree = false,
+): Promise<Rubric> {
+  const query = confirmSubtree ? "?confirm_subtree=true" : "";
+  return apiFetch<Rubric>(
+    `${rubricBase(courseId, assignmentId, questionId)}/entries/${entryId}/${query}`,
+    { method: "DELETE" },
+  );
+}

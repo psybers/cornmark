@@ -460,4 +460,28 @@ Integration/verification pass over the merged Phase 4 tree; gate evidence was pr
 
 - Phase 4 gate: **passed via #31** — all PLAN.md §6 criteria now have recorded evidence (see gate-run mapping above; the publish criterion is covered by the guard follow-up).
 - Deferred by design: scoring mode/rubric/bounds fields (P05-01), immutable published configuration revisions (P05-03 — will supersede/extend `OutlinePublication`), rubric/manual readiness in publish validation (P05-03), grading-aware unpublish (P05-03/P06).
-- Next task: Phase 5 per PLAN.md §6 — earliest incomplete phase is P05-01 (#32, rubric modes/groups/score policies); note #32–#35 were authored as blocked by #31, which is now resolved.
+- Next task: Phase 5 per PLAN.md §6 — P05-01 (#32) implemented below; next is P05-02 (#33, rubric scoring/grading setup); note #32–#35 were authored as blocked by #31, which is now resolved.
+
+## Phase 5 — Rubrics, grading, review, and export
+
+### Implemented — P05-01 (#32) per-leaf additive/deductive/manual rubric configuration (branch `p05-01-rubric`, ADR 0027)
+
+- **Model** — `Question` gains leaf-scoped rubric fields: `scoring_mode` (`additive`|`deductive`|`manual`, default `additive`), `manual_base` (nullable `Decimal(8,2)`), `allow_negative`, `allow_over_max`. New `RubricEntry` self-referencing model on `Question`: `kind` (`item`|`group`), `title`, `description`, signed `points` (items only; groups never carry points and cannot nest — depth capped at two levels), dense per-sibling-group `position` under the same partial-unique + park-then-assign pattern as `Question`. Migration `0003`.
+- **Services** — all rubric mutations serialize under the assignment row lock and raise `ConflictError` (409) while the outline is published (same lock as outline edits). Rubric config/entries are leaf-only (parents → 400). Items require signed points matching the leaf mode: additive ≥ 0, deductive ≤ 0, two-decimal bound; `manual` requires a numeric `manual_base` and forbids entries; additive↔deductive mode switches are rejected while existing items' signs mismatch; `manual` mode rejects entry creation. `rubric_document` returns config + flat DFS entries (`parent_id`, `depth`, decimal-string points).
+- **API** — `GET/PATCH .../outline/questions/{id}/rubric/` (config; member read, instructor write) and `POST .../rubric/entries/`, `PATCH/DELETE .../rubric/entries/{id}/` (`?confirm_subtree=true` for group deletes with items). Mutations return the fresh rubric document. Non-members → 404, TA writes → 403, cross-question entry ids → 404, non-leaf rubric access → 400.
+- **Frontend** — `RubricPanel` component (`frontend/src/components/RubricPanel.tsx`) mounted as an expandable per-leaf panel on `OutlinePage`: mode selector, manual base input (manual only), independent Allow negative / Allow over max checkboxes, entry tree with kind badges, inline add/edit (title/points/description), move up/down, group-under-previous-group and ungroup controls, delete with subtree confirmation for non-empty groups, manual-mode item lockout, and draft preservation on failed saves (edit mode stays open, config draft survives unrelated mutations). Typed client functions added; OpenAPI + `schema.d.ts` regenerated.
+- **ADR [0027](decisions/0027-leaf-rubric-configuration-model.md)** records the single-`RubricEntry`-tree choice (user-approved over separate item/group models), the endpoint shape, and the write-time mode/sign enforcement boundary.
+- **Scope boundary:** score computation, rubric selection during grading, publish-time rubric-readiness validation, cross-course rubric copying, and immutable published revisions remain P05-02/P05-03 scope. Publish validation still checks outline totals only — "incomplete leaves fail" for rubric readiness lands with P05-03.
+
+### Verified commands — P05-01 (run 2026-05-22, macOS)
+
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/assignments -x -q` → **47 passed** (26 new rubric tests: mode/sign matrix, manual base rules, ordering persistence, parent rules, subtree confirm, publish lock, member/TA/outsider/cross-question authorization).
+- `uv run ruff check apps/assignments/` / `ruff format --check` / `DJANGO_DEBUG=1 uv run mypy apps/assignments/` (10 files) / `manage.py check` / `makemigrations --check --dry-run` → clean.
+- `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` → **46 passed** (10 new `RubricPanel` tests) / `pnpm build` → clean.
+- API artifacts: `manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` + `pnpm api:types` regenerated; drift check clean.
+- Full backend suite: `DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` → **439 passed, 0 skipped** (180.7s, real PostgreSQL/RabbitMQ/workers).
+- Not run: live Playwright pass over the rubric panel (deferred to P05-GATE browser evidence).
+
+### Not yet done / next
+
+- P05-02 (#33): rubric-driven scoring inputs/grading setup; P05-03 (#34): publish readiness (≥1 item or manual per leaf) + immutable revisions; P05-GATE (#35): grouped/standalone order survives reload/copy, mode/sign mismatches fail, valid config publishes, incomplete leaves fail, unauthorized copying fails, unpublish/edit only before grading.
