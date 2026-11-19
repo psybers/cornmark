@@ -132,6 +132,15 @@ class Assignment(models.Model):
         ),
         default="canvas_submissions",
     )
+    grading_started_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Set atomically with the first saved grading result (P06-02). "
+            "Once set, the published configuration cannot be unpublished "
+            "or republished (PLAN.md: unpublish/edit only before grading)."
+        ),
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

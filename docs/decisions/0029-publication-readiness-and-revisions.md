@@ -33,8 +33,11 @@ how unpublish learns grading has begun before the grading app exists.
   never score, so a group-only leaf is still incomplete. Chosen: leaf
   ready iff `scoring_mode == "manual"` or ≥1 item entry.
 - **Grading-aware unpublish before P06**: a `_grading_started()` seam
-  returning `False` (no grading app exists) vs inventing a placeholder
-  model. Chosen: explicit seam, documented for P06-02.
+  returning `False` (no grading app exists) vs a persisted marker vs
+  inventing a placeholder model. Chosen: `Assignment.grading_started_at`
+  — a real nullable timestamp P06-02 sets atomically with the first
+  saved grading result under the same row lock, so the guard is
+  enforceable and testable today rather than a hardcoded `False`.
 
 ## Decision
 
@@ -55,13 +58,16 @@ how unpublish learns grading has begun before the grading app exists.
   leaf as `rubric_ready` (null on parents) in the outline document, and
   `ready` in the rubric document — the UI derives completion state
   without attempting a publish.
-- `unpublish_outline` calls `_grading_started(assignment)` and raises
-  409 once true; until P06-02 lands it returns `False` because no
-  grading data exists. All config mutations — publish, unpublish,
-  outline/rubric edits, copy — already take `_lock_assignment`, the
-  same row lock P06-02's first grading save must take; that shared
-  lock is the "serialize configuration changes against the first
-  save" mechanism.
+- `Assignment.grading_started_at` (migration `lms/0008`) is the
+  grading-begun marker. `_grading_started()` reads it; both
+  `publish_outline` and `unpublish_outline` refresh the locked row and
+  raise 409 once set — publish is guarded too so a republish cannot
+  drift the in-force revision after grading begins. P06-02 MUST set
+  the flag atomically with the first saved grading result inside
+  `_lock_assignment`; that shared row lock is the "serialize
+  configuration changes against the first save" mechanism. All config
+  mutations — publish, unpublish, outline/rubric edits, copy — already
+  take the same lock.
 - Republish after unpublish+edit appends revision N+1; earlier
   revisions remain byte-identical, so scores/audit saved against a
   revision keep their meaning.
@@ -84,19 +90,22 @@ grading-aware rule honest without a fake model.
   snapshot's self-contained IDs support.
 - Legacy `OutlinePublication` rows have `active_revision = NULL`; the
   next publish backfills revision 1. Acceptable for demo data.
-- `_grading_started()` is a deliberate stub: P06-02 must replace it
-  with a real check *and* take `_lock_assignment` in the first-save
-  path, or the unpublish guard is bypassable.
+- The guard is only as strong as P06-02's discipline: the first
+  grading save must set `grading_started_at` in the same transaction
+  as the result write, under `_lock_assignment`. If it does not, a
+  config change could slip between the first save and the flag —
+  flagged as a P06-02 acceptance obligation.
 - Snapshot size grows with outline size; fine for exam-scale outlines.
 - Group-only rubrics do not satisfy readiness; instructors must add an
   item or switch to manual.
 
 ## Verification
 
-- `pytest apps/assignments` — 73 passed (5 new: readiness matrix incl.
+- `pytest apps/assignments` — 74 passed (6 new: readiness matrix incl.
   group-only rejection and manual leaf, immutable revision append +
   snapshot integrity across edit/republish, outline-doc readiness/
-  blockers/revision fields, rubric-doc `ready` flag; existing publish
+  blockers/revision fields, rubric-doc `ready` flag, grading-started
+  publish/unpublish lock at service + API level; existing publish
   tests updated to configure rubrics).
 - Frontend: 50 vitest tests (1 new publish-blockers/badge test);
   tsc/lint/build clean; OpenAPI + `schema.d.ts` regenerated.
