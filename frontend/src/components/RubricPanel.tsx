@@ -2,11 +2,18 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 
 import {
   ApiError,
+  copyRubric,
   createRubricEntry,
   deleteRubricEntry,
+  getOutline,
   getRubric,
+  listAssignments,
+  listCourses,
   updateRubricConfig,
   updateRubricEntry,
+  type Assignment,
+  type Course,
+  type Outline,
   type Rubric,
   type RubricEntry,
 } from "../api/client";
@@ -96,6 +103,17 @@ export function RubricPanel({
     description: string;
   } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  // Copy-rubric picker state (P05-02).
+  const [showPicker, setShowPicker] = useState(false);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [sourceOutline, setSourceOutline] = useState<Outline | null>(null);
+  const [srcCourseId, setSrcCourseId] = useState("");
+  const [srcAssignmentId, setSrcAssignmentId] = useState<number | null>(null);
+  const [srcQuestionId, setSrcQuestionId] = useState<number | null>(null);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerError, setPickerError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -217,6 +235,81 @@ export function RubricPanel({
     } else {
       void run(() => deleteRubricEntry(courseId, assignmentId, questionId, entry.id));
     }
+  };
+
+  const openPicker = async () => {
+    setShowPicker(true);
+    setPickerError(null);
+    setPickerLoading(true);
+    try {
+      const res = await listCourses();
+      setCourses(res.results);
+    } catch (e) {
+      setPickerError(errorMessage(e, "Failed to load courses."));
+    } finally {
+      setPickerLoading(false);
+    }
+  };
+
+  const pickCourse = async (cid: string) => {
+    setSrcCourseId(cid);
+    setSrcAssignmentId(null);
+    setSrcQuestionId(null);
+    setAssignments([]);
+    setSourceOutline(null);
+    if (!cid) return;
+    setPickerLoading(true);
+    setPickerError(null);
+    try {
+      const res = await listAssignments(cid);
+      setAssignments(res.results ?? []);
+    } catch (e) {
+      setPickerError(errorMessage(e, "Failed to load assignments."));
+    } finally {
+      setPickerLoading(false);
+    }
+  };
+
+  const pickAssignment = async (aid: number | null) => {
+    setSrcAssignmentId(aid);
+    setSrcQuestionId(null);
+    setSourceOutline(null);
+    if (aid === null || !srcCourseId) return;
+    setPickerLoading(true);
+    setPickerError(null);
+    try {
+      setSourceOutline(await getOutline(srcCourseId, aid));
+    } catch (e) {
+      setPickerError(errorMessage(e, "Failed to load the source outline."));
+    } finally {
+      setPickerLoading(false);
+    }
+  };
+
+  const sourceLeaves = useMemo(
+    () =>
+      (sourceOutline?.questions ?? []).filter(
+        (q) =>
+          q.descendant_count === 0 &&
+          !(srcCourseId === courseId && srcAssignmentId === assignmentId && q.id === questionId),
+      ),
+    [sourceOutline, srcCourseId, srcAssignmentId, courseId, assignmentId, questionId],
+  );
+
+  const doCopy = () => {
+    if (!srcCourseId || srcAssignmentId === null || srcQuestionId === null) return;
+    void run(() =>
+      copyRubric(courseId, assignmentId, questionId, {
+        source_course_id: Number(srcCourseId),
+        source_assignment_id: srcAssignmentId,
+        source_question_id: srcQuestionId,
+      }),
+    ).then((ok) => {
+      if (ok) {
+        setShowPicker(false);
+        setDraft(null);
+      }
+    });
   };
 
   const tree = useMemo(() => buildEntryTree(rubric?.entries ?? []), [rubric]);
@@ -534,7 +627,7 @@ export function RubricPanel({
             <ul className="space-y-1">{tree.map((n) => renderEntry(n, tree, 0))}</ul>
           )}
           {canEdit ? (
-            <div className="mt-2 flex gap-2">
+            <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={busy}
@@ -551,6 +644,99 @@ export function RubricPanel({
               >
                 + Add group
               </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void openPicker()}
+                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 disabled:opacity-40"
+              >
+                Copy rubric…
+              </button>
+            </div>
+          ) : null}
+          {showPicker ? (
+            <div className="mt-2 rounded border border-slate-200 bg-white p-2">
+              <p className="text-xs font-medium text-slate-700">
+                Copy rubric from another leaf question — this replaces the current
+                rubric entirely.
+              </p>
+              {pickerError ? (
+                <p role="alert" className="mt-1 text-xs text-red-700">
+                  {pickerError}
+                </p>
+              ) : null}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <label className="flex flex-col gap-0.5 text-xs text-slate-600">
+                  Course
+                  <select
+                    aria-label="Source course"
+                    value={srcCourseId}
+                    disabled={pickerLoading || busy}
+                    onChange={(e) => void pickCourse(e.target.value)}
+                    className="rounded border border-slate-300 px-2 py-1 text-sm"
+                  >
+                    <option value="">Select…</option>
+                    {courses.map((c) => (
+                      <option key={c.id} value={String(c.id)}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-0.5 text-xs text-slate-600">
+                  Assignment
+                  <select
+                    aria-label="Source assignment"
+                    value={srcAssignmentId ?? ""}
+                    disabled={pickerLoading || busy || !srcCourseId}
+                    onChange={(e) =>
+                      void pickAssignment(e.target.value === "" ? null : Number(e.target.value))
+                    }
+                    className="rounded border border-slate-300 px-2 py-1 text-sm"
+                  >
+                    <option value="">Select…</option>
+                    {assignments.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-0.5 text-xs text-slate-600">
+                  Question
+                  <select
+                    aria-label="Source question"
+                    value={srcQuestionId ?? ""}
+                    disabled={pickerLoading || busy || srcAssignmentId === null}
+                    onChange={(e) =>
+                      setSrcQuestionId(e.target.value === "" ? null : Number(e.target.value))
+                    }
+                    className="rounded border border-slate-300 px-2 py-1 text-sm"
+                  >
+                    <option value="">Select…</option>
+                    {sourceLeaves.map((q) => (
+                      <option key={q.id} value={q.id}>
+                        {q.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  disabled={busy || pickerLoading || srcQuestionId === null}
+                  onClick={doCopy}
+                  className="rounded bg-sky-600 px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+                >
+                  Copy rubric
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPicker(false)}
+                  className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
+                >
+                  Cancel
+                </button>
+              </div>
             </div>
           ) : null}
         </div>

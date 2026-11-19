@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -261,5 +261,178 @@ describe("RubricPanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/nonnegative/i);
     // Edit mode stays open with the rejected draft intact.
     expect(screen.getByLabelText("Points for Part A")).toHaveValue("-1.00");
+  });
+});
+
+
+describe("RubricPanel copy picker", () => {
+  const COURSES = {
+    results: [
+      { id: 1, name: "Bio 101", role: "instructor" },
+      { id: 2, name: "Chem 202", role: "instructor" },
+    ],
+  };
+  const ASSIGNMENTS = {
+    results: [{ id: 9, name: "Exam 9", points_possible: "10.00" }],
+  };
+  const SRC_OUTLINE = {
+    questions: [
+      {
+        id: 21,
+        parent_id: null,
+        title: "Source leaf",
+        points: "10.00",
+        position: 0,
+        depth: 0,
+        total_points: "10.00",
+        descendant_count: 0,
+      },
+      {
+        id: 22,
+        parent_id: null,
+        title: "Source parent",
+        points: null,
+        position: 1,
+        depth: 0,
+        total_points: "4.00",
+        descendant_count: 1,
+      },
+    ],
+    summary: {
+      leaf_total: "10.00",
+      leaf_count: 1,
+      question_count: 2,
+      points_possible: "10.00",
+      points_match: true,
+    },
+    published_at: null,
+    published_by_email: null,
+  };
+  const COPIED: Rubric = {
+    ...RUBRIC,
+    scoring_mode: "deductive",
+    entries: [
+      {
+        id: 50,
+        parent_id: null,
+        kind: "item",
+        title: "Copied penalty",
+        description: "",
+        points: "-2.00",
+        position: 0,
+        depth: 0,
+      },
+    ],
+  };
+
+  function stubCopyApi() {
+    const calls: { method: string; url: string; body: unknown }[] = [];
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = init?.method ?? "GET";
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+      }
+      if (url === "/api/v1/courses/") {
+        return Promise.resolve(jsonResponse(COURSES));
+      }
+      if (url === "/api/v1/courses/2/assignments/") {
+        return Promise.resolve(jsonResponse(ASSIGNMENTS));
+      }
+      if (url === "/api/v1/courses/2/assignments/9/outline/") {
+        return Promise.resolve(jsonResponse(SRC_OUTLINE));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/outline/questions/11/rubric/") {
+        return Promise.resolve(jsonResponse(method === "GET" ? RUBRIC : COPIED));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/outline/questions/11/rubric/copy/") {
+        calls.push({ method, url, body });
+        return Promise.resolve(jsonResponse(COPIED));
+      }
+      return Promise.resolve(
+        jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return { calls };
+  }
+
+  it("copies a rubric through the course/assignment/question picker", async () => {
+    const { calls } = stubCopyApi();
+    renderPanel();
+    await screen.findByText("Part A");
+    await userEvent.click(screen.getByRole("button", { name: "Copy rubric…" }));
+    await userEvent.selectOptions(await screen.findByLabelText("Source course"), "2");
+    await userEvent.selectOptions(await screen.findByLabelText("Source assignment"), "9");
+    // Only leaf questions are offered — the parent is excluded.
+    const questionSelect = await screen.findByLabelText("Source question");
+    await waitFor(() =>
+      expect(within(questionSelect).getByText("Source leaf")).toBeInTheDocument(),
+    );
+    expect(within(questionSelect).queryByText("Source parent")).not.toBeInTheDocument();
+    await userEvent.selectOptions(questionSelect, "21");
+    await userEvent.click(screen.getByRole("button", { name: "Copy rubric" }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.url.endsWith("/rubric/copy/") && c.method === "POST")).toBe(
+        true,
+      ),
+    );
+    expect(calls[0].body).toEqual({
+      source_course_id: 2,
+      source_assignment_id: 9,
+      source_question_id: 21,
+    });
+    // The panel now shows the copied rubric.
+    expect(await screen.findByText("Copied penalty")).toBeInTheDocument();
+    expect(screen.getByText(/Rubric — Deductive/)).toBeInTheDocument();
+  });
+
+  it("surfaces copy rejections without losing the current rubric", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url === "/api/v1/courses/") return Promise.resolve(jsonResponse(COURSES));
+        if (url === "/api/v1/courses/2/assignments/") {
+          return Promise.resolve(jsonResponse(ASSIGNMENTS));
+        }
+        if (url === "/api/v1/courses/2/assignments/9/outline/") {
+          return Promise.resolve(jsonResponse(SRC_OUTLINE));
+        }
+        if (url.endsWith("/rubric/copy/")) {
+          return Promise.resolve(
+            jsonResponse(
+              {
+                detail: "Target question uses manual scoring; switch its mode before copying a rubric.",
+                code: "invalid",
+                request_id: "t",
+              },
+              400,
+            ),
+          );
+        }
+        if (url.endsWith("/rubric/")) {
+          return Promise.resolve(jsonResponse(method === "GET" ? RUBRIC : RUBRIC));
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    renderPanel();
+    await screen.findByText("Part A");
+    await userEvent.click(screen.getByRole("button", { name: "Copy rubric…" }));
+    await userEvent.selectOptions(await screen.findByLabelText("Source course"), "2");
+    await userEvent.selectOptions(await screen.findByLabelText("Source assignment"), "9");
+    await userEvent.selectOptions(await screen.findByLabelText("Source question"), "21");
+    await userEvent.click(screen.getByRole("button", { name: "Copy rubric" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/manual scoring/i);
+    // Original rubric still rendered.
+    expect(screen.getByText("Part A")).toBeInTheDocument();
   });
 });

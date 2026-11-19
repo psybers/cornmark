@@ -798,6 +798,20 @@ export function updateRubricEntry(
   );
 }
 
+export type RubricCopyRequest = components["schemas"]["RubricCopy"];
+
+export function copyRubric(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  body: RubricCopyRequest,
+): Promise<Rubric> {
+  return apiFetch<Rubric>(`${rubricBase(courseId, assignmentId, questionId)}/copy/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 export function deleteRubricEntry(
   courseId: string,
   assignmentId: number,
