@@ -955,12 +955,15 @@ def copy_rubric(*, target: Question, source: Question) -> Question:
     """
     with transaction.atomic():
         # Lock both assignments in pk order so cross-course copies cannot
-        # deadlock against each other.
+        # deadlock against each other. ORDER BY is required: an unordered
+        # pk__in scan gives Postgres no lock-acquisition order, so
+        # opposite-direction copies could lock the same rows in different
+        # orders. (LockRows evaluates after Sort, so order_by fixes it.)
         locked = {
             a.pk: a
-            for a in Assignment.objects.select_for_update().filter(
-                pk__in={target.assignment_id, source.assignment_id}
-            )
+            for a in Assignment.objects.select_for_update()
+            .filter(pk__in={target.assignment_id, source.assignment_id})
+            .order_by("pk")
         }
         target_assignment = locked[target.assignment_id]
         _ensure_unpublished(target_assignment)

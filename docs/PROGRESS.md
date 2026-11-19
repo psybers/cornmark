@@ -497,7 +497,7 @@ Integration/verification pass over the merged Phase 4 tree; gate evidence was pr
 
 ### Verified commands — P05-02 (run 2026-11-19, macOS)
 
-- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/assignments -x -q` → **66 passed** (6 copy tests: structure/order/new-ID preservation, mode-mismatch rejection + resolution, manual-mode rejection both sides, non-leaf source, incompatible-base atomic rejection, API authz matrix).
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/assignments -x -q` → **68 passed** (8 copy tests: structure/order/new-ID preservation, mode-mismatch rejection + resolution, manual-mode rejection both sides, non-leaf source, incompatible-base atomic rejection, API authz matrix, pk-ordered lock SQL assertion, opposite-direction concurrent copies under real PostgreSQL connections).
 - `uv run ruff check`/`format`, `DJANGO_DEBUG=1 uv run mypy apps/assignments/`, `manage.py check` → clean.
 - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` → **48 passed** (2 new picker tests) / `pnpm build` → clean; OpenAPI + `schema.d.ts` regenerated.
 - Not run: live Playwright pass over the copy picker (deferred to P05-GATE); full backend suite rerun deferred to gate.
