@@ -489,7 +489,7 @@ Integration/verification pass over the merged Phase 4 tree; gate evidence was pr
 
 ### Implemented — P05-02 (#33) rubric copying (branch `p05-02-rubric-copy`, ADR 0028)
 
-- **Service** — `services.copy_rubric(target, source)` replaces the target leaf's entire rubric under both assignment row locks (pk-ordered for cross-course deadlock safety): requires target leaf + unpublished (409 while published), member-readable source course (any role; non-member → 404), rejects manual mode on either side, deletes target entries and clones the source item/group tree into fresh IDs preserving sibling order and parent structure, copies `scoring_mode`/`manual_base`/bounds flags, and re-validates the effective base against the *target* leaf's points — incompatible settings reject the whole copy atomically.
+- **Service** — `services.copy_rubric(target, source)` replaces the target leaf's entire rubric under both assignment row locks (pk-ordered for cross-course deadlock safety): requires target leaf + unpublished (409 while published), member-readable source course (any role; non-member → 404), rejects scoring-mode mismatches until the target mode is aligned and manual mode on either side (PLAN.md "reject incompatible scoring settings until resolved"; approved narrowing recorded in PLAN.md Phase 5 + ADR 0028), deletes target entries and clones the source item/group tree into fresh IDs preserving sibling order and parent structure, copies `scoring_mode`/`manual_base`/bounds flags, and re-validates the effective base against the *target* leaf's points — incompatible settings reject the whole copy atomically.
 - **API** — `POST .../outline/questions/{id}/rubric/copy/` `{source_course_id, source_assignment_id, source_question_id}` → fresh rubric document. Instructor-only target write; TA → 403, non-member source → 404, non-leaf source → 400.
 - **Frontend** — "Copy rubric…" picker in `RubricPanel`: course → assignment → leaf-question selects fed by `listCourses`/`listAssignments`/`getOutline` (leaves only, current question excluded), replace-semantics warning, rejection surfaced via the existing alert path.
 - **ADR [0028](decisions/0028-rubric-copy-semantics.md)** records the user-approved semantics: replace-entire-rubric, member-readable sources, mode-conflict-only rejection with atomic base re-validation.
@@ -497,7 +497,7 @@ Integration/verification pass over the merged Phase 4 tree; gate evidence was pr
 
 ### Verified commands — P05-02 (run 2026-11-19, macOS)
 
-- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/assignments -x -q` → **65 passed** (5 new copy tests: structure/order/new-ID preservation, manual-mode rejection both sides, non-leaf source, incompatible-base atomic rejection, API authz matrix).
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/assignments -x -q` → **66 passed** (6 copy tests: structure/order/new-ID preservation, mode-mismatch rejection + resolution, manual-mode rejection both sides, non-leaf source, incompatible-base atomic rejection, API authz matrix).
 - `uv run ruff check`/`format`, `DJANGO_DEBUG=1 uv run mypy apps/assignments/`, `manage.py check` → clean.
 - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` → **48 passed** (2 new picker tests) / `pnpm build` → clean; OpenAPI + `schema.d.ts` regenerated.
 - Not run: live Playwright pass over the copy picker (deferred to P05-GATE); full backend suite rerun deferred to gate.

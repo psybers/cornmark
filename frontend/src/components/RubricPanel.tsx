@@ -658,7 +658,8 @@ export function RubricPanel({
             <div className="mt-2 rounded border border-slate-200 bg-white p-2">
               <p className="text-xs font-medium text-slate-700">
                 Copy rubric from another leaf question — this replaces the current
-                rubric entirely.
+                rubric entirely. The target's scoring mode must already match the
+                source's; bounds flags and manual base are copied.
               </p>
               {pickerError ? (
                 <p role="alert" className="mt-1 text-xs text-red-700">
