@@ -30,6 +30,7 @@ import {
   type Outline,
   type OutlineQuestion,
 } from "../api/client";
+import { RubricPanel } from "../components/RubricPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 
 interface TreeNode {
@@ -105,6 +106,8 @@ function QuestionRow({
   confirmingDelete,
   handlers,
   children,
+  courseId,
+  assignmentId,
 }: {
   node: TreeNode;
   depth: number;
@@ -115,12 +118,15 @@ function QuestionRow({
   confirmingDelete: number | null;
   handlers: RowHandlers;
   children?: ReactNode;
+  courseId: string;
+  assignmentId: number;
 }) {
   const { q } = node;
   const isLeaf = q.descendant_count === 0;
   const [title, setTitle] = useState(q.title);
   const [points, setPoints] = useState(q.points ?? "");
   const [editing, setEditing] = useState(false);
+  const [showRubric, setShowRubric] = useState(false);
 
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
     useSortable({ id: `q-${q.id}`, disabled: !canEdit || busy });
@@ -212,6 +218,16 @@ function QuestionRow({
                 Edit
               </button>
             ) : null}
+            {isLeaf ? (
+              <button
+                type="button"
+                aria-expanded={showRubric}
+                onClick={() => setShowRubric((v) => !v)}
+                className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50"
+              >
+                Rubric
+              </button>
+            ) : null}
           </>
         )}
         {canEdit && !editing ? (
@@ -291,6 +307,15 @@ function QuestionRow({
           </span>
         ) : null}
       </div>
+      {isLeaf && showRubric ? (
+        <RubricPanel
+          courseId={courseId}
+          assignmentId={assignmentId}
+          questionId={q.id}
+          questionTitle={q.title}
+          canEdit={canEdit && !editing}
+        />
+      ) : null}
       {children}
     </li>
   );
@@ -303,6 +328,8 @@ function Group({
   busy,
   confirmingDelete,
   handlers,
+  courseId,
+  assignmentId,
 }: {
   nodes: TreeNode[];
   depth: number;
@@ -310,6 +337,8 @@ function Group({
   busy: boolean;
   confirmingDelete: number | null;
   handlers: RowHandlers;
+  courseId: string;
+  assignmentId: number;
 }) {
   return (
     <SortableContext items={nodes.map((n) => `q-${n.q.id}`)} strategy={verticalListSortingStrategy}>
@@ -325,6 +354,8 @@ function Group({
             busy={busy}
             confirmingDelete={confirmingDelete}
             handlers={handlers}
+            courseId={courseId}
+            assignmentId={assignmentId}
           >
             <DropZone id={`c-${node.q.id}`} empty={node.children.length === 0}>
               {node.children.length > 0 ? (
@@ -335,6 +366,8 @@ function Group({
                   busy={busy}
                   confirmingDelete={confirmingDelete}
                   handlers={handlers}
+                  courseId={courseId}
+                  assignmentId={assignmentId}
                 />
               ) : null}
             </DropZone>
@@ -375,6 +408,8 @@ function TreeView({
   busy,
   confirmingDelete,
   handlers,
+  courseId,
+  assignmentId,
 }: {
   nodes: TreeNode[];
   depth: number;
@@ -382,6 +417,8 @@ function TreeView({
   busy: boolean;
   confirmingDelete: number | null;
   handlers: RowHandlers;
+  courseId: string;
+  assignmentId: number;
 }) {
   return (
     <Group
@@ -391,6 +428,8 @@ function TreeView({
       busy={busy}
       confirmingDelete={confirmingDelete}
       handlers={handlers}
+      courseId={courseId}
+      assignmentId={assignmentId}
     />
   );
 }
@@ -652,6 +691,8 @@ export function OutlinePage() {
             busy={busy}
             confirmingDelete={confirmingDelete}
             handlers={handlers}
+            courseId={courseId!}
+            assignmentId={aid}
           />
         </DndContext>
       )}
