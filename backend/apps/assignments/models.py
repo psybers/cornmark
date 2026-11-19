@@ -76,6 +76,31 @@ class Question(models.Model):
         blank=True,
         help_text="Leaf maximum points; null on parents and unscored leaves.",
     )
+    scoring_mode = models.CharField(
+        max_length=10,
+        choices=(
+            ("additive", "Additive"),
+            ("deductive", "Deductive"),
+            ("manual", "Manual"),
+        ),
+        default="additive",
+        help_text="Leaf scoring mode (PLAN.md §3 invariant 4); meaningful on leaves only.",
+    )
+    manual_base = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Manual-mode base score; required iff scoring_mode is manual.",
+    )
+    allow_negative = models.BooleanField(
+        default=False,
+        help_text="Relax the lower score bound for this leaf (PLAN.md §3 invariant 6).",
+    )
+    allow_over_max = models.BooleanField(
+        default=False,
+        help_text="Relax the leaf-maximum upper bound for this leaf.",
+    )
     position = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -102,3 +127,65 @@ class Question(models.Model):
 
     def __str__(self) -> str:
         return f"{self.title} ({self.assignment_id})"
+
+
+class RubricEntry(models.Model):
+    """One node in a leaf question's rubric layout (P05-01, PLAN.md §3).
+
+    Top-level entries (``parent=None``) form the leaf's ordered rubric
+    blocks: standalone ``item`` leaves interleaved with ``group``
+    containers. A group's children are always items — groups organize
+    but never score, and nesting is capped at one level. ``points`` is
+    a signed Decimal meaningful only on items; its sign must match the
+    question's ``scoring_mode`` (additive → nonnegative awards,
+    deductive → nonpositive penalties). Manual-mode leaves carry no
+    entries at all.
+    """
+
+    class Kind(models.TextChoices):
+        ITEM = "item", "Item"
+        GROUP = "group", "Group"
+
+    question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="rubric_entries")
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="children",
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    points = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Signed item value; null on groups. Sign follows scoring_mode.",
+    )
+    position = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        constraints = (
+            # Same dense-per-sibling-group pattern as Question; the
+            # service renumbers via park-then-assign under the
+            # assignment row lock.
+            models.UniqueConstraint(
+                fields=("question", "position"),
+                condition=Q(parent__isnull=True),
+                name="uniq_rubric_top_position",
+            ),
+            models.UniqueConstraint(
+                fields=("question", "parent", "position"),
+                condition=Q(parent__isnull=False),
+                name="uniq_rubric_child_position",
+            ),
+        )
+        indexes = (models.Index(fields=("question", "parent", "position")),)
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()}: {self.title}"

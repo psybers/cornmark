@@ -10,15 +10,16 @@ and cycle checks cannot interleave. Authorization (member read,
 instructor write) is enforced at the API layer.
 """
 
+from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, Protocol
 
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
-from apps.assignments.models import OutlinePublication, Question
+from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.lms.models import Assignment
 from config.exceptions import ConflictError
 
@@ -102,7 +103,19 @@ def _is_descendant(
     return False
 
 
-def _subtree_ids(node: Question, children: dict[int | None, list[Question]]) -> set[int]:
+class _PositionedNode(Protocol):
+    """Structural type shared by Question and RubricEntry tree nodes."""
+
+    id: int
+    position: int
+
+    def save(self, *args: Any, **kwargs: Any) -> None: ...
+
+
+def _subtree_ids(
+    node: _PositionedNode,
+    children: Mapping[int | None, Sequence[_PositionedNode]],
+) -> set[int]:
     result: set[int] = set()
     stack = list(children.get(node.id, []))
     while stack:
@@ -131,7 +144,7 @@ def _resolve_parent(
     return parent
 
 
-def _rewrite_positions(members: list[Question]) -> None:
+def _rewrite_positions(members: list[_PositionedNode]) -> None:
     """Assign dense positions ``0..n-1`` to one sibling group, in order.
 
     ``members`` must be the complete desired membership of the group.
@@ -146,6 +159,22 @@ def _rewrite_positions(members: list[Question]) -> None:
     for i, node in enumerate(members):
         node.position = i
         node.save(update_fields=["position", "updated_at"])
+
+
+def _has_rubric_config(question: Question) -> bool:
+    """True when a leaf carries rubric configuration worth preserving.
+
+    A leaf that gains a child becomes a parent; rubric config is
+    leaf-scoped, so the transition is rejected rather than stranding
+    (or silently discarding) the configuration.
+    """
+    return (
+        question.scoring_mode != "additive"
+        or question.manual_base is not None
+        or question.allow_negative
+        or question.allow_over_max
+        or RubricEntry.objects.filter(question=question).exists()
+    )
 
 
 def create_question(
@@ -172,6 +201,14 @@ def create_question(
         if parent is not None and parent.points is not None:
             raise exceptions.ValidationError(
                 {"parent_id": "Clear the parent's points before adding child questions."}
+            )
+        if parent is not None and _has_rubric_config(parent):
+            raise exceptions.ValidationError(
+                {
+                    "parent_id": (
+                        "Remove the parent's rubric configuration before adding child questions."
+                    )
+                }
             )
         parent_key = parent.id if parent else None
 
@@ -232,11 +269,30 @@ def update_question(
                 raise exceptions.ValidationError(
                     {"parent_id": "Clear the parent's points before moving a question under it."}
                 )
+            if new_parent is not None and _has_rubric_config(new_parent):
+                raise exceptions.ValidationError(
+                    {
+                        "parent_id": (
+                            "Remove the parent's rubric configuration before "
+                            "moving a question under it."
+                        )
+                    }
+                )
 
         if points_set:
             if children.get(node.id) and clean_points is not None:
                 raise exceptions.ValidationError(
                     {"points": "Parent questions derive points from their children."}
+                )
+            # A leaf maximum is the manual base's upper bound (invariant
+            # 6); lowering it must not strand a stored base — reject so the
+            # instructor adjusts the base or allow_over_max first.
+            if node.manual_base is not None:
+                _validate_manual_base(
+                    node.manual_base,
+                    allow_negative=node.allow_negative,
+                    allow_over_max=node.allow_over_max,
+                    leaf_max=clean_points,
                 )
             node.points = clean_points
         if title is not None:
@@ -435,3 +491,447 @@ def unpublish_outline(*, assignment: Assignment) -> None:
 
 def publication_for(assignment: Assignment) -> OutlinePublication | None:
     return OutlinePublication.objects.filter(assignment=assignment).first()
+
+
+# --- Rubric configuration (P05-01, PLAN.md §3 invariants 4-6) ---
+
+SCORING_MODES = ("additive", "deductive", "manual")
+
+
+def _ensure_leaf(question: Question) -> None:
+    """Only leaves carry rubric configuration (invariant 4-5)."""
+    if Question.objects.filter(parent=question).exists():
+        raise exceptions.ValidationError(
+            {"detail": "Only leaf questions have rubric configuration."}
+        )
+
+
+def _validate_item_points(points: Any, mode: str) -> Decimal:
+    """Signed rubric-item points: bounded decimal whose sign matches mode.
+
+    Additive leaves take nonnegative awards; deductive leaves take
+    nonpositive penalties. Groups never carry points.
+    """
+    if points is None:
+        raise exceptions.ValidationError({"points": "Rubric items require points."})
+    if isinstance(points, str):
+        try:
+            points = Decimal(points)
+        except InvalidOperation:
+            raise exceptions.ValidationError(
+                {"points": "Points must be a decimal number."}
+            ) from None
+    if not isinstance(points, Decimal) or not points.is_finite():
+        raise exceptions.ValidationError({"points": "Points must be a decimal number."})
+    if points != points.quantize(POINT_QUANTUM):
+        raise exceptions.ValidationError({"points": "Points allow at most two decimal places."})
+    if abs(points) > MAX_POINTS:
+        raise exceptions.ValidationError({"points": "Points exceed the supported maximum."})
+    quantized: Decimal = points.quantize(POINT_QUANTUM)
+    if mode == "additive" and quantized < ZERO:
+        raise exceptions.ValidationError(
+            {"points": "Additive rubric items require nonnegative points."}
+        )
+    if mode == "deductive" and quantized > ZERO:
+        raise exceptions.ValidationError(
+            {"points": "Deductive rubric items require nonpositive points."}
+        )
+    return quantized
+
+
+def _validate_manual_base(
+    base: Any,
+    *,
+    allow_negative: bool,
+    allow_over_max: bool,
+    leaf_max: Decimal | None,
+) -> Decimal | None:
+    """Manual-mode base score: a bounded decimal governed by the leaf's
+    bounds policies (PLAN.md §3 invariant 6).
+
+    Unlike outline ``points``, a manual base may be negative when the
+    instructor enabled ``allow_negative``, and may exceed the leaf
+    maximum when ``allow_over_max`` is set; otherwise it must stay
+    within ``[0, leaf maximum]``.
+    """
+    if base is None:
+        return None
+    if isinstance(base, str):
+        try:
+            base = Decimal(base)
+        except InvalidOperation:
+            raise exceptions.ValidationError(
+                {"manual_base": "Manual base must be a decimal number."}
+            ) from None
+    if not isinstance(base, Decimal) or not base.is_finite():
+        raise exceptions.ValidationError({"manual_base": "Manual base must be a decimal number."})
+    if base != base.quantize(POINT_QUANTUM):
+        raise exceptions.ValidationError(
+            {"manual_base": "Manual base allows at most two decimal places."}
+        )
+    if abs(base) > MAX_POINTS:
+        raise exceptions.ValidationError(
+            {"manual_base": "Manual base exceeds the supported maximum."}
+        )
+    quantized: Decimal = base.quantize(POINT_QUANTUM)
+    if quantized < ZERO and not allow_negative:
+        raise exceptions.ValidationError(
+            {"manual_base": "Manual base cannot be negative unless Allow negative is enabled."}
+        )
+    if leaf_max is not None and quantized > leaf_max and not allow_over_max:
+        raise exceptions.ValidationError(
+            {
+                "manual_base": (
+                    "Manual base exceeds the leaf maximum unless Allow over max is enabled."
+                )
+            }
+        )
+    return quantized
+
+
+def _entries_map(question: Question) -> dict[int, RubricEntry]:
+    return {
+        e.id: e for e in RubricEntry.objects.filter(question=question).order_by("position", "id")
+    }
+
+
+def _entry_children_map(
+    entries: dict[int, RubricEntry],
+) -> dict[int | None, list[RubricEntry]]:
+    children: dict[int | None, list[RubricEntry]] = {}
+    for entry in entries.values():
+        children.setdefault(entry.parent_id, []).append(entry)
+    for group in children.values():
+        group.sort(key=lambda n: (n.position, n.id))
+    return children
+
+
+def _item_points_sign_ok(entries: dict[int, RubricEntry], mode: str) -> bool:
+    """True when every item entry's points sign already fits ``mode``."""
+    for entry in entries.values():
+        if entry.kind != RubricEntry.Kind.ITEM or entry.points is None:
+            continue
+        if mode == "additive" and entry.points < ZERO:
+            return False
+        if mode == "deductive" and entry.points > ZERO:
+            return False
+    return True
+
+
+def update_rubric_config(
+    *,
+    question: Question,
+    scoring_mode: str | None = None,
+    scoring_mode_set: bool = False,
+    manual_base: Any = None,
+    manual_base_set: bool = False,
+    allow_negative: bool | None = None,
+    allow_over_max: bool | None = None,
+) -> Question:
+    """Apply a partial rubric-config edit under the assignment lock.
+
+    Mode rules (invariant 4-5): ``manual`` requires a numeric base
+    score and forbids rubric entries; ``additive``/``deductive`` reject
+    a mode switch that would invalidate existing item signs. Bounds
+    policies are independent instructor flags (invariant 6).
+    """
+    with transaction.atomic():
+        _lock_assignment(question.assignment)
+        _ensure_unpublished(question.assignment)
+        question.refresh_from_db()
+        _ensure_leaf(question)
+        entries = _entries_map(question)
+        # Bounds policies are validated against their *effective* values so
+        # a single PATCH can enable a flag and use it (e.g. negative base).
+        eff_allow_negative = (
+            allow_negative if allow_negative is not None else question.allow_negative
+        )
+        eff_allow_over_max = (
+            allow_over_max if allow_over_max is not None else question.allow_over_max
+        )
+        # The *effective* base is re-validated on every config write so a
+        # flag or mode change cannot strand a stored base that violates
+        # the new policy (invariant 6). A dormant base on a non-manual
+        # leaf is still held to the same rule — no invalid states persist.
+        base_input = manual_base if manual_base_set else question.manual_base
+        clean_base = _validate_manual_base(
+            base_input,
+            allow_negative=eff_allow_negative,
+            allow_over_max=eff_allow_over_max,
+            leaf_max=question.points,
+        )
+
+        mode: str = question.scoring_mode
+        if scoring_mode_set:
+            if scoring_mode is None or scoring_mode not in SCORING_MODES:
+                raise exceptions.ValidationError({"scoring_mode": "Unknown scoring mode."})
+            mode = scoring_mode
+
+        effective_base = clean_base
+        if mode == "manual":
+            if effective_base is None:
+                raise exceptions.ValidationError(
+                    {"manual_base": "Manual scoring requires a numeric base score."}
+                )
+            if entries:
+                raise exceptions.ValidationError(
+                    {"detail": "Remove rubric items before switching to manual scoring."}
+                )
+        if (
+            scoring_mode_set
+            and mode in ("additive", "deductive")
+            and not _item_points_sign_ok(entries, mode)
+        ):
+            raise exceptions.ValidationError(
+                {
+                    "scoring_mode": (
+                        f"Existing rubric items do not fit {mode} mode; "
+                        "fix their signs or remove them first."
+                    )
+                }
+            )
+
+        if scoring_mode_set:
+            question.scoring_mode = mode
+        if manual_base_set:
+            question.manual_base = clean_base
+        if allow_negative is not None:
+            question.allow_negative = allow_negative
+        if allow_over_max is not None:
+            question.allow_over_max = allow_over_max
+        question.save(
+            update_fields=[
+                f
+                for f, changed in (
+                    ("scoring_mode", scoring_mode_set),
+                    ("manual_base", manual_base_set),
+                    ("allow_negative", allow_negative is not None),
+                    ("allow_over_max", allow_over_max is not None),
+                )
+                if changed
+            ]
+            + ["updated_at"]
+        )
+    return question
+
+
+def _resolve_entry_parent(
+    question: Question, parent_id: int | None, entries: dict[int, RubricEntry]
+) -> RubricEntry | None:
+    """Return the parent entry; only groups may contain rubric items."""
+    if parent_id is None:
+        return None
+    parent = entries.get(parent_id)
+    if parent is None:
+        raise exceptions.ValidationError(
+            {"parent_id": "Parent rubric entry not found for this question."}
+        )
+    if parent.kind != RubricEntry.Kind.GROUP:
+        raise exceptions.ValidationError({"parent_id": "Only rubric groups can contain items."})
+    return parent
+
+
+def create_rubric_entry(
+    *,
+    question: Question,
+    kind: str,
+    title: str,
+    description: str = "",
+    points: Any = None,
+    parent_id: int | None = None,
+    position: int | None = None,
+) -> RubricEntry:
+    """Create a rubric block (item or group) on a leaf question.
+
+    Items require signed points matching the leaf's scoring mode;
+    groups organize only and never carry points or children of their
+    own kind (no nested groups — depth is capped at two levels).
+    """
+    with transaction.atomic():
+        _lock_assignment(question.assignment)
+        _ensure_unpublished(question.assignment)
+        question.refresh_from_db()
+        _ensure_leaf(question)
+        if kind not in RubricEntry.Kind.values:
+            raise exceptions.ValidationError({"kind": "Unknown rubric entry kind."})
+        entries = _entries_map(question)
+        parent = _resolve_entry_parent(question, parent_id, entries)
+        if kind == RubricEntry.Kind.GROUP and parent is not None:
+            raise exceptions.ValidationError({"parent_id": "Rubric groups cannot be nested."})
+        if question.scoring_mode == "manual":
+            raise exceptions.ValidationError(
+                {"detail": "Manual-scored leaves do not use rubric items."}
+            )
+        clean_points = (
+            _validate_item_points(points, question.scoring_mode)
+            if kind == RubricEntry.Kind.ITEM
+            else None
+        )
+        if kind == RubricEntry.Kind.GROUP and points is not None:
+            raise exceptions.ValidationError({"points": "Rubric groups do not carry points."})
+
+        parent_key = parent.id if parent else None
+        siblings = _entry_children_map(entries).get(parent_key, [])
+        index = len(siblings) if position is None else max(0, min(int(position), len(siblings)))
+
+        entry = RubricEntry.objects.create(
+            question=question,
+            parent=parent,
+            kind=kind,
+            title=title,
+            description=description,
+            points=clean_points,
+            position=_POSITION_OFFSET * 2,
+        )
+        entries[entry.id] = entry
+        _rewrite_positions([*siblings[:index], entry, *siblings[index:]])
+    return entry
+
+
+def update_rubric_entry(
+    *,
+    entry: RubricEntry,
+    title: str | None = None,
+    description: str | None = None,
+    points: Any = None,
+    points_set: bool = False,
+    parent_id: int | None = None,
+    parent_set: bool = False,
+    position: int | None = None,
+    position_set: bool = False,
+) -> RubricEntry:
+    """Apply a partial rubric-entry edit under the assignment lock.
+
+    ``kind`` is immutable after creation. Reparenting follows the same
+    rules as creation (groups only, no nested groups); item points are
+    re-validated against the leaf's current scoring mode.
+    """
+    with transaction.atomic():
+        _lock_assignment(entry.question.assignment)
+        _ensure_unpublished(entry.question.assignment)
+        entry.question.refresh_from_db()
+        _ensure_leaf(entry.question)
+        entries = _entries_map(entry.question)
+        node = entries[entry.id]
+        children = _entry_children_map(entries)
+
+        new_parent = node.parent
+        if parent_set:
+            new_parent = _resolve_entry_parent(entry.question, parent_id, entries)
+            if node.kind == RubricEntry.Kind.GROUP and new_parent is not None:
+                raise exceptions.ValidationError({"parent_id": "Rubric groups cannot be nested."})
+            if new_parent is not None and new_parent.id == node.id:
+                raise exceptions.ValidationError({"parent_id": "An entry cannot parent itself."})
+
+        if points_set:
+            if node.kind == RubricEntry.Kind.GROUP:
+                if points is not None:
+                    raise exceptions.ValidationError(
+                        {"points": "Rubric groups do not carry points."}
+                    )
+            else:
+                node.points = _validate_item_points(points, entry.question.scoring_mode)
+
+        if title is not None:
+            node.title = title
+        if description is not None:
+            node.description = description
+
+        if parent_set or position_set:
+            old_parent_id = node.parent_id
+            target_parent_id = new_parent.id if new_parent else None
+            target_siblings = [s for s in children.get(target_parent_id, []) if s.id != node.id]
+            if position_set and position is not None:
+                index = max(0, min(int(position), len(target_siblings)))
+            else:
+                index = len(target_siblings)
+
+            node.parent = new_parent
+            node.position = _POSITION_OFFSET * 2
+            fields = {"parent", "position", "updated_at"}
+            if title is not None:
+                fields.add("title")
+            if description is not None:
+                fields.add("description")
+            if points_set:
+                fields.add("points")
+            node.save(update_fields=fields)
+
+            _rewrite_positions([*target_siblings[:index], node, *target_siblings[index:]])
+            if old_parent_id != target_parent_id:
+                _rewrite_positions([s for s in children.get(old_parent_id, []) if s.id != node.id])
+        else:
+            fields = {"updated_at"}
+            if title is not None:
+                fields.add("title")
+            if description is not None:
+                fields.add("description")
+            if points_set:
+                fields.add("points")
+            node.save(update_fields=fields)
+    return node
+
+
+def delete_rubric_entry(*, entry: RubricEntry, confirm_subtree: bool = False) -> int:
+    """Delete a rubric entry; group deletes take their items with them.
+
+    ``confirm_subtree`` mirrors the outline guard: deleting a group
+    removes its items, so callers confirm the impact explicitly.
+    """
+    with transaction.atomic():
+        _lock_assignment(entry.question.assignment)
+        _ensure_unpublished(entry.question.assignment)
+        entries = _entries_map(entry.question)
+        node = entries[entry.id]
+        children = _entry_children_map(entries)
+        subtree = _subtree_ids(node, children)
+        if subtree and not confirm_subtree:
+            raise exceptions.ValidationError(
+                {
+                    "detail": (
+                        f"This rubric group has {len(subtree)} item(s); confirm subtree deletion."
+                    )
+                }
+            )
+        parent_id = node.parent_id
+        node.delete()
+        entries.pop(node.id, None)
+        _rewrite_positions([s for s in children.get(parent_id, []) if s.id != node.id])
+    return len(subtree)
+
+
+def rubric_document(question: Question) -> dict[str, Any]:
+    """Return the leaf's rubric config plus a flat DFS entry list."""
+    entries = _entries_map(question)
+    children = _entry_children_map(entries)
+
+    flat: list[dict[str, Any]] = []
+
+    def visit(node: RubricEntry, depth: int) -> None:
+        flat.append(
+            {
+                "id": node.id,
+                "parent_id": node.parent_id,
+                "kind": node.kind,
+                "title": node.title,
+                "description": node.description,
+                "points": _decimal_str(node.points) if node.points is not None else None,
+                "position": node.position,
+                "depth": depth,
+            }
+        )
+        for child in children.get(node.id, []):
+            visit(child, depth + 1)
+
+    for root in children.get(None, []):
+        visit(root, 0)
+
+    return {
+        "scoring_mode": question.scoring_mode,
+        "manual_base": (
+            _decimal_str(question.manual_base) if question.manual_base is not None else None
+        ),
+        "allow_negative": question.allow_negative,
+        "allow_over_max": question.allow_over_max,
+        "entries": flat,
+    }
