@@ -49,10 +49,12 @@ assignment row locked (`select_for_update`), which serializes all
 outline edits for that assignment. The API exposes the tree plus a
 `summary` (`leaf_total`, `leaf_count`, `points_possible`,
 `points_match`) so the LMS-total mismatch is visible now.
-Enforcing that a mismatched outline cannot be published is P05-03
-scope; the Phase 4 gate's "cannot be published" criterion therefore
-remains unmet until the publication path lands — this deferral does
-not weaken the gate.
+Publish-blocking enforcement was originally deferred to P05-03; the
+Phase 4 gate deadlock was resolved by [ADR 0026](0026-minimal-outline-publication-guard.md),
+which added a minimal publish guard (`OutlinePublication` +
+publish/unpublish endpoints rejecting `points_match == false`) ahead
+of the full publication model. Immutable published revisions and
+complete publish validation remain P05-03 scope.
 
 Specific rules:
 
@@ -94,14 +96,13 @@ no-silent-mutation conventions.
 ## Consequences and tradeoffs
 
 - P05-03 must snapshot/copy the draft into immutable configuration
-  revisions at publish time and enforce complete publish validation —
-  including rejecting publication when `points_match` is false, which
-  the Phase 4 gate requires ("an LMS-total mismatch is visible and
-  cannot be published"). Until that path exists the gate criterion is
-  unmet; the current schema does not pre-bake revision linkage. If
-  publication instead requires questions to be revision-scoped from
-  the start, a migration will be needed — flagged here so the choice
-  is deliberate.
+  revisions at publish time and extend publish validation with
+  rubric/manual readiness. The gate's "cannot be published" criterion
+  is already enforced by the ADR 0026 minimal guard
+  (`OutlinePublication` rejects `points_match == false` and locks draft
+  edits while published); P05-03 supersedes that single record with
+  revision entities — the current schema deliberately does not
+  pre-bake revision linkage, so expect an additive migration then.
 - Scoring mode, rubric items/groups, and bounds policy remain P05-01
   scope and are absent from the model; adding them later is additive.
 - Outline edits are synchronous request-path work (no Celery job);
