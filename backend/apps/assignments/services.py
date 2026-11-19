@@ -496,6 +496,56 @@ def _validate_item_points(points: Any, mode: str) -> Decimal:
     return quantized
 
 
+def _validate_manual_base(
+    base: Any,
+    *,
+    allow_negative: bool,
+    allow_over_max: bool,
+    leaf_max: Decimal | None,
+) -> Decimal | None:
+    """Manual-mode base score: a bounded decimal governed by the leaf's
+    bounds policies (PLAN.md §3 invariant 6).
+
+    Unlike outline ``points``, a manual base may be negative when the
+    instructor enabled ``allow_negative``, and may exceed the leaf
+    maximum when ``allow_over_max`` is set; otherwise it must stay
+    within ``[0, leaf maximum]``.
+    """
+    if base is None:
+        return None
+    if isinstance(base, str):
+        try:
+            base = Decimal(base)
+        except InvalidOperation:
+            raise exceptions.ValidationError(
+                {"manual_base": "Manual base must be a decimal number."}
+            ) from None
+    if not isinstance(base, Decimal) or not base.is_finite():
+        raise exceptions.ValidationError({"manual_base": "Manual base must be a decimal number."})
+    if base != base.quantize(POINT_QUANTUM):
+        raise exceptions.ValidationError(
+            {"manual_base": "Manual base allows at most two decimal places."}
+        )
+    if abs(base) > MAX_POINTS:
+        raise exceptions.ValidationError(
+            {"manual_base": "Manual base exceeds the supported maximum."}
+        )
+    quantized: Decimal = base.quantize(POINT_QUANTUM)
+    if quantized < ZERO and not allow_negative:
+        raise exceptions.ValidationError(
+            {"manual_base": "Manual base cannot be negative unless Allow negative is enabled."}
+        )
+    if leaf_max is not None and quantized > leaf_max and not allow_over_max:
+        raise exceptions.ValidationError(
+            {
+                "manual_base": (
+                    "Manual base exceeds the leaf maximum unless Allow over max is enabled."
+                )
+            }
+        )
+    return quantized
+
+
 def _entries_map(question: Question) -> dict[int, RubricEntry]:
     return {
         e.id: e for e in RubricEntry.objects.filter(question=question).order_by("position", "id")
@@ -542,13 +592,30 @@ def update_rubric_config(
     a mode switch that would invalidate existing item signs. Bounds
     policies are independent instructor flags (invariant 6).
     """
-    clean_base = _validate_points(manual_base) if manual_base_set else None
     with transaction.atomic():
         _lock_assignment(question.assignment)
         _ensure_unpublished(question.assignment)
         question.refresh_from_db()
         _ensure_leaf(question)
         entries = _entries_map(question)
+        # Bounds policies are validated against their *effective* values so
+        # a single PATCH can enable a flag and use it (e.g. negative base).
+        eff_allow_negative = (
+            allow_negative if allow_negative is not None else question.allow_negative
+        )
+        eff_allow_over_max = (
+            allow_over_max if allow_over_max is not None else question.allow_over_max
+        )
+        clean_base = (
+            _validate_manual_base(
+                manual_base,
+                allow_negative=eff_allow_negative,
+                allow_over_max=eff_allow_over_max,
+                leaf_max=question.points,
+            )
+            if manual_base_set
+            else None
+        )
 
         mode: str = question.scoring_mode
         if scoring_mode_set:

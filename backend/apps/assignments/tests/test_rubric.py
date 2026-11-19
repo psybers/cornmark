@@ -320,6 +320,51 @@ def test_published_outline_locks_rubric_mutations(
         services.create_rubric_entry(question=leaf, kind="item", title="I", points=Decimal("1.00"))
 
 
+def _manual(leaf: Question, base: Any = None, base_set: bool = True, **flags: Any) -> None:
+    kwargs: dict[str, Any] = {
+        "question": leaf,
+        "scoring_mode": "manual",
+        "scoring_mode_set": True,
+    }
+    if base_set:
+        kwargs["manual_base"] = base
+        kwargs["manual_base_set"] = True
+    kwargs.update(flags)
+    services.update_rubric_config(**kwargs)
+
+
+def test_manual_base_negative_requires_allow_negative(leaf: Question) -> None:
+    # Default policies reject a negative base.
+    with pytest.raises(exceptions.ValidationError):
+        _manual(leaf, base="-2.00")
+    # Enabling the flag in the same request makes it valid — the
+    # validator sees the effective policy, not the stale row.
+    _manual(leaf, base="-2.00", allow_negative=True)
+    leaf.refresh_from_db()
+    assert leaf.manual_base == Decimal("-2.00")
+    assert leaf.allow_negative is True
+
+
+def test_manual_base_over_max_requires_allow_over_max(leaf: Question) -> None:
+    # Leaf maximum is 10.00.
+    with pytest.raises(exceptions.ValidationError):
+        _manual(leaf, base="12.00")
+    _manual(leaf, base="12.00", allow_over_max=True)
+    leaf.refresh_from_db()
+    assert leaf.manual_base == Decimal("12.00")
+
+
+def test_manual_base_within_bounds_accepted(leaf: Question) -> None:
+    _manual(leaf, base="10.00")
+    leaf.refresh_from_db()
+    assert leaf.manual_base == Decimal("10.00")
+
+
+def test_manual_base_still_rejects_bad_precision(leaf: Question) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        _manual(leaf, base="1.005")
+
+
 # --- API: authorization and contract shape ---
 
 
@@ -483,6 +528,36 @@ def test_api_manual_mode_flow(
         {"manual_base": "1.005"},
     )
     assert resp.status_code == 400
+
+
+def test_api_manual_base_respects_bounds_policies(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    leaf: Question,
+) -> None:
+    client.force_login(instructor)
+    url = _rubric_url(course, assignment, leaf.id)
+    # Negative base rejected while allow_negative is off.
+    resp = _json(
+        client,
+        "patch",
+        url,
+        {"scoring_mode": "manual", "manual_base": "-2.00"},
+    )
+    assert resp.status_code == 400
+    # Flag + base in one request validates against effective policies.
+    resp = _json(
+        client,
+        "patch",
+        url,
+        {"scoring_mode": "manual", "manual_base": "-2.00", "allow_negative": True},
+    )
+    assert resp.status_code == 200
+    assert resp.json()["manual_base"] == "-2.00"
+    assert resp.json()["allow_negative"] is True
 
 
 def test_api_published_lock(
