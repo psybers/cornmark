@@ -516,21 +516,23 @@ export interface paths {
         /**
          * @description POST publishes / DELETE unpublishes grading setup (instructor only).
          *
-         *     Publishing validates the whole outline and rejects LMS-total
-         *     mismatches, missing leaf points, empty outlines, and non-positive
-         *     leaf totals (the Phase 4 gate criterion). While published, outline
-         *     mutations are locked until unpublish; immutable revisions and
-         *     rubric readiness are P05-03 scope (ADR 0026).
+         *     Publishing validates the whole assignment — leaf structure,
+         *     per-leaf points, rubric/manual readiness on every leaf, and exact
+         *     LMS-total agreement — then appends an immutable configuration
+         *     revision (P05-03, ADR 0029). While published, outline mutations are
+         *     locked until unpublish; unpublish is refused once grading exists
+         *     (P06-02 wires the check).
          */
         post: operations["courses_assignments_outline_publish_create"];
         /**
          * @description POST publishes / DELETE unpublishes grading setup (instructor only).
          *
-         *     Publishing validates the whole outline and rejects LMS-total
-         *     mismatches, missing leaf points, empty outlines, and non-positive
-         *     leaf totals (the Phase 4 gate criterion). While published, outline
-         *     mutations are locked until unpublish; immutable revisions and
-         *     rubric readiness are P05-03 scope (ADR 0026).
+         *     Publishing validates the whole assignment — leaf structure,
+         *     per-leaf points, rubric/manual readiness on every leaf, and exact
+         *     LMS-total agreement — then appends an immutable configuration
+         *     revision (P05-03, ADR 0029). While published, outline mutations are
+         *     locked until unpublish; unpublish is refused once grading exists
+         *     (P06-02 wires the check).
          */
         delete: operations["courses_assignments_outline_publish_destroy"];
         options?: never;
@@ -1151,6 +1153,7 @@ export interface components {
             /** Format: date-time */
             readonly published_at: string | null;
             readonly published_by_email: string | null;
+            readonly revision: number | null;
         };
         /** @description Flat outline node in depth-first order; points are decimal strings. */
         OutlineQuestion: {
@@ -1162,6 +1165,7 @@ export interface components {
             readonly depth: number;
             readonly total_points: string;
             readonly descendant_count: number;
+            readonly rubric_ready: boolean | null;
         };
         OutlineSummary: {
             readonly leaf_total: string;
@@ -1169,6 +1173,7 @@ export interface components {
             readonly question_count: number;
             readonly points_possible: string | null;
             readonly points_match: boolean;
+            readonly publish_blockers: string[];
         };
         PacketConfirm: {
             enrollment_id: number;
@@ -1380,6 +1385,7 @@ export interface components {
             readonly manual_base: string | null;
             readonly allow_negative: boolean;
             readonly allow_over_max: boolean;
+            readonly ready: boolean;
             readonly entries: components["schemas"]["RubricEntry"][];
         };
         /** @description Source rubric location; the source course must be member-readable. */

@@ -336,6 +336,7 @@ def test_manual_mode_blocks_entry_creation(leaf: Question) -> None:
 def test_published_outline_locks_rubric_mutations(
     assignment: Assignment, leaf: Question, instructor: User
 ) -> None:
+    services.create_rubric_entry(question=leaf, kind="item", title="I", points=Decimal("1.00"))
     services.publish_outline(assignment=assignment, actor=instructor)
     with pytest.raises(ConflictError):
         services.update_rubric_config(question=leaf, allow_negative=True)
@@ -740,9 +741,17 @@ def test_api_published_lock(
     members: None,
     leaf: Question,
 ) -> None:
-    # leaf has 10.00 points = assignment maximum → outline publishable.
+    # leaf has 10.00 points = assignment maximum → outline publishable
+    # once it has a rubric item (P05-03 readiness).
     client.force_login(instructor)
     base = BASE.format(course=course.pk, assignment=assignment.pk)
+    resp = _json(
+        client,
+        "post",
+        _entries_url(course, assignment, leaf.id),
+        {"kind": "item", "title": "I", "points": "1.00"},
+    )
+    assert resp.status_code == 201
     resp = client.post(f"{base}/publish/")
     assert resp.status_code == 200
     resp = _json(
@@ -1166,3 +1175,39 @@ def test_copy_opposite_directions_serialize_without_deadlock(
     target2.refresh_from_db()
     assert _doc(target1)["entries"][0]["title"] == "Item"
     assert _doc(target2)["entries"][0]["title"] == "Item"
+
+
+def test_rubric_doc_ready_flag(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    leaf: Question,
+) -> None:
+    """P05-03: the rubric document reports publish readiness."""
+    client.force_login(instructor)
+    url = _rubric_url(course, assignment, leaf.id)
+
+    assert client.get(url).json()["ready"] is False
+    # A group alone does not make the leaf ready.
+    resp = _json(
+        client,
+        "post",
+        _entries_url(course, assignment, leaf.id),
+        {"kind": "group", "title": "G"},
+    )
+    assert resp.status_code == 201
+    assert client.get(url).json()["ready"] is False
+    _json(
+        client,
+        "post",
+        _entries_url(course, assignment, leaf.id),
+        {
+            "kind": "item",
+            "title": "I",
+            "points": "1.00",
+            "parent_id": resp.json()["entries"][0]["id"],
+        },
+    )
+    assert client.get(url).json()["ready"] is True
