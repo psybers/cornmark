@@ -3360,7 +3360,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/outline/publish/": {
             "post": {
                 "operationId": "courses_assignments_outline_publish_create",
-                "description": "POST publishes / DELETE unpublishes grading setup (instructor only).\n\nPublishing validates the whole outline and rejects LMS-total\nmismatches, missing leaf points, empty outlines, and non-positive\nleaf totals (the Phase 4 gate criterion). While published, outline\nmutations are locked until unpublish; immutable revisions and\nrubric readiness are P05-03 scope (ADR 0026).",
+                "description": "POST publishes / DELETE unpublishes grading setup (instructor only).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
                 "parameters": [
                     {
                         "in": "path",
@@ -3501,7 +3501,7 @@
             },
             "delete": {
                 "operationId": "courses_assignments_outline_publish_destroy",
-                "description": "POST publishes / DELETE unpublishes grading setup (instructor only).\n\nPublishing validates the whole outline and rejects LMS-total\nmismatches, missing leaf points, empty outlines, and non-positive\nleaf totals (the Phase 4 gate criterion). While published, outline\nmutations are locked until unpublish; immutable revisions and\nrubric readiness are P05-03 scope (ADR 0026).",
+                "description": "POST publishes / DELETE unpublishes grading setup (instructor only).\n\nPublishing validates the whole assignment — leaf structure,\nper-leaf points, rubric/manual readiness on every leaf, and exact\nLMS-total agreement — then appends an immutable configuration\nrevision (P05-03, ADR 0029). While published, outline mutations are\nlocked until unpublish; unpublish is refused once grading exists\n(P06-02 wires the check).",
                 "parameters": [
                     {
                         "in": "path",
@@ -7731,12 +7731,18 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "revision": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
                     "published_at",
                     "published_by_email",
                     "questions",
+                    "revision",
                     "summary"
                 ]
             },
@@ -7777,6 +7783,11 @@
                     "descendant_count": {
                         "type": "integer",
                         "readOnly": true
+                    },
+                    "rubric_ready": {
+                        "type": "boolean",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -7786,6 +7797,7 @@
                     "parent_id",
                     "points",
                     "position",
+                    "rubric_ready",
                     "title",
                     "total_points"
                 ]
@@ -7813,6 +7825,13 @@
                     "points_match": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "publish_blockers": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -7820,6 +7839,7 @@
                     "leaf_total",
                     "points_match",
                     "points_possible",
+                    "publish_blockers",
                     "question_count"
                 ]
             },
@@ -8355,6 +8375,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "ready": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "entries": {
                         "type": "array",
                         "items": {
@@ -8368,6 +8392,7 @@
                     "allow_over_max",
                     "entries",
                     "manual_base",
+                    "ready",
                     "scoring_mode"
                 ]
             },

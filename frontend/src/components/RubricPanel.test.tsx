@@ -17,6 +17,7 @@ const RUBRIC: Rubric = {
   manual_base: null,
   allow_negative: false,
   allow_over_max: false,
+  ready: true,
   entries: [
     {
       id: 1,
@@ -311,6 +312,7 @@ describe("RubricPanel copy picker", () => {
   const COPIED: Rubric = {
     ...RUBRIC,
     scoring_mode: "deductive",
+    ready: true,
     entries: [
       {
         id: 50,
