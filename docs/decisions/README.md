@@ -47,6 +47,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0027](0027-leaf-rubric-configuration-model.md) | Per-leaf rubric configuration model and endpoints | Accepted |
 | [0028](0028-rubric-copy-semantics.md) | Rubric copy semantics (P05-02) | Accepted |
 | [0029](0029-publication-readiness-and-revisions.md) | Publication readiness and immutable configuration revisions (P05-03) | Accepted |
+| [0030](0030-leaf-score-computation.md) | Leaf score computation and manual-score semantics (P06-01) | Accepted |
 
 ## Pending decisions
 

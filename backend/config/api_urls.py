@@ -13,6 +13,7 @@ from apps.accounts.api import (
 from apps.assignments.api_urls import urlpatterns as assignment_urlpatterns
 from apps.courses.api_urls import urlpatterns as course_urlpatterns
 from apps.exams.api_urls import urlpatterns as exam_urlpatterns
+from apps.grading.api_urls import urlpatterns as grading_urlpatterns
 from apps.jobs.api_urls import urlpatterns as job_urlpatterns
 from apps.lms.api_urls import urlpatterns as lms_urlpatterns
 from config.views import HealthView
@@ -25,6 +26,7 @@ urlpatterns = [
     path("auth/me/", MeView.as_view(), name="auth-me"),
     *course_urlpatterns,
     *assignment_urlpatterns,
+    *grading_urlpatterns,
     *lms_urlpatterns,
     *exam_urlpatterns,
     *job_urlpatterns,
