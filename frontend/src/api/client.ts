@@ -573,6 +573,11 @@ export type ExamVerification = {
   complete: boolean;
 };
 
+export type IdentityCorrectionPreview =
+  components["schemas"]["IdentityCorrectionPreview"];
+export type IdentityCorrectionResult =
+  components["schemas"]["IdentityCorrectionResult"];
+
 export function getExamVerification(
   courseId: string,
   assignmentId: number,
@@ -640,6 +645,41 @@ export function excludeExamPacket(
       body: JSON.stringify({
         reason,
         expected_match_version: expectedMatchVersion,
+      }),
+    },
+  );
+}
+
+export function getIdentityCorrectionPreview(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+  enrollmentId: number,
+): Promise<IdentityCorrectionPreview> {
+  const qs = new URLSearchParams({ enrollment_id: String(enrollmentId) });
+  return apiFetch<IdentityCorrectionPreview>(
+    `${packetsBase(courseId, assignmentId)}/${packetId}/identity-correction/?${qs}`,
+  );
+}
+
+export function correctPacketIdentity(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+  input: {
+    enrollmentId: number;
+    expectedMatchVersion: number;
+    acknowledgeTargetWork?: boolean;
+  },
+): Promise<IdentityCorrectionResult> {
+  return apiFetch<IdentityCorrectionResult>(
+    `${packetsBase(courseId, assignmentId)}/${packetId}/identity-correction/`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        enrollment_id: input.enrollmentId,
+        expected_match_version: input.expectedMatchVersion,
+        acknowledge_target_work: input.acknowledgeTargetWork ?? false,
       }),
     },
   );

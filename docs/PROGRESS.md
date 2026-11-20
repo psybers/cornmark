@@ -621,3 +621,29 @@ Integration/verification pass over the merged Phase 5 tree (P05-01 #32, P05-02 #
 - P06-04 (#39): grading-aware packet identity correction.
 - P06-GATE (#40): Phase 6 acceptance gate.
 - Phase 7: grading UI consuming progress/conflict/eligibility endpoints.
+
+### Implemented — P06-04 (#39) audited identity correction after grading (branch `p06-04-identity-correction`, ADR 0033)
+
+- **Model (lms migration 0010)** — `Assignment.grading_revision`: monotonic results revision bumped by every mutation that changes the active results set — result saves, attempt acknowledgment, submission exclusion/reinstatement, packet confirm/exclude match changes, and identity correction — the Phase 9 review-acknowledgment/invalidation contract. Idempotent no-ops do not bump.
+- **Ordinary reassignment blocked** — `confirm_packet` locks the assignment row before the packet and rejects enrollment changes with 409 once `grading_started_at` is set; same-student re-confirm stays idempotent and exclude is unchanged.
+- **Correction service** (`apps/exams/identity.py`) — `preview_identity_correction` (read-only impact: from/to identities, transferable result counts + graded score total, target collision state, blockers) and `correct_packet_identity` (instructor-only apply). Apply requires `expected_match_version` CAS; rejects unconfirmed packets, same-target, target confirmed-packet collisions, excluded target submissions, and targets with active grading results unless `acknowledge_target_work=true`.
+- **Atomic apply** — under the assignment row lock (shared with grading saves): supersedes the packet's versions on the source submission, creates the new version/file on the target, **copies** every grading result (inputs, status, score, items, grader metadata, revision) plus an audit entry onto it, appends an `identity_correction` `match_history` record, and bumps `grading_revision`. The superseded version keeps its results as frozen history — scores follow the packet without losing either side's audit trail.
+- **API** — `GET`/`POST .../exam-packets/{id}/identity-correction/` (instructor-only; TA 403, non-member 404); typed `getIdentityCorrectionPreview`/`correctPacketIdentity` clients.
+- **Lock ordering** — assignment → packet → versions/submissions everywhere; acknowledgment/exclusion now take the assignment row (revision bump) *before* the submission lock, preserving the global order (fixes a deadlock the naive bump introduced, proven by the PostgreSQL race suite).
+- **Concurrency proof** — `test_correction_races_grading_save_serializes`: save vs correction on independent PostgreSQL connections; the save either commits pre-supersede (result copied to the corrected version) or 409s — never lost or misplaced.
+
+### Verified commands — P06-04 (run 2026-11-19, macOS)
+
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/exams/tests/test_identity_correction.py -x -q` → **12 passed** (preview impact/blockers, score transfer + frozen history, unconfirmed/same-target/collision/acknowledgement/stale-version rejections, post-grading reassign block + exclude allowed, match-mutation revision bumps, correction-vs-save race, API flow + authz).
+- `DJANGO_DEBUG=1 uv run pytest apps/exams apps/grading apps/lms -x -q` → **369 passed**.
+- `uv run ruff check`/`format`, `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy apps/exams apps/grading apps/lms`, `manage.py check` → clean.
+- `manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` + `pnpm api:types` → regenerated; `pnpm exec tsc --noEmit` / `pnpm lint` clean.
+- Full backend suite: `DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` → **548 passed, 0 skipped** in 194.99s (real PostgreSQL + RabbitMQ + worker subprocesses).
+- `cd frontend && pnpm lint` / `pnpm vitest run` (**50 passed**) / `pnpm build` / `pnpm exec tsc --noEmit` → clean; OpenAPI + `schema.d.ts` regenerated (contract drift clean).
+- Not run: live browser evidence — correction UX is Phase 7.
+
+### Not yet done / next
+
+- P06-GATE (#40): Phase 6 acceptance gate.
+- Phase 7: grading UI + identity-correction UX consuming the new endpoints.
+- Phase 9: review acknowledgment bound to `grading_revision`; export eligibility rechecks.

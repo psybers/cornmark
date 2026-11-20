@@ -25,6 +25,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.exams import services
+from apps.exams.identity import correct_packet_identity, preview_identity_correction
 from apps.exams.matching import bulk_apply_matches, confirm_packet, exclude_packet
 from apps.exams.models import (
     BatchStatus,
@@ -822,6 +823,108 @@ class ExamMatchBulkView(APIView):
         serializer.is_valid(raise_exception=True)
         items = [dict(i) for i in serializer.validated_data["items"]]
         return Response(bulk_apply_matches(assignment=assignment, items=items, actor=request.user))
+
+
+class IdentityCorrectionResultsSerializer(serializers.Serializer[Any]):
+    result_count = serializers.IntegerField()
+    graded_count = serializers.IntegerField()
+    draft_count = serializers.IntegerField()
+    graded_score_total = serializers.CharField()
+
+
+class IdentityCorrectionTargetSerializer(serializers.Serializer[Any]):
+    confirmed_packet_id = serializers.IntegerField(allow_null=True)
+    submission_excluded = serializers.BooleanField()
+    active_result_count = serializers.IntegerField()
+    requires_acknowledgement = serializers.BooleanField()
+
+
+class IdentityCorrectionPreviewSerializer(serializers.Serializer[Any]):
+    """Impact preview for a post-verification identity correction."""
+
+    packet_id = serializers.IntegerField()
+    match_version = serializers.IntegerField()
+    grading_started = serializers.BooleanField()
+    from_enrollment_id = serializers.IntegerField(allow_null=True)
+    from_student_name = serializers.CharField(allow_null=True)
+    to_enrollment_id = serializers.IntegerField()
+    to_student_name = serializers.CharField()
+    results = IdentityCorrectionResultsSerializer()
+    target = IdentityCorrectionTargetSerializer()
+    blockers = serializers.ListField(child=serializers.CharField())
+
+
+class IdentityCorrectionApplySerializer(serializers.Serializer[Any]):
+    enrollment_id = serializers.IntegerField()
+    expected_match_version = serializers.IntegerField()
+    acknowledge_target_work = serializers.BooleanField(required=False, default=False)
+
+
+class IdentityCorrectionResultSerializer(serializers.Serializer[Any]):
+    packet = ExamPacketMatchSerializer()
+    transferred_result_count = serializers.IntegerField()
+    new_version_id = serializers.IntegerField()
+    grading_revision = serializers.IntegerField()
+
+
+class ExamPacketIdentityCorrectionView(APIView):
+    """GET impact preview / POST audited identity correction (P06-04).
+
+    Once grading has started, ``confirm`` rejects enrollment changes;
+    this endpoint is the only path. GET is read-only; POST applies the
+    correction atomically with the results-revision bump.
+    """
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="enrollment_id", type=OpenApiTypes.INT, location=OpenApiParameter.QUERY
+            )
+        ],
+        responses={200: IdentityCorrectionPreviewSerializer},
+    )
+    def get(self, request: Request, course_id: str, assignment_id: int, packet_id: int) -> Response:
+        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        raw = request.query_params.get("enrollment_id")
+        try:
+            enrollment_id = int(raw) if raw is not None else None
+        except ValueError:
+            enrollment_id = None
+        if enrollment_id is None:
+            raise exceptions.ValidationError(
+                {"enrollment_id": "A target enrollment_id query parameter is required."}
+            )
+        preview = preview_identity_correction(packet=packet, enrollment_id=enrollment_id)
+        return Response(IdentityCorrectionPreviewSerializer(preview).data)
+
+    @extend_schema(
+        request=IdentityCorrectionApplySerializer,
+        responses={200: IdentityCorrectionResultSerializer},
+    )
+    def post(
+        self, request: Request, course_id: str, assignment_id: int, packet_id: int
+    ) -> Response:
+        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        serializer = IdentityCorrectionApplySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        enrollment = get_object_or_404(
+            Enrollment.objects.select_related("student", "course"),
+            pk=serializer.validated_data["enrollment_id"],
+            course=packet.assignment.course,
+        )
+        packet, info = correct_packet_identity(
+            packet=packet,
+            enrollment=enrollment,
+            actor=request.user,
+            expected_match_version=serializer.validated_data["expected_match_version"],
+            acknowledge_target_work=serializer.validated_data["acknowledge_target_work"],
+        )
+        packet.refresh_from_db()
+        return Response(
+            IdentityCorrectionResultSerializer(
+                {"packet": packet, **info}, context={"request": request}
+            ).data
+        )
 
 
 class ExamPacketFileView(APIView):
