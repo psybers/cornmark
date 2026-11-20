@@ -647,3 +647,30 @@ Integration/verification pass over the merged Phase 5 tree (P05-01 #32, P05-02 #
 - P06-GATE (#40): Phase 6 acceptance gate.
 - Phase 7: grading UI + identity-correction UX consuming the new endpoints.
 - Phase 9: review acknowledgment bound to `grading_revision`; export eligibility rechecks.
+
+### Phase 6 gate run — P06-GATE (#40) (run 2026-11-20, macOS, branch `p06-gate` at merged main `75ddf18`)
+
+Integration/verification pass over the merged Phase 6 tree (P06-01 #36, P06-02 #37, P06-03 #38, P06-04 #39 — PRs #99/#100/#101/#102 merged). No production code changes were needed; every PLAN.md §6 Phase 6 gate criterion already has recorded test evidence, re-verified fresh on this branch.
+
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/grading apps/exams -x -q` → **199 passed** (all grading domain/scoring/save/eligibility/correction suites plus the exam matching/identity suites they integrate with).
+- Full backend suite: `DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` → **548 passed, 0 skipped** in 200.69s (real PostgreSQL + RabbitMQ + worker subprocesses).
+- `uv run ruff check .` / `ruff format --check .` / `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy apps` (114 files) / `manage.py check` / `makemigrations --check --dry-run` → all clean.
+- `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**50 passed**) / `pnpm build` → clean. Contract artifacts unchanged (no API changes this phase-gate).
+- **Gate criteria coverage** (PLAN.md §6 Phase 6 gate → evidence):
+  - *Additive/deductive empty selections, manual zero, adjustments, decimal bounds, draft vs graded* — `apps/grading/tests/test_scoring.py` + `test_results.py` (35+18 tests: mode math, empty-selection bases, manual zero/override, adjustment sign, >2dp/malformed rejection, half-up rounding, clamp/bounds policy, graded-zero distinct from draft).
+  - *Exclusions/missing work, replacement attempts* — `test_eligibility.py` (17 tests: missing/excluded/superseded/excused/pending-version rejection, acknowledge flow with preserved history, exclusion reason/reinstate, lone-pending-candidate block, progress denominator correctness).
+  - *Unmatched exam candidates* — P03 matching suites (`test_matching.py`, `test_integrity.py`): unconfirmed packets produce no submission work and stay ungradable; verification completeness tracked separately.
+  - *Confirmed scan submissions without external submission IDs* — packet-derived `SubmissionVersion`s (`source_type=uploaded_exam`, synthetic `provider_submission_id`) are graded in `test_identity_correction.py` and the eligibility fixtures.
+  - *Atomic audit writes, safe first-result creation* — `test_results.py` rollback test (invalid selection rolls back result+items+audit+`grading_started_at` together) and concurrent-first-create race (one result/one 409).
+  - *Two same-revision writes → one success/one HTTP 409; different-question writes both succeed* — `test_results.py` PostgreSQL `transaction=True` independent-connection races plus API-level 409-with-current-result assertions.
+  - *Publication/editing cannot race the first save* — `test_results.py::test_first_save_races_unpublish_serializes` (barrier-synchronized save vs unpublish; exactly one wins, consistent final state either way).
+  - *Eligibility mutations serialize with saves* — `test_eligibility.py` save-vs-exclusion and save-vs-acknowledgment races + `test_identity_correction.py::test_correction_races_grading_save_serializes`.
+- **Demo steps** (API-level; no grading UI until Phase 7): instructor login → course → assignment → publish outline/rubric → `POST .../grading/results/` per `(submission_version_id, question_id)` with `expected_revision: 0` → `PATCH .../grading/results/{id}/` under CAS → `GET .../grading/progress/` for aggregate state; instructor-only `acknowledge-attempt`/`exclusion` and `identity-correction` preview/apply on exam packets.
+- **Unrun checks:** live browser evidence — no grading UI exists until Phase 7 (all endpoints covered by API/service tests); live Canvas/OCR — out of Phase 6 scope.
+- **Blockers:** none. Next task: Phase 7 per PLAN.md §6 — grading UI consuming the results/progress/conflict/eligibility/correction endpoints.
+
+### Not yet done / next
+
+- Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).
+- Phase 7: grading UI + identity-correction UX; result list/history read endpoints as needed by the UI.
+- Phase 9: review acknowledgment bound to `Assignment.grading_revision`; export eligibility rechecks.
