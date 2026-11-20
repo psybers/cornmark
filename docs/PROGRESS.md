@@ -596,3 +596,28 @@ Integration/verification pass over the merged Phase 5 tree (P05-01 #32, P05-02 #
 - P06-03 (#38): eligibility guards (active attempt, unconfirmed packets, excluded/missing/import-failed, replacement acknowledgments) on top of this save path.
 - P06-04 (#39): grading-aware packet identity correction.
 - Phase 7: grading UI + result list/history read endpoints (needed by the UI; not yet specced).
+
+### Implemented — P06-03 (#38) active-attempt eligibility, acknowledgment, exclusion, progress (branch `p06-03-eligibility-progress`, ADR 0032)
+
+- **Model (lms migration 0009)** — `Submission.excluded_reason/_by/_at` (recorded-reason exclusion audit) and `attempt_acknowledged_by/_at` (acknowledgment audit).
+- **Eligibility in saves** — `_save_result` now rejects ineligible versions with 409 via `_version_ineligibility`: excluded/non-submitted submissions, superseded or non-active versions, the pending (unacknowledged) newest attempt, and excused versions. Applies to both create and update; historical results on versions that later become non-active are preserved but immutable.
+- **Active version (derived)** — `active_version()`: newest non-superseded attempt, or the previous one while `pending_replacement` is set. No stored pointer to drift.
+- **Mutations (instructor-only)** — `POST .../submissions/{id}/acknowledge-attempt/` clears `pending_replacement` + records actor/time (409 when nothing pending); `POST .../submissions/{id}/exclusion/` `{reason}` excludes with recorded reason (400 without); `DELETE` reinstates and recomputes state from non-superseded versions. TA → 403, non-member → 404.
+- **Progress** — `GET .../grading/progress/` (member-readable): eligible active versions × leaf questions as draft/graded/ungraded cells, `percent_graded` (null on empty denominator — never misleading 100%), per-question breakdown, separate submission counts (eligible/missing/excluded/import_failed/pending_replacement), `refreshed_at`. Import-failed submissions with an active version remain eligible but are counted under `import_failed`.
+- **ADR [0032](decisions/0032-active-attempt-eligibility.md)** records the derived active-version model, pending-replacement grading rule, mutation scope, and progress shape; decisions also recorded as an issue #38 comment.
+- **Scope boundary:** cell-level submission×question status matrix and conflict-comparison UX → Phase 7; review/export eligibility consumption → Phase 9; P06-04 identity correction (#39) untouched.
+
+### Verified commands — P06-03 (run 2026-11-19, macOS)
+
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/grading -x -q` → **64 passed** (11 new: missing/excluded/superseded/excused/pending-version rejection, replacement acknowledge flow with preserved history, exclusion reason/reinstate, empty-progress non-100%, state-separated counts, pending-new-version exclusion from denominator, API authz matrix).
+- `uv run ruff check`/`format`, `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy apps/grading apps/lms`, `manage.py check` → clean.
+- `manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` + `pnpm api:types` → regenerated; typed `getGradingProgress`/`acknowledgeAttempt`/`excludeSubmission`/`reinstateSubmission` clients added; `pnpm exec tsc --noEmit` clean.
+- Full backend suite: `DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` → **530 passed, 0 skipped** in 178.90s (real PostgreSQL + RabbitMQ + worker subprocesses).
+- `cd frontend && pnpm lint` / `pnpm vitest run` (**50 passed**) / `pnpm build` / `pnpm exec tsc --noEmit` → clean.
+- Not run: live browser evidence — grading UI is Phase 7.
+
+### Not yet done / next
+
+- P06-04 (#39): grading-aware packet identity correction.
+- P06-GATE (#40): Phase 6 acceptance gate.
+- Phase 7: grading UI consuming progress/conflict/eligibility endpoints.

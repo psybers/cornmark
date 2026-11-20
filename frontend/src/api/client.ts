@@ -907,3 +907,53 @@ export function updateGradingResult(
 
 export type GradingResultConflict =
   paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/results/{result_id}/"]["patch"]["responses"][409]["content"]["application/json"];
+
+// --- Grading eligibility, acknowledgment, exclusion, progress (P06-03) -----
+
+export type GradingProgress =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/progress/"]["get"]["responses"][200]["content"]["application/json"];
+export type SubmissionState =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/submissions/{submission_id}/exclusion/"]["post"]["responses"][200]["content"]["application/json"];
+
+export function getGradingProgress(
+  courseId: string,
+  assignmentId: number,
+): Promise<GradingProgress> {
+  return apiFetch<GradingProgress>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/progress/`,
+  );
+}
+
+export function acknowledgeAttempt(
+  courseId: string,
+  assignmentId: number,
+  submissionId: number,
+): Promise<SubmissionState> {
+  return apiFetch<SubmissionState>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/submissions/${submissionId}/acknowledge-attempt/`,
+    { method: "POST" },
+  );
+}
+
+export function excludeSubmission(
+  courseId: string,
+  assignmentId: number,
+  submissionId: number,
+  reason: string,
+): Promise<SubmissionState> {
+  return apiFetch<SubmissionState>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/submissions/${submissionId}/exclusion/`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  );
+}
+
+export function reinstateSubmission(
+  courseId: string,
+  assignmentId: number,
+  submissionId: number,
+): Promise<SubmissionState> {
+  return apiFetch<SubmissionState>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/submissions/${submissionId}/exclusion/`,
+    { method: "DELETE" },
+  );
+}

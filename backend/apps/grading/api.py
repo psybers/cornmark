@@ -26,7 +26,7 @@ from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.grading import services
 from apps.grading.models import GradingResult
-from apps.lms.models import Assignment, SubmissionVersion
+from apps.lms.models import Assignment, Submission, SubmissionVersion
 
 
 def _course_assignment(
@@ -282,3 +282,145 @@ class GradingResultDetailView(APIView):
             status=data.get("status", services._UNSET),
         )
         return _result_response(updated)
+
+
+# --- Eligibility, acknowledgment, exclusion, progress (P06-03) ---------------
+
+
+class SubmissionExclusionSerializer(_StrictSerializer):
+    """Exclude a submission; a recorded reason is required."""
+
+    reason = serializers.CharField(max_length=500)
+
+
+class SubmissionExclusionResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    """Submission state document after an exclusion mutation."""
+
+    id = serializers.IntegerField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    pending_replacement = serializers.BooleanField(read_only=True)
+    excluded_reason = serializers.CharField(read_only=True)
+    import_error = serializers.CharField(allow_null=True, read_only=True)
+
+
+class GradingProgressSerializer(serializers.Serializer[dict[str, Any]]):
+    """Aggregate progress; ``percent_graded`` is null on an empty set."""
+
+    refreshed_at = serializers.DateTimeField(read_only=True)
+    leaf_question_count = serializers.IntegerField(read_only=True)
+    eligible_version_count = serializers.IntegerField(read_only=True)
+    total_cells = serializers.IntegerField(read_only=True)
+    draft_count = serializers.IntegerField(read_only=True)
+    graded_count = serializers.IntegerField(read_only=True)
+    ungraded_count = serializers.IntegerField(read_only=True)
+    percent_graded = serializers.CharField(allow_null=True, read_only=True)
+    per_question = serializers.ListField(child=serializers.DictField(), read_only=True)
+    submissions = serializers.DictField(read_only=True)
+
+
+def _instructor_only(membership: CourseMember) -> None:
+    if membership.role != CourseMember.Role.INSTRUCTOR:
+        raise exceptions.PermissionDenied(
+            "Only course instructors can manage submission eligibility."
+        )
+
+
+def _submission_or_404(assignment: Assignment, submission_id: int) -> Any:
+    return get_object_or_404(Submission, pk=submission_id, assignment=assignment)
+
+
+class GradingProgressView(APIView):
+    """GET aggregate grading progress for the assignment (members read)."""
+
+    serializer_class = GradingProgressSerializer
+
+    @extend_schema(responses={200: GradingProgressSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        return Response(
+            GradingProgressSerializer(services.grading_progress(assignment=assignment)).data
+        )
+
+
+class AcknowledgeAttemptView(APIView):
+    """POST instructor acknowledgment of a pending replacement attempt."""
+
+    @extend_schema(
+        request=None,
+        responses={200: SubmissionExclusionResponseSerializer},
+    )
+    def post(
+        self, request: Request, course_id: str, assignment_id: int, submission_id: int
+    ) -> Response:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        _instructor_only(membership)
+        submission = _submission_or_404(assignment, submission_id)
+        updated = services.acknowledge_attempt(
+            submission=submission, actor=cast(User, request.user)
+        )
+        return Response(
+            SubmissionExclusionResponseSerializer(
+                {
+                    "id": updated.pk,
+                    "state": updated.state,
+                    "pending_replacement": updated.pending_replacement,
+                    "excluded_reason": updated.excluded_reason,
+                    "import_error": updated.import_error,
+                }
+            ).data
+        )
+
+
+class SubmissionExclusionView(APIView):
+    """POST exclude (reason required) / DELETE reinstate a submission."""
+
+    serializer_class = SubmissionExclusionSerializer
+
+    @extend_schema(
+        request=SubmissionExclusionSerializer,
+        responses={200: SubmissionExclusionResponseSerializer},
+    )
+    def post(
+        self, request: Request, course_id: str, assignment_id: int, submission_id: int
+    ) -> Response:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        _instructor_only(membership)
+        submission = _submission_or_404(assignment, submission_id)
+        serializer = SubmissionExclusionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        updated = services.set_submission_exclusion(
+            submission=submission,
+            actor=cast(User, request.user),
+            excluded=True,
+            reason=data["reason"],
+        )
+        return _exclusion_response(updated)
+
+    @extend_schema(responses={200: SubmissionExclusionResponseSerializer})
+    def delete(
+        self, request: Request, course_id: str, assignment_id: int, submission_id: int
+    ) -> Response:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        _instructor_only(membership)
+        submission = _submission_or_404(assignment, submission_id)
+        updated = services.set_submission_exclusion(
+            submission=submission,
+            actor=cast(User, request.user),
+            excluded=False,
+        )
+        return _exclusion_response(updated)
+
+
+def _exclusion_response(submission: Any) -> Response:
+    return Response(
+        SubmissionExclusionResponseSerializer(
+            {
+                "id": submission.pk,
+                "state": submission.state,
+                "pending_replacement": submission.pending_replacement,
+                "excluded_reason": submission.excluded_reason,
+                "import_error": submission.import_error,
+            }
+        ).data
+    )
