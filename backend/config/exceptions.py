@@ -21,10 +21,19 @@ logger = logging.getLogger(__name__)
 
 
 class ConflictError(exceptions.APIException):
-    """409 for state conflicts (duplicate membership, final-instructor guard)."""
+    """409 for state conflicts (duplicate membership, final-instructor guard).
+
+    ``payload`` is an optional dict merged into the error envelope body —
+    used when the contract requires structured conflict context (e.g. the
+    current authorized result on a stale grading write, PLAN.md §3).
+    """
 
     status_code = status.HTTP_409_CONFLICT
     default_code = "conflict"
+
+    def __init__(self, detail: Any = None, *, payload: dict[str, Any] | None = None):
+        super().__init__(detail)
+        self.payload = payload
 
 
 _CODE_OVERRIDES = {
@@ -101,6 +110,9 @@ def exception_handler(exc: Exception, context: dict[str, Any]) -> Response | Non
     }
     if isinstance(exc, exceptions.ValidationError) and isinstance(exc.detail, dict):
         body["field_errors"] = exc.detail
+    payload = getattr(exc, "payload", None)
+    if isinstance(payload, dict):
+        body.update(payload)
 
     response.data = body
     _force_json(request)
