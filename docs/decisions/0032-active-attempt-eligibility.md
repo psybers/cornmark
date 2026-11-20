@@ -55,13 +55,13 @@ record.
 - Eligibility checks serialize with acknowledgment/exclusion: the save
   transaction locks the assignment row, then the version and
   submission rows (`select_for_update`) before evaluating
-  `_version_ineligibility`, while `acknowledge_attempt` and
-  `set_submission_exclusion` lock the submission row. Lock order is
-  assignment → version → submission; the exclusion paths never take
-  the assignment lock, so no cycle exists. A save can therefore never
-  pass its eligibility check and commit after an exclusion or
-  acknowledgment lands — proven by PostgreSQL independent-connection
-  race tests.
+  `_version_ineligibility`. Since P06-04, `acknowledge_attempt` and
+  `set_submission_exclusion` bump `Assignment.grading_revision`
+  *before* taking the submission lock, so every grading-state path
+  acquires the assignment row first — the same global order — and no
+  cycle exists. A save can therefore never pass its eligibility check
+  and commit after an exclusion or acknowledgment lands — proven by
+  PostgreSQL independent-connection race tests.
 - `POST .../submissions/{id}/acknowledge-attempt/` (instructor) clears
   `pending_replacement` and records `attempt_acknowledged_by/_at`
   (new audit fields, migration 0009); 409 when nothing is pending.

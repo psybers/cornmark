@@ -16,7 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, F
 from django.utils import timezone
 from rest_framework import exceptions
 
@@ -374,9 +374,14 @@ def _save_result(
             after=_result_snapshot(result),
         )
 
+        # Every persisted score change bumps the assignment's results
+        # revision — Phase 9 review acknowledgment binds to it (P06-04).
+        update_fields = ["grading_revision"]
+        assignment.grading_revision += 1
         if assignment.grading_started_at is None:
             assignment.grading_started_at = timezone.now()
-            assignment.save(update_fields=["grading_started_at"])
+            update_fields.append("grading_started_at")
+        assignment.save(update_fields=update_fields)
         return result
 
 
@@ -519,6 +524,13 @@ def acknowledge_attempt(*, submission: Submission, actor: User) -> Submission:
     becomes the active gradable attempt; old results stay as history.
     """
     with transaction.atomic():
+        # Bump the results revision BEFORE taking the submission lock:
+        # every path that touches grading state acquires the assignment
+        # row first (saves, correction), so this preserves the global
+        # assignment -> submission order and cannot deadlock a save.
+        Assignment.objects.filter(pk=submission.assignment_id).update(
+            grading_revision=F("grading_revision") + 1
+        )
         locked = Submission.objects.select_for_update().get(pk=submission.pk)
         if not locked.pending_replacement:
             raise ConflictError("No replacement attempt is awaiting acknowledgment.")
@@ -552,6 +564,11 @@ def set_submission_exclusion(
     if len(reason) > 500:
         raise exceptions.ValidationError({"reason": "Reason is too long."})
     with transaction.atomic():
+        # Assignment row first — see acknowledge_attempt; preserves the
+        # global lock order and rolls back with the mutation on failure.
+        Assignment.objects.filter(pk=submission.assignment_id).update(
+            grading_revision=F("grading_revision") + 1
+        )
         locked = Submission.objects.select_for_update().get(pk=submission.pk)
         if excluded:
             locked.state = Submission.State.EXCLUDED

@@ -333,6 +333,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/{packet_id}/identity-correction/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET impact preview / POST audited identity correction (P06-04).
+         *
+         *     Once grading has started, ``confirm`` rejects enrollment changes;
+         *     this endpoint is the only path. GET is read-only; POST applies the
+         *     correction atomically with the results-revision bump.
+         */
+        get: operations["courses_assignments_exam_packets_identity_correction_retrieve"];
+        put?: never;
+        /**
+         * @description GET impact preview / POST audited identity correction (P06-04).
+         *
+         *     Once grading has started, ``confirm`` rejects enrollment changes;
+         *     this endpoint is the only path. GET is read-only; POST applies the
+         *     correction atomically with the results-revision bump.
+         */
+        post: operations["courses_assignments_exam_packets_identity_correction_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/{packet_id}/match-suggestion/": {
         parameters: {
             query?: never;
@@ -1246,6 +1276,43 @@ export interface components {
         };
         Health: {
             status: string;
+        };
+        IdentityCorrectionApply: {
+            enrollment_id: number;
+            expected_match_version: number;
+            /** @default false */
+            acknowledge_target_work: boolean;
+        };
+        /** @description Impact preview for a post-verification identity correction. */
+        IdentityCorrectionPreview: {
+            packet_id: number;
+            match_version: number;
+            grading_started: boolean;
+            from_enrollment_id: number | null;
+            from_student_name: string | null;
+            to_enrollment_id: number;
+            to_student_name: string;
+            results: components["schemas"]["IdentityCorrectionResults"];
+            target: components["schemas"]["IdentityCorrectionTarget"];
+            blockers: string[];
+        };
+        IdentityCorrectionResult: {
+            packet: components["schemas"]["ExamPacketMatch"];
+            transferred_result_count: number;
+            new_version_id: number;
+            grading_revision: number;
+        };
+        IdentityCorrectionResults: {
+            result_count: number;
+            graded_count: number;
+            draft_count: number;
+            graded_score_total: string;
+        };
+        IdentityCorrectionTarget: {
+            confirmed_packet_id: number | null;
+            submission_excluded: boolean;
+            active_result_count: number;
+            requires_acknowledgement: boolean;
         };
         Job: {
             readonly id: string;
@@ -3218,6 +3285,177 @@ export interface operations {
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_exam_packets_identity_correction_retrieve: {
+        parameters: {
+            query?: {
+                enrollment_id?: number;
+            };
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                packet_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityCorrectionPreview"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_exam_packets_identity_correction_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                packet_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IdentityCorrectionApply"];
+                "application/x-www-form-urlencoded": components["schemas"]["IdentityCorrectionApply"];
+                "multipart/form-data": components["schemas"]["IdentityCorrectionApply"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IdentityCorrectionResult"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
