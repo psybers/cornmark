@@ -92,9 +92,7 @@ def outsider(db: None) -> User:
 
 @pytest.fixture
 def members(course: Course, instructor: User, ta: User) -> None:
-    CourseMember.objects.create(
-        course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR
-    )
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
 
 
@@ -142,9 +140,7 @@ def student_b(connection: LmsConnection, course: Course) -> Student:
 @pytest.fixture
 def leaf(assignment: Assignment, instructor: User) -> Question:
     """Published outline so grading saves are allowed."""
-    q = outline_services.create_question(
-        assignment=assignment, title="Q1", points=Decimal("10.00")
-    )
+    q = outline_services.create_question(assignment=assignment, title="Q1", points=Decimal("10.00"))
     outline_services.update_rubric_config(
         question=q,
         scoring_mode="manual",
@@ -194,9 +190,7 @@ def test_preview_reports_impact(
         version=version, question=leaf, actor=instructor, status="graded", manual_score="7.50"
     )
 
-    preview = identity.preview_identity_correction(
-        packet=packets[0], enrollment_id=enr_b.pk
-    )
+    preview = identity.preview_identity_correction(packet=packets[0], enrollment_id=enr_b.pk)
     assert preview["from_enrollment_id"] == enr_a.pk
     assert preview["to_enrollment_id"] == enr_b.pk
     assert preview["to_student_name"] == "Bob B"
@@ -219,16 +213,12 @@ def test_preview_reports_blockers(
     enr_a = _enrollment(student_a, course)
     enr_b = _enrollment(student_b, course)
     # Candidate packet -> not confirmed blocker.
-    preview = identity.preview_identity_correction(
-        packet=packets[0], enrollment_id=enr_b.pk
-    )
+    preview = identity.preview_identity_correction(packet=packets[0], enrollment_id=enr_b.pk)
     assert any("confirmed" in b for b in preview["blockers"])
     # Same-student blocker.
     _confirm(packets[0], enr_a, instructor)
     packets[0].refresh_from_db()
-    preview = identity.preview_identity_correction(
-        packet=packets[0], enrollment_id=enr_a.pk
-    )
+    preview = identity.preview_identity_correction(packet=packets[0], enrollment_id=enr_a.pk)
     assert any("already" in b for b in preview["blockers"])
 
 
@@ -389,10 +379,11 @@ def test_correction_target_graded_work_requires_acknowledgement(
             actor=instructor,
             expected_match_version=packets[0].match_version,
         )
+    assert exc_info.value.payload is not None
     assert exc_info.value.payload["target_active_result_count"] == 1
 
     packets[0].refresh_from_db()
-    packet, info = identity.correct_packet_identity(
+    packet, _info = identity.correct_packet_identity(
         packet=packets[0],
         enrollment=enr_b,
         actor=instructor,
@@ -447,16 +438,50 @@ def test_ordinary_reassign_blocked_after_grading_but_exclude_allowed(
 
     # Ordinary reassignment is blocked; the correction flow is the path.
     with pytest.raises(ConflictError, match="identity-correction"):
-        matching.confirm_packet(
-            packet=packets[0], enrollment=enr_b, actor=instructor
-        )
+        matching.confirm_packet(packet=packets[0], enrollment=enr_b, actor=instructor)
     # Same-student re-confirm stays idempotent; exclude still works.
     matching.confirm_packet(packet=packets[0], enrollment=enr_a, actor=instructor)
-    matching.exclude_packet(
-        packet=packets[0], actor=instructor, reason="wrong scan"
-    )
+    matching.exclude_packet(packet=packets[0], actor=instructor, reason="wrong scan")
     packets[0].refresh_from_db()
     assert packets[0].status == PacketStatus.EXCLUDED
+
+
+@pytest.mark.django_db
+def test_match_mutations_bump_grading_revision(
+    packets: list[ExamPacket],
+    student_a: Student,
+    student_b: Student,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    leaf: Question,
+) -> None:
+    """Every mutation that changes the active results set bumps the
+    results revision Phase 9 binds review/export snapshots to."""
+    enr_a = _enrollment(student_a, course)
+    enr_b = _enrollment(student_b, course)
+    _confirm(packets[0], enr_a, instructor)
+    version = _packet_version(packets[0])
+    grading_services.create_result(version=version, question=leaf, actor=instructor)
+    assignment.refresh_from_db()
+    rev_after_save = assignment.grading_revision
+    assert rev_after_save >= 1
+
+    # Excluding the graded packet supersedes its version — the results
+    # set changes, so the revision must bump atomically.
+    matching.exclude_packet(packet=packets[0], actor=instructor, reason="wrong scan")
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == rev_after_save + 1
+    # Idempotent re-exclude is a no-op and must not bump again.
+    matching.exclude_packet(packet=packets[0], actor=instructor, reason="wrong scan")
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == rev_after_save + 1
+
+    # Confirming another candidate post-grading adds active work —
+    # also an attempt change that invalidates snapshots.
+    _confirm(packets[1], enr_b, instructor)
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == rev_after_save + 2
 
 
 # --- concurrency (real PostgreSQL, independent connections) ------------------
@@ -494,9 +519,7 @@ def test_correction_races_grading_save_serializes(
     def saver() -> None:
         try:
             barrier.wait(timeout=10)
-            grading_services.create_result(
-                version=version, question=leaf, actor=instructor
-            )
+            grading_services.create_result(version=version, question=leaf, actor=instructor)
             outcomes["save"] = "ok"
         except ConflictError:
             outcomes["save"] = "conflict"
@@ -551,10 +574,7 @@ def _base(course: Course, assignment: Assignment) -> str:
 
 
 def _corr_url(course: Course, assignment: Assignment, packet: ExamPacket) -> str:
-    return (
-        f"{_base(course, assignment)}"
-        f"/exam-packets/{packet.pk}/identity-correction/"
-    )
+    return f"{_base(course, assignment)}/exam-packets/{packet.pk}/identity-correction/"
 
 
 @pytest.mark.django_db
