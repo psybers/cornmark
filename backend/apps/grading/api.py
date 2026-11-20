@@ -175,7 +175,10 @@ class GradingResultConflictSerializer(serializers.Serializer[dict[str, Any]]):
     code = serializers.CharField(read_only=True)
     detail = serializers.CharField(read_only=True)
     request_id = serializers.CharField(read_only=True)
-    result = GradingResultSerializer(read_only=True, required=False)
+    # No read_only here: drf-spectacular force-requires readOnly response
+    # properties, which would wrongly make ``result`` mandatory. This
+    # serializer is response-only, so required=False alone suffices.
+    result = GradingResultSerializer(required=False)
 
 
 def _result_response(result: GradingResult) -> Response:
