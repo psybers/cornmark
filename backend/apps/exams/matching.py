@@ -197,6 +197,11 @@ def confirm_packet(
             )
             locked.save()
             _create_version_and_file(packet=locked, enrollment=enrollment)
+            # Every non-idempotent match change alters the active
+            # results set — bump the results revision so Phase 9
+            # review/export snapshots invalidate (P06-04).
+            assignment.grading_revision += 1
+            assignment.save(update_fields=["grading_revision"])
         return locked
 
     except IntegrityError as exc:
@@ -224,6 +229,10 @@ def exclude_packet(
     if len(reason) > 500:
         raise MatchError("Exclusion reason is too long.")
     with transaction.atomic():
+        # Assignment row first — same global lock order as grading
+        # saves and identity correction (P06-04), and required for the
+        # results-revision bump below.
+        assignment = Assignment.objects.select_for_update().get(pk=packet.assignment_id)
         locked = ExamPacket.objects.select_for_update().get(pk=packet.pk)
         _check_match_version(locked, expected_match_version)
         if locked.status == PacketStatus.EXCLUDED and locked.excluded_reason == reason:
@@ -237,6 +246,11 @@ def exclude_packet(
         locked.match_version += 1
         _append_history(locked, "exclude", actor, reason=reason)
         locked.save()
+        # Excluding a confirmed packet supersedes its versions and
+        # removes their results from the active submission — an attempt
+        # change that must invalidate review/export snapshots.
+        assignment.grading_revision += 1
+        assignment.save(update_fields=["grading_revision"])
     return locked
 
 

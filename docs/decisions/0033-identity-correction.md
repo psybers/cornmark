@@ -52,9 +52,12 @@ started empty.
 ## Decision
 
 - `Assignment.grading_revision` (migration 0010) increments on every
-  result save, attempt acknowledgment, exclusion/reinstatement, and
-  identity correction — all inside the same transaction as the
-  mutation. Phase 9 review acknowledgment binds to this value.
+  mutation that changes the active results set — result saves, attempt
+  acknowledgment, submission exclusion/reinstatement, packet
+  confirm/exclude match changes, and identity corrections — all inside
+  the same transaction as the mutation under the assignment row lock.
+  Phase 9 review acknowledgment binds to this value; idempotent
+  no-op mutations do not bump.
 - `confirm_packet` locks the assignment row before the packet and
   rejects enrollment changes with 409 once `grading_started_at` is
   set, pointing callers at the correction flow.
