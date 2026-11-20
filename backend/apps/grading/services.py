@@ -16,6 +16,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
 from django.db import transaction
+from django.db.models import Count
 from django.utils import timezone
 from rest_framework import exceptions
 
@@ -23,7 +24,7 @@ from apps.accounts.models import User
 from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.assignments.services import MAX_POINTS, POINT_QUANTUM
 from apps.grading.models import GradingResult, GradingResultEntry, GradingResultItem
-from apps.lms.models import Assignment, SubmissionVersion
+from apps.lms.models import Assignment, Submission, SubmissionVersion
 from config.exceptions import ConflictError
 
 ZERO = Decimal("0")
@@ -262,13 +263,20 @@ def _save_result(
         assignment = Assignment.objects.select_for_update().get(pk=question.assignment_id)
         if OutlinePublication.objects.filter(assignment=assignment).first() is None:
             raise ConflictError("Publish grading setup before saving grading results.")
-        if (
-            version.submission.assignment_id != assignment.pk
-            or question.assignment_id != assignment.pk
-        ):
+        # Lock the version and submission rows before the eligibility
+        # check so acknowledgment/exclusion (which lock the submission
+        # row) cannot commit between the check and this save. Lock order
+        # is assignment -> version -> submission; exclusion paths never
+        # take the assignment lock, so no cycle is possible.
+        version = SubmissionVersion.objects.select_for_update().get(pk=version.pk)
+        submission = Submission.objects.select_for_update().get(pk=version.submission_id)
+        if submission.assignment_id != assignment.pk or question.assignment_id != assignment.pk:
             raise exceptions.ValidationError(
                 {"detail": "Submission version and question must belong to this assignment."}
             )
+        ineligibility = _version_ineligibility(version, submission)
+        if ineligibility is not None:
+            raise ConflictError(ineligibility)
 
         if create:
             if expected_revision != 0:
@@ -448,4 +456,237 @@ def result_document(result: GradingResult) -> dict[str, Any]:
         "graded_at": result.graded_at.isoformat() if result.graded_at else None,
         "created_at": result.created_at.isoformat(),
         "updated_at": result.updated_at.isoformat(),
+    }
+
+
+# --- submission-version eligibility, acknowledgment, exclusion (P06-03) -----
+
+
+def _non_superseded_versions(submission: Submission) -> list[SubmissionVersion]:
+    return list(submission.versions.filter(superseded=False).order_by("-attempt", "-id"))
+
+
+def active_version(submission: Submission) -> SubmissionVersion | None:
+    """The active acknowledged version (user decision, ADR 0032).
+
+    Derived, not stored: the newest non-superseded attempt is active,
+    except while ``pending_replacement`` is set — then the newest attempt
+    awaits instructor acknowledgment and the previous attempt remains
+    active. When only one non-superseded candidate remains (older
+    versions superseded), there is no acknowledged attempt to fall back
+    to, so nothing is active until the pending attempt is acknowledged.
+    Historical (superseded/replaced) versions keep their results
+    but are never gradable again.
+    """
+    candidates = _non_superseded_versions(submission)
+    if not candidates:
+        return None
+    if submission.pending_replacement:
+        return candidates[1] if len(candidates) > 1 else None
+    return candidates[0]
+
+
+def _version_ineligibility(version: SubmissionVersion, submission: Submission) -> str | None:
+    """None when the version may receive grading results, else a reason.
+
+    ``submission`` must be the row-locked instance so the check reflects
+    committed state at save time (P06-03 race fix).
+    """
+    if submission.state == Submission.State.EXCLUDED:
+        return "This submission is excluded from grading."
+    if submission.state != Submission.State.SUBMITTED:
+        return "Only submitted work can be graded."
+    candidates = _non_superseded_versions(submission)
+    if version.superseded or version not in candidates:
+        return "Only the active acknowledged attempt can be graded."
+    if version.excused:
+        return "Excused work is not graded."
+    active = active_version(submission)
+    if active is None or active.pk != version.pk:
+        if submission.pending_replacement and candidates[0].pk == version.pk:
+            return (
+                "A newer attempt is awaiting instructor acknowledgment; "
+                "grade the acknowledged attempt or acknowledge the replacement."
+            )
+        return "Only the active acknowledged attempt can be graded."
+    return None
+
+
+def acknowledge_attempt(*, submission: Submission, actor: User) -> Submission:
+    """Instructor accepts the pending replacement attempt (P06-03).
+
+    Clears ``pending_replacement`` so the newest non-superseded version
+    becomes the active gradable attempt; old results stay as history.
+    """
+    with transaction.atomic():
+        locked = Submission.objects.select_for_update().get(pk=submission.pk)
+        if not locked.pending_replacement:
+            raise ConflictError("No replacement attempt is awaiting acknowledgment.")
+        locked.pending_replacement = False
+        locked.attempt_acknowledged_by = actor
+        locked.attempt_acknowledged_at = timezone.now()
+        locked.save(
+            update_fields=[
+                "pending_replacement",
+                "attempt_acknowledged_by",
+                "attempt_acknowledged_at",
+            ]
+        )
+        return locked
+
+
+def set_submission_exclusion(
+    *, submission: Submission, actor: User, excluded: bool, reason: str = ""
+) -> Submission:
+    """Instructor excludes/reinstates a submission; reason is required.
+
+    Exclusion records who/when/why and is visible in review/export;
+    reinstating recomputes state from non-superseded versions. Existing
+    results are preserved either way.
+    """
+    reason = reason.strip()
+    if excluded and not reason:
+        raise exceptions.ValidationError(
+            {"reason": "A recorded reason is required to exclude a submission."}
+        )
+    if len(reason) > 500:
+        raise exceptions.ValidationError({"reason": "Reason is too long."})
+    with transaction.atomic():
+        locked = Submission.objects.select_for_update().get(pk=submission.pk)
+        if excluded:
+            locked.state = Submission.State.EXCLUDED
+            locked.excluded_reason = reason
+            locked.excluded_by = actor
+            locked.excluded_at = timezone.now()
+            locked.save(
+                update_fields=[
+                    "state",
+                    "excluded_reason",
+                    "excluded_by",
+                    "excluded_at",
+                ]
+            )
+        else:
+            if locked.state != Submission.State.EXCLUDED:
+                raise ConflictError("This submission is not excluded.")
+            has_work = locked.versions.filter(superseded=False).exists()
+            locked.state = Submission.State.SUBMITTED if has_work else Submission.State.MISSING
+            locked.excluded_reason = ""
+            locked.excluded_by = None
+            locked.excluded_at = None
+            locked.save(
+                update_fields=[
+                    "state",
+                    "excluded_reason",
+                    "excluded_by",
+                    "excluded_at",
+                ]
+            )
+        return locked
+
+
+def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
+    """Aggregate grading progress (PLAN.md §3 concurrency-and-progress).
+
+    Denominator: eligible active versions x published leaf questions.
+    Submission states are counted separately — missing, excluded,
+    import-failed, and pending-replacement are distinct from eligible
+    work, and an empty denominator reports zero progress rather than a
+    misleading 100%.
+    """
+    leaves = list(
+        Question.objects.filter(assignment=assignment, children__isnull=True)
+        .exclude(points__isnull=True)
+        .order_by("position", "id")
+        .values_list("pk", "title")
+    )
+    submissions = list(
+        Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
+    )
+    eligible_versions: list[SubmissionVersion] = []
+    for s in submissions:
+        if s.state != Submission.State.SUBMITTED:
+            continue
+        active = active_version(s)
+        # Excused versions are ineligible for grading (same rule as
+        # _version_ineligibility) — counting them would add cells that
+        # can never be graded and block completion.
+        if active is not None and not active.excused:
+            eligible_versions.append(active)
+    version_ids = [v.pk for v in eligible_versions]
+    leaf_ids = [pk for pk, _ in leaves]
+    counts = {"draft": 0, "graded": 0}
+    per_question: dict[int, dict[str, Any]] = {
+        pk: {"draft": 0, "graded": 0, "first": set(), "last": set()} for pk in leaf_ids
+    }
+    if version_ids and leaf_ids:
+        rows = (
+            GradingResult.objects.filter(version_id__in=version_ids, question_id__in=leaf_ids)
+            .values("question_id", "status")
+            .annotate(n=Count("pk"))
+        )
+        for row in rows:
+            per = per_question.get(row["question_id"])
+            if row["status"] == GradingResult.Status.GRADED:
+                counts["graded"] += row["n"]
+                if per is not None:
+                    per["graded"] += row["n"]
+            else:
+                counts["draft"] += row["n"]
+                if per is not None:
+                    per["draft"] += row["n"]
+        # First/last grader metadata per question (issue #38): distinct
+        # grader emails across that question's results on eligible
+        # versions, so progress shows who has touched each leaf.
+        grader_rows = (
+            GradingResult.objects.filter(version_id__in=version_ids, question_id__in=leaf_ids)
+            .values_list("question_id", "first_grader__email", "last_grader__email")
+            .distinct()
+        )
+        for qid, first_email, last_email in grader_rows:
+            per = per_question.get(qid)
+            if per is None:
+                continue
+            if first_email:
+                per["first"].add(first_email)
+            if last_email:
+                per["last"].add(last_email)
+    total_cells = len(version_ids) * len(leaf_ids)
+    ungraded = total_cells - counts["draft"] - counts["graded"]
+    percent = (
+        str(
+            (Decimal(counts["graded"]) / Decimal(total_cells) * 100).quantize(
+                POINT_QUANTUM, rounding=ROUND_HALF_UP
+            )
+        )
+        if total_cells
+        else None
+    )
+    return {
+        "refreshed_at": timezone.now().isoformat(),
+        "leaf_question_count": len(leaf_ids),
+        "eligible_version_count": len(version_ids),
+        "total_cells": total_cells,
+        "draft_count": counts["draft"],
+        "graded_count": counts["graded"],
+        "ungraded_count": ungraded,
+        "percent_graded": percent,
+        "per_question": [
+            {
+                "question_id": pk,
+                "title": title,
+                "draft": per_question[pk]["draft"],
+                "graded": per_question[pk]["graded"],
+                "first_grader_emails": sorted(per_question[pk]["first"]),
+                "last_grader_emails": sorted(per_question[pk]["last"]),
+            }
+            for pk, title in leaves
+        ],
+        "submissions": {
+            "eligible": len(version_ids),
+            "missing": sum(1 for s in submissions if s.state == Submission.State.MISSING),
+            "excluded": sum(1 for s in submissions if s.state == Submission.State.EXCLUDED),
+            "import_failed": sum(1 for s in submissions if s.import_error),
+            "pending_replacement": sum(1 for s in submissions if s.pending_replacement),
+        },
     }
