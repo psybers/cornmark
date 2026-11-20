@@ -415,3 +415,151 @@ def test_api_eligibility_mutations_instructor_only(
         client.get(PROGRESS_URL.format(course=course.pk, assignment=assignment.pk)).status_code
         == 404
     )
+
+
+# --- eligibility/save serialization (PostgreSQL, independent connections) ---
+
+
+@pytest.mark.django_db(transaction=True)
+def test_save_locks_submission_row_before_eligibility(
+    leaf: Question, instructor: User, assignment: Assignment, course: Course, published: Question
+) -> None:
+    """The save must row-lock the submission before checking eligibility
+    so acknowledge/exclude cannot commit between check and write."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    sub = _submission(assignment, course, instructor, state=Submission.State.SUBMITTED)
+    v = _version(sub)
+    with CaptureQueriesContext(connection) as ctx:
+        services.create_result(version=v, question=leaf, actor=instructor)
+    sql = "\n".join(q["sql"] for q in ctx.captured_queries)
+    assert '"lms_submission"' in sql and "FOR UPDATE" in sql
+
+
+@pytest.mark.django_db(transaction=True)
+def test_save_races_exclusion_serializes(
+    leaf: Question, instructor: User, assignment: Assignment, course: Course, published: Question
+) -> None:
+    """Save vs exclusion on independent connections.
+
+    Exclusion always succeeds; the save either wins the submission lock
+    (commits while still eligible, then exclusion applies — result
+    predates excluded_at) or loses it (409, no result). The forbidden
+    interleaving — a result committed after the exclusion — cannot
+    occur because both serialize on the submission row.
+    """
+    import threading
+
+    from django.db import connection
+
+    sub = _submission(assignment, course, instructor, state=Submission.State.SUBMITTED)
+    v = _version(sub)
+    barrier = threading.Barrier(2)
+    outcomes: dict[str, str] = {}
+
+    def saver() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.create_result(version=v, question=leaf, actor=instructor)
+            outcomes["save"] = "ok"
+        except ConflictError:
+            outcomes["save"] = "conflict"
+        finally:
+            connection.close()
+
+    def excluder() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.set_submission_exclusion(
+                submission=sub, actor=instructor, excluded=True, reason="Duplicate"
+            )
+            outcomes["exclusion"] = "ok"
+        except Exception as exc:
+            outcomes["exclusion"] = f"err:{exc}"
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=saver), threading.Thread(target=excluder)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert outcomes["exclusion"] == "ok"
+    assert outcomes["save"] in {"ok", "conflict"}
+    sub.refresh_from_db()
+    assert sub.state == Submission.State.EXCLUDED
+    result = GradingResult.objects.filter(version=v, question=leaf).first()
+    if outcomes["save"] == "ok":
+        # Save won the lock: its result predates the exclusion commit.
+        assert result is not None
+        assert sub.excluded_at is not None
+        assert result.created_at <= sub.excluded_at
+    else:
+        assert result is None
+        assert not GradingResult.objects.filter(version=v).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_save_races_acknowledgment_serializes(
+    leaf: Question, instructor: User, assignment: Assignment, course: Course, published: Question
+) -> None:
+    """Save on the pending new version vs acknowledgment.
+
+    If acknowledgment commits first, the new version becomes active and
+    the save succeeds; if the save's eligibility check runs first, the
+    version is still pending and the save 409s. Either order is valid;
+    a result must never land on a version that was ineligible at commit.
+    """
+    import threading
+
+    from django.db import connection
+
+    sub = _submission(assignment, course, instructor, state=Submission.State.SUBMITTED)
+    _version(sub, attempt=1)
+    new_v = _version(sub, attempt=2)
+    sub.pending_replacement = True
+    sub.save(update_fields=["pending_replacement"])
+    barrier = threading.Barrier(2)
+    outcomes: dict[str, str] = {}
+
+    def saver() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.create_result(version=new_v, question=leaf, actor=instructor)
+            outcomes["save"] = "ok"
+        except ConflictError:
+            outcomes["save"] = "conflict"
+        finally:
+            connection.close()
+
+    def acknowledger() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.acknowledge_attempt(submission=sub, actor=instructor)
+            outcomes["ack"] = "ok"
+        except Exception as exc:
+            outcomes["ack"] = f"err:{exc}"
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=saver), threading.Thread(target=acknowledger)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert outcomes["ack"] == "ok"
+    assert outcomes["save"] in {"ok", "conflict"}
+    result = GradingResult.objects.filter(version=new_v, question=leaf).first()
+    if outcomes["save"] == "ok":
+        # Save committed only after acknowledgment made it active, so the
+        # acknowledgment timestamp precedes the result's creation.
+        sub.refresh_from_db()
+        assert sub.pending_replacement is False
+        assert result is not None
+        assert sub.attempt_acknowledged_at is not None
+        assert sub.attempt_acknowledged_at <= result.created_at
+    else:
+        assert result is None
