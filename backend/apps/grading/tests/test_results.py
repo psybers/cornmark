@@ -77,7 +77,11 @@ def version(instructor: User, course: Course, assignment: Assignment) -> Submiss
     conn = LmsConnection.objects.create(owner=instructor, provider="fake", base_url="fake://lms")
     student = Student.objects.create(connection=conn, provider_user_id="u1", name="Sam Student")
     enrollment = Enrollment.objects.create(course=course, student=student)
-    submission = Submission.objects.create(assignment=assignment, enrollment=enrollment)
+    submission = Submission.objects.create(
+        assignment=assignment,
+        enrollment=enrollment,
+        state=Submission.State.SUBMITTED,
+    )
     return SubmissionVersion.objects.create(
         submission=submission, attempt=1, provider_submission_id="sub-1"
     )
