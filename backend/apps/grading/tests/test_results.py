@@ -165,8 +165,10 @@ def test_stale_revision_conflicts_without_writes(
     _publish(assignment, instructor, leaf)
     result = _create(version, leaf, instructor)
     services.update_result(result=result, actor=instructor, expected_revision=1)
-    with pytest.raises(ConflictError):
+    with pytest.raises(ConflictError) as excinfo:
         services.update_result(result=result, actor=ta, expected_revision=1, comment="stale")
+    assert excinfo.value.payload is not None
+    assert excinfo.value.payload["result"]["revision"] == 2
     result.refresh_from_db()
     assert result.revision == 2 and result.comment == ""
     assert GradingResultEntry.objects.filter(result=result).count() == 2
@@ -501,6 +503,12 @@ def test_api_stale_revision_409(
         },
     )
     assert stale.status_code == 409
+    # PLAN.md: the conflict returns the current authorized result/revision.
+    body = stale.json()
+    assert body["code"] == "conflict"
+    assert body["result"]["id"] == rid
+    assert body["result"]["revision"] == 2
+    assert body["result"]["comment"] == ""
 
 
 def test_api_authz_and_validation(
@@ -571,17 +579,16 @@ def test_api_authz_and_validation(
         ).status_code
         == 400
     )
-    # Duplicate create → 409.
-    assert (
-        _json(
-            client,
-            "POST",
-            _url(course, assignment),
-            {
-                "expected_revision": 0,
-                "submission_version_id": version.pk,
-                "question_id": published.pk,
-            },
-        ).status_code
-        == 409
+    # Duplicate create → 409 carrying the current result.
+    dup = _json(
+        client,
+        "POST",
+        _url(course, assignment),
+        {
+            "expected_revision": 0,
+            "submission_version_id": version.pk,
+            "question_id": published.pk,
+        },
     )
+    assert dup.status_code == 409
+    assert dup.json()["result"]["revision"] == 1

@@ -163,6 +163,21 @@ class GradingResultSerializer(serializers.Serializer[dict[str, Any]]):
     updated_at = serializers.DateTimeField(read_only=True)
 
 
+class GradingResultConflictSerializer(serializers.Serializer[dict[str, Any]]):
+    """409 envelope; ``result`` carries the current authorized result.
+
+    PLAN.md requires stale grading writes to return the current
+    authorized result/revision so clients can compare or reapply edits.
+    ``result`` is absent on conflicts unrelated to an existing result
+    (e.g. unpublished outline).
+    """
+
+    code = serializers.CharField(read_only=True)
+    detail = serializers.CharField(read_only=True)
+    request_id = serializers.CharField(read_only=True)
+    result = GradingResultSerializer(read_only=True, required=False)
+
+
 def _result_response(result: GradingResult) -> Response:
     return Response(GradingResultSerializer(services.result_document(result)).data)
 
@@ -174,7 +189,7 @@ class GradingResultCreateView(APIView):
 
     @extend_schema(
         request=GradingResultCreateSerializer,
-        responses={201: GradingResultSerializer},
+        responses={201: GradingResultSerializer, 409: GradingResultConflictSerializer},
     )
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
@@ -235,7 +250,7 @@ class GradingResultDetailView(APIView):
 
     @extend_schema(
         request=GradingResultUpdateSerializer,
-        responses={200: GradingResultSerializer},
+        responses={200: GradingResultSerializer, 409: GradingResultConflictSerializer},
     )
     def patch(
         self,

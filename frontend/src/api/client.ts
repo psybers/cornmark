@@ -904,3 +904,6 @@ export function updateGradingResult(
     { method: "PATCH", body: JSON.stringify(body) },
   );
 }
+
+export type GradingResultConflict =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/results/{result_id}/"]["patch"]["responses"][409]["content"]["application/json"];

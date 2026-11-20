@@ -3324,6 +3324,16 @@
                         },
                         "description": ""
                     },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GradingResultConflict"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
                     "401": {
                         "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
                         "content": {
@@ -3375,16 +3385,6 @@
                         }
                     },
                     "400": {
-                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "409": {
                         "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
                         "content": {
                             "application/json": {
@@ -3476,6 +3476,16 @@
                         },
                         "description": ""
                     },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GradingResultConflict"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
                     "401": {
                         "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
                         "content": {
@@ -3527,16 +3537,6 @@
                         }
                     },
                     "400": {
-                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ErrorEnvelope"
-                                }
-                            }
-                        }
-                    },
-                    "409": {
                         "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
                         "content": {
                             "application/json": {
@@ -7939,6 +7939,38 @@
                     "status",
                     "submission_version_id",
                     "updated_at"
+                ]
+            },
+            "GradingResultConflict": {
+                "type": "object",
+                "description": "409 envelope; ``result`` carries the current authorized result.\n\nPLAN.md requires stale grading writes to return the current\nauthorized result/revision so clients can compare or reapply edits.\n``result`` is absent on conflicts unrelated to an existing result\n(e.g. unpublished outline).",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "detail": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "request_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "result": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/GradingResult"
+                            }
+                        ],
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "code",
+                    "detail",
+                    "request_id",
+                    "result"
                 ]
             },
             "GradingResultCreate": {
