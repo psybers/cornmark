@@ -1137,6 +1137,22 @@ export interface components {
              */
             status?: "draft" | "graded";
         };
+        /** @description Partial update under expected-revision CAS; ``score`` rejected. */
+        GradingResultUpdate: {
+            expected_revision: number;
+            selected_item_ids?: number[];
+            /** Format: decimal */
+            manual_score?: string | null;
+            /** Format: decimal */
+            adjustment?: string;
+            comment?: string;
+            /**
+             * @description * `draft` - Draft
+             *     * `graded` - Graded
+             * @enum {string}
+             */
+            status?: "draft" | "graded";
+        };
         Health: {
             status: string;
         };
@@ -1385,22 +1401,6 @@ export interface components {
         PatchedConnectionUpdate: {
             base_url?: string;
             token?: string;
-        };
-        /** @description Partial update under expected-revision CAS; ``score`` rejected. */
-        PatchedGradingResultUpdate: {
-            expected_revision?: number;
-            selected_item_ids?: number[];
-            /** Format: decimal */
-            manual_score?: string | null;
-            /** Format: decimal */
-            adjustment?: string;
-            comment?: string;
-            /**
-             * @description * `draft` - Draft
-             *     * `graded` - Graded
-             * @enum {string}
-             */
-            status?: "draft" | "graded";
         };
         PatchedQuestionUpdate: {
             title?: string;
@@ -4003,11 +4003,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": components["schemas"]["PatchedGradingResultUpdate"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedGradingResultUpdate"];
-                "multipart/form-data": components["schemas"]["PatchedGradingResultUpdate"];
+                "application/json": components["schemas"]["GradingResultUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["GradingResultUpdate"];
+                "multipart/form-data": components["schemas"]["GradingResultUpdate"];
             };
         };
         responses: {

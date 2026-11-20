@@ -3444,20 +3444,21 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedGradingResultUpdate"
+                                "$ref": "#/components/schemas/GradingResultUpdate"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedGradingResultUpdate"
+                                "$ref": "#/components/schemas/GradingResultUpdate"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedGradingResultUpdate"
+                                "$ref": "#/components/schemas/GradingResultUpdate"
                             }
                         }
-                    }
+                    },
+                    "required": true
                 },
                 "security": [
                     {
@@ -7990,6 +7991,48 @@
                     "submission_version_id"
                 ]
             },
+            "GradingResultUpdate": {
+                "type": "object",
+                "description": "Partial update under expected-revision CAS; ``score`` rejected.",
+                "properties": {
+                    "expected_revision": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "selected_item_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "manual_score": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "adjustment": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
+                    },
+                    "comment": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "enum": [
+                            "draft",
+                            "graded"
+                        ],
+                        "type": "string",
+                        "description": "* `draft` - Draft\n* `graded` - Graded",
+                        "x-spec-enum-id": "10f8dac1580f6276"
+                    }
+                },
+                "required": [
+                    "expected_revision"
+                ]
+            },
             "Health": {
                 "type": "object",
                 "properties": {
@@ -8700,45 +8743,6 @@
                     },
                     "token": {
                         "type": "string"
-                    }
-                }
-            },
-            "PatchedGradingResultUpdate": {
-                "type": "object",
-                "description": "Partial update under expected-revision CAS; ``score`` rejected.",
-                "properties": {
-                    "expected_revision": {
-                        "type": "integer",
-                        "minimum": 1
-                    },
-                    "selected_item_ids": {
-                        "type": "array",
-                        "items": {
-                            "type": "integer"
-                        }
-                    },
-                    "manual_score": {
-                        "type": "string",
-                        "format": "decimal",
-                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
-                        "nullable": true
-                    },
-                    "adjustment": {
-                        "type": "string",
-                        "format": "decimal",
-                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$"
-                    },
-                    "comment": {
-                        "type": "string"
-                    },
-                    "status": {
-                        "enum": [
-                            "draft",
-                            "graded"
-                        ],
-                        "type": "string",
-                        "description": "* `draft` - Draft\n* `graded` - Graded",
-                        "x-spec-enum-id": "10f8dac1580f6276"
                     }
                 }
             },
