@@ -263,14 +263,18 @@ def _save_result(
         assignment = Assignment.objects.select_for_update().get(pk=question.assignment_id)
         if OutlinePublication.objects.filter(assignment=assignment).first() is None:
             raise ConflictError("Publish grading setup before saving grading results.")
-        if (
-            version.submission.assignment_id != assignment.pk
-            or question.assignment_id != assignment.pk
-        ):
+        # Lock the version and submission rows before the eligibility
+        # check so acknowledgment/exclusion (which lock the submission
+        # row) cannot commit between the check and this save. Lock order
+        # is assignment -> version -> submission; exclusion paths never
+        # take the assignment lock, so no cycle is possible.
+        version = SubmissionVersion.objects.select_for_update().get(pk=version.pk)
+        submission = Submission.objects.select_for_update().get(pk=version.submission_id)
+        if submission.assignment_id != assignment.pk or question.assignment_id != assignment.pk:
             raise exceptions.ValidationError(
                 {"detail": "Submission version and question must belong to this assignment."}
             )
-        ineligibility = _version_ineligibility(version)
+        ineligibility = _version_ineligibility(version, submission)
         if ineligibility is not None:
             raise ConflictError(ineligibility)
 
@@ -479,9 +483,12 @@ def active_version(submission: Submission) -> SubmissionVersion | None:
     return candidates[0]
 
 
-def _version_ineligibility(version: SubmissionVersion) -> str | None:
-    """None when the version may receive grading results, else a reason."""
-    submission = version.submission
+def _version_ineligibility(version: SubmissionVersion, submission: Submission) -> str | None:
+    """None when the version may receive grading results, else a reason.
+
+    ``submission`` must be the row-locked instance so the check reflects
+    committed state at save time (P06-03 race fix).
+    """
     if submission.state == Submission.State.EXCLUDED:
         return "This submission is excluded from grading."
     if submission.state != Submission.State.SUBMITTED:
