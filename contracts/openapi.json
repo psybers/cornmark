@@ -8822,7 +8822,7 @@
             },
             "ScorePreviewRequest": {
                 "type": "object",
-                "description": "Candidate grading inputs; ``score`` is never accepted.",
+                "description": "Candidate grading inputs; ``score`` and other unknown keys are rejected.",
                 "properties": {
                     "question_id": {
                         "type": "integer"
