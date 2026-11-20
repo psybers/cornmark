@@ -472,14 +472,17 @@ def active_version(submission: Submission) -> SubmissionVersion | None:
     Derived, not stored: the newest non-superseded attempt is active,
     except while ``pending_replacement`` is set — then the newest attempt
     awaits instructor acknowledgment and the previous attempt remains
-    active. Historical (superseded/replaced) versions keep their results
+    active. When only one non-superseded candidate remains (older
+    versions superseded), there is no acknowledged attempt to fall back
+    to, so nothing is active until the pending attempt is acknowledged.
+    Historical (superseded/replaced) versions keep their results
     but are never gradable again.
     """
     candidates = _non_superseded_versions(submission)
     if not candidates:
         return None
-    if submission.pending_replacement and len(candidates) > 1:
-        return candidates[1]
+    if submission.pending_replacement:
+        return candidates[1] if len(candidates) > 1 else None
     return candidates[0]
 
 

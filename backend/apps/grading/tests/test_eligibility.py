@@ -184,6 +184,34 @@ def test_pending_replacement_blocks_new_version_only(
     assert old_result.comment == ""
 
 
+def test_pending_replacement_with_superseded_history_blocks_only_candidate(
+    leaf: Question, instructor: User, assignment: Assignment, course: Course, published: Question
+) -> None:
+    """Sync flags pending_replacement on total version count, so a
+    submission with one non-superseded version plus superseded history
+    reaches this state. The lone candidate is still pending work and
+    must not be gradable until acknowledged."""
+    sub = _submission(
+        assignment,
+        course,
+        instructor,
+        state=Submission.State.SUBMITTED,
+        pending_replacement=True,
+    )
+    _version(sub, attempt=1, superseded=True)
+    only = _version(sub, attempt=2)
+
+    assert services.active_version(sub) is None
+    with pytest.raises(ConflictError, match="acknowledgment"):
+        services.create_result(version=only, question=leaf, actor=instructor)
+
+    services.acknowledge_attempt(submission=sub, actor=instructor)
+    sub.refresh_from_db()
+    assert sub.pending_replacement is False
+    r = services.create_result(version=only, question=leaf, actor=instructor)
+    assert r.version_id == only.pk
+
+
 def test_acknowledge_requires_pending(
     leaf: Question, instructor: User, assignment: Assignment, course: Course, published: Question
 ) -> None:
