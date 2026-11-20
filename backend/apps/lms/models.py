@@ -172,6 +172,28 @@ class Submission(models.Model):
     # Sanitized per-submission import failure; distinguishes import-failed
     # work from missing/excluded. Cleared on the next successful import.
     import_error = models.CharField(max_length=500, null=True, blank=True)
+    # Instructor exclusion audit (P06-03): a recorded reason is required
+    # and the exclusion is visible in review/export. Cleared on reinstate.
+    excluded_reason = models.CharField(max_length=500, blank=True)
+    excluded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="submission_exclusions",
+    )
+    excluded_at = models.DateTimeField(null=True, blank=True)
+    # Active-attempt acknowledgment audit (P06-03): who accepted the new
+    # attempt and when. ``pending_replacement`` is the flag; these fields
+    # record the decision for review/export audit.
+    attempt_acknowledged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="attempt_acknowledgments",
+    )
+    attempt_acknowledged_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
