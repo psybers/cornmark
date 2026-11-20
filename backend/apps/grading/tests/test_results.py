@@ -592,3 +592,74 @@ def test_api_authz_and_validation(
     )
     assert dup.status_code == 409
     assert dup.json()["result"]["revision"] == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_first_save_races_unpublish_serializes(
+    version: SubmissionVersion,
+    leaf: Question,
+    instructor: User,
+    assignment: Assignment,
+) -> None:
+    """First save vs unpublish on independent connections (TESTING.md).
+
+    Both operations take the same assignment row lock, so exactly one
+    wins: either the save commits and unpublish sees grading_started_at
+    (409), or unpublish commits and the save sees no published outline
+    (409). The final state must be consistent — never a saved result on
+    an unpublished outline.
+    """
+    from apps.assignments.models import OutlinePublication
+
+    _publish(assignment, instructor, leaf)
+    barrier = threading.Barrier(2)
+    outcomes: dict[str, str] = {}
+
+    def saver() -> None:
+        try:
+            barrier.wait(timeout=10)
+            services.create_result(version=version, question=leaf, actor=instructor)
+            outcomes["save"] = "ok"
+        except ConflictError:
+            outcomes["save"] = "conflict"
+        finally:
+            connection.close()
+
+    def unpublisher() -> None:
+        try:
+            barrier.wait(timeout=10)
+            outline_services.unpublish_outline(assignment=assignment)
+            outcomes["unpublish"] = "ok"
+        except ConflictError:
+            outcomes["unpublish"] = "conflict"
+        finally:
+            connection.close()
+
+    threads = [
+        threading.Thread(target=saver),
+        threading.Thread(target=unpublisher),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert sorted(outcomes.values()) == ["conflict", "ok"]
+    published = OutlinePublication.objects.filter(assignment=assignment).exists()
+    saved = GradingResult.objects.filter(version=version, question=leaf).exists()
+    assignment.refresh_from_db()
+    if outcomes["save"] == "ok":
+        # Save won: result persisted, publication intact, marker set.
+        assert published and saved
+        assert assignment.grading_started_at is not None
+        assert (
+            GradingResultEntry.objects.filter(
+                result__version=version, result__question=leaf
+            ).count()
+            == 1
+        )
+    else:
+        # Unpublish won: no result, no publication, marker unset.
+        assert not published and not saved
+        assert assignment.grading_started_at is None
+        assert not GradingResultEntry.objects.exists()
