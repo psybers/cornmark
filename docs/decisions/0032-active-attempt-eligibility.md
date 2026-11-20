@@ -44,7 +44,11 @@ record.
 
 - `active_version(submission)` derives the gradable version: newest
   non-superseded attempt, or the previous one while
-  `pending_replacement=True` (the newest awaits acknowledgment).
+  `pending_replacement=True` (the newest awaits acknowledgment). When
+  only one non-superseded candidate remains — sync sets the flag on
+  total version count, so superseded history can leave a lone
+  candidate — there is no acknowledged attempt to fall back to and
+  nothing is active until the pending attempt is acknowledged.
 - `_save_result` rejects ineligible versions with 409: excluded or
   non-submitted submissions, superseded/non-active versions, the
   pending (unacknowledged) newest attempt, and excused versions.
