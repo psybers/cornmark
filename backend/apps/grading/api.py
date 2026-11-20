@@ -13,7 +13,7 @@ from typing import Any, cast
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers
+from rest_framework import exceptions, serializers
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -42,7 +42,7 @@ def _course_assignment(
 
 
 class ScorePreviewRequestSerializer(serializers.Serializer[dict[str, Any]]):
-    """Candidate grading inputs; ``score`` is never accepted."""
+    """Candidate grading inputs; ``score`` and other unknown keys are rejected."""
 
     question_id = serializers.IntegerField()
     selected_item_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
@@ -50,6 +50,18 @@ class ScorePreviewRequestSerializer(serializers.Serializer[dict[str, Any]]):
         max_digits=8, decimal_places=2, allow_null=True, required=False
     )
     adjustment = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        if isinstance(data, dict):
+            known = {
+                name
+                for name, field in self.fields.items()
+                if not field.read_only and not field.write_only
+            }
+            unknown = sorted(set(data) - known)
+            if unknown:
+                raise exceptions.ValidationError({key: "Unsupported field." for key in unknown})
+        return cast(dict[str, Any], super().to_internal_value(data))
 
 
 class ScorePreviewSerializer(serializers.Serializer[dict[str, Any]]):
