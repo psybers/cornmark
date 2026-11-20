@@ -1,0 +1,255 @@
+/**
+ * Single-file PDF pane for the grading workspace (P07-01).
+ *
+ * Renders one page at a time via react-pdf/pdf.js against the
+ * authenticated private download endpoint (session cookie). Supports
+ * page navigation, zoom, pan-by-drag, and 90-degree rotation. Rotation
+ * and saved-view persistence are handled by the parent page through the
+ * callbacks; this component stays presentation + interaction only.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Document, Page, pdfjs } from "react-pdf";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+export interface PdfPaneProps {
+  /** Authenticated URL for the PDF bytes (private endpoint). */
+  url: string;
+  /** Controlled page number (1-based). */
+  page: number;
+  onPageChange: (page: number) => void;
+  /** Controlled zoom factor. */
+  zoom: number;
+  onZoomChange: (zoom: number) => void;
+  /** Controlled rotation in degrees (0/90/180/270). */
+  rotation: number;
+  onRotate: () => void;
+  /** Called after each page render with the rendered page pixel size. */
+  onPageSize?: (width: number, height: number) => void;
+  /** Controlled pan offset in CSS pixels. */
+  pan: { x: number; y: number };
+  onPanChange: (pan: { x: number; y: number }) => void;
+  /** Normalized viewport anchor (0..1) to restore on next render. */
+  restoreAnchor?: { x: number; y: number } | null;
+  onAnchorConsumed?: () => void;
+  numPages?: number | null;
+  onNumPages?: (n: number) => void;
+  disabled?: boolean;
+}
+
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 4;
+const ZOOM_STEP = 0.25;
+
+export function PdfPane({
+  url,
+  page,
+  onPageChange,
+  zoom,
+  onZoomChange,
+  rotation,
+  onRotate,
+  onPageSize,
+  pan,
+  onPanChange,
+  restoreAnchor,
+  onAnchorConsumed,
+  numPages,
+  onNumPages,
+  disabled = false,
+}: PdfPaneProps) {
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
+    null,
+  );
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const lastSizeRef = useRef<{ w: number; h: number } | null>(null);
+
+  // Apply a normalized anchor once per request: center the saved page
+  // point in the viewport regardless of current pane size.
+  useEffect(() => {
+    if (!restoreAnchor || !lastSizeRef.current || !viewportRef.current) return;
+    const vp = viewportRef.current;
+    const { w, h } = lastSizeRef.current;
+    onPanChange({
+      x: vp.clientWidth / 2 - restoreAnchor.x * w,
+      y: vp.clientHeight / 2 - restoreAnchor.y * h,
+    });
+    onAnchorConsumed?.();
+  }, [restoreAnchor, onPanChange, onAnchorConsumed]);
+
+  const clampZoom = useCallback(
+    (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z * 100) / 100)),
+    [],
+  );
+
+  const onRenderSuccess = useCallback(
+    (pageObj: { width: number; height: number }) => {
+      const w = pageObj.width * zoom;
+      const h = pageObj.height * zoom;
+      lastSizeRef.current = { w, h };
+      onPageSize?.(w, h);
+    },
+    [zoom, onPageSize],
+  );
+
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || e.button !== 0) return;
+    dragRef.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = dragRef.current;
+    if (!d) return;
+    onPanChange({ x: d.panX + (e.clientX - d.startX), y: d.panY + (e.clientY - d.startY) });
+  };
+  const onPointerUp = () => {
+    dragRef.current = null;
+  };
+
+  const pages = numPages ?? null;
+  const canPrev = pages === null || page > 1;
+  const canNext = pages === null || page < pages;
+
+  return (
+    <div className="flex h-full min-h-0 flex-col" data-testid="pdf-pane">
+      <div
+        className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-sm"
+        role="toolbar"
+        aria-label="PDF controls"
+      >
+        <button
+          type="button"
+          aria-label="Previous page"
+          disabled={disabled || !canPrev}
+          onClick={() => onPageChange(page - 1)}
+          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          ‹
+        </button>
+        <label className="flex items-center gap-1">
+          <span className="sr-only">Page</span>
+          <input
+            type="number"
+            aria-label="Page number"
+            min={1}
+            max={pages ?? undefined}
+            value={page}
+            disabled={disabled}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              if (Number.isInteger(n) && n >= 1 && (pages === null || n <= pages)) {
+                onPageChange(n);
+              }
+            }}
+            className="w-14 rounded border border-slate-300 px-1 py-1 text-center focus-visible:outline-2 focus-visible:outline-sky-600"
+          />
+          {pages !== null && <span className="text-slate-500">/ {pages}</span>}
+        </label>
+        <button
+          type="button"
+          aria-label="Next page"
+          disabled={disabled || !canNext}
+          onClick={() => onPageChange(page + 1)}
+          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          ›
+        </button>
+        <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
+        <button
+          type="button"
+          aria-label="Zoom out"
+          disabled={disabled || zoom <= MIN_ZOOM}
+          onClick={() => onZoomChange(clampZoom(zoom - ZOOM_STEP))}
+          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          −
+        </button>
+        <span className="w-12 text-center text-slate-600" aria-live="polite">
+          {Math.round(zoom * 100)}%
+        </span>
+        <button
+          type="button"
+          aria-label="Zoom in"
+          disabled={disabled || zoom >= MAX_ZOOM}
+          onClick={() => onZoomChange(clampZoom(zoom + ZOOM_STEP))}
+          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          aria-label="Rotate 90 degrees"
+          disabled={disabled}
+          onClick={onRotate}
+          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          Rotate
+        </button>
+      </div>
+
+      <div
+        ref={viewportRef}
+        className="relative min-h-0 flex-1 touch-none overflow-hidden bg-slate-100"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        data-testid="pdf-viewport"
+      >
+        {loadError ? (
+          <div className="flex h-full items-center justify-center p-6 text-center text-sm text-red-700">
+            {loadError}
+          </div>
+        ) : (
+          <Document
+            file={url}
+            onLoadSuccess={(doc) => {
+              setLoadError(null);
+              onNumPages?.(doc.numPages);
+            }}
+            onLoadError={() => setLoadError("The PDF could not be loaded. It may be missing or corrupt.")}
+            loading={
+              <div className="flex h-full items-center justify-center text-sm text-slate-500">
+                Loading PDF…
+              </div>
+            }
+            error={
+              <div className="flex h-full items-center justify-center p-6 text-center text-sm text-red-700">
+                The PDF could not be loaded. It may be missing or corrupt.
+              </div>
+            }
+          >
+            <div
+              className="absolute left-0 top-0 will-change-transform"
+              style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}
+            >
+              <Page
+                pageNumber={page}
+                scale={zoom}
+                rotate={rotation}
+                renderAnnotationLayer={false}
+                renderTextLayer={false}
+                onRenderSuccess={onRenderSuccess}
+                loading={
+                  <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-500">
+                    Rendering page…
+                  </div>
+                }
+                error={
+                  <div className="flex h-40 w-64 items-center justify-center p-4 text-center text-sm text-red-700">
+                    This page could not be rendered.
+                  </div>
+                }
+              />
+            </div>
+          </Document>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default PdfPane;

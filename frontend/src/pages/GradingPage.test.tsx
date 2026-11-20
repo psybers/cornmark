@@ -1,0 +1,294 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "../App";
+
+// react-pdf/pdf.js cannot run in jsdom; mock Document/Page with simple
+// elements that still exercise our props and callbacks.
+vi.mock("react-pdf", async () => {
+  const React = await import("react");
+  return {
+    pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+    Document: ({
+      children,
+      onLoadSuccess,
+    }: {
+      children: React.ReactNode;
+      onLoadSuccess?: (doc: { numPages: number }) => void;
+    }) => {
+      React.useEffect(() => {
+        onLoadSuccess?.({ numPages: 3 });
+      }, [onLoadSuccess]);
+      return <div data-testid="pdf-document">{children}</div>;
+    },
+    Page: ({
+      pageNumber,
+      scale,
+      rotate,
+      onRenderSuccess,
+    }: {
+      pageNumber: number;
+      scale: number;
+      rotate: number;
+      onRenderSuccess?: (size: { width: number; height: number }) => void;
+    }) => {
+      React.useEffect(() => {
+        onRenderSuccess?.({ width: 612 * scale, height: 792 * scale });
+      }, [onRenderSuccess, scale]);
+      return (
+        <div
+          data-testid="pdf-page"
+          data-page={pageNumber}
+          data-scale={scale}
+          data-rotate={rotate}
+        />
+      );
+    },
+  };
+});
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const WORKSPACE = {
+  version: {
+    id: 11,
+    attempt: 1,
+    source_type: "exam_packet",
+    superseded: false,
+    excused: false,
+    student_name: "Stu Dent",
+    state: "submitted",
+  },
+  files: [
+    { id: 101, filename: "front.pdf", position: 0, page_count: 3, status: "imported" },
+    { id: 102, filename: "back.pdf", position: 1, page_count: 2, status: "imported" },
+    { id: 103, filename: "bad.pdf", position: 2, page_count: null, status: "failed" },
+  ],
+};
+
+const OUTLINE = {
+  questions: [
+    { id: 1, parent_id: null, title: "Section A", points: null, position: 0, depth: 0 },
+    { id: 2, parent_id: 1, title: "Question 1", points: "5.00", position: 0, depth: 1 },
+    { id: 3, parent_id: 1, title: "Question 2", points: "5.00", position: 1, depth: 1 },
+  ],
+  summary: {},
+};
+
+interface RecordedCall {
+  method: string;
+  url: string;
+  body: unknown;
+}
+
+function stubApi(opts: { savedView?: unknown; rotation?: number } = {}) {
+  const calls: RecordedCall[] = [];
+  const base = "/api/v1/courses/c1/assignments/7";
+
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+
+    if (url === "/api/v1/auth/me/") {
+      return Promise.resolve(
+        jsonResponse({ detail: "unauthenticated", code: "unauthenticated", request_id: "t" }, 401),
+      );
+    }
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+    }
+    if (url === `${base}/grading/versions/11/workspace/`) {
+      return Promise.resolve(jsonResponse(WORKSPACE));
+    }
+    if (url.startsWith(`${base}/grading/versions/11/view/`)) {
+      calls.push({ method, url, body });
+      if (method === "PUT") {
+        return Promise.resolve(
+          jsonResponse({ file_id: 101, page: 2, zoom: "1.25", anchor_x: "0.5000", anchor_y: "0.5000" }),
+        );
+      }
+      if (opts.savedView !== undefined) {
+        return Promise.resolve(jsonResponse(opts.savedView));
+      }
+      return Promise.resolve(
+        jsonResponse({ detail: "none", code: "not_found", request_id: "t" }, 404),
+      );
+    }
+    if (url.startsWith(`${base}/grading/files/101/rotation/`)) {
+      calls.push({ method, url, body });
+      if (method === "PUT") {
+        return Promise.resolve(jsonResponse({ rotation: body?.rotation ?? 0 }));
+      }
+      return Promise.resolve(jsonResponse({ rotation: opts.rotation ?? 0 }));
+    }
+    if (url.startsWith(`${base}/grading/files/102/rotation/`)) {
+      return Promise.resolve(jsonResponse({ rotation: 0 }));
+    }
+    if (url === `${base}/outline/`) {
+      return Promise.resolve(jsonResponse(OUTLINE));
+    }
+    return Promise.resolve(
+      jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { calls };
+}
+
+function renderApp(path = "/courses/c1/assignments/7/grading/11") {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  stubApi();
+});
+
+describe("GradingPage", () => {
+  it("loads the workspace, file picker, and leaf-question selector", async () => {
+    renderApp();
+    expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Submission file")).toHaveValue("101");
+    const select = screen.getByLabelText("Question");
+    await waitFor(() => expect(select).toHaveValue("2"));
+    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1");
+  });
+
+  it("navigates pages and zooms", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const pageInput = screen.getByLabelText("Page number") as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(1));
+
+    await user.click(screen.getByLabelText("Next page"));
+    expect(pageInput).toHaveValue(2);
+    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2");
+
+    await user.click(screen.getByLabelText("Previous page"));
+    expect(pageInput).toHaveValue(1);
+
+    await user.click(screen.getByLabelText("Zoom in"));
+    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.25");
+  });
+
+  it("rotates the page and persists the per-file preference", async () => {
+    const { calls } = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-rotate", "0"),
+    );
+
+    await user.click(screen.getByLabelText("Rotate 90 degrees"));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-rotate", "90"),
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PUT" &&
+            c.url.includes("/grading/files/101/rotation/") &&
+            (c.body as { rotation: number }).rotation === 90,
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("saves the current view for the selected question", async () => {
+    const { calls } = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const pageInput = screen.getByLabelText("Page number") as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(1));
+    await user.click(screen.getByLabelText("Next page"));
+
+    await user.click(screen.getByRole("button", { name: "Save view" }));
+    await waitFor(() => expect(screen.getByText("View saved.")).toBeInTheDocument());
+
+    const put = calls.find(
+      (c) => c.method === "PUT" && c.url.includes("/grading/versions/11/view/"),
+    );
+    expect(put).toBeDefined();
+    expect(put!.body).toMatchObject({
+      question_id: 2,
+      file_id: 101,
+      page: 2,
+      zoom: "1.00",
+    });
+  });
+
+  it("restores a saved view for the question", async () => {
+    stubApi({
+      savedView: {
+        file_id: 102,
+        page: 2,
+        zoom: "2.00",
+        anchor_x: "0.2500",
+        anchor_y: "0.7500",
+      },
+    });
+    renderApp("/courses/c1/assignments/7/grading/11?question=3");
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() =>
+      expect(screen.getByLabelText("Submission file")).toHaveValue("102"),
+    );
+    const pageInput = screen.getByLabelText("Page number") as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(2));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "2"),
+    );
+  });
+
+  it("switches files via the picker and resets the page", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const pageInput = screen.getByLabelText("Page number") as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(1));
+    await user.click(screen.getByLabelText("Next page"));
+    expect(pageInput).toHaveValue(2);
+
+    await user.selectOptions(screen.getByLabelText("Submission file"), "102");
+    await waitFor(() => expect(pageInput).toHaveValue(1));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1"),
+    );
+  });
+
+  it("shows an error state when the workspace cannot be loaded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/me/") {
+          return Promise.resolve(
+            jsonResponse({ detail: "unauthenticated", code: "unauthenticated", request_id: "t" }, 401),
+          );
+        }
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nope", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    renderApp();
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+});
