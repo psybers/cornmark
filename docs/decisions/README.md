@@ -48,6 +48,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0028](0028-rubric-copy-semantics.md) | Rubric copy semantics (P05-02) | Accepted |
 | [0029](0029-publication-readiness-and-revisions.md) | Publication readiness and immutable configuration revisions (P05-03) | Accepted |
 | [0030](0030-leaf-score-computation.md) | Leaf score computation and manual-score semantics (P06-01) | Accepted |
+| [0031](0031-grading-result-saves.md) | Grading result saves — CAS, audit, and the first-save lock (P06-02) | Accepted |
 
 ## Pending decisions
 

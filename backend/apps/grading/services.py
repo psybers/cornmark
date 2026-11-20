@@ -1,13 +1,13 @@
-"""Authoritative leaf-score computation (P06-01, PLAN.md §3 invariants 4-7).
+"""Authoritative leaf-score computation and transactional saves.
 
-Pure scoring: given a leaf question's rubric configuration and grader
-inputs (selected rubric item ids, optional manual score, signed
-adjustment), compute the server-authoritative Decimal score. All inputs
-are bounded to two decimal places and rejected rather than rounded;
-calculated values are quantized half-up to two decimals. Persistence,
-expected-revision checks, audit writes, and the first-save
-configuration lock are P06-02 scope — this module owns math and input
-validation only, and is also used by the score-preview API.
+P06-01 owns the pure scoring math used by the score-preview API;
+P06-02 adds the transactional result-save path: one current
+``GradingResult`` per (submission version, question), optimistic
+``expected_revision`` checks, atomic input/score/audit writes, explicit
+draft/graded states, and the first-save ``grading_started_at``
+configuration lock (ADR 0029). All inputs are bounded to two decimal
+places and rejected rather than rounded; calculated values quantize
+half-up to two decimals (PLAN.md §3 invariants 2-8).
 """
 
 from collections.abc import Iterable
@@ -15,12 +15,22 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Any
 
+from django.db import transaction
+from django.utils import timezone
 from rest_framework import exceptions
 
-from apps.assignments.models import Question, RubricEntry
+from apps.accounts.models import User
+from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.assignments.services import MAX_POINTS, POINT_QUANTUM
+from apps.grading.models import GradingResult, GradingResultEntry, GradingResultItem
+from apps.lms.models import Assignment, SubmissionVersion
+from config.exceptions import ConflictError
 
 ZERO = Decimal("0")
+
+# Sentinel distinguishing "field absent from the PATCH" from an explicit
+# null/empty value (e.g. clearing ``manual_score`` back to the base).
+_UNSET: Any = object()
 
 
 @dataclass(frozen=True)
@@ -190,3 +200,247 @@ def compute_score(
         max_points=max_points,
         selected_item_ids=chosen,
     )
+
+
+# --- transactional result saves (P06-02) ------------------------------------
+
+
+def _result_snapshot(result: GradingResult) -> dict[str, Any]:
+    """Audit snapshot of a result's mutable state (decimal strings)."""
+    return {
+        "revision": result.revision,
+        "status": result.status,
+        "score": (str(result.score.quantize(POINT_QUANTUM)) if result.score is not None else None),
+        "manual_score": (str(result.manual_score) if result.manual_score is not None else None),
+        "adjustment": str(result.adjustment.quantize(POINT_QUANTUM)),
+        "comment": result.comment,
+        "selected_item_ids": sorted(result.selected_items.values_list("pk", flat=True)),
+    }
+
+
+def _coerce_item_ids(value: Any) -> list[int]:
+    if not isinstance(value, (list, tuple)):
+        raise exceptions.ValidationError(
+            {"selected_item_ids": "Must be a list of rubric item ids."}
+        )
+    ids: list[int] = []
+    for item_id in value:
+        if isinstance(item_id, bool) or not isinstance(item_id, int):
+            raise exceptions.ValidationError(
+                {"selected_item_ids": "Rubric item ids must be integers."}
+            )
+        ids.append(item_id)
+    return ids
+
+
+def _save_result(
+    *,
+    version: SubmissionVersion,
+    question: Question,
+    actor: User,
+    expected_revision: int,
+    create: bool,
+    result: GradingResult | None = None,
+    selected_item_ids: Any = _UNSET,
+    manual_score: Any = _UNSET,
+    adjustment: Any = _UNSET,
+    comment: Any = _UNSET,
+    status: Any = _UNSET,
+) -> GradingResult:
+    """Shared transactional save for create and update paths.
+
+    Everything runs under the assignment row lock — the same lock every
+    outline/rubric mutation and ``publish_outline`` take — so a first
+    grading save cannot interleave with a configuration change, and the
+    ``grading_started_at`` marker is set atomically with the first
+    persisted result (ADR 0029). The score is always recomputed
+    server-side; clients never supply one. Inputs, computed score,
+    status, grader metadata, and the append-only audit entry commit
+    together or not at all.
+    """
+    with transaction.atomic():
+        assignment = Assignment.objects.select_for_update().get(pk=question.assignment_id)
+        if OutlinePublication.objects.filter(assignment=assignment).first() is None:
+            raise ConflictError("Publish grading setup before saving grading results.")
+        if (
+            version.submission.assignment_id != assignment.pk
+            or question.assignment_id != assignment.pk
+        ):
+            raise exceptions.ValidationError(
+                {"detail": "Submission version and question must belong to this assignment."}
+            )
+
+        if create:
+            if expected_revision != 0:
+                raise exceptions.ValidationError(
+                    {"expected_revision": "New results require expected_revision 0."}
+                )
+            if GradingResult.objects.filter(version=version, question=question).exists():
+                raise ConflictError(
+                    "A grading result already exists for this question; reload and update it."
+                )
+            assert result is None
+            result = GradingResult(version=version, question=question)
+        else:
+            assert result is not None
+            result = GradingResult.objects.select_for_update().get(pk=result.pk)
+            if result.revision != expected_revision:
+                raise ConflictError(
+                    f"Result revision {result.revision} does not match "
+                    f"expected_revision {expected_revision}; reload and retry."
+                )
+
+        # Resolve effective inputs: absent PATCH fields keep stored values.
+        if selected_item_ids is _UNSET:
+            eff_item_ids = (
+                _coerce_item_ids(list(result.selected_items.values_list("pk", flat=True)))
+                if not create
+                else []
+            )
+        else:
+            eff_item_ids = _coerce_item_ids(selected_item_ids)
+        eff_manual = result.manual_score if manual_score is _UNSET and not create else manual_score
+        if manual_score is _UNSET and create:
+            eff_manual = None
+        eff_adjustment = result.adjustment if adjustment is _UNSET and not create else adjustment
+        if adjustment is _UNSET and create:
+            eff_adjustment = ZERO
+        eff_comment = result.comment if comment is _UNSET and not create else comment
+        if comment is _UNSET and create:
+            eff_comment = ""
+        eff_status = result.status if status is _UNSET and not create else status
+        if status is _UNSET and create:
+            eff_status = GradingResult.Status.DRAFT
+        if eff_status not in GradingResult.Status.values:
+            raise exceptions.ValidationError({"status": "Status must be 'draft' or 'graded'."})
+        if not isinstance(eff_comment, str):
+            raise exceptions.ValidationError({"comment": "Comment must be text."})
+
+        computation = compute_score(
+            question,
+            selected_item_ids=eff_item_ids,
+            manual_score=eff_manual,
+            adjustment=eff_adjustment,
+        )
+
+        before = None if create else _result_snapshot(result)
+        was_graded = result.status == GradingResult.Status.GRADED
+        result.status = eff_status
+        result.manual_score = (
+            _decimal_input(eff_manual, "manual_score") if eff_manual is not None else None
+        )
+        result.adjustment = (
+            ZERO if eff_adjustment is None else _decimal_input(eff_adjustment, "adjustment")
+        )
+        result.comment = eff_comment
+        result.score = computation.score
+        result.revision += 1
+        result.last_grader = actor
+        if create:
+            result.first_grader = actor
+        if eff_status == GradingResult.Status.GRADED and not was_graded:
+            result.graded_at = timezone.now()
+        elif eff_status == GradingResult.Status.DRAFT:
+            result.graded_at = None
+        result.save()
+
+        # Rewrite the selection from the authoritative computation so
+        # stored links always match the ids that produced the score.
+        GradingResultItem.objects.filter(result=result).delete()
+        GradingResultItem.objects.bulk_create(
+            [
+                GradingResultItem(result=result, entry_id=entry_id)
+                for entry_id in computation.selected_item_ids
+            ]
+        )
+        GradingResultEntry.objects.create(
+            result=result,
+            actor=actor,
+            revision=result.revision,
+            before=before,
+            after=_result_snapshot(result),
+        )
+
+        if assignment.grading_started_at is None:
+            assignment.grading_started_at = timezone.now()
+            assignment.save(update_fields=["grading_started_at"])
+        return result
+
+
+def create_result(
+    *,
+    version: SubmissionVersion,
+    question: Question,
+    actor: User,
+    expected_revision: int = 0,
+    selected_item_ids: Iterable[int] = (),
+    manual_score: Any = None,
+    adjustment: Any = None,
+    comment: str = "",
+    status: str = GradingResult.Status.DRAFT,
+) -> GradingResult:
+    """Create the current result for (version, question); 409 if present."""
+    return _save_result(
+        version=version,
+        question=question,
+        actor=actor,
+        expected_revision=expected_revision,
+        create=True,
+        selected_item_ids=list(selected_item_ids),
+        manual_score=manual_score,
+        adjustment=adjustment,
+        comment=comment,
+        status=status,
+    )
+
+
+def update_result(
+    *,
+    result: GradingResult,
+    actor: User,
+    expected_revision: int,
+    selected_item_ids: Any = _UNSET,
+    manual_score: Any = _UNSET,
+    adjustment: Any = _UNSET,
+    comment: Any = _UNSET,
+    status: Any = _UNSET,
+) -> GradingResult:
+    """Update a result under expected-revision CAS; 409 on stale revision."""
+    return _save_result(
+        version=result.version,
+        question=result.question,
+        actor=actor,
+        expected_revision=expected_revision,
+        create=False,
+        result=result,
+        selected_item_ids=selected_item_ids,
+        manual_score=manual_score,
+        adjustment=adjustment,
+        comment=comment,
+        status=status,
+    )
+
+
+def result_document(result: GradingResult) -> dict[str, Any]:
+    """API document for a result; decimals serialize as strings."""
+    question = result.question
+    return {
+        "id": result.pk,
+        "submission_version_id": result.version_id,
+        "question_id": result.question_id,
+        "status": result.status,
+        "score": str(result.score.quantize(POINT_QUANTUM)),
+        "max_points": (
+            str(question.points.quantize(POINT_QUANTUM)) if question.points is not None else None
+        ),
+        "selected_item_ids": sorted(result.selected_items.values_list("pk", flat=True)),
+        "manual_score": (str(result.manual_score) if result.manual_score is not None else None),
+        "adjustment": str(result.adjustment.quantize(POINT_QUANTUM)),
+        "comment": result.comment,
+        "revision": result.revision,
+        "first_grader_email": (result.first_grader.email if result.first_grader else None),
+        "last_grader_email": (result.last_grader.email if result.last_grader else None),
+        "graded_at": result.graded_at.isoformat() if result.graded_at else None,
+        "created_at": result.created_at.isoformat(),
+        "updated_at": result.updated_at.isoformat(),
+    }

@@ -573,3 +573,26 @@ Integration/verification pass over the merged Phase 5 tree (P05-01 #32, P05-02 #
 ### Not yet done / next
 
 - P06-02 (#37): transactional result saves — expected_revision CAS, atomic input/score/audit writes, concurrent-first-create handling, `grading_started_at` on first save (ADR 0029 obligation).
+
+### Implemented — P06-02 (#37) transactional result saves (branch `p06-02-result-saves`, ADR 0031)
+
+- **API** — `POST .../grading/results/` creates the first result for `(submission_version_id, question_id)` (`expected_revision: 0`, → 201); `PATCH .../grading/results/{id}/` updates under `expected_revision` CAS (→ 200; stale → 409). Any course member may grade (TA included); non-member 404; unpublished outline → 409; duplicate create → 409. Strict serializers reject unknown fields including client-supplied `score`; the server always recomputes via `compute_score` (ADR 0030).
+- **Services** — `create_result`/`update_result` share `_save_result`: one transaction under `select_for_update` on the `Assignment` row (the same lock every outline/rubric/publication mutation takes), published-outline check, leaf/ownership/sign validation via `compute_score`, effective-input resolution (absent PATCH fields keep stored values; explicit `null` clears `manual_score` to base), status transitions (`draft`/`graded` only; graded→graded keeps `graded_at`, draft clears it, graded stamps it), `revision += 1`, selected items rewritten from the authoritative computation, append-only `GradingResultEntry` (`before`/`after` snapshots), and `grading_started_at` set atomically on first save — fulfilling the ADR 0029 obligation.
+- **Concurrency proofs (PostgreSQL, independent connections, `transaction=True`)** — same-revision competing writes → one ok/one 409 with intact audit chain; concurrent first creates → one result/one 409; different questions → both succeed; failed save rolls back result+items+audit+marker together.
+- **ADR [0031](decisions/0031-grading-result-saves.md)** records the create+update API shape, explicit `status` mapping, published-outline-only guard (eligibility stays P06-03), and the CAS/audit/lock design.
+- **Scope boundary:** active-attempt eligibility, progress, replacement acknowledgments, missing/excluded/import-failed distinctions (P06-03/#38); identity correction (P06-04/#39); result list/history read endpoints and all grading UI (Phase 7 — flagged in ADR 0031).
+
+### Verified commands — P06-02 (run 2026-11-19, macOS)
+
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/grading -x -q` → **52 passed** (17 new: CAS chain, stale-conflict atomicity, status transitions, partial updates, selection replacement, unpublished rejection, publication lock engagement, rollback-on-invalid-selection, 3 PostgreSQL race proofs, API authz/validation matrix).
+- `uv run ruff check`/`format`, `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy apps/grading`, `manage.py check` → clean.
+- `manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` + `pnpm api:types` → regenerated; typed `createGradingResult`/`updateGradingResult` clients added; `pnpm exec tsc --noEmit` clean.
+- Full backend suite: `DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` → **518 passed, 0 skipped** in 178.47s (real PostgreSQL + RabbitMQ + worker subprocesses).
+- `cd frontend && pnpm lint` / `pnpm vitest run` (**50 passed**) / `pnpm build` / `pnpm exec tsc --noEmit` → clean.
+- Not run: live browser evidence — no grading UI until Phase 7.
+
+### Not yet done / next
+
+- P06-03 (#38): eligibility guards (active attempt, unconfirmed packets, excluded/missing/import-failed, replacement acknowledgments) on top of this save path.
+- P06-04 (#39): grading-aware packet identity correction.
+- Phase 7: grading UI + result list/history read endpoints (needed by the UI; not yet specced).

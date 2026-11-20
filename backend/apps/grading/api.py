@@ -1,11 +1,12 @@
-"""Grading score-preview API (P06-01).
+"""Grading API (P06-01/P06-02).
 
 ``POST .../grading/score-preview/`` computes the authoritative score for
-a candidate input set without persisting anything — the grading UI uses
-it to preview rubric selections before P06-02's transactional save
-exists. Scores are always recomputed server-side; clients cannot submit
-a score. Reads are open to any course member (TAs grade); non-members
-get 404.
+a candidate input set without persisting anything. ``POST/PATCH
+.../grading/results/`` are the transactional save path: one current
+result per (submission version, question), expected-revision
+compare-and-swap, atomic input/score/audit writes, and explicit
+draft/graded states. Scores are always recomputed server-side; clients
+cannot submit one. Any course member may grade; non-members get 404.
 """
 
 from typing import Any, cast
@@ -13,7 +14,7 @@ from typing import Any, cast
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from rest_framework import exceptions, serializers
+from rest_framework import exceptions, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -23,7 +24,8 @@ from apps.assignments.models import Question
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.grading import services
-from apps.lms.models import Assignment
+from apps.grading.models import GradingResult
+from apps.lms.models import Assignment, SubmissionVersion
 
 
 def _course_assignment(
@@ -41,15 +43,8 @@ def _course_assignment(
     return course, assignment, membership
 
 
-class ScorePreviewRequestSerializer(serializers.Serializer[dict[str, Any]]):
-    """Candidate grading inputs; ``score`` and other unknown keys are rejected."""
-
-    question_id = serializers.IntegerField()
-    selected_item_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
-    manual_score = serializers.DecimalField(
-        max_digits=8, decimal_places=2, allow_null=True, required=False
-    )
-    adjustment = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
+class _StrictSerializer(serializers.Serializer[dict[str, Any]]):
+    """Reject unknown keys instead of silently dropping them (PLAN.md §3)."""
 
     def to_internal_value(self, data: Any) -> dict[str, Any]:
         if isinstance(data, dict):
@@ -62,6 +57,17 @@ class ScorePreviewRequestSerializer(serializers.Serializer[dict[str, Any]]):
             if unknown:
                 raise exceptions.ValidationError({key: "Unsupported field." for key in unknown})
         return cast(dict[str, Any], super().to_internal_value(data))
+
+
+class ScorePreviewRequestSerializer(_StrictSerializer):
+    """Candidate grading inputs; ``score`` and other unknown keys are rejected."""
+
+    question_id = serializers.IntegerField()
+    selected_item_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+    manual_score = serializers.DecimalField(
+        max_digits=8, decimal_places=2, allow_null=True, required=False
+    )
+    adjustment = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
 
 
 class ScorePreviewSerializer(serializers.Serializer[dict[str, Any]]):
@@ -102,3 +108,134 @@ class ScorePreviewView(APIView):
                 }
             ).data
         )
+
+
+# --- Transactional result saves (P06-02) ------------------------------------
+
+
+class GradingResultCreateSerializer(_StrictSerializer):
+    """First save for a (version, question); ``score`` is never accepted."""
+
+    expected_revision = serializers.IntegerField(min_value=0)
+    submission_version_id = serializers.IntegerField()
+    question_id = serializers.IntegerField()
+    selected_item_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+    manual_score = serializers.DecimalField(
+        max_digits=8, decimal_places=2, allow_null=True, required=False
+    )
+    adjustment = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
+    comment = serializers.CharField(allow_blank=True, required=False)
+    status = serializers.ChoiceField(choices=GradingResult.Status.choices, required=False)
+
+
+class GradingResultUpdateSerializer(_StrictSerializer):
+    """Partial update under expected-revision CAS; ``score`` rejected."""
+
+    expected_revision = serializers.IntegerField(min_value=1)
+    selected_item_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+    manual_score = serializers.DecimalField(
+        max_digits=8, decimal_places=2, allow_null=True, required=False
+    )
+    adjustment = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
+    comment = serializers.CharField(allow_blank=True, required=False)
+    status = serializers.ChoiceField(choices=GradingResult.Status.choices, required=False)
+
+
+class GradingResultSerializer(serializers.Serializer[dict[str, Any]]):
+    """Current result document; decimals serialize as strings."""
+
+    id = serializers.IntegerField(read_only=True)
+    submission_version_id = serializers.IntegerField(read_only=True)
+    question_id = serializers.IntegerField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    score = serializers.CharField(read_only=True)
+    max_points = serializers.CharField(allow_null=True, read_only=True)
+    selected_item_ids = serializers.ListField(child=serializers.IntegerField(), read_only=True)
+    manual_score = serializers.CharField(allow_null=True, read_only=True)
+    adjustment = serializers.CharField(read_only=True)
+    comment = serializers.CharField(read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+    first_grader_email = serializers.CharField(allow_null=True, read_only=True)
+    last_grader_email = serializers.CharField(allow_null=True, read_only=True)
+    graded_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    updated_at = serializers.DateTimeField(read_only=True)
+
+
+def _result_response(result: GradingResult) -> Response:
+    return Response(GradingResultSerializer(services.result_document(result)).data)
+
+
+class GradingResultCreateView(APIView):
+    """POST the first saved result for a version/question (members grade)."""
+
+    serializer_class = GradingResultCreateSerializer
+
+    @extend_schema(
+        request=GradingResultCreateSerializer,
+        responses={201: GradingResultSerializer},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        serializer = GradingResultCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        version = get_object_or_404(
+            SubmissionVersion.objects.select_related("submission"),
+            pk=data["submission_version_id"],
+            submission__assignment=assignment,
+        )
+        question = get_object_or_404(Question, pk=data["question_id"], assignment=assignment)
+        result = services.create_result(
+            version=version,
+            question=question,
+            actor=cast(User, request.user),
+            expected_revision=data["expected_revision"],
+            selected_item_ids=data.get("selected_item_ids") or [],
+            manual_score=data.get("manual_score"),
+            adjustment=data.get("adjustment"),
+            comment=data.get("comment", ""),
+            status=data.get("status", GradingResult.Status.DRAFT),
+        )
+        return Response(
+            GradingResultSerializer(services.result_document(result)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class GradingResultDetailView(APIView):
+    """PATCH one result under expected-revision CAS (members grade)."""
+
+    serializer_class = GradingResultUpdateSerializer
+
+    @extend_schema(
+        request=GradingResultUpdateSerializer,
+        responses={200: GradingResultSerializer},
+    )
+    def patch(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        result_id: int,
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        result = get_object_or_404(
+            GradingResult.objects.select_related("version__submission", "question"),
+            pk=result_id,
+            question__assignment=assignment,
+        )
+        serializer = GradingResultUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        updated = services.update_result(
+            result=result,
+            actor=cast(User, request.user),
+            expected_revision=data["expected_revision"],
+            selected_item_ids=data.get("selected_item_ids", services._UNSET),
+            manual_score=data.get("manual_score", services._UNSET),
+            adjustment=data.get("adjustment", services._UNSET),
+            comment=data.get("comment", services._UNSET),
+            status=data.get("status", services._UNSET),
+        )
+        return _result_response(updated)
