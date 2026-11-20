@@ -1119,6 +1119,20 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
+        /**
+         * @description 409 envelope; ``result`` carries the current authorized result.
+         *
+         *     PLAN.md requires stale grading writes to return the current
+         *     authorized result/revision so clients can compare or reapply edits.
+         *     ``result`` is absent on conflicts unrelated to an existing result
+         *     (e.g. unpublished outline).
+         */
+        GradingResultConflict: {
+            readonly code: string;
+            readonly detail: string;
+            readonly request_id: string;
+            readonly result: components["schemas"]["GradingResult"];
+        };
         /** @description First save for a (version, question); ``score`` is never accepted. */
         GradingResultCreate: {
             expected_revision: number;
@@ -3954,13 +3968,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
+                    "application/json": components["schemas"]["GradingResultConflict"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
@@ -4055,13 +4068,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
+                    "application/json": components["schemas"]["GradingResultConflict"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */

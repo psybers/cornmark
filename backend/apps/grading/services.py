@@ -275,9 +275,11 @@ def _save_result(
                 raise exceptions.ValidationError(
                     {"expected_revision": "New results require expected_revision 0."}
                 )
-            if GradingResult.objects.filter(version=version, question=question).exists():
+            existing = GradingResult.objects.filter(version=version, question=question).first()
+            if existing is not None:
                 raise ConflictError(
-                    "A grading result already exists for this question; reload and update it."
+                    "A grading result already exists for this question; reload and update it.",
+                    payload={"result": result_document(existing)},
                 )
             assert result is None
             result = GradingResult(version=version, question=question)
@@ -285,9 +287,12 @@ def _save_result(
             assert result is not None
             result = GradingResult.objects.select_for_update().get(pk=result.pk)
             if result.revision != expected_revision:
+                # PLAN.md: stale writes return the current authorized
+                # result/revision so the client can compare or reapply.
                 raise ConflictError(
                     f"Result revision {result.revision} does not match "
-                    f"expected_revision {expected_revision}; reload and retry."
+                    f"expected_revision {expected_revision}; reload and retry.",
+                    payload={"result": result_document(result)},
                 )
 
         # Resolve effective inputs: absent PATCH fields keep stored values.

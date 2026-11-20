@@ -60,6 +60,13 @@ eligibility rules the save path enforces now versus defers to P06-03.
   creates serialize on the assignment lock; the loser sees the
   committed row and returns 409 (the unique `(version, question)`
   constraint is the final backstop).
+- Stale-revision and duplicate-create conflicts carry the current
+  authorized result document: `ConflictError` accepts an optional
+  `payload` dict merged into the error envelope, and the grading
+  service attaches `{"result": result_document(...)}`. The 409 is
+  documented per-operation via `GradingResultConflict` (envelope +
+  optional `result`), satisfying PLAN.md's "409 with the current
+  authorized result/revision" without a separate read endpoint.
 - Status is explicit: `draft`/`graded` only. Graded→graded edits keep
   `graded_at`; graded→draft clears it; draft→graded stamps it. A graded
   zero is a valid graded result.
