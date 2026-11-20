@@ -453,6 +453,10 @@ def test_api_preview_validation_errors(
     # >2dp input rejected, not rounded
     resp = _json(client, url, {"question_id": leaf.pk, "adjustment": "0.001"})
     assert resp.status_code == 400
+    # Client-supplied scores and other unknown fields are rejected, not ignored
+    resp = _json(client, url, {"question_id": leaf.pk, "score": "999.99"})
+    assert resp.status_code == 400
+    assert "score" in resp.json()["field_errors"]
     # Unknown item id
     resp = _json(client, url, {"question_id": leaf.pk, "selected_item_ids": [424242]})
     assert resp.status_code == 400
