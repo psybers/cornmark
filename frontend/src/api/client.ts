@@ -880,7 +880,7 @@ export function previewScore(
 export type GradingResult =
   paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/results/{result_id}/"]["patch"]["responses"][200]["content"]["application/json"];
 export type GradingResultCreate = components["schemas"]["GradingResultCreate"];
-export type GradingResultUpdate = components["schemas"]["PatchedGradingResultUpdate"];
+export type GradingResultUpdate = components["schemas"]["GradingResultUpdate"];
 
 export function createGradingResult(
   courseId: string,

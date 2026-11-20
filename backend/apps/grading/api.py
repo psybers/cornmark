@@ -13,6 +13,7 @@ from typing import Any, cast
 
 from django.http import Http404
 from django.shortcuts import get_object_or_404
+from drf_spectacular.openapi import AutoSchema
 from drf_spectacular.utils import extend_schema
 from rest_framework import exceptions, serializers, status
 from rest_framework.request import Request
@@ -203,10 +204,34 @@ class GradingResultCreateView(APIView):
         )
 
 
+class _ResultUpdateAutoSchema(AutoSchema):
+    """Keep ``expected_revision`` required in the PATCH contract.
+
+    drf-spectacular forces ``partial=True`` on PATCH request serializers,
+    which makes every field optional and the request body non-required.
+    This endpoint's PATCH is partial except for the CAS token, so the
+    request schema is resolved as if the method were PUT.
+    """
+
+    def _get_request_for_media_type(self, serializer: Any, direction: str = "request") -> Any:
+        if direction == "request" and self.method == "PATCH":
+            self.method = "PUT"
+            try:
+                return super()._get_request_for_media_type(  # type: ignore[no-untyped-call]
+                    serializer, direction
+                )
+            finally:
+                self.method = "PATCH"
+        return super()._get_request_for_media_type(  # type: ignore[no-untyped-call]
+            serializer, direction
+        )
+
+
 class GradingResultDetailView(APIView):
     """PATCH one result under expected-revision CAS (members grade)."""
 
     serializer_class = GradingResultUpdateSerializer
+    schema = _ResultUpdateAutoSchema()
 
     @extend_schema(
         request=GradingResultUpdateSerializer,
