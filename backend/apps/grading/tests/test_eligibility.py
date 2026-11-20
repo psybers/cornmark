@@ -285,6 +285,28 @@ def test_progress_counts_states_and_cells(
     assert p["submissions"]["pending_replacement"] == 1
     q = p["per_question"][0]
     assert q["question_id"] == leaf.pk and q["graded"] == 1 and q["draft"] == 0
+    # First/last grader metadata (issue #38): the creating grader appears.
+    assert q["first_grader_emails"] == ["instructor@example.com"]
+    assert q["last_grader_emails"] == ["instructor@example.com"]
+
+
+def test_progress_reports_first_and_last_graders(
+    leaf: Question,
+    instructor: User,
+    ta: User,
+    assignment: Assignment,
+    course: Course,
+    published: Question,
+) -> None:
+    sub = _submission(assignment, course, instructor, state=Submission.State.SUBMITTED)
+    v = _version(sub)
+    # Instructor creates; TA edits — first/last grader diverge.
+    result = services.create_result(version=v, question=leaf, actor=instructor)
+    services.update_result(result=result, actor=ta, expected_revision=1, comment="ta pass")
+    p = _progress(assignment)
+    q = p["per_question"][0]
+    assert q["first_grader_emails"] == ["instructor@example.com"]
+    assert q["last_grader_emails"] == ["ta@example.com"]
 
 
 def test_progress_pending_new_version_not_counted(

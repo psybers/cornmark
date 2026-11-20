@@ -613,7 +613,9 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
     version_ids = [v.pk for v in eligible_versions]
     leaf_ids = [pk for pk, _ in leaves]
     counts = {"draft": 0, "graded": 0}
-    per_question = {pk: {"draft": 0, "graded": 0} for pk in leaf_ids}
+    per_question: dict[int, dict[str, Any]] = {
+        pk: {"draft": 0, "graded": 0, "first": set(), "last": set()} for pk in leaf_ids
+    }
     if version_ids and leaf_ids:
         rows = (
             GradingResult.objects.filter(version_id__in=version_ids, question_id__in=leaf_ids)
@@ -630,6 +632,22 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
                 counts["draft"] += row["n"]
                 if per is not None:
                     per["draft"] += row["n"]
+        # First/last grader metadata per question (issue #38): distinct
+        # grader emails across that question's results on eligible
+        # versions, so progress shows who has touched each leaf.
+        grader_rows = (
+            GradingResult.objects.filter(version_id__in=version_ids, question_id__in=leaf_ids)
+            .values_list("question_id", "first_grader__email", "last_grader__email")
+            .distinct()
+        )
+        for qid, first_email, last_email in grader_rows:
+            per = per_question.get(qid)
+            if per is None:
+                continue
+            if first_email:
+                per["first"].add(first_email)
+            if last_email:
+                per["last"].add(last_email)
     total_cells = len(version_ids) * len(leaf_ids)
     ungraded = total_cells - counts["draft"] - counts["graded"]
     percent = (
@@ -656,6 +674,8 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
                 "title": title,
                 "draft": per_question[pk]["draft"],
                 "graded": per_question[pk]["graded"],
+                "first_grader_emails": sorted(per_question[pk]["first"]),
+                "last_grader_emails": sorted(per_question[pk]["last"]),
             }
             for pk, title in leaves
         ],

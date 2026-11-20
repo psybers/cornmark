@@ -1160,12 +1160,19 @@ export interface components {
             readonly graded_count: number;
             readonly ungraded_count: number;
             readonly percent_graded: string | null;
-            readonly per_question: {
-                [key: string]: unknown;
-            }[];
+            readonly per_question: components["schemas"]["GradingProgressQuestion"][];
             readonly submissions: {
                 [key: string]: unknown;
             };
+        };
+        /** @description Per-leaf breakdown incl. first/last grader metadata (issue #38). */
+        GradingProgressQuestion: {
+            readonly question_id: number;
+            readonly title: string;
+            readonly draft: number;
+            readonly graded: number;
+            readonly first_grader_emails: string[];
+            readonly last_grader_emails: string[];
         };
         /** @description Current result document; decimals serialize as strings. */
         GradingResult: {
