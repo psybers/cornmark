@@ -301,6 +301,20 @@ def test_progress_pending_new_version_not_counted(
     assert p["total_cells"] == 1
 
 
+def test_progress_excludes_excused_versions(
+    leaf: Question, instructor: User, assignment: Assignment, course: Course, published: Question
+) -> None:
+    gradable = _submission(assignment, course, instructor, state=Submission.State.SUBMITTED)
+    _version(gradable)
+    excused_sub = _submission(assignment, course, instructor, state=Submission.State.SUBMITTED)
+    _version(excused_sub, excused=True)
+    p = _progress(assignment)
+    # Only the non-excused active version counts toward the denominator.
+    assert p["eligible_version_count"] == 1
+    assert p["total_cells"] == 1
+    assert p["submissions"]["eligible"] == 1
+
+
 # --- API ---------------------------------------------------------------------
 
 

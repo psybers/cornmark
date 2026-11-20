@@ -605,7 +605,10 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
         if s.state != Submission.State.SUBMITTED:
             continue
         active = active_version(s)
-        if active is not None:
+        # Excused versions are ineligible for grading (same rule as
+        # _version_ineligibility) — counting them would add cells that
+        # can never be graded and block completion.
+        if active is not None and not active.excused:
             eligible_versions.append(active)
     version_ids = [v.pk for v in eligible_versions]
     leaf_ids = [pk for pk, _ in leaves]
