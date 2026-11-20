@@ -10,6 +10,7 @@ from apps.exams.api import (
     ExamPacketCropsView,
     ExamPacketExcludeView,
     ExamPacketFileView,
+    ExamPacketIdentityCorrectionView,
     ExamPacketListView,
     ExamPacketSuggestionView,
     ExamTemplateDetailView,
@@ -99,6 +100,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/exclude/",
         ExamPacketExcludeView.as_view(),
         name="exam-packet-exclude",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/identity-correction/",
+        ExamPacketIdentityCorrectionView.as_view(),
+        name="exam-packet-identity-correction",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/file/",

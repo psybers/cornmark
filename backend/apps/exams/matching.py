@@ -137,10 +137,28 @@ def confirm_packet(
         raise MatchError("Enrollment is not active in this course.")
     try:
         with transaction.atomic():
+            # Lock the assignment row before the packet so the
+            # grading_started_at check serializes with grading saves
+            # (which hold the assignment lock) and lock order stays
+            # assignment -> packet, matching the identity-correction
+            # flow (P06-04).
+            assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
             locked = ExamPacket.objects.select_for_update().get(pk=packet.pk)
             _check_match_version(locked, expected_match_version)
             if locked.status == PacketStatus.CONFIRMED and locked.enrollment_id == enrollment.pk:
                 return locked  # idempotent re-confirm
+            # PLAN.md §3: after grading starts, ordinary reassignment is
+            # blocked — identity changes require the dedicated audited
+            # correction flow with impact preview (P06-04).
+            if (
+                locked.status == PacketStatus.CONFIRMED
+                and locked.enrollment_id != enrollment.pk
+                and assignment.grading_started_at is not None
+            ):
+                raise ConflictError(
+                    "Grading has started; use the identity-correction "
+                    "flow to move this packet to a different student."
+                )
             # Collision: another confirmed packet already owns this student.
             clash = (
                 ExamPacket.objects.select_for_update()
