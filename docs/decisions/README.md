@@ -51,6 +51,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0031](0031-grading-result-saves.md) | Grading result saves — CAS, audit, and the first-save lock (P06-02) | Accepted |
 | [0032](0032-active-attempt-eligibility.md) | Active-attempt eligibility, acknowledgment, exclusion, and progress (P06-03) | Accepted |
 | [0033](0033-identity-correction.md) | Audited identity correction after grading begins (P06-04) | Accepted |
+| [0034](0034-grading-viewer-state.md) | Per-user saved grading views and file rotation | Accepted |
 
 ## Pending decisions
 

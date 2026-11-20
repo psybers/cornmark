@@ -24,7 +24,7 @@ from apps.accounts.models import User
 from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.assignments.services import MAX_POINTS, POINT_QUANTUM
 from apps.grading.models import GradingResult, GradingResultEntry, GradingResultItem
-from apps.lms.models import Assignment, Submission, SubmissionVersion
+from apps.lms.models import Assignment, Submission, SubmissionFile, SubmissionVersion
 from config.exceptions import ConflictError
 
 ZERO = Decimal("0")
@@ -707,3 +707,132 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
             "pending_replacement": sum(1 for s in submissions if s.pending_replacement),
         },
     }
+
+
+# --- viewer state / rotation (P07-01) --------------------------------------
+
+
+def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
+    """Workspace payload for the grading PDF pane: version identity plus
+    its imported files (downloadable via the private file endpoint)."""
+    files = [
+        {
+            "id": f.pk,
+            "filename": f.filename,
+            "position": f.position,
+            "page_count": f.page_count,
+            "status": f.status,
+        }
+        for f in version.files.order_by("position", "id")
+    ]
+    submission = version.submission
+    return {
+        "version": {
+            "id": version.pk,
+            "attempt": version.attempt,
+            "source_type": version.source_type,
+            "superseded": version.superseded,
+            "excused": version.excused,
+            "student_name": submission.enrollment.student.name,
+            "state": submission.state,
+        },
+        "files": files,
+    }
+
+
+def get_viewer_state(
+    *, user: User, version: SubmissionVersion, question: Question
+) -> dict[str, Any] | None:
+    from apps.grading.models import ViewerState
+
+    state = ViewerState.objects.filter(user=user, version=version, question=question).first()
+    if state is None:
+        return None
+    return {
+        "file_id": state.file_id,
+        "page": state.page,
+        "zoom": str(state.zoom),
+        "anchor_x": str(state.anchor_x),
+        "anchor_y": str(state.anchor_y),
+    }
+
+
+def save_viewer_state(
+    *,
+    user: User,
+    version: SubmissionVersion,
+    question: Question,
+    file_id: int,
+    page: int,
+    zoom: Any,
+    anchor_x: Any,
+    anchor_y: Any,
+) -> dict[str, Any]:
+    """Upsert the caller's saved view for (version, question)."""
+    from apps.grading.models import ViewerState
+
+    submission_file = SubmissionFile.objects.filter(
+        pk=file_id, version=version, status=SubmissionFile.Status.IMPORTED
+    ).first()
+    if submission_file is None:
+        raise exceptions.ValidationError({"file_id": "File does not belong to this version."})
+    if isinstance(page, bool) or not isinstance(page, int) or page < 1:
+        raise exceptions.ValidationError({"page": "Page must be a positive integer."})
+    if submission_file.page_count is not None and page > submission_file.page_count:
+        raise exceptions.ValidationError({"page": "Page is beyond the end of this file."})
+
+    def _unit(value: Any, field: str) -> Decimal:
+        d = _decimal_input(value, field)
+        if d < ZERO or d > Decimal("1"):
+            raise exceptions.ValidationError({field: "Must be between 0 and 1."})
+        return d
+
+    zoom_d = _decimal_input(zoom, "zoom")
+    if zoom_d <= ZERO or zoom_d > Decimal("8"):
+        raise exceptions.ValidationError({"zoom": "Zoom must be between 0 and 8."})
+    state, _ = ViewerState.objects.update_or_create(
+        user=user,
+        version=version,
+        question=question,
+        defaults={
+            "file": submission_file,
+            "page": page,
+            "zoom": zoom_d,
+            "anchor_x": _unit(anchor_x, "anchor_x"),
+            "anchor_y": _unit(anchor_y, "anchor_y"),
+        },
+    )
+    return {
+        "file_id": state.file_id,
+        "page": state.page,
+        "zoom": str(state.zoom),
+        "anchor_x": str(state.anchor_x),
+        "anchor_y": str(state.anchor_y),
+    }
+
+
+def get_file_rotation(*, user: User, file: SubmissionFile) -> int:
+    from apps.grading.models import ViewerRotation
+
+    row = ViewerRotation.objects.filter(user=user, file=file).first()
+    return row.rotation if row else 0
+
+
+def save_file_rotation(*, user: User, file: SubmissionFile, rotation: Any) -> int:
+    """Set the caller's rotation preference for one file (0/90/180/270)."""
+    from apps.grading.models import ViewerRotation
+
+    if (
+        isinstance(rotation, bool)
+        or not isinstance(rotation, int)
+        or rotation
+        not in (
+            0,
+            90,
+            180,
+            270,
+        )
+    ):
+        raise exceptions.ValidationError({"rotation": "Rotation must be one of 0, 90, 180, 270."})
+    ViewerRotation.objects.update_or_create(user=user, file=file, defaults={"rotation": rotation})
+    return rotation
