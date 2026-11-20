@@ -1489,7 +1489,7 @@ export interface components {
             readonly max_points: string;
             readonly scoring_mode: string;
         };
-        /** @description Candidate grading inputs; ``score`` is never accepted. */
+        /** @description Candidate grading inputs; ``score`` and other unknown keys are rejected. */
         ScorePreviewRequest: {
             question_id: number;
             selected_item_ids?: number[];
