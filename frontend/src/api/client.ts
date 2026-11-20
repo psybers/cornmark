@@ -874,3 +874,33 @@ export function previewScore(
     { method: "POST", body: JSON.stringify(body) },
   );
 }
+
+// --- Grading result saves (P06-02) ----------------------------------------
+
+export type GradingResult =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/results/{result_id}/"]["patch"]["responses"][200]["content"]["application/json"];
+export type GradingResultCreate = components["schemas"]["GradingResultCreate"];
+export type GradingResultUpdate = components["schemas"]["PatchedGradingResultUpdate"];
+
+export function createGradingResult(
+  courseId: string,
+  assignmentId: number,
+  body: GradingResultCreate,
+): Promise<GradingResult> {
+  return apiFetch<GradingResult>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/results/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function updateGradingResult(
+  courseId: string,
+  assignmentId: number,
+  resultId: number,
+  body: GradingResultUpdate,
+): Promise<GradingResult> {
+  return apiFetch<GradingResult>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/results/${resultId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
