@@ -1131,7 +1131,7 @@ export interface components {
             readonly code: string;
             readonly detail: string;
             readonly request_id: string;
-            readonly result: components["schemas"]["GradingResult"];
+            result?: components["schemas"]["GradingResult"];
         };
         /** @description First save for a (version, question); ``score`` is never accepted. */
         GradingResultCreate: {

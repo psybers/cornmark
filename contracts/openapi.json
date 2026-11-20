@@ -7958,19 +7958,13 @@
                         "readOnly": true
                     },
                     "result": {
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/GradingResult"
-                            }
-                        ],
-                        "readOnly": true
+                        "$ref": "#/components/schemas/GradingResult"
                     }
                 },
                 "required": [
                     "code",
                     "detail",
-                    "request_id",
-                    "result"
+                    "request_id"
                 ]
             },
             "GradingResultCreate": {
