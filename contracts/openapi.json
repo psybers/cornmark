@@ -8391,8 +8391,7 @@
                     "per_question": {
                         "type": "array",
                         "items": {
-                            "type": "object",
-                            "additionalProperties": {}
+                            "$ref": "#/components/schemas/GradingProgressQuestion"
                         },
                         "readOnly": true
                     },
@@ -8413,6 +8412,50 @@
                     "submissions",
                     "total_cells",
                     "ungraded_count"
+                ]
+            },
+            "GradingProgressQuestion": {
+                "type": "object",
+                "description": "Per-leaf breakdown incl. first/last grader metadata (issue #38).",
+                "properties": {
+                    "question_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "draft": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "graded": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "first_grader_emails": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    },
+                    "last_grader_emails": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "draft",
+                    "first_grader_emails",
+                    "graded",
+                    "last_grader_emails",
+                    "question_id",
+                    "title"
                 ]
             },
             "GradingResult": {

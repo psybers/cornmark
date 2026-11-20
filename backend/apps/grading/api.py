@@ -303,6 +303,17 @@ class SubmissionExclusionResponseSerializer(serializers.Serializer[dict[str, Any
     import_error = serializers.CharField(allow_null=True, read_only=True)
 
 
+class GradingProgressQuestionSerializer(serializers.Serializer[dict[str, Any]]):
+    """Per-leaf breakdown incl. first/last grader metadata (issue #38)."""
+
+    question_id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    draft = serializers.IntegerField(read_only=True)
+    graded = serializers.IntegerField(read_only=True)
+    first_grader_emails = serializers.ListField(child=serializers.CharField(), read_only=True)
+    last_grader_emails = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+
 class GradingProgressSerializer(serializers.Serializer[dict[str, Any]]):
     """Aggregate progress; ``percent_graded`` is null on an empty set."""
 
@@ -314,7 +325,7 @@ class GradingProgressSerializer(serializers.Serializer[dict[str, Any]]):
     graded_count = serializers.IntegerField(read_only=True)
     ungraded_count = serializers.IntegerField(read_only=True)
     percent_graded = serializers.CharField(allow_null=True, read_only=True)
-    per_question = serializers.ListField(child=serializers.DictField(), read_only=True)
+    per_question = GradingProgressQuestionSerializer(many=True, read_only=True)
     submissions = serializers.DictField(read_only=True)
 
 
