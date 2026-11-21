@@ -12304,7 +12304,8 @@
                 "properties": {
                     "packet_id": {
                         "type": "integer",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "batch_id": {
                         "type": "integer",
@@ -12312,7 +12313,8 @@
                     },
                     "packet_index": {
                         "type": "integer",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "code": {
                         "type": "string",

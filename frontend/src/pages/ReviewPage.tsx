@@ -206,9 +206,10 @@ export function ReviewPage() {
           {approval.blockers.length > 0 && (
             <ul className="list-disc pl-5 text-sm text-red-800">
               {approval.blockers.map((b) => (
-                <li key={b.packet_id}>
-                  Packet {b.batch_id}/{b.packet_index} — {b.match_status} match
-                  awaiting verification
+                <li key={`${b.code}-${b.packet_id ?? b.batch_id}`}>
+                  {b.code === "batch_pending"
+                    ? `Scan batch ${b.batch_id} — ${b.match_status}; matches are not yet verified`
+                    : `Packet ${b.batch_id}/${b.packet_index} — ${b.match_status} match awaiting verification`}
                 </li>
               ))}
             </ul>

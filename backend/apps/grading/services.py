@@ -25,7 +25,7 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.assignments.services import MAX_POINTS, POINT_QUANTUM
-from apps.exams.models import ExamPacket, PacketStatus
+from apps.exams.models import BatchStatus, ExamPacket, PacketStatus, ScanBatch
 from apps.grading.models import (
     GradingResult,
     GradingResultEntry,
@@ -1367,10 +1367,27 @@ def identity_blockers(*, assignment: Assignment) -> list[dict[str, Any]]:
     """
     if assignment.ingestion_mode != "uploaded_scans":
         return []
+    blockers: list[dict[str, Any]] = []
+    # Batches still queued/processing have no packet rows yet — their
+    # matches are unresolved by definition, so they block approval even
+    # though ``identity_blockers`` cannot see candidate packets.
+    pending_batches = ScanBatch.objects.filter(
+        template__assignment=assignment,
+        status__in=(BatchStatus.QUEUED, BatchStatus.PROCESSING),
+    ).order_by("pk")
+    for batch in pending_batches:
+        blockers.append(
+            {
+                "packet_id": None,
+                "batch_id": batch.pk,
+                "packet_index": None,
+                "code": "batch_pending",
+                "match_status": batch.status,
+            }
+        )
     packets = ExamPacket.objects.filter(
         assignment=assignment, status=PacketStatus.CANDIDATE
     ).order_by("batch_id", "packet_index")
-    blockers = []
     for packet in packets:
         suggestion = packet.suggestion if isinstance(packet.suggestion, dict) else {}
         blockers.append(

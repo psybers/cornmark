@@ -2016,9 +2016,9 @@ export interface components {
         };
         /** @description One unresolved exam-match blocker (P09-02). */
         ReviewBlocker: {
-            readonly packet_id: number;
+            readonly packet_id: number | null;
             readonly batch_id: number;
-            readonly packet_index: number;
+            readonly packet_index: number | null;
             readonly code: string;
             readonly match_status: string;
         };

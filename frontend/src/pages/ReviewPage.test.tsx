@@ -260,6 +260,13 @@ describe("ReviewPage", () => {
         approval_current: false,
         blockers: [
           {
+            packet_id: null,
+            batch_id: 9,
+            packet_index: null,
+            code: "batch_pending",
+            match_status: "processing",
+          },
+          {
             packet_id: 41,
             batch_id: 2,
             packet_index: 0,
@@ -271,6 +278,13 @@ describe("ReviewPage", () => {
       {
         ...PREVIEW,
         blockers: [
+          {
+            packet_id: null,
+            batch_id: 9,
+            packet_index: null,
+            code: "batch_pending",
+            match_status: "processing",
+          },
           {
             packet_id: 41,
             batch_id: 2,
@@ -285,8 +299,9 @@ describe("ReviewPage", () => {
     renderApp();
 
     expect(
-      await screen.findByText(/1 unresolved exam packet block approval/),
+      await screen.findByText(/2 unresolved exam packets block approval/),
     ).toBeInTheDocument();
+    expect(screen.getByText(/Scan batch 9 — processing/)).toBeInTheDocument();
     expect(screen.getByText(/ambiguous match awaiting verification/)).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Approve/ }),
