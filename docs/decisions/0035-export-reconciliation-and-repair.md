@@ -74,18 +74,28 @@ cannot proceed without these policies.
      (Gradely-wins, decision 3).
    - A previously `accepted` target that is **no longer eligible**
      (identity reassigned away, submission excluded, roster removal)
-     is never silently zeroed. The export marks the item
-     `stale_target` in its outcomes and surfaces it to the
-     instructor, who must explicitly choose per item: **retract**
-     (an audited repair write of score 0 through the same
-     passback path) or **leave** (keep the remote value; instructor
-     fixes Canvas manually). Unresolved `stale_target` items block
-     the export from reporting complete, exactly like `uncertain`
-     items.
-   - Retract writes are ordinary audited per-student outcomes —
-     they appear in export history like any other write and require
-     the same instructor authorization; they are never implied by
-     approval alone.
+     is never silently zeroed — and "retract" never means writing a
+     literal 0. A posted 0 is a real score, not a retraction: it
+     would mark missing/excluded work as scored zero, violating
+     PLAN.md's prohibition on zeroing missing work and conflicting
+     with P09-04's eligibility rules. Instead the export marks the
+     item `stale_target` in its outcomes and surfaces it to the
+     instructor, who must explicitly choose per item:
+     - **retract** — remove the Gradely-posted grade through a
+       provider grade-clear capability, restoring "no
+       Gradely-posted grade" (the correct remote state for a target
+       with no eligible submission). This is an audited repair
+       outcome through the same passback path. Retract is only
+       offered when the provider adapter reports grade-clear
+       support; where it does not, the item resolves via **leave**.
+     - **leave** — keep the remote value; instructor fixes Canvas
+       manually.
+     Unresolved `stale_target` items block the export from
+     reporting complete, exactly like `uncertain` items.
+   - Retract/leave decisions are ordinary audited per-student
+     outcomes — they appear in export history like any other write,
+     require the same instructor authorization, and are never
+     implied by approval alone.
 
 ## Rationale
 
@@ -101,7 +111,11 @@ UX for an edge case the plan does not require.
 ## Consequences and tradeoffs
 
 - The fake LMS adapter must support score read-back for
-  reconciliation tests; live Canvas read-back semantics remain a
+  reconciliation tests and grade-clear for retract tests; the
+  `LMSAdapter` protocol currently exposes only `update_grade`, so
+  P09-04 must add a clear-grade capability (Canvas: remove the
+  posted grade/override via the submissions API; capability-gated
+  per provider). Live Canvas clear semantics remain a
   release-verification item (PLAN.md Phase 9 gate).
 - `uncertain` and unresolved `stale_target` items block export
   completion until reconciled/decided — instructors get an explicit
