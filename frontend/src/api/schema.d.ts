@@ -535,6 +535,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/matrix/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the paginated submission/question grading status matrix.
+         *
+         *     ``state`` filters submission conditions (submitted, missing,
+         *     excluded, import_failed, pending_replacement); ``result_status``
+         *     keeps rows with a matching eligible cell state (draft, graded,
+         *     ungraded, complete). Members read; advisory only.
+         */
+        get: operations["courses_assignments_grading_matrix_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/next-ungraded/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the advisory next-ungraded target (members read).
+         *
+         *     ``question_id`` scopes to one scored leaf; omitted, returns the
+         *     first queue submission's first ungraded leaf — the first-ungraded
+         *     entry point. ``exhausted`` reports clearly when nothing remains.
+         *     Advisory only: it reserves no work.
+         */
+        get: operations["courses_assignments_grading_next_ungraded_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/progress/": {
         parameters: {
             query?: never;
@@ -1297,6 +1345,14 @@ export interface components {
         FileRotationResponse: {
             readonly rotation: number;
         };
+        GradingMatrix: {
+            readonly count: number;
+            readonly page: number;
+            readonly page_size: number;
+            readonly questions: components["schemas"]["MatrixQuestion"][];
+            readonly summary: components["schemas"]["MatrixSummary"];
+            readonly results: components["schemas"]["MatrixRow"][];
+        };
         /** @description Aggregate progress; ``percent_graded`` is null on an empty set. */
         GradingProgress: {
             /** Format: date-time */
@@ -1528,6 +1584,39 @@ export interface components {
             email: string;
             password: string;
         };
+        MatrixQuestion: {
+            readonly id: number;
+            readonly title: string;
+            readonly points: string | null;
+        };
+        /** @description One submission row; ``cells`` maps leaf question ids to statuses. */
+        MatrixRow: {
+            readonly submission_id: number;
+            readonly student_name: string;
+            readonly state: string;
+            readonly attempt: number | null;
+            readonly version_id: number | null;
+            readonly gradable: boolean;
+            readonly ungradable_reason: string | null;
+            readonly import_error: string | null;
+            readonly pending_replacement: boolean;
+            readonly excluded_reason: string;
+            readonly excluded_by_email: string | null;
+            /** Format: date-time */
+            readonly excluded_at: string | null;
+            readonly first_ungraded_question_id: number | null;
+            readonly cells: {
+                [key: string]: string;
+            };
+        };
+        MatrixSummary: {
+            readonly leaf_question_count: number;
+            readonly eligible: number;
+            readonly missing: number;
+            readonly excluded: number;
+            readonly import_failed: number;
+            readonly pending_replacement: number;
+        };
         MemberUser: {
             readonly id: string;
             /**
@@ -1537,6 +1626,18 @@ export interface components {
             readonly email: string;
             readonly first_name: string;
             readonly last_name: string;
+        };
+        /** @description Advisory next-ungraded target; absent fields mean exhaustion. */
+        NextUngraded: {
+            readonly exhausted: boolean;
+            readonly version_id: number;
+            readonly submission_id: number;
+            readonly student_name: string;
+            readonly attempt: number;
+            readonly question_id: number;
+            readonly question_title: string;
+            readonly position: number;
+            readonly total: number;
         };
         Outline: {
             readonly questions: components["schemas"]["OutlineQuestion"][];
@@ -4556,6 +4657,140 @@ export interface operations {
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_matrix_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradingMatrix"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_next_ungraded_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextUngraded"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

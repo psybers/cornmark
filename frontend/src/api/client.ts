@@ -1094,6 +1094,47 @@ export function getVersionResult(
   );
 }
 
+// --- Grading status matrix + advisory navigation (P08-01) -----------------
+
+export type GradingMatrix =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/matrix/"]["get"]["responses"][200]["content"]["application/json"];
+export type MatrixRow = GradingMatrix["results"][number];
+export type NextUngraded =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/next-ungraded/"]["get"]["responses"][200]["content"]["application/json"];
+
+export function getGradingMatrix(
+  courseId: string,
+  assignmentId: number,
+  params: {
+    state?: string;
+    result_status?: string;
+    page?: number;
+    page_size?: number;
+  } = {},
+): Promise<GradingMatrix> {
+  const qs = new URLSearchParams();
+  if (params.state && params.state !== "all") qs.set("state", params.state);
+  if (params.result_status && params.result_status !== "all")
+    qs.set("result_status", params.result_status);
+  if (params.page && params.page > 1) qs.set("page", String(params.page));
+  if (params.page_size) qs.set("page_size", String(params.page_size));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return apiFetch<GradingMatrix>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/matrix/${suffix}`,
+  );
+}
+
+export function getNextUngraded(
+  courseId: string,
+  assignmentId: number,
+  questionId?: number,
+): Promise<NextUngraded> {
+  const suffix = questionId ? `?question_id=${questionId}` : "";
+  return apiFetch<NextUngraded>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/next-ungraded/${suffix}`,
+  );
+}
+
 export function getQuestionComments(
   courseId: string,
   assignmentId: number,

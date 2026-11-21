@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router";
 
 import { ExamTemplatePage } from "./pages/ExamTemplatePage";
+import { GradingMatrixPage } from "./pages/GradingMatrixPage";
 import { GradingPage } from "./pages/GradingPage";
 import { OutlinePage } from "./pages/OutlinePage";
 import { VerifyMatchesPage } from "./pages/VerifyMatchesPage";
@@ -28,6 +29,10 @@ export const appRoutes = (
     <Route
       path="courses/:courseId/assignments/:assignmentId/verify-matches"
       element={<VerifyMatchesPage />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/grading-matrix"
+      element={<GradingMatrixPage />}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/grading/:versionId"

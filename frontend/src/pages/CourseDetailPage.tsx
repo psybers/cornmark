@@ -150,6 +150,12 @@ export function CourseDetailPage() {
                       >
                         Outline
                       </Link>
+                      <Link
+                        to={`/courses/${courseId}/assignments/${a.id}/grading-matrix`}
+                        className="text-sky-700 hover:underline"
+                      >
+                        Grading
+                      </Link>
                       {canSync ? (
                         <Link
                           to={`/courses/${courseId}/assignments/${a.id}/exam-template`}

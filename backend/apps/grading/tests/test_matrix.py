@@ -1,0 +1,423 @@
+"""P08-01 tests: submission/question status matrix + advisory next-ungraded."""
+
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from django.test import Client
+
+from apps.accounts.models import User
+from apps.assignments import services as outline_services
+from apps.assignments.models import Question
+from apps.courses.models import Course, CourseMember
+from apps.grading import services
+from apps.grading.models import GradingResult
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+    Submission,
+    SubmissionVersion,
+)
+
+MATRIX_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/matrix/"
+NEXT_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/next-ungraded/"
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="mi@example.com", password="pw")
+
+
+@pytest.fixture
+def ta(db: None) -> User:
+    return User.objects.create_user(email="mt@example.com", password="pw")
+
+
+@pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="mo@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None) -> Course:
+    return Course.objects.create(name="Bio 101")
+
+
+@pytest.fixture
+def members(course: Course, instructor: User, ta: User) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-m1",
+        name="Exam 1",
+        points_possible=Decimal("20"),
+    )
+
+
+@pytest.fixture
+def leaf_a(assignment: Assignment) -> Question:
+    return outline_services.create_question(
+        assignment=assignment, title="Part A", points=Decimal("10.00")
+    )
+
+
+@pytest.fixture
+def leaf_b(assignment: Assignment) -> Question:
+    return outline_services.create_question(
+        assignment=assignment, title="Part B", points=Decimal("10.00")
+    )
+
+
+@pytest.fixture
+def published(assignment: Assignment, leaf_a: Question, leaf_b: Question, instructor: User) -> None:
+    for leaf in (leaf_a, leaf_b):
+        outline_services.create_rubric_entry(
+            question=leaf, kind="item", title="Core", points=Decimal("5.00")
+        )
+    outline_services.publish_outline(assignment=assignment, actor=instructor)
+
+
+_counter = {"n": 0}
+
+
+def _submission(
+    assignment: Assignment,
+    course: Course,
+    instructor: User,
+    *,
+    name: str,
+    state: str = Submission.State.SUBMITTED,
+    **kw: Any,
+) -> tuple[Submission, SubmissionVersion]:
+    _counter["n"] += 1
+    conn = LmsConnection.objects.create(
+        owner=instructor, provider="fake", base_url=f"fake://mx/{_counter['n']}"
+    )
+    student = Student.objects.create(
+        connection=conn, provider_user_id=f"mu{_counter['n']}", name=name
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    sub = Submission.objects.create(assignment=assignment, enrollment=enrollment, state=state, **kw)
+    version = SubmissionVersion.objects.create(
+        submission=sub, attempt=1, provider_submission_id=f"m-{sub.pk}"
+    )
+    return sub, version
+
+
+def _result(
+    version: SubmissionVersion, question: Question, actor: User, status: str
+) -> GradingResult:
+    return services.create_result(version=version, question=question, actor=actor, status=status)
+
+
+def _url(course: Course, assignment: Assignment) -> str:
+    return MATRIX_URL.format(course=course.pk, assignment=assignment.pk)
+
+
+def _next(course: Course, assignment: Assignment) -> str:
+    return NEXT_URL.format(course=course.pk, assignment=assignment.pk)
+
+
+# --- matrix -----------------------------------------------------------------
+
+
+def test_matrix_rows_cells_and_order(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _submission(assignment, course, instructor, name="Zed Last")
+    _amy, v_amy = _submission(assignment, course, instructor, name="Amy First")
+    _mid, v_mid = _submission(assignment, course, instructor, name="Mid One")
+    _result(v_amy, leaf_a, instructor, GradingResult.Status.GRADED)
+    _result(v_mid, leaf_a, instructor, GradingResult.Status.DRAFT)
+
+    resp = client.get(_url(course, assignment))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["count"] == 3
+    assert body["page"] == 1
+    assert body["page_size"] == 50
+    assert [q["title"] for q in body["questions"]] == ["Part A", "Part B"]
+    rows = body["results"]
+    assert [r["student_name"] for r in rows] == ["Amy First", "Mid One", "Zed Last"]
+    amy, mid, zed = rows
+    assert amy["cells"][str(leaf_a.pk)] == "graded"
+    assert amy["cells"][str(leaf_b.pk)] == "ungraded"
+    assert amy["first_ungraded_question_id"] == leaf_b.pk
+    assert mid["cells"][str(leaf_a.pk)] == "draft"
+    assert zed["cells"] == {str(leaf_a.pk): "ungraded", str(leaf_b.pk): "ungraded"}
+    assert all(r["gradable"] for r in rows)
+    assert body["summary"]["eligible"] == 3
+    assert body["summary"]["leaf_question_count"] == 2
+
+
+def test_matrix_ineligible_states(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _submission(assignment, course, instructor, name="Missing", state=Submission.State.MISSING)
+    excluded_sub, v_excluded = _submission(assignment, course, instructor, name="Excluded")
+    _result(v_excluded, leaf_a, instructor, GradingResult.Status.GRADED)
+    services.set_submission_exclusion(
+        submission=excluded_sub, actor=instructor, excluded=True, reason="duplicate"
+    )
+    _submission(assignment, course, instructor, name="Failed", import_error="download failed")
+    # Single-candidate pending replacement has no acknowledged attempt.
+    _submission(
+        assignment,
+        course,
+        instructor,
+        name="Pending",
+        pending_replacement=True,
+    )
+
+    resp = client.get(_url(course, assignment))
+    body = resp.json()
+    rows = {r["student_name"]: r for r in body["results"]}
+    assert rows["Missing"]["gradable"] is False
+    assert rows["Missing"]["ungradable_reason"] == "missing"
+    assert rows["Missing"]["cells"] == {}
+    assert rows["Excluded"]["gradable"] is False
+    assert rows["Excluded"]["ungradable_reason"] == "excluded"
+    # Preserved results still show as historical cells.
+    assert rows["Excluded"]["cells"][str(leaf_a.pk)] == "graded"
+    assert rows["Failed"]["import_error"] == "download failed"
+    assert rows["Failed"]["gradable"] is True
+    assert rows["Pending"]["gradable"] is False
+    assert rows["Pending"]["ungradable_reason"] == "pending_replacement"
+    assert body["summary"]["missing"] == 1
+    assert body["summary"]["excluded"] == 1
+    assert body["summary"]["import_failed"] == 1
+    assert body["summary"]["pending_replacement"] == 1
+    assert body["summary"]["eligible"] == 1  # only "Failed"
+
+
+def test_matrix_state_filters(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _submission(assignment, course, instructor, name="Ok")
+    _submission(assignment, course, instructor, name="Gone", state=Submission.State.MISSING)
+    _submission(
+        assignment,
+        course,
+        instructor,
+        name="Out",
+        state=Submission.State.EXCLUDED,
+        excluded_reason="duplicate",
+    )
+    _submission(assignment, course, instructor, name="Bad", import_error="boom")
+
+    for state, expected in [
+        ("missing", ["Gone"]),
+        ("excluded", ["Out"]),
+        ("import_failed", ["Bad"]),
+        ("submitted", ["Ok", "Bad"]),
+        ("all", ["Bad", "Gone", "Ok", "Out"]),
+    ]:
+        resp = client.get(f"{_url(course, assignment)}?state={state}")
+        assert resp.status_code == 200
+        names = sorted(r["student_name"] for r in resp.json()["results"])
+        assert names == sorted(expected), state
+
+
+def test_matrix_result_filters(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _s1, v1 = _submission(assignment, course, instructor, name="Done")
+    _result(v1, leaf_a, instructor, GradingResult.Status.GRADED)
+    _result(v1, leaf_b, instructor, GradingResult.Status.GRADED)
+    _s2, v2 = _submission(assignment, course, instructor, name="Drafty")
+    _result(v2, leaf_a, instructor, GradingResult.Status.DRAFT)
+    _submission(assignment, course, instructor, name="Fresh")
+
+    for result_status, expected in [
+        ("complete", ["Done"]),
+        ("graded", ["Done"]),
+        ("draft", ["Drafty"]),
+        ("ungraded", ["Drafty", "Fresh"]),
+        ("all", ["Done", "Drafty", "Fresh"]),
+    ]:
+        resp = client.get(f"{_url(course, assignment)}?result_status={result_status}")
+        assert resp.status_code == 200, result_status
+        names = sorted(r["student_name"] for r in resp.json()["results"])
+        assert names == sorted(expected), result_status
+
+
+def test_matrix_pagination(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    for i in range(3):
+        _submission(assignment, course, instructor, name=f"P{i}")
+
+    resp = client.get(f"{_url(course, assignment)}?page=1&page_size=2")
+    body = resp.json()
+    assert body["count"] == 3
+    assert body["page_size"] == 2
+    assert len(body["results"]) == 2
+    resp2 = client.get(f"{_url(course, assignment)}?page=2&page_size=2")
+    assert len(resp2.json()["results"]) == 1
+    # Out-of-range page returns an empty slice, not an error.
+    resp3 = client.get(f"{_url(course, assignment)}?page=9&page_size=2")
+    assert resp3.json()["results"] == []
+    assert resp3.json()["count"] == 3
+
+
+def test_matrix_validation_and_authz(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    ta: User,
+    outsider: User,
+    members: None,
+) -> None:
+    client.force_login(instructor)
+    assert client.get(f"{_url(course, assignment)}?state=bogus").status_code == 400
+    assert client.get(f"{_url(course, assignment)}?result_status=bogus").status_code == 400
+    assert client.get(f"{_url(course, assignment)}?page=0").status_code == 400
+    assert client.get(f"{_url(course, assignment)}?page_size=500").status_code == 400
+
+    client.force_login(ta)
+    assert client.get(_url(course, assignment)).status_code == 200
+    client.force_login(outsider)
+    assert client.get(_url(course, assignment)).status_code == 404
+
+
+# --- next-ungraded ----------------------------------------------------------
+
+
+def test_next_ungraded_question_scoped(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _s1, v1 = _submission(assignment, course, instructor, name="Anna")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    _result(v1, leaf_a, instructor, GradingResult.Status.GRADED)
+
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["exhausted"] is False
+    assert body["student_name"] == "Bob"
+    assert body["question_id"] == leaf_a.pk
+    assert body["version_id"] == v2.pk
+    assert body["position"] == 2
+    assert body["total"] == 2
+
+    # Grade Bob's leaf A too -> exhaustion is explicit.
+    _result(v2, leaf_a, instructor, GradingResult.Status.GRADED)
+    resp = client.get(f"{_next(course, assignment)}?question_id={leaf_a.pk}")
+    body = resp.json()
+    assert body["exhausted"] is True
+    assert body["total"] == 2
+    assert "version_id" not in body
+
+
+def test_next_ungraded_first_entry_picks_first_ungraded_leaf(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _s1, v1 = _submission(assignment, course, instructor, name="Cara")
+    _result(v1, leaf_a, instructor, GradingResult.Status.GRADED)
+
+    resp = client.get(_next(course, assignment))
+    body = resp.json()
+    assert body["exhausted"] is False
+    assert body["student_name"] == "Cara"
+    assert body["question_id"] == leaf_b.pk
+    assert body["question_title"] == "Part B"
+
+
+def test_next_ungraded_skips_ineligible_and_matches_queue_order(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _s1, _v1 = _submission(
+        assignment, course, instructor, name="Aaron", state=Submission.State.MISSING
+    )
+    _submission(assignment, course, instructor, name="Zoe")
+    _submission(assignment, course, instructor, name="Mia", state=Submission.State.EXCLUDED)
+
+    resp = client.get(_next(course, assignment))
+    body = resp.json()
+    assert body["student_name"] == "Zoe"
+    assert body["total"] == 1  # only Zoe is gradable
+
+
+def test_next_ungraded_invalid_question(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+) -> None:
+    client.force_login(instructor)
+    outline_services.create_question(assignment=assignment, title="Leaf", points=Decimal("5.00"))
+    parent = outline_services.create_question(assignment=assignment, title="Parent", points=None)
+    assert client.get(f"{_next(course, assignment)}?question_id={parent.pk}").status_code == 400
+    # An unpointed leaf is not a scored question either.
+    unpointed = outline_services.create_question(
+        assignment=assignment, title="Unscored", points=None
+    )
+    assert client.get(f"{_next(course, assignment)}?question_id={unpointed.pk}").status_code == 400
+    assert client.get(f"{_next(course, assignment)}?question_id=999999").status_code == 400
+    assert client.get(f"{_next(course, assignment)}?question_id=abc").status_code == 400
