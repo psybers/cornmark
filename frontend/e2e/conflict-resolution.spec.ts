@@ -357,4 +357,89 @@ test.describe("grading conflict resolution", () => {
       await instPage.context().close();
     }
   });
+
+  test("progress refreshes across sessions and history shows the other grader", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const taPage = await secondSession(browser, TA);
+    const instPage = await secondSession(browser, INSTRUCTOR);
+    const progressRequests: string[] = [];
+    instPage.on("request", (r) => {
+      if (r.url().includes("/grading/progress/")) progressRequests.push(r.url());
+    });
+    try {
+      const probeContext = await browser.newContext({
+        baseURL: test.info().project.use.baseURL,
+      });
+      const probe = await probeContext.newPage();
+      await login(probe, TA);
+      const versions = await gradingQueue(probe);
+      expect(versions.length, "gradable queue entries").toBeGreaterThan(0);
+      const target = versions[0];
+      await probeContext.close();
+
+      // Instructor's workspace shows the progress strip with a refresh time.
+      await instPage.goto(gradingUrl(target.version_id, leafAId));
+      const progressText = instPage.getByText(/Progress: /);
+      await expect(progressText).toBeVisible({ timeout: 30_000 });
+      await expect(instPage.getByText(/updated/)).toBeVisible();
+      const summaryPattern = /Progress: [\d.]+% graded \(\d+\/\d+\)/;
+      const beforeSummary = (await progressText.textContent())?.match(
+        summaryPattern,
+      )?.[0];
+      expect(beforeSummary, "initial progress summary").toBeTruthy();
+      const baseline = progressRequests.length;
+      expect(baseline).toBeGreaterThan(0);
+
+      // TA changes grading STATUS (graded <-> draft) on the same question
+      // in a separate session — the progress aggregate counts graded
+      // results, so this must move the displayed percentage/count.
+      await taPage.goto(gradingUrl(target.version_id, leafAId));
+      await expect(taPage.getByRole("checkbox").first()).toBeVisible({
+        timeout: 30_000,
+      });
+      const statusButton = taPage.getByRole("button", {
+        name: /Mark graded|Reopen/,
+      });
+      const statusLabel = (await statusButton.textContent()) ?? "";
+      expect(
+        /Mark graded|Reopen/.test(statusLabel),
+        "status toggle available",
+      ).toBe(true);
+      await statusButton.click();
+      await expect(taPage.getByTestId("save-state")).toHaveAttribute(
+        "data-state",
+        "saved",
+        { timeout: 15_000 },
+      );
+
+      // Window focus triggers a progress refetch; the instructor's
+      // displayed aggregate must reflect the TA's status change.
+      await instPage.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect
+        .poll(() => progressRequests.length, { timeout: 10_000 })
+        .toBeGreaterThan(baseline);
+      await expect
+        .poll(
+          async () =>
+            (await progressText.textContent())?.match(summaryPattern)?.[0],
+          { timeout: 15_000 },
+        )
+        .not.toBe(beforeSummary);
+
+      // After reloading, the authorized append-only history shows the
+      // TA's save alongside the instructor's own entries.
+      await instPage.reload();
+      await instPage
+        .getByRole("button", { name: /Grading history/ })
+        .click();
+      await expect(
+        instPage.getByText(TA.email).first(),
+      ).toBeVisible({ timeout: 15_000 });
+    } finally {
+      await taPage.context().close();
+      await instPage.context().close();
+    }
+  });
 });

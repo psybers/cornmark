@@ -115,6 +115,19 @@ const QUEUE = {
   ],
 };
 
+const PROGRESS = {
+  refreshed_at: "2026-01-02T12:00:00Z",
+  leaf_question_count: 2,
+  eligible_version_count: 2,
+  total_cells: 4,
+  draft_count: 1,
+  graded_count: 1,
+  ungraded_count: 2,
+  percent_graded: "25.00",
+  per_question: [],
+  submissions: { eligible: 2, missing: 0, excluded: 0 },
+};
+
 const OUTLINE = {
   questions: [
     { id: 1, parent_id: null, title: "Section A", points: null, position: 0, depth: 0 },
@@ -137,6 +150,8 @@ function stubApi(
     rotationFails?: boolean;
     result?: unknown;
     results?: { question_id: number; status: string | null }[];
+    progress?: unknown;
+    progressFails?: boolean;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -191,6 +206,18 @@ function stubApi(
     }
     if (url === `${base}/grading/queue/`) {
       return Promise.resolve(jsonResponse(QUEUE));
+    }
+    if (url === `${base}/grading/progress/`) {
+      calls.push({ method, url, body });
+      if (opts.progressFails) {
+        return Promise.resolve(
+          jsonResponse({ detail: "boom", code: "server_error", request_id: "t" }, 500),
+        );
+      }
+      return Promise.resolve(jsonResponse(opts.progress ?? PROGRESS));
+    }
+    if (url === `${base}/grading/results/77/history/`) {
+      return Promise.resolve(jsonResponse([]));
     }
     if (url === `${base}/outline/`) {
       return Promise.resolve(jsonResponse(OUTLINE));
@@ -621,5 +648,61 @@ describe("GradingPage", () => {
     fireEvent.keyDown(comment, { key: "." });
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+  });
+
+  it("shows assignment progress with its refresh time and refetches on focus", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    // Progress strip renders percent, counts, and the server refresh time.
+    const strip = await screen.findByText(/Progress: 25\.00% graded \(1\/4\)/);
+    expect(strip).toBeInTheDocument();
+    expect(strip).toHaveTextContent(/updated/);
+    const before = calls.filter((c) => c.url.endsWith("/grading/progress/")).length;
+    expect(before).toBeGreaterThan(0);
+
+    // Window focus triggers another progress fetch (P08-03).
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.url.endsWith("/grading/progress/")).length,
+      ).toBeGreaterThan(before),
+    );
+  });
+
+  it("surfaces a failed progress refresh with a stale cue and retry", async () => {
+    const user = userEvent.setup();
+    stubApi({ progressFails: true });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    // Grading stays usable; progress reports unavailable + retry.
+    expect(
+      await screen.findByText("Progress unavailable."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+
+    // A successful retry clears the error and shows the strip.
+    stubApi();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByText(/Progress: 25\.00% graded \(1\/4\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Progress unavailable.")).not.toBeInTheDocument();
+  });
+
+  it("flags a previously loaded progress snapshot as stale on refresh failure", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await screen.findByText(/Progress: 25\.00% graded \(1\/4\)/);
+
+    // Next refresh fails: last good values stay, marked stale.
+    stubApi({ progressFails: true });
+    window.dispatchEvent(new Event("focus"));
+    expect(
+      await screen.findByText("Progress could not be refreshed."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/may be stale/)).toBeInTheDocument();
+    expect(screen.getByText(/Progress: 25\.00% graded/)).toBeInTheDocument();
   });
 });
