@@ -28,6 +28,7 @@ from apps.courses.models import Course, CourseMember
 from apps.grading import services
 from apps.grading.models import GradingResult
 from apps.lms.models import Assignment, Submission, SubmissionFile, SubmissionVersion
+from config.api_schema import ErrorEnvelopeSerializer
 
 
 def _course_assignment(
@@ -542,10 +543,13 @@ class ViewerStateView(APIView):
     @extend_schema(
         parameters=[
             OpenApiParameter(
-                name="question_id", type=OpenApiTypes.INT, location=OpenApiParameter.QUERY
+                name="question_id",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                required=True,
             )
         ],
-        responses={200: ViewerStateResponseSerializer},
+        responses={200: ViewerStateResponseSerializer, 400: ErrorEnvelopeSerializer},
     )
     def get(
         self, request: Request, course_id: str, assignment_id: int, version_id: int
@@ -617,3 +621,57 @@ class FileRotationView(APIView):
             rotation=serializer.validated_data["rotation"],
         )
         return Response(FileRotationResponseSerializer({"rotation": rotation}).data)
+
+
+class GradingVersionResultView(APIView):
+    """GET the current result for (version, question); 404 when absent."""
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="question_id",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                required=True,
+            )
+        ],
+        responses={200: GradingResultSerializer, 400: ErrorEnvelopeSerializer},
+    )
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, version_id: int
+    ) -> Response:
+        _c, _a, version = _version_for_workspace(request, course_id, assignment_id, version_id)
+        try:
+            qid = int(cast(Any, request.query_params.get("question_id")))
+        except (TypeError, ValueError):
+            raise exceptions.ValidationError(
+                {"question_id": "A question_id is required."}
+            ) from None
+        question = get_object_or_404(
+            Question, pk=qid, assignment_id=version.submission.assignment_id
+        )
+        result = services.result_for_question(version=version, question=question)
+        if result is None:
+            raise exceptions.NotFound("No result for this question.")
+        return Response(GradingResultSerializer(services.result_document(result)).data)
+
+
+class SavedCommentSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField(read_only=True)
+    text = serializers.CharField(read_only=True)
+    author_email = serializers.CharField(read_only=True)
+    usage_count = serializers.IntegerField(read_only=True)
+    last_used_at = serializers.CharField(read_only=True)
+
+
+class QuestionCommentsView(APIView):
+    """GET recent saved-comment suggestions for a leaf question (P07-02)."""
+
+    @extend_schema(responses={200: SavedCommentSerializer(many=True)})
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, question_id: int
+    ) -> Response:
+        course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        question = get_object_or_404(Question, pk=question_id, assignment=assignment)
+        rows = services.comment_suggestions(course=course, question=question)
+        return Response(SavedCommentSerializer(rows, many=True).data)

@@ -23,7 +23,12 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.assignments.services import MAX_POINTS, POINT_QUANTUM
-from apps.grading.models import GradingResult, GradingResultEntry, GradingResultItem
+from apps.grading.models import (
+    GradingResult,
+    GradingResultEntry,
+    GradingResultItem,
+    SavedComment,
+)
 from apps.lms.models import Assignment, Submission, SubmissionFile, SubmissionVersion
 from config.exceptions import ConflictError
 
@@ -382,6 +387,21 @@ def _save_result(
             assignment.grading_started_at = timezone.now()
             update_fields.append("grading_started_at")
         assignment.save(update_fields=update_fields)
+
+        # Record comment reuse (P07-02): a non-empty saved comment becomes
+        # a course+question+author suggestion with usage metadata.
+        if eff_comment.strip():
+            saved, created = SavedComment.objects.get_or_create(
+                course=assignment.course,
+                question=question,
+                author=actor,
+                text=eff_comment,
+                defaults={"usage_count": 1, "last_used_at": timezone.now()},
+            )
+            if not created:
+                saved.usage_count += 1
+                saved.last_used_at = timezone.now()
+                saved.save(update_fields=["usage_count", "last_used_at"])
         return result
 
 
@@ -836,3 +856,33 @@ def save_file_rotation(*, user: User, file: SubmissionFile, rotation: Any) -> in
         raise exceptions.ValidationError({"rotation": "Rotation must be one of 0, 90, 180, 270."})
     ViewerRotation.objects.update_or_create(user=user, file=file, defaults={"rotation": rotation})
     return rotation
+
+
+def result_for_question(*, version: SubmissionVersion, question: Question) -> GradingResult | None:
+    """Current grading result for (version, question), if any."""
+    return GradingResult.objects.filter(version=version, question=question).first()
+
+
+def comment_suggestions(
+    *, course: Any, question: Question, limit: int = 10
+) -> list[dict[str, Any]]:
+    """Recent SavedComment suggestions for a course+question (P07-02).
+
+    Course-authorized: any member may reuse comments left on this
+    question within the same course. Ordered by most recent use.
+    """
+    rows = (
+        SavedComment.objects.filter(course=course, question=question)
+        .select_related("author")
+        .order_by("-last_used_at", "-id")[:limit]
+    )
+    return [
+        {
+            "id": row.pk,
+            "text": row.text,
+            "author_email": row.author.email,
+            "usage_count": row.usage_count,
+            "last_used_at": row.last_used_at.isoformat(),
+        }
+        for row in rows
+    ]
