@@ -756,6 +756,22 @@ Integration/verification pass over the merged Phase 7 tree (P07-01 #41, P07-02 #
 - Unrun checks: live browser pass of the matrix page — unit/integration coverage only; no AT tooling for a screen-reader pass.
 - Next task: #47 / P08-02 — resolve conflicting grader edits without data loss.
 
+### P08-02 — same-question conflict compare/reload/reapply (#47)
+
+- Frontend (`GradingControls.tsx`): on HTTP 409 the controls now fetch the current authorized server result (`GET .../versions/<id>/results/?question_id=`) and render a comparison panel — "Your edits" vs "On server" rows for rubric items, manual score, adjustment, comment, and status, with the server revision, last-grader email, and timestamp; differing rows are emphasized. Three explicit resolutions, none silent: **Use server version** adopts the fetched doc as both CAS baseline and form values (discards local edits only by this deliberate choice, clears the pending status override); **Reapply my edits** keeps every local input and pending status override, swaps the CAS baseline to the fetched revision via a `resultRef`, and resends — the save can only succeed against the latest acknowledged revision; **Keep editing** dismisses the panel back to dirty so autosave retries and resurfaces a fresh comparison. A failed conflict fetch shows an inline error with retry; a 404 (result absent) falls back to the preserved-inputs message. Local inputs were already preserved on 409 — now they are also comparable and resolvable in place.
+- CAS plumbing: `doSave` reads the result baseline from `resultRef` (mirrored each render) instead of the `result` state closure, so reapply can rebase to the fetched revision within the same tick; `result` left the `doSave` deps accordingly.
+- Tests: `GradingControls.test.tsx` 24 tests — three new: side-by-side comparison contents + adopt-server reload (comment/items/status all mirror server, state clean, panel closes); reapply sends `expected_revision` = fetched rev 5 preserving "my edited note" while the first attempt used stale rev 3; keep-editing returns to dirty and the panel resurfaces on the next conflicted autosave. Stub extended with `conflictResult` (post-409 fetch returns a distinct newer doc) and per-call `saveStatuses`.
+- Live two-session evidence — `frontend/e2e/conflict-resolution.spec.ts` (`GRADELY_E2E_LIVE=1`-gated, serial, real Django sessions in separate browser contexts against seeded demo data):
+  1. *Separate questions save independently* — TA session grades leaf A while instructor session grades leaf B on the same submission; both reach `saved` and the API confirms each question's comment persisted independently.
+  2. *Competing same-question edits* — both sessions load leaf A before either saves; TA saves first (acknowledged), instructor's stale save gets the conflict panel showing both notes + "Server rev", instructor chooses **Reapply my edits**, reaches `saved`, and the API confirms the instructor's comment persisted at revision ≥ 2 — no silent overwrite.
+- Verification:
+  - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**103 passed**) → clean.
+  - `cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/conflict-resolution.spec.ts` → **2 passed** (backend `runserver` + Vite dev server, seeded demo).
+  - Backend unchanged — CAS/409 and the per-question result GET already existed and are covered by `apps/grading` suites (90 tests); no API/schema changes, so no contract regeneration.
+- Deferred: first/last-grader display and authorized audit history remain P08-03 (#48); progress refresh remains P08-03.
+- Unrun checks: screen-reader pass of the comparison panel — no AT tooling; panel uses a labeled table and standard buttons.
+- Next task: #48 / P08-03 — refresh progress and expose authorized grading history.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).

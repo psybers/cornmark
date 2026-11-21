@@ -88,6 +88,7 @@ interface RecordedCall {
 function stubApi(
   opts: {
     result?: unknown;
+    conflictResult?: unknown;
     conflict?: boolean;
     saveStatus?: number;
     saveStatuses?: number[];
@@ -95,6 +96,9 @@ function stubApi(
 ) {
   const calls: RecordedCall[] = [];
   const base = "/api/v1/courses/c1/assignments/7";
+  // After a save returns 409, the conflict-resolution fetch should see
+  // the *newer* server doc, distinct from the initially loaded one.
+  let conflicted = false;
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -114,7 +118,11 @@ function stubApi(
           jsonResponse({ detail: "none", code: "not_found", request_id: "t" }, 404),
         );
       }
-      return Promise.resolve(jsonResponse(opts.result ?? RESULT));
+      const doc =
+        conflicted && opts.conflictResult !== undefined
+          ? opts.conflictResult
+          : (opts.result ?? RESULT);
+      return Promise.resolve(jsonResponse(doc));
     }
     if (url === `${base}/grading/questions/2/comments/`) {
       return Promise.resolve(jsonResponse(COMMENTS));
@@ -128,6 +136,7 @@ function stubApi(
       calls.push({ method, url, body });
       const failStatus = nextSaveStatus();
       if (failStatus) {
+        if (failStatus === 409) conflicted = true;
         return Promise.resolve(
           jsonResponse(
             { detail: "nope", code: "error", request_id: "t" },
@@ -136,6 +145,7 @@ function stubApi(
         );
       }
       if (opts.conflict) {
+        conflicted = true;
         return Promise.resolve(
           jsonResponse(
             {
@@ -154,6 +164,7 @@ function stubApi(
       calls.push({ method, url, body });
       const failStatus = nextSaveStatus();
       if (failStatus) {
+        if (failStatus === 409) conflicted = true;
         return Promise.resolve(
           jsonResponse(
             { detail: "nope", code: "error", request_id: "t" },
@@ -162,6 +173,7 @@ function stubApi(
         );
       }
       if (opts.conflict) {
+        conflicted = true;
         return Promise.resolve(
           jsonResponse(
             { code: "conflict", detail: "stale", request_id: "t", result: RESULT },
@@ -274,6 +286,113 @@ describe("GradingControls", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/conflict/i);
     expect(commentBox).toHaveValue("edited note");
     expect(screen.getByTestId("save-state")).not.toHaveAttribute("data-state", "saved");
+  });
+
+  it("compares preserved edits with the server result and adopts it on reload", async () => {
+    const serverDoc = {
+      ...RESULT,
+      revision: 5,
+      comment: "server note",
+      selected_item_ids: [503],
+      last_grader_email: "ta@example.com",
+    };
+    stubApi({ conflict: true, conflictResult: serverDoc });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    const commentBox = screen.getByLabelText("Comment");
+    await user.clear(commentBox);
+    await user.type(commentBox, "my edited note");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const panel = await screen.findByTestId("conflict-panel");
+    // Side-by-side comparison: local edits vs the fetched server doc.
+    expect(panel).toHaveTextContent("Server rev 5");
+    expect(panel).toHaveTextContent("ta@example.com");
+    expect(panel).toHaveTextContent("my edited note");
+    expect(panel).toHaveTextContent("server note");
+    expect(panel).toHaveTextContent("Final answer"); // server's item 503
+
+    await user.click(
+      screen.getByRole("button", { name: "Use server version" }),
+    );
+    // Local state now mirrors the server; nothing is dirty.
+    await waitFor(() =>
+      expect(commentBox).toHaveValue("server note"),
+    );
+    expect(
+      screen.getByRole("checkbox", { name: /Correct setup/ }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: /Final answer/ }),
+    ).toBeChecked();
+    expect(screen.getByTestId("save-state")).toHaveAttribute(
+      "data-state",
+      "clean",
+    );
+    expect(screen.queryByTestId("conflict-panel")).not.toBeInTheDocument();
+  });
+
+  it("reapplies preserved edits against the latest server revision", async () => {
+    const serverDoc = {
+      ...RESULT,
+      revision: 5,
+      comment: "server note",
+      last_grader_email: "ta@example.com",
+    };
+    const { calls } = stubApi({
+      saveStatuses: [409],
+      conflictResult: serverDoc,
+    });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    const commentBox = screen.getByLabelText("Comment");
+    await user.clear(commentBox);
+    await user.type(commentBox, "my edited note");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await screen.findByTestId("conflict-panel");
+    await user.click(screen.getByRole("button", { name: "Reapply my edits" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute(
+        "data-state",
+        "saved",
+      ),
+    );
+    const patches = calls.filter((c) => c.method === "PATCH");
+    expect(patches).toHaveLength(2);
+    // First attempt used the stale revision; reapply used the fetched one.
+    expect(patches[0].body).toMatchObject({ expected_revision: 3 });
+    expect(patches[1].body).toMatchObject({
+      expected_revision: 5,
+      comment: "my edited note",
+    });
+    // Local inputs were never overwritten by the server doc.
+    expect(commentBox).toHaveValue("my edited note");
+  });
+
+  it("keeps local edits dirty when the grader chooses to keep editing", async () => {
+    stubApi({ conflict: true, conflictResult: { ...RESULT, revision: 5 } });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    const commentBox = screen.getByLabelText("Comment");
+    await user.clear(commentBox);
+    await user.type(commentBox, "still mine");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByTestId("conflict-panel");
+
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.queryByTestId("conflict-panel")).not.toBeInTheDocument();
+    expect(commentBox).toHaveValue("still mine");
+    // Autosave retries against the still-conflicting server and the
+    // comparison panel returns with fresh data.
+    await waitFor(
+      () => expect(screen.getByTestId("conflict-panel")).toBeInTheDocument(),
+      { timeout: 4000 },
+    );
   });
 
   it("ignores a stale preview response that resolves after a newer one", async () => {
