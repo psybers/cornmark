@@ -816,6 +816,19 @@ Phase 8 implementation tasks all merged: P08-01 matrix/advisory navigation (#46,
 
 **Next task:** Phase 9 — review workflow, review acknowledgment bound to `Assignment.grading_revision`, and controlled Canvas export per PLAN.md §6.
 
+### P09-01 — review totals, statistics, and CSV (#50)
+
+- Backend (`apps/grading/services.py`): new `review_dataset()` — the single authoritative review document for an assignment. Statistics (count/mean/median/population stddev/min/max, all Decimal half-up 2dp strings) are computed **only over fully graded eligible active submissions** — every scored leaf `graded`. `counts` labels the eligible denominator plus distinct `incomplete`/`missing`/`excluded`/`import_failed`/`pending_replacement` tallies over the full submission population; incomplete eligible work gets `state:"incomplete"`/`total:null` — missing work is never zeroed. Per-question breakdown shares the same complete-only denominator; histogram is 10 equal-width buckets over [min,max] (single bucket when degenerate, last bucket inclusive). New `review_csv()` emits one roster-ordered row per submission (name, state, per-leaf graded scores or blank, total only for complete) with spreadsheet-formula escaping (`'=`,`'+`,`'-`,`'@`,tab,CR prefixed). Non-eligible rows are labeled via `_gradable_info` reasons.
+- API (`apps/grading/api.py`, `api_urls.py`): `GET .../grading/review/` returns the typed `ReviewTotalsSerializer` document; `GET .../grading/review/export/` returns `text/csv` with `Content-Disposition: attachment`. Both course/member-scoped via `_course_assignment` (instructor + TA read); standard error envelope; contract + `schema.d.ts` regenerated.
+- Frontend: new `ReviewPage` at `courses/:courseId/assignments/:assignmentId/review` (linked "Review" beside "Grading" on the course page): eligibility count chips with the complete-only denominator labeled, six stat cards, accessible histogram list (bucket range + count, bars `aria-hidden`), per-question stats table, student totals table (Complete/Incomplete badges, dash for incomplete), and a "Download CSV" link to the authenticated export endpoint. Empty state explains statistics appear once submissions are fully graded.
+- Tests: backend `apps/grading/tests/test_review.py` — 4 tests: dataset totals/mean/median/population-stddev/min/max and per-question stats verified against independent hand calculations over a mixed fixture (2 complete, 1 incomplete, 1 missing, 1 excluded); empty-assignment null stats; CSV header/rows/formula-escaped student name/blank totals for missing + JSON↔CSV total agreement; endpoint authz (instructor+TA 200, outsider 404, CSV content-type/disposition). Frontend `ReviewPage.test.tsx` — 3 tests: counts/stats/histogram/tables/CSV link render, empty state, error state.
+- Verification:
+  - `cd backend && .venv/bin/python -m pytest apps/grading -x -q` → **95 passed**; ruff check/format, `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev mypy .` (136 files), `manage.py check`, `makemigrations --check --dry-run` → clean.
+  - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**112 passed**) / `pnpm build` → clean; `contracts/openapi.json` + `schema.d.ts` regenerated; drift check run post-commit.
+- Deferred: review acknowledgment bound to `Assignment.grading_revision`, export preview/eligibility rechecks, and Canvas passback are later P09 tasks (#51+); "payload totals" in the deliverable refers to this shared dataset which later export payloads will consume.
+- Unrun checks: full backend suite not rerun for this slice (focused `apps/grading` 95 passed; additive read endpoints + service); screen-reader pass — no AT tooling; live browser pass of the review page deferred.
+- Next task: #51 / remaining P09 items per PLAN.md §6.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).

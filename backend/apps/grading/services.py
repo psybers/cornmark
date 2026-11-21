@@ -10,6 +10,8 @@ places and rejected rather than rounded; calculated values quantize
 half-up to two decimals (PLAN.md §3 invariants 2-8).
 """
 
+import csv
+import io
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -1130,6 +1132,221 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
                     "total": len(pairs),
                 }
     return {"exhausted": True, "total": len(pairs)}
+
+
+# --- review totals, statistics, CSV (P09-01) ---------------------------------
+
+TWO_PLACES = Decimal("0.01")
+HISTOGRAM_BUCKETS = 10
+
+
+def _q2(value: Decimal) -> str:
+    return str(value.quantize(TWO_PLACES, rounding=ROUND_HALF_UP))
+
+
+def _distribution(values: list[Decimal]) -> dict[str, Any]:
+    """count/mean/median/population-stddev/min/max over Decimal scores."""
+    if not values:
+        return {
+            "count": 0,
+            "mean": None,
+            "median": None,
+            "stddev": None,
+            "min": None,
+            "max": None,
+        }
+    ordered = sorted(values)
+    n = len(ordered)
+    total = sum(ordered, Decimal(0))
+    mean = total / Decimal(n)
+    median = ordered[n // 2] if n % 2 else (ordered[n // 2 - 1] + ordered[n // 2]) / Decimal(2)
+    variance = sum((v - mean) ** 2 for v in ordered) / Decimal(n)
+    return {
+        "count": n,
+        "mean": _q2(mean),
+        "median": _q2(median),
+        "stddev": _q2(variance.sqrt()),
+        "min": _q2(ordered[0]),
+        "max": _q2(ordered[-1]),
+    }
+
+
+def _histogram(values: list[Decimal]) -> list[dict[str, str]]:
+    """Equal-width buckets over [min, max]; the last bucket is inclusive."""
+    if not values:
+        return []
+    low, high = min(values), max(values)
+    if low == high:
+        single: dict[str, Any] = {
+            "lower": _q2(low),
+            "upper": _q2(high),
+            "count": len(values),
+        }
+        return [single]
+    width = (high - low) / Decimal(HISTOGRAM_BUCKETS)
+    buckets: list[dict[str, Any]] = [
+        {"lower": low + width * i, "upper": low + width * (i + 1), "count": 0}
+        for i in range(HISTOGRAM_BUCKETS)
+    ]
+    for v in values:
+        idx = min(int((v - low) / width), HISTOGRAM_BUCKETS - 1)
+        buckets[idx]["count"] += 1
+    return [
+        {"lower": _q2(b["lower"]), "upper": _q2(b["upper"]), "count": b["count"]} for b in buckets
+    ]
+
+
+def _formula_escape(value: str) -> str:
+    """Prefix spreadsheet-formula-leading cells so CSV stays inert."""
+    if value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
+def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
+    """Authoritative review totals for one assignment (P09-01).
+
+    Statistics are computed ONLY over fully graded eligible active
+    submissions — every scored leaf marked ``graded``. Incomplete,
+    missing, excluded, import-failed, and pending-replacement work is
+    counted and labeled but never contributes a score, and missing work
+    is never treated as zero. The same dataset backs the JSON review
+    document and the CSV export so UI/CSV/payload totals cannot diverge.
+    """
+    leaves = _scored_leaves(assignment)
+    leaf_ids = [pk for pk, _t, _p in leaves]
+    submissions = list(
+        Submission.objects.filter(assignment=assignment)
+        .select_related("enrollment__student")
+        .order_by("enrollment__student__name", "pk")
+    )
+
+    counts = {
+        "eligible": 0,
+        "incomplete": 0,
+        "missing": 0,
+        "excluded": 0,
+        "import_failed": 0,
+        "pending_replacement": 0,
+    }
+    pairs = _sorted_gradable_pairs(submissions)
+    counts["eligible"] = len(pairs)
+    for s in submissions:
+        if s.state == Submission.State.MISSING:
+            counts["missing"] += 1
+        elif s.state == Submission.State.EXCLUDED:
+            counts["excluded"] += 1
+        counts["import_failed"] += 1 if s.import_error else 0
+        counts["pending_replacement"] += 1 if s.pending_replacement else 0
+
+    # Results for eligible versions across all scored leaves.
+    version_ids = [v.pk for _s, v in pairs]
+    results: dict[tuple[int, int], GradingResult] = {}
+    if version_ids and leaf_ids:
+        for r in GradingResult.objects.filter(
+            version_id__in=version_ids, question_id__in=leaf_ids
+        ).select_related("question"):
+            results[(r.version_id, r.question_id)] = r
+
+    students: list[dict[str, Any]] = []
+    complete_totals: list[Decimal] = []
+    for submission, version in pairs:
+        per_q: dict[int, str] = {}
+        complete = True
+        for qid in leaf_ids:
+            res = results.get((version.pk, qid))
+            if res is not None and res.status == GradingResult.Status.GRADED:
+                per_q[qid] = _q2(res.score)
+            else:
+                complete = False
+        if complete:
+            total = sum((Decimal(per_q[qid]) for qid in leaf_ids), Decimal(0))
+            complete_totals.append(total)
+            state_label = "complete"
+        else:
+            counts["incomplete"] += 1
+            total = None
+            state_label = "incomplete"
+        students.append(
+            {
+                "submission_id": submission.pk,
+                "student_name": submission.enrollment.student.name,
+                "state": state_label,
+                "scores": {str(qid): per_q.get(qid) for qid in leaf_ids},
+                "total": _q2(total) if total is not None else None,
+            }
+        )
+
+    # Per-question breakdown over the SAME fully-graded population so
+    # every statistic shares one labeled denominator.
+    questions = []
+    for qid, title, points in leaves:
+        vals = [
+            Decimal(s["scores"][str(qid)])
+            for s in students
+            if s["state"] == "complete" and s["scores"][str(qid)] is not None
+        ]
+        questions.append(
+            {
+                "question_id": qid,
+                "title": title,
+                "points": str(points) if points is not None else None,
+                **_distribution(vals),
+            }
+        )
+
+    totals = _distribution(complete_totals)
+    return {
+        "assignment_id": assignment.pk,
+        "leaf_question_count": len(leaf_ids),
+        "counts": counts,
+        "complete_count": totals["count"],
+        "totals": totals,
+        "per_question": questions,
+        "histogram": _histogram(complete_totals),
+        "students": students,
+    }
+
+
+def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
+    """Formula-escaped CSV of the review dataset (P09-01).
+
+    One row per assignment submission in roster order: student name,
+    eligibility state, one column per scored leaf (graded score or
+    blank), and the authoritative total — present only for fully graded
+    eligible submissions, blank otherwise so incomplete/missing work is
+    never zeroed.
+    """
+    leaves = _scored_leaves(assignment)
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(["student_name", "state"] + [title for _qid, title, _p in leaves] + ["total"])
+    by_submission = {s["submission_id"]: s for s in dataset["students"]}
+    submissions = list(
+        Submission.objects.filter(assignment=assignment)
+        .select_related("enrollment__student")
+        .order_by("enrollment__student__name", "pk")
+    )
+    leaf_ids = [str(qid) for qid, _t, _p in leaves]
+    for s in submissions:
+        row = by_submission.get(s.pk)
+        if row is not None:
+            cells = [
+                row["student_name"],
+                row["state"],
+                *[row["scores"].get(qid) or "" for qid in leaf_ids],
+                row["total"] or "",
+            ]
+        else:
+            _v, reason = _gradable_info(s)
+            cells = [
+                s.enrollment.student.name,
+                reason or s.state,
+                *([""] * len(leaf_ids)),
+                "",
+            ]
+        writer.writerow([_formula_escape(str(c)) for c in cells])
+    return buf.getvalue()
 
 
 # --- viewer state / rotation (P07-01) --------------------------------------

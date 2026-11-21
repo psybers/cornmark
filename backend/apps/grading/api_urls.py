@@ -15,6 +15,8 @@ from apps.grading.api import (
     GradingVersionWorkspaceView,
     NextUngradedView,
     QuestionCommentsView,
+    ReviewExportView,
+    ReviewTotalsView,
     ScorePreviewView,
     SubmissionExclusionView,
     ViewerStateView,
@@ -70,6 +72,16 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/next-ungraded/",
         NextUngradedView.as_view(),
         name="grading-next-ungraded",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/",
+        ReviewTotalsView.as_view(),
+        name="grading-review",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/export/",
+        ReviewExportView.as_view(),
+        name="grading-review-export",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/submissions/<int:submission_id>/acknowledge-attempt/",
