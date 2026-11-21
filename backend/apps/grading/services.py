@@ -952,39 +952,15 @@ def grading_matrix(
         .select_related("enrollment__student", "excluded_by")
         .prefetch_related("versions")
     )
-    if state == "submitted":
-        submissions_qs = submissions_qs.filter(state=Submission.State.SUBMITTED)
-    elif state == "missing":
-        submissions_qs = submissions_qs.filter(state=Submission.State.MISSING)
-    elif state == "excluded":
-        submissions_qs = submissions_qs.filter(state=Submission.State.EXCLUDED)
-    elif state == "import_failed":
-        submissions_qs = submissions_qs.exclude(import_error__isnull=True).exclude(import_error="")
-    elif state == "pending_replacement":
-        submissions_qs = submissions_qs.filter(pending_replacement=True)
-
     submissions = sorted(
         submissions_qs,
         key=lambda s: (s.enrollment.student.name.casefold(), s.pk),
     )
 
-    # One bulk result lookup covers every row's cells — needed anyway
-    # for result-status filtering and cheap enough unfiltered. Cells are
-    # only shown for states that can hold work history (submitted or
-    # excluded); missing rows never display attempt cells.
-    display_versions = {
-        s.pk: (
-            active_version(s)
-            if s.state in (Submission.State.SUBMITTED, Submission.State.EXCLUDED)
-            else None
-        )
-        for s in submissions
-    }
-    status_map = _cell_status_map(
-        [v.pk for v in display_versions.values() if v is not None], leaf_ids
-    )
-
-    rows: list[dict[str, Any]] = []
+    # Eligibility/display info and summary counts cover the FULL
+    # assignment population — filters narrow the returned rows only,
+    # never the coordination summary.
+    info: dict[int, tuple[SubmissionVersion | None, str | None, SubmissionVersion | None]] = {}
     counts = {
         "eligible": 0,
         "missing": 0,
@@ -994,7 +970,14 @@ def grading_matrix(
     }
     for submission in submissions:
         gradable_version, reason = _gradable_info(submission)
-        display_version = display_versions[submission.pk]
+        # Cells are only shown for states that can hold work history
+        # (submitted or excluded); missing rows never display cells.
+        display_version = (
+            active_version(submission)
+            if submission.state in (Submission.State.SUBMITTED, Submission.State.EXCLUDED)
+            else None
+        )
+        info[submission.pk] = (gradable_version, reason, display_version)
         counts["import_failed"] += 1 if submission.import_error else 0
         counts["pending_replacement"] += 1 if submission.pending_replacement else 0
         if submission.state == Submission.State.MISSING:
@@ -1003,6 +986,29 @@ def grading_matrix(
             counts["excluded"] += 1
         if gradable_version is not None:
             counts["eligible"] += 1
+
+    status_map = _cell_status_map([v.pk for _g, _r, v in info.values() if v is not None], leaf_ids)
+
+    def _state_match(submission: Submission) -> bool:
+        if state == "all":
+            return True
+        if state == "submitted":
+            return submission.state == Submission.State.SUBMITTED
+        if state == "missing":
+            return submission.state == Submission.State.MISSING
+        if state == "excluded":
+            return submission.state == Submission.State.EXCLUDED
+        if state == "import_failed":
+            return bool(submission.import_error)
+        if state == "pending_replacement":
+            return submission.pending_replacement
+        return True
+
+    rows: list[dict[str, Any]] = []
+    for submission in submissions:
+        if not _state_match(submission):
+            continue
+        gradable_version, reason, display_version = info[submission.pk]
         per_question = status_map.get(display_version.pk, {}) if display_version else {}
         cells = {str(qid): per_question.get(qid, "ungraded") for qid in leaf_ids}
         if not _matches_result_filter(cells, leaf_ids, gradable_version is not None, result_status):
