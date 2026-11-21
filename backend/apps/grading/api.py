@@ -28,6 +28,7 @@ from apps.courses.models import Course, CourseMember
 from apps.grading import services
 from apps.grading.models import GradingResult
 from apps.lms.models import Assignment, Submission, SubmissionFile, SubmissionVersion
+from config.api_schema import ErrorEnvelopeSerializer
 
 
 def _course_assignment(
@@ -542,10 +543,13 @@ class ViewerStateView(APIView):
     @extend_schema(
         parameters=[
             OpenApiParameter(
-                name="question_id", type=OpenApiTypes.INT, location=OpenApiParameter.QUERY
+                name="question_id",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                required=True,
             )
         ],
-        responses={200: ViewerStateResponseSerializer},
+        responses={200: ViewerStateResponseSerializer, 400: ErrorEnvelopeSerializer},
     )
     def get(
         self, request: Request, course_id: str, assignment_id: int, version_id: int
@@ -625,10 +629,13 @@ class GradingVersionResultView(APIView):
     @extend_schema(
         parameters=[
             OpenApiParameter(
-                name="question_id", type=OpenApiTypes.INT, location=OpenApiParameter.QUERY
+                name="question_id",
+                type=OpenApiTypes.INT,
+                location=OpenApiParameter.QUERY,
+                required=True,
             )
         ],
-        responses={200: GradingResultSerializer},
+        responses={200: GradingResultSerializer, 400: ErrorEnvelopeSerializer},
     )
     def get(
         self, request: Request, course_id: str, assignment_id: int, version_id: int

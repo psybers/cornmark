@@ -4439,7 +4439,8 @@
                         "name": "question_id",
                         "schema": {
                             "type": "integer"
-                        }
+                        },
+                        "required": true
                     },
                     {
                         "in": "path",
@@ -4464,6 +4465,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/GradingResult"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
                                 }
                             }
                         },
@@ -4548,7 +4559,8 @@
                         "name": "question_id",
                         "schema": {
                             "type": "integer"
-                        }
+                        },
+                        "required": true
                     },
                     {
                         "in": "path",
@@ -4573,6 +4585,16 @@
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/ViewerStateResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
                                 }
                             }
                         },
