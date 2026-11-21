@@ -11,7 +11,7 @@ cannot submit one. Any course member may grade; non-members get 404.
 
 from typing import Any, cast
 
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.openapi import AutoSchema
 from drf_spectacular.types import OpenApiTypes
@@ -920,3 +920,92 @@ class QuestionCommentsView(APIView):
         question = get_object_or_404(Question, pk=question_id, assignment=assignment)
         rows = services.comment_suggestions(course=course, question=question)
         return Response(SavedCommentSerializer(rows, many=True).data)
+
+
+# --- review totals/statistics + CSV (P09-01) ---------------------------------
+
+
+class ReviewDistributionSerializer(serializers.Serializer[Any]):
+    """count/mean/median/population-stddev/min/max; stats are decimal strings."""
+
+    count = serializers.IntegerField(read_only=True)
+    mean = serializers.CharField(allow_null=True, read_only=True)
+    median = serializers.CharField(allow_null=True, read_only=True)
+    stddev = serializers.CharField(allow_null=True, read_only=True)
+    min = serializers.CharField(allow_null=True, read_only=True)
+    max = serializers.CharField(allow_null=True, read_only=True)
+
+
+class ReviewQuestionSerializer(ReviewDistributionSerializer):
+    question_id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    points = serializers.CharField(allow_null=True, read_only=True)
+
+
+class ReviewHistogramBucketSerializer(serializers.Serializer[Any]):
+    lower = serializers.CharField(read_only=True)
+    upper = serializers.CharField(read_only=True)
+    count = serializers.IntegerField(read_only=True)
+
+
+class ReviewStudentSerializer(serializers.Serializer[Any]):
+    submission_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    scores = serializers.DictField(read_only=True)
+    total = serializers.CharField(allow_null=True, read_only=True)
+
+
+class ReviewCountsSerializer(serializers.Serializer[Any]):
+    eligible = serializers.IntegerField(read_only=True)
+    incomplete = serializers.IntegerField(read_only=True)
+    missing = serializers.IntegerField(read_only=True)
+    excluded = serializers.IntegerField(read_only=True)
+    import_failed = serializers.IntegerField(read_only=True)
+    pending_replacement = serializers.IntegerField(read_only=True)
+
+
+class ReviewTotalsSerializer(serializers.Serializer[Any]):
+    """Review document: only fully graded eligible submissions score."""
+
+    assignment_id = serializers.IntegerField(read_only=True)
+    leaf_question_count = serializers.IntegerField(read_only=True)
+    counts = ReviewCountsSerializer(read_only=True)
+    complete_count = serializers.IntegerField(read_only=True)
+    totals = ReviewDistributionSerializer(read_only=True)
+    per_question = ReviewQuestionSerializer(many=True, read_only=True)
+    histogram = ReviewHistogramBucketSerializer(many=True, read_only=True)
+    students = ReviewStudentSerializer(many=True, read_only=True)
+
+
+class ReviewTotalsView(APIView):
+    """GET authoritative review totals for the assignment (members read).
+
+    Statistics cover only fully graded eligible active submissions;
+    the response labels the eligible denominator and the
+    incomplete/missing/excluded counts. The same dataset backs the CSV
+    export so UI and file totals cannot diverge.
+    """
+
+    serializer_class = ReviewTotalsSerializer
+
+    @extend_schema(responses={200: ReviewTotalsSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        dataset = services.review_dataset(assignment=assignment)
+        return Response(ReviewTotalsSerializer(dataset).data)
+
+
+class ReviewExportView(APIView):
+    """GET the formula-escaped review CSV (members read)."""
+
+    @extend_schema(responses={(200, "text/csv"): OpenApiTypes.BINARY})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> HttpResponse:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        dataset = services.review_dataset(assignment=assignment)
+        body = services.review_csv(assignment=assignment, dataset=dataset)
+        response = HttpResponse(body, content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = (
+            f'attachment; filename="review-{assignment.pk}-totals.csv"'
+        )
+        return response

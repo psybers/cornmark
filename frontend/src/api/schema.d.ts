@@ -685,6 +685,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET authoritative review totals for the assignment (members read).
+         *
+         *     Statistics cover only fully graded eligible active submissions;
+         *     the response labels the eligible denominator and the
+         *     incomplete/missing/excluded counts. The same dataset backs the CSV
+         *     export so UI and file totals cannot diverge.
+         */
+        get: operations["courses_assignments_grading_review_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/export/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET the formula-escaped review CSV (members read). */
+        get: operations["courses_assignments_grading_review_export_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/score-preview/": {
         parameters: {
             query?: never;
@@ -1867,6 +1908,60 @@ export interface components {
             readonly after: {
                 [key: string]: unknown;
             } | null;
+        };
+        ReviewCounts: {
+            readonly eligible: number;
+            readonly incomplete: number;
+            readonly missing: number;
+            readonly excluded: number;
+            readonly import_failed: number;
+            readonly pending_replacement: number;
+        };
+        /** @description count/mean/median/population-stddev/min/max; stats are decimal strings. */
+        ReviewDistribution: {
+            readonly count: number;
+            readonly mean: string | null;
+            readonly median: string | null;
+            readonly stddev: string | null;
+            readonly min: string | null;
+            readonly max: string | null;
+        };
+        ReviewHistogramBucket: {
+            readonly lower: string;
+            readonly upper: string;
+            readonly count: number;
+        };
+        /** @description count/mean/median/population-stddev/min/max; stats are decimal strings. */
+        ReviewQuestion: {
+            readonly count: number;
+            readonly mean: string | null;
+            readonly median: string | null;
+            readonly stddev: string | null;
+            readonly min: string | null;
+            readonly max: string | null;
+            readonly question_id: number;
+            readonly title: string;
+            readonly points: string | null;
+        };
+        ReviewStudent: {
+            readonly submission_id: number;
+            readonly student_name: string;
+            readonly state: string;
+            readonly scores: {
+                [key: string]: unknown;
+            };
+            readonly total: string | null;
+        };
+        /** @description Review document: only fully graded eligible submissions score. */
+        ReviewTotals: {
+            readonly assignment_id: number;
+            readonly leaf_question_count: number;
+            readonly counts: components["schemas"]["ReviewCounts"];
+            readonly complete_count: number;
+            readonly totals: components["schemas"]["ReviewDistribution"];
+            readonly per_question: components["schemas"]["ReviewQuestion"][];
+            readonly histogram: components["schemas"]["ReviewHistogramBucket"][];
+            readonly students: components["schemas"]["ReviewStudent"][];
         };
         Revision: {
             readonly id: number;
@@ -5280,6 +5375,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResultHistoryEntry"][];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_review_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewTotals"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_review_export_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */

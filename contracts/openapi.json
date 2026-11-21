@@ -4711,6 +4711,195 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/": {
+            "get": {
+                "operationId": "courses_assignments_grading_review_retrieve",
+                "description": "GET authoritative review totals for the assignment (members read).\n\nStatistics cover only fully graded eligible active submissions;\nthe response labels the eligible denominator and the\nincomplete/missing/excluded counts. The same dataset backs the CSV\nexport so UI and file totals cannot diverge.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewTotals"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/export/": {
+            "get": {
+                "operationId": "courses_assignments_grading_review_export_retrieve",
+                "description": "GET the formula-escaped review CSV (members read).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/score-preview/": {
             "post": {
                 "operationId": "courses_assignments_grading_score_preview_create",
@@ -11601,6 +11790,266 @@
                     "created_at",
                     "id",
                     "revision"
+                ]
+            },
+            "ReviewCounts": {
+                "type": "object",
+                "properties": {
+                    "eligible": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "incomplete": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "missing": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "excluded": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "import_failed": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "pending_replacement": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "eligible",
+                    "excluded",
+                    "import_failed",
+                    "incomplete",
+                    "missing",
+                    "pending_replacement"
+                ]
+            },
+            "ReviewDistribution": {
+                "type": "object",
+                "description": "count/mean/median/population-stddev/min/max; stats are decimal strings.",
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "mean": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "median": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "stddev": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "min": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "max": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "count",
+                    "max",
+                    "mean",
+                    "median",
+                    "min",
+                    "stddev"
+                ]
+            },
+            "ReviewHistogramBucket": {
+                "type": "object",
+                "properties": {
+                    "lower": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "upper": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "count": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "count",
+                    "lower",
+                    "upper"
+                ]
+            },
+            "ReviewQuestion": {
+                "type": "object",
+                "description": "count/mean/median/population-stddev/min/max; stats are decimal strings.",
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "mean": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "median": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "stddev": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "min": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "max": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "question_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "count",
+                    "max",
+                    "mean",
+                    "median",
+                    "min",
+                    "points",
+                    "question_id",
+                    "stddev",
+                    "title"
+                ]
+            },
+            "ReviewStudent": {
+                "type": "object",
+                "properties": {
+                    "submission_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "scores": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    },
+                    "total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "scores",
+                    "state",
+                    "student_name",
+                    "submission_id",
+                    "total"
+                ]
+            },
+            "ReviewTotals": {
+                "type": "object",
+                "description": "Review document: only fully graded eligible submissions score.",
+                "properties": {
+                    "assignment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "leaf_question_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "counts": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewCounts"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "complete_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "totals": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewDistribution"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "per_question": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReviewQuestion"
+                        },
+                        "readOnly": true
+                    },
+                    "histogram": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReviewHistogramBucket"
+                        },
+                        "readOnly": true
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReviewStudent"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "assignment_id",
+                    "complete_count",
+                    "counts",
+                    "histogram",
+                    "leaf_question_count",
+                    "per_question",
+                    "students",
+                    "totals"
                 ]
             },
             "Revision": {

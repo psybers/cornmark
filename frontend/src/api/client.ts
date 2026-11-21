@@ -1156,6 +1156,24 @@ export function getNextUngraded(
   );
 }
 
+// --- Review totals/statistics + CSV (P09-01) -------------------------------
+
+export type ReviewTotals =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/"]["get"]["responses"][200]["content"]["application/json"];
+
+export function getReviewTotals(
+  courseId: string,
+  assignmentId: number,
+): Promise<ReviewTotals> {
+  return apiFetch<ReviewTotals>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/`,
+  );
+}
+
+export function reviewExportUrl(courseId: string, assignmentId: number): string {
+  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/export/`;
+}
+
 export function getQuestionComments(
   courseId: string,
   assignmentId: number,
