@@ -746,6 +746,19 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
         for f in version.files.order_by("position", "id")
     ]
     submission = version.submission
+    assignment = submission.assignment
+    # Per-leaf grading status strip (P07-03): leaf = question with no
+    # children in this assignment.
+    parent_ids = Question.objects.filter(parent__assignment=assignment).values_list(
+        "parent_id", flat=True
+    )
+    leaves = Question.objects.filter(assignment=assignment).exclude(pk__in=parent_ids)
+    statuses = {
+        row["question_id"]: row["status"]
+        for row in GradingResult.objects.filter(version=version, question__in=leaves)
+        .order_by("question_id")
+        .values("question_id", "status")
+    }
     return {
         "version": {
             "id": version.pk,
@@ -757,6 +770,10 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
             "state": submission.state,
         },
         "files": files,
+        "results": [
+            {"question_id": q.pk, "status": statuses.get(q.pk)}
+            for q in leaves.order_by("position", "id")
+        ],
     }
 
 

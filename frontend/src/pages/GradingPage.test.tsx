@@ -1,9 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, createRoutesFromElements, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import App from "../App";
+import { appRoutes } from "../App";
 
 // react-pdf/pdf.js cannot run in jsdom; mock Document/Page with simple
 // elements that still exercise our props and callbacks.
@@ -72,6 +72,28 @@ const WORKSPACE = {
     { id: 102, filename: "back.pdf", position: 1, page_count: 2, status: "imported" },
     { id: 103, filename: "bad.pdf", position: 2, page_count: null, status: "failed" },
   ],
+  results: [
+    { question_id: 2, status: "draft" },
+    { question_id: 3, status: "graded" },
+  ],
+};
+
+const RESULT = {
+  id: 77,
+  submission_version_id: 11,
+  question_id: 2,
+  status: "draft",
+  score: "0.00",
+  max_points: "5.00",
+  selected_item_ids: [],
+  manual_score: null,
+  adjustment: "0.00",
+  comment: "",
+  revision: 3,
+  first_grader_email: null,
+  last_grader_email: null,
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
 };
 
 const OUTLINE = {
@@ -167,9 +189,18 @@ function stubApi(
       );
     }
     if (url.startsWith(`${base}/grading/versions/11/results/`)) {
-      return Promise.resolve(
-        jsonResponse({ detail: "none", code: "not_found", request_id: "t" }, 404),
-      );
+      return Promise.resolve(jsonResponse(RESULT));
+    }
+    if (url === `${base}/grading/results/` && method === "POST") {
+      calls.push({ method, url, body });
+      return Promise.resolve(jsonResponse({ ...RESULT, id: 78, revision: 1 }));
+    }
+    if (url.startsWith(`${base}/grading/results/`)) {
+      if (method === "PATCH") {
+        calls.push({ method, url, body });
+        return Promise.resolve(jsonResponse({ ...RESULT, revision: 4 }));
+      }
+      return Promise.resolve(jsonResponse(RESULT));
     }
     if (url.startsWith(`${base}/grading/questions/`) && url.endsWith("/comments/")) {
       return Promise.resolve(jsonResponse([]));
@@ -188,11 +219,10 @@ function stubApi(
 }
 
 function renderApp(path = "/courses/c1/assignments/7/grading/11") {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <App />
-    </MemoryRouter>,
-  );
+  const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+    initialEntries: [path],
+  });
+  return render(<RouterProvider router={router} />);
 }
 
 beforeEach(() => {
@@ -357,5 +387,30 @@ describe("GradingPage", () => {
     );
     renderApp();
     expect(await screen.findByRole("alert")).toBeInTheDocument();
+  });
+
+  it("shows the per-leaf status strip", async () => {
+    renderApp();
+    expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
+    const group = screen.getByRole("group", { name: /per-question grading status/i });
+    expect(group).toHaveTextContent("Question 1: Draft");
+    expect(group).toHaveTextContent("Question 2: Graded");
+  });
+
+  it("flushes pending edits before switching questions", async () => {
+    const { calls } = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const comment = await screen.findByLabelText("Comment");
+    await user.type(comment, "note");
+    await user.click(screen.getByRole("button", { name: /Question 2: Graded/ }));
+    await waitFor(() =>
+      expect(calls.some((c) => c.method === "PATCH")).toBe(true),
+      { timeout: 4000 },
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Question")).toHaveValue("3"),
+    );
   });
 });
