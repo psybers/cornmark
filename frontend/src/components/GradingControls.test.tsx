@@ -170,7 +170,7 @@ function stubApi(
   return { calls };
 }
 
-function renderControls() {
+function renderControls(extra: Record<string, unknown> = {}) {
   return render(
     <GradingControls
       courseId="c1"
@@ -178,6 +178,7 @@ function renderControls() {
       versionId={11}
       questionId={2}
       maxPoints="5.00"
+      {...extra}
     />,
   );
 }
@@ -523,5 +524,63 @@ describe("GradingControls", () => {
     for (const post of calls.filter((c) => c.method === "POST")) {
       expect(post.body).toMatchObject({ status: "graded" });
     }
+  });
+
+  it("flush awaits an in-flight save instead of reporting failure", async () => {
+    const base = "/api/v1/courses/c1/assignments/7";
+    const patchResolvers: Array<(r: Response) => void> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url === `${base}/outline/questions/2/rubric/`) {
+          return Promise.resolve(jsonResponse(RUBRIC));
+        }
+        if (url.startsWith(`${base}/grading/versions/11/results/`)) {
+          return Promise.resolve(jsonResponse(RESULT));
+        }
+        if (url === `${base}/grading/questions/2/comments/`) {
+          return Promise.resolve(jsonResponse(COMMENTS));
+        }
+        if (url === `${base}/grading/score-preview/`) {
+          return Promise.resolve(
+            jsonResponse({ score: "3.00", max_points: "5.00", scoring_mode: "additive" }),
+          );
+        }
+        if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
+          return new Promise<Response>((resolve) => patchResolvers.push(resolve));
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    let flushFn: (() => Promise<boolean>) | null = null;
+    const user = userEvent.setup();
+    renderControls({ registerFlush: (fn: (() => Promise<boolean>) | null) => { flushFn = fn; } });
+    await screen.findByText("Method");
+
+    await user.type(screen.getByLabelText("Comment"), "x");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+
+    // Flush while the PATCH is still in flight: it must await the same
+    // request and resolve true — not fail because a save is running.
+    const flushPromise = flushFn!();
+    let resolved: boolean | null = null;
+    void flushPromise.then((v) => { resolved = v; });
+    await act(async () => {
+      patchResolvers[0](jsonResponse({ ...RESULT, revision: 4 }));
+    });
+    await expect(flushPromise).resolves.toBe(true);
+    expect(resolved).toBe(true);
+    expect(patchResolvers).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
   });
 });

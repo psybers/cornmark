@@ -94,6 +94,7 @@ export function GradingControls({
   const previewSeq = useRef(0);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
+  const inFlightRef = useRef<Promise<boolean> | null>(null);
   // A failed Mark graded/Reopen keeps its status override so Retry (and
   // any later autosave/flush) repeats the same operation instead of
   // silently saving without it. Cleared only on server acknowledgment.
@@ -221,15 +222,11 @@ export function GradingControls({
   );
 
   /**
-   * Save current inputs. ``statusOverride`` is used by Mark graded/Reopen;
-   * otherwise the server keeps the existing status (draft on create).
-   * Resolves true only after server acknowledgment.
+   * Perform one save request with the current inputs and any pending
+   * status override. Resolves true only after server acknowledgment.
    */
-  const save = useCallback(
-    async (statusOverride?: "draft" | "graded"): Promise<boolean> => {
-      if (savingRef.current) return false;
-      if (statusOverride) statusOverrideRef.current = statusOverride;
-      const override = statusOverrideRef.current;
+  const doSave = useCallback(async (): Promise<boolean> => {
+    const override = statusOverrideRef.current;
       savingRef.current = true;
       setSaveState("saving");
       setSaveMessage(null);
@@ -322,9 +319,39 @@ export function GradingControls({
     ],
   );
 
-  // Keep the imperative ref current for flush/autosave callers.
+  /**
+   * Save current inputs. ``statusOverride`` is used by Mark graded/Reopen;
+   * otherwise the pending override (if any) is retried. Concurrent calls
+   * share the in-flight request instead of failing, so a navigation flush
+   * awaits a running autosave rather than reporting a false failure.
+   * Resolves true only after server acknowledgment.
+   */
+  const save = useCallback(
+    (statusOverride?: "draft" | "graded"): Promise<boolean> => {
+      if (inFlightRef.current) return inFlightRef.current;
+      if (statusOverride) statusOverrideRef.current = statusOverride;
+      const run = doSave();
+      inFlightRef.current = run;
+      const clear = () => {
+        if (inFlightRef.current === run) inFlightRef.current = null;
+      };
+      run.then(clear, clear);
+      return run;
+    },
+    [doSave],
+  );
+
+  // Keep the imperative ref current for flush/autosave callers. Flush
+  // awaits any in-flight save and keeps saving while edits remain dirty
+  // (e.g. typed mid-flight), so navigation never proceeds on a false
+  // "everything persisted" — bounded to avoid spinning on continuous input.
   useEffect(() => {
-    saveRef.current = () => (dirtyRef.current ? save() : Promise.resolve(true));
+    saveRef.current = async () => {
+      for (let attempt = 0; attempt < 5 && dirtyRef.current; attempt += 1) {
+        if (!(await save())) return false;
+      }
+      return !dirtyRef.current;
+    };
   }, [save]);
 
   // Debounced autosave: only fires while there are unacknowledged edits.
