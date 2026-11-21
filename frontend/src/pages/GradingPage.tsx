@@ -62,7 +62,14 @@ export function GradingPage() {
   const [leafQuestions, setLeafQuestions] = useState<
     { id: number; title: string; points: string | null }[]
   >([]);
-  const [questionId, setQuestionId] = useState<number | null>(null);
+  // Selected question derives from the URL (falling back to the first
+  // leaf), so a navigation blocked by the unsaved-changes guard never
+  // diverges local state from the address bar.
+  const requestedQuestion = Number(searchParams.get("question"));
+  const questionId =
+    leafQuestions.find((q) => q.id === requestedQuestion)?.id ??
+    leafQuestions[0]?.id ??
+    null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -116,9 +123,6 @@ export function GradingPage() {
             .filter((q) => !all.some((c) => c.parent_id === q.id))
             .map((q) => ({ id: q.id, title: q.title, points: q.points }));
           setLeafQuestions(leaves);
-          const requested = Number(searchParams.get("question"));
-          const chosen = leaves.find((q) => q.id === requested) ?? leaves[0] ?? null;
-          setQuestionId(chosen?.id ?? null);
         })
         .catch((e) => {
           if (!cancelled)
@@ -131,7 +135,7 @@ export function GradingPage() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [courseId, aid, vid]);
 
   // When question changes: restore that question's saved view.
@@ -202,16 +206,6 @@ export function GradingPage() {
       cancelled = true;
     };
   }, [courseId, aid, fileId]);
-
-  // Keep the selected question in sync with the URL: a navigation
-  // blocked by the unsaved-changes guard never changes the address bar,
-  // so local state can't diverge from it.
-  useEffect(() => {
-    const requested = Number(searchParams.get("question"));
-    if (leafQuestions.some((q) => q.id === requested)) {
-      setQuestionId(requested);
-    }
-  }, [searchParams, leafQuestions]);
 
   // Question switches go through the same navigation blocker as route
   // changes — one confirmation path, no double prompt (P07-03).
