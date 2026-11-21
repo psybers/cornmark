@@ -243,6 +243,42 @@ def test_ta_cannot_approve_outsider_gets_404(
     assert client.get(_preview_url(course, assignment)).status_code == 404
 
 
+@pytest.mark.django_db
+def test_destination_change_stales_approval(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    connection: LmsConnection,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+
+    client.force_login(instructor)
+    first = client.post(_approve_url(course, assignment)).json()
+    assert first["snapshot"]["destination"]["external_assignment_id"] == "ext-ap1"
+
+    # Reconnecting the course to a different LMS instance stales the
+    # approval even though grading_revision is unchanged.
+    connection.base_url = "fake://other"
+    connection.save(update_fields=["base_url"])
+    state = client.get(_approval_url(course, assignment)).json()
+    assert state["approval_current"] is False
+
+    # Re-approval binds the new destination and is current again.
+    second = client.post(_approve_url(course, assignment))
+    assert second.status_code == 201
+    assert client.get(_approval_url(course, assignment)).json()["approval_current"] is True
+
+    # Retargeting the assignment's external id also stales it.
+    assignment.external_assignment_id = "ext-ap9"
+    assignment.save(update_fields=["external_assignment_id"])
+    assert client.get(_approval_url(course, assignment)).json()["approval_current"] is False
+
+
 # --- identity blockers ---------------------------------------------------------
 
 
