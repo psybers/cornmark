@@ -74,7 +74,8 @@ def _decimal_input(value: Any, field_name: str, *, quantum: Decimal = POINT_QUAN
     if abs(dec) > MAX_POINTS:
         raise exceptions.ValidationError({field_name: "Value exceeds the supported maximum."})
     if dec != dec.quantize(quantum):
-        places = -quantum.as_tuple().exponent
+        exponent = quantum.as_tuple().exponent
+        places = -exponent if isinstance(exponent, int) else 0
         raise exceptions.ValidationError(
             {field_name: f"Value allows at most {places} decimal places."}
         )
