@@ -565,8 +565,24 @@ describe("GradingPage", () => {
     fireEvent.keyDown(window, { key: "PageDown", shiftKey: true });
     fireEvent.keyDown(window, { key: "z", shiftKey: true });
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
-    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1");
+    expect(await screen.findByTestId("pdf-page")).toHaveAttribute("data-page", "1");
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+  });
+
+  it("does not announce a submission change the blocker stopped", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const comment = await screen.findByLabelText("Comment");
+    await user.type(comment, "note");
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByText(/Next submission:/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Stay" }));
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    expect(screen.queryByText(/Next submission:/)).not.toBeInTheDocument();
   });
 
   it("ignores shortcuts while typing in editable fields", async () => {

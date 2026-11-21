@@ -109,6 +109,14 @@ export function GradingPage() {
   const announce = useCallback((text: string) => {
     setAnnouncement((a) => ({ n: a.n + 1, text }));
   }, []);
+  // Navigation announcements are deferred until the route actually
+  // changes — a navigation stopped by the unsaved-changes blocker (or
+  // abandoned via "Stay") must not announce a destination never reached.
+  const pendingAnnounceRef = useRef<{
+    label: string;
+    versionId?: number;
+    questionId?: number;
+  } | null>(null);
   const dirtyRef = useRef(false);
   useEffect(() => {
     dirtyRef.current = controlsDirty;
@@ -251,13 +259,19 @@ export function GradingPage() {
 
   const goToVersion = useCallback(
     (versionId: number, label?: string) => {
+      if (label) {
+        pendingAnnounceRef.current = {
+          label,
+          versionId,
+          ...(questionId !== null ? { questionId } : {}),
+        };
+      }
       navigate(
         `/courses/${courseId}/assignments/${aid}/grading/${versionId}` +
           (questionId !== null ? `?question=${questionId}` : ""),
       );
-      if (label) announce(label);
     },
-    [navigate, courseId, aid, questionId, announce],
+    [navigate, courseId, aid, questionId],
   );
 
   const stepQuestion = useCallback(
@@ -266,12 +280,22 @@ export function GradingPage() {
       const idx = leafQuestions.findIndex((q) => q.id === questionId);
       const next = leafQuestions[(idx + delta + leafQuestions.length) % leafQuestions.length];
       if (next && next.id !== questionId) {
+        pendingAnnounceRef.current = { label: `Question: ${next.title}`, questionId: next.id };
         onQuestionChange(next.id);
-        announce(`Question: ${next.title}`);
       }
     },
-    [questionId, leafQuestions, onQuestionChange, announce],
+    [questionId, leafQuestions, onQuestionChange],
   );
+
+  // Announce a pending navigation once the URL reflects the destination.
+  useEffect(() => {
+    const p = pendingAnnounceRef.current;
+    if (!p) return;
+    if (p.versionId !== undefined && p.versionId !== vid) return;
+    if (p.questionId !== undefined && p.questionId !== questionId) return;
+    pendingAnnounceRef.current = null;
+    announce(p.label);
+  }, [vid, questionId, announce]);
 
   const goToNextUngraded = useCallback(() => {
     if (queueVersions.length === 0 || questionId === null) return;
@@ -785,7 +809,10 @@ export function GradingPage() {
               <button
                 type="button"
                 className="rounded px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
-                onClick={() => blocker.reset()}
+                onClick={() => {
+                  pendingAnnounceRef.current = null;
+                  blocker.reset();
+                }}
               >
                 Stay
               </button>
