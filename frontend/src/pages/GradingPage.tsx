@@ -147,16 +147,27 @@ export function GradingPage() {
     };
   }, [courseId, aid, vid, questionId, workspace]);
 
-  // Per-user rotation preference for the selected file.
+  // Per-user rotation preference for the selected file. A failed load is
+  // surfaced and Rotate stays disabled so a blind rotate cannot silently
+  // overwrite a preference we failed to read.
+  const [rotationReady, setRotationReady] = useState(false);
   useEffect(() => {
     if (!courseId || !aid || fileId === null) return;
     let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) setRotationReady(false);
+    });
     getFileRotation(courseId, aid, fileId)
       .then((r) => {
-        if (!cancelled) setRotation(r.rotation as 0 | 90 | 180 | 270);
+        if (cancelled) return;
+        setRotation(r.rotation as 0 | 90 | 180 | 270);
+        setRotationReady(true);
       })
-      .catch(() => {
-        if (!cancelled) setRotation(0);
+      .catch((e) => {
+        if (cancelled) return;
+        setActionError(
+          `Could not load the saved rotation: ${errorMessage(e, "request failed")}`,
+        );
       });
     return () => {
       cancelled = true;
@@ -188,14 +199,14 @@ export function GradingPage() {
   );
 
   const rotate = useCallback(() => {
-    if (!courseId || !aid || fileId === null) return;
+    if (!courseId || !aid || fileId === null || !rotationReady) return;
     const next = ((rotation + 90) % 360) as 0 | 90 | 180 | 270;
     setRotation(next);
     saveFileRotation(courseId, aid, fileId, next).catch((e) => {
       setActionError(errorMessage(e, "Could not save the rotation preference."));
       setRotation(rotation);
     });
-  }, [courseId, aid, fileId, rotation]);
+  }, [courseId, aid, fileId, rotation, rotationReady]);
 
   const saveView = useCallback(async () => {
     if (!courseId || !aid || !vid || questionId === null || fileId === null) return;
@@ -322,6 +333,7 @@ export function GradingPage() {
                 onAnchorConsumed={onAnchorConsumed}
                 numPages={numPages}
                 onNumPages={setNumPages}
+                rotateDisabled={!rotationReady}
               />
             ) : null}
           </div>

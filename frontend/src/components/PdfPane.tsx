@@ -37,6 +37,8 @@ export interface PdfPaneProps {
   numPages?: number | null;
   onNumPages?: (n: number) => void;
   disabled?: boolean;
+  /** Disable only the rotate control (e.g. preference failed to load). */
+  rotateDisabled?: boolean;
 }
 
 const MIN_ZOOM = 0.5;
@@ -59,6 +61,7 @@ export function PdfPane({
   numPages,
   onNumPages,
   disabled = false,
+  rotateDisabled = false,
 }: PdfPaneProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
@@ -194,7 +197,7 @@ export function PdfPane({
         <button
           type="button"
           aria-label="Rotate 90 degrees"
-          disabled={disabled}
+          disabled={disabled || rotateDisabled}
           onClick={onRotate}
           className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
