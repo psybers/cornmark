@@ -242,8 +242,15 @@ def test_matrix_state_filters(
     ]:
         resp = client.get(f"{_url(course, assignment)}?state={state}")
         assert resp.status_code == 200
-        names = sorted(r["student_name"] for r in resp.json()["results"])
+        body = resp.json()
+        names = sorted(r["student_name"] for r in body["results"])
         assert names == sorted(expected), state
+        # Summary always describes the full assignment population:
+        # Ok + Bad are gradable; Gone missing; Out excluded; Bad import-failed.
+        assert body["summary"]["eligible"] == 2
+        assert body["summary"]["missing"] == 1
+        assert body["summary"]["excluded"] == 1
+        assert body["summary"]["import_failed"] == 1
 
 
 def test_matrix_result_filters(
