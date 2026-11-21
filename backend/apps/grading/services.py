@@ -25,10 +25,12 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.assignments.services import MAX_POINTS, POINT_QUANTUM
+from apps.exams.models import ExamPacket, PacketStatus
 from apps.grading.models import (
     GradingResult,
     GradingResultEntry,
     GradingResultItem,
+    ReviewApproval,
     SavedComment,
 )
 from apps.lms.models import Assignment, Submission, SubmissionFile, SubmissionVersion
@@ -1348,6 +1350,130 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
             ]
         writer.writerow([_formula_escape(str(c)) for c in cells])
     return buf.getvalue()
+
+
+# --- review approval / export preview (P09-02) -------------------------------
+
+
+def identity_blockers(*, assignment: Assignment) -> list[dict[str, Any]]:
+    """Assignment-wide match blockers for review approval/export.
+
+    Uploaded-scan assignments block while any packet remains a
+    CANDIDATE — unmatched, unverified, or carrying an ambiguous or
+    conflicting suggestion — until the instructor confirms it to a
+    roster enrollment or explicitly excludes it with a reason
+    (PLAN.md §3). Canvas-imported assignments have no packet surface
+    and therefore no identity blockers.
+    """
+    if assignment.ingestion_mode != "uploaded_scans":
+        return []
+    packets = ExamPacket.objects.filter(
+        assignment=assignment, status=PacketStatus.CANDIDATE
+    ).order_by("batch_id", "packet_index")
+    blockers = []
+    for packet in packets:
+        suggestion = packet.suggestion if isinstance(packet.suggestion, dict) else {}
+        blockers.append(
+            {
+                "packet_id": packet.pk,
+                "batch_id": packet.batch_id,
+                "packet_index": packet.packet_index,
+                "code": "unverified_packet",
+                "match_status": str(suggestion.get("status") or "unresolved"),
+            }
+        )
+    return blockers
+
+
+def review_approval_state(*, assignment: Assignment) -> dict[str, Any]:
+    """Latest review approval plus its currency against the live revision.
+
+    An approval is current only while its bound ``grading_revision``
+    equals the assignment's current one; any later grading-relevant
+    mutation makes it stale without deleting the audit record.
+    """
+    approval = assignment.review_approvals.first()
+    return {
+        "grading_revision": assignment.grading_revision,
+        "approval": approval,
+        "approval_current": (
+            approval is not None and approval.grading_revision == assignment.grading_revision
+        ),
+        "blockers": identity_blockers(assignment=assignment),
+    }
+
+
+def approve_review(*, assignment: Assignment, actor: User) -> ReviewApproval:
+    """Record instructor acknowledgment of the exact current review state.
+
+    Blocked (409 with the blocker list) while unresolved exam packets
+    remain. The approval binds ``grading_revision`` and a snapshot of
+    the review dataset under the assignment row lock, so a concurrent
+    grading mutation either lands first (and is reflected in the bound
+    revision) or makes this approval stale immediately — never silently
+    approves a state the instructor did not see.
+    """
+    with transaction.atomic():
+        locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
+        blockers = identity_blockers(assignment=locked)
+        if blockers:
+            raise ConflictError(
+                "Review approval is blocked by unresolved exam matches.",
+                payload={"blockers": blockers},
+            )
+        dataset = review_dataset(assignment=locked)
+        return ReviewApproval.objects.create(
+            assignment=locked,
+            approved_by=actor,
+            grading_revision=locked.grading_revision,
+            snapshot={
+                "counts": dataset["counts"],
+                "complete_count": dataset["complete_count"],
+                "totals": dataset["totals"],
+                "students": dataset["students"],
+            },
+        )
+
+
+def export_preview(*, assignment: Assignment) -> dict[str, Any]:
+    """Bound export preview: destination, score snapshot, blockers (P09-02).
+
+    The payload carries the current ``grading_revision`` and approval
+    state so a later export can verify the reviewed revision still
+    matches before any remote write. Only fully graded eligible
+    submissions contribute student totals — incomplete/missing work is
+    labeled by ``counts`` and never exported as zero.
+    """
+    dataset = review_dataset(assignment=assignment)
+    connection = assignment.course.lms_connection
+    destination = None
+    if connection is not None:
+        destination = {
+            "provider": connection.provider,
+            "base_url": connection.base_url,
+            "external_assignment_id": assignment.external_assignment_id,
+            "name": assignment.name,
+        }
+    state = review_approval_state(assignment=assignment)
+    return {
+        "assignment_id": assignment.pk,
+        "grading_revision": state["grading_revision"],
+        "destination": destination,
+        "approval": state["approval"],
+        "approval_current": state["approval_current"],
+        "blockers": state["blockers"],
+        "counts": dataset["counts"],
+        "complete_count": dataset["complete_count"],
+        "students": [
+            {
+                "submission_id": s["submission_id"],
+                "student_name": s["student_name"],
+                "total": s["total"],
+            }
+            for s in dataset["students"]
+            if s["state"] == "complete"
+        ],
+    }
 
 
 # --- viewer state / rotation (P07-01) --------------------------------------

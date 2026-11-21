@@ -4805,6 +4805,224 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/approval/": {
+            "get": {
+                "operationId": "courses_assignments_grading_review_approval_retrieve",
+                "description": "GET review-approval state and identity blockers (members read).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewApprovalState"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/approve/": {
+            "post": {
+                "operationId": "courses_assignments_grading_review_approve_create",
+                "description": "POST instructor review approval bound to the current revision.\n\nReturns 409 with the blocker list while unresolved exam packets\nremain; any later grading-relevant mutation makes the approval\nstale without deleting the audit record.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewApproval"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/export/": {
             "get": {
                 "operationId": "courses_assignments_grading_review_export_retrieve",
@@ -4842,6 +5060,100 @@
                                 "schema": {
                                     "type": "string",
                                     "format": "binary"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/export-preview/": {
+            "get": {
+                "operationId": "courses_assignments_grading_review_export_preview_retrieve",
+                "description": "GET the bound export preview (members read).\n\nCarries the current ``grading_revision``, approval state, LMS\ndestination, per-student totals for fully graded eligible\nsubmissions, and assignment-wide blockers so the later export can\nverify the reviewed revision before any remote write.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportPreview"
                                 }
                             }
                         },
@@ -10089,6 +10401,128 @@
                     "total"
                 ]
             },
+            "ExportDestination": {
+                "type": "object",
+                "properties": {
+                    "provider": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "base_url": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "external_assignment_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "base_url",
+                    "external_assignment_id",
+                    "name",
+                    "provider"
+                ]
+            },
+            "ExportPreview": {
+                "type": "object",
+                "description": "Bound export preview: destination, snapshot, approval, blockers.",
+                "properties": {
+                    "assignment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "grading_revision": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "destination": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ExportDestination"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "approval": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewApproval"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "approval_current": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "blockers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReviewBlocker"
+                        },
+                        "readOnly": true
+                    },
+                    "counts": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewCounts"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "complete_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "students": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExportPreviewStudent"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "approval",
+                    "approval_current",
+                    "assignment_id",
+                    "blockers",
+                    "complete_count",
+                    "counts",
+                    "destination",
+                    "grading_revision",
+                    "students"
+                ]
+            },
+            "ExportPreviewStudent": {
+                "type": "object",
+                "properties": {
+                    "submission_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "total": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "student_name",
+                    "submission_id",
+                    "total"
+                ]
+            },
             "FileRotation": {
                 "type": "object",
                 "description": "Reject unknown keys instead of silently dropping them (PLAN.md §3).",
@@ -11790,6 +12224,111 @@
                     "created_at",
                     "id",
                     "revision"
+                ]
+            },
+            "ReviewApproval": {
+                "type": "object",
+                "description": "Persisted instructor approval bound to a grading revision.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "approved_by_email": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "grading_revision": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "snapshot": {
+                        "type": "object",
+                        "additionalProperties": {},
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "approved_by_email",
+                    "created_at",
+                    "grading_revision",
+                    "id",
+                    "snapshot"
+                ]
+            },
+            "ReviewApprovalState": {
+                "type": "object",
+                "description": "Current revision, latest approval, its currency, and blockers.",
+                "properties": {
+                    "grading_revision": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "approval": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ReviewApproval"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "approval_current": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "blockers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReviewBlocker"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "approval",
+                    "approval_current",
+                    "blockers",
+                    "grading_revision"
+                ]
+            },
+            "ReviewBlocker": {
+                "type": "object",
+                "description": "One unresolved exam-match blocker (P09-02).",
+                "properties": {
+                    "packet_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "batch_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "packet_index": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "code": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "match_status": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "batch_id",
+                    "code",
+                    "match_status",
+                    "packet_id",
+                    "packet_index"
                 ]
             },
             "ReviewCounts": {
