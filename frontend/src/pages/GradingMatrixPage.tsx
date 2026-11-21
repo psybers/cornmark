@@ -394,18 +394,30 @@ function MatrixRowView({
       </td>
       {questions.map((q) => {
         const cell = row.cells[String(q.id)];
-        const gradeable =
-          row.gradable && row.version_id !== null && cell !== undefined;
+        // Preserved history (e.g. excluded rows) renders read-only;
+        // only gradable rows link into the workspace.
+        const hasHistory = cell !== undefined;
+        const linked = hasHistory && row.gradable && row.version_id !== null;
         return (
           <td key={q.id} className="px-3 py-2">
-            {gradeable ? (
-              <Link
-                to={gradingHref(courseId, aid, row, q.id)}
-                className="inline-block rounded px-2 py-0.5 text-xs font-medium hover:underline"
-                data-cell-status={cell}
-              >
-                {CELL_LABELS[cell ?? "ungraded"] ?? cell}
-              </Link>
+            {hasHistory ? (
+              linked ? (
+                <Link
+                  to={gradingHref(courseId, aid, row, q.id)}
+                  className="inline-block rounded px-2 py-0.5 text-xs font-medium text-sky-800 hover:underline"
+                  data-cell-status={cell}
+                >
+                  {CELL_LABELS[cell ?? "ungraded"] ?? cell}
+                </Link>
+              ) : (
+                <span
+                  className="inline-block rounded px-2 py-0.5 text-xs font-medium text-slate-600"
+                  data-cell-status={cell}
+                  title="Historical result — this submission is not gradable"
+                >
+                  {CELL_LABELS[cell ?? "ungraded"] ?? cell}
+                </span>
+              )
             ) : (
               <span className="text-xs text-slate-300" aria-label="Not applicable">
                 —
