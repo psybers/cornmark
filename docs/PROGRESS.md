@@ -844,6 +844,16 @@ Phase 8 implementation tasks all merged: P08-01 matrix/advisory navigation (#46,
 - Unrun checks: full backend suite beyond grading+exams not rerun (change is additive + one exams-service bump covered by the exams suite); screen-reader pass — no AT tooling; live browser pass of the approval UI deferred.
 - Next task: #52 / remaining P09 items per PLAN.md §6.
 
+### P09-03 — export reconciliation + in-flight race policy (#52)
+
+- Decision task (no application code): resolved the two ARCHITECTURE.md open-decision rows blocking P09-04/05 with user-approved choices.
+- [ADR 0035](../decisions/0035-export-reconciliation-and-repair.md) — export outcome reconciliation and wrong-student repair: per-student outcomes (`pending`/`sent`/`accepted`/`failed`/`uncertain`/`not_sent`/`stale_target`); timeouts/ambiguous acceptance → `uncertain`, never auto-retried, reconciled by provider read-back before classification; **user decision:** Gradely-approved totals are authoritative — remote concurrent edits are overwritten by the next export with no drift detection; **user decision:** wrong-student repair uses corrective re-export through the normal approval path (no automatic rollback, no separate repair API); stale remote targets that are no longer eligible become `stale_target` items requiring an explicit per-item instructor retract/leave decision — retract removes the posted grade via a provider clear capability (never writes 0, preserving the no-zeroing-missing-work rule), unresolved items block completion.
+- [ADR 0036](../decisions/0036-export-in-flight-race-policy.md) — in-flight race policy: sequential per-item remote writes; before each write the worker re-verifies authorization, bound revision/approval/destination, empty blockers, and item-total match from fresh DB state; any invalidation stops the export with remaining items `not_sent`; a single in-flight write cannot be recalled and is repaired by the next approved export.
+- Docs updated: `docs/decisions/README.md` index + pending-decisions note; `ARCHITECTURE.md` open-decision table rows marked Resolved with ADR links.
+- Verification: documentation-only change — no code/tests affected; ADR cross-references and index entries checked. Implementation and its tests land in #53–#55 per PLAN.md.
+- Unrun checks: n/a (no executable changes).
+- Next task: #53 / P09-04 export execution per PLAN.md §6.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).
