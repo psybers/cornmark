@@ -678,6 +678,14 @@ Integration/verification pass over the merged Phase 6 tree (P06-01 #36, P06-02 #
 - Review fixes folded in: anchor restore waits for a fresh render of the current file/page/zoom/rotation (keyed page-size state, asserted via pan transform); rotation-load failures surface an error and disable Rotate until the preference loads.
 - Deferred (later P07 tasks): grading-result controls/autosave, mark-graded/reopen, submission-to-submission navigation, full keyboard shortcut map.
 
+### P07-02 — rubric grading controls and comment reuse (#42)
+
+- Backend (`apps/grading`): `SavedComment` model (course+question+author+text unique; usage_count/last_used_at) + migration `0003`. Every successful result save with a non-empty comment upserts the suggestion inside the same transaction. New member-scoped endpoints: `GET .../grading/versions/{id}/results/?question_id=` (current result doc or 404 — the missing read path the UI needs for CAS) and `GET .../grading/questions/{id}/comments/` (recent course-authorized suggestions, author email + usage metadata).
+- Frontend: `GradingControls` component wired into the `GradingPage` right pane — grouped rubric item checkboxes, manual-score input only in manual mode, adjustment, comment textarea with click-to-fill recent suggestions, authoritative score/max display (debounced `score-preview` while dirty, saved result otherwise), explicit Save via create(PATCH) CAS, 409 conflicts and failures keep local inputs with a visible error.
+- Tests: `apps/grading/tests/test_result_lookup_comments.py` (3 API/service tests: result lookup 404/200/400, comment record+suggest+usage bump+per-author/course scoping+blank rejection, question scoping + non-member 404). `src/components/GradingControls.test.tsx` (6 tests: load/selection state, PATCH CAS body, POST create body, suggestion fill, conflict keeps inputs, manual-mode-only input).
+- Verification: `pytest apps/grading` 78 passed; full backend suite `pytest -q` **556 passed**; ruff/format/mypy clean; frontend tsc/lint/**64 vitest**/build clean; OpenAPI + `schema.d.ts` regenerated.
+- Deferred (later P07 tasks): debounced autosave states, Mark graded/Reopen, submission navigation, keyboard map.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).

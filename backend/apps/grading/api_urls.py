@@ -8,7 +8,9 @@ from apps.grading.api import (
     GradingProgressView,
     GradingResultCreateView,
     GradingResultDetailView,
+    GradingVersionResultView,
     GradingVersionWorkspaceView,
+    QuestionCommentsView,
     ScorePreviewView,
     SubmissionExclusionView,
     ViewerStateView,
@@ -29,6 +31,16 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/results/<int:result_id>/",
         GradingResultDetailView.as_view(),
         name="grading-result-detail",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/versions/<int:version_id>/results/",
+        GradingVersionResultView.as_view(),
+        name="grading-version-result",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/questions/<int:question_id>/comments/",
+        QuestionCommentsView.as_view(),
+        name="grading-question-comments",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/progress/",

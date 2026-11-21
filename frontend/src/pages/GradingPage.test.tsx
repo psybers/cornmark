@@ -143,6 +143,42 @@ function stubApi(
     if (url === `${base}/outline/`) {
       return Promise.resolve(jsonResponse(OUTLINE));
     }
+    if (url.startsWith(`${base}/outline/questions/`) && url.endsWith("/rubric/")) {
+      return Promise.resolve(
+        jsonResponse({
+          scoring_mode: "additive",
+          manual_base: null,
+          allow_negative: false,
+          allow_over_max: false,
+          ready: true,
+          entries: [
+            {
+              id: 501,
+              parent_id: null,
+              kind: "item",
+              title: "Correct answer",
+              description: "",
+              points: "5.00",
+              position: 0,
+              depth: 0,
+            },
+          ],
+        }),
+      );
+    }
+    if (url.startsWith(`${base}/grading/versions/11/results/`)) {
+      return Promise.resolve(
+        jsonResponse({ detail: "none", code: "not_found", request_id: "t" }, 404),
+      );
+    }
+    if (url.startsWith(`${base}/grading/questions/`) && url.endsWith("/comments/")) {
+      return Promise.resolve(jsonResponse([]));
+    }
+    if (url === `${base}/grading/score-preview/`) {
+      return Promise.resolve(
+        jsonResponse({ score: "0.00", max_points: "10.00", scoring_mode: "additive" }),
+      );
+    }
     return Promise.resolve(
       jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
     );
