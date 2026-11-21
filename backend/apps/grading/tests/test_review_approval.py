@@ -387,6 +387,45 @@ def test_unfinished_batch_blocks_approval_before_packets_exist(
     assert client.post(_approve_url(course, uploaded_assignment)).status_code == 201
 
 
+@pytest.mark.django_db
+def test_failed_batch_without_packets_blocks_approval(
+    client: Client,
+    course: Course,
+    uploaded_assignment: Assignment,
+    instructor: User,
+    members: None,
+) -> None:
+    """A failed split with no packet rows leaves scans unresolved."""
+    template = ExamTemplate.objects.create(assignment=uploaded_assignment)
+    batch = ScanBatch.objects.create(
+        template=template,
+        object_key="b/failed.pdf",
+        sha256="e" * 64,
+        page_count=2,
+        packet_size=2,
+        status=BatchStatus.FAILED,
+        error="render failed",
+    )
+
+    client.force_login(instructor)
+    resp = client.post(_approve_url(course, uploaded_assignment))
+    assert resp.status_code == 409
+    assert resp.json()["blockers"] == [
+        {
+            "packet_id": None,
+            "batch_id": batch.pk,
+            "packet_index": None,
+            "code": "batch_failed",
+            "match_status": "failed",
+        }
+    ]
+
+    # A successful retry clears the blocker.
+    batch.status = BatchStatus.READY
+    batch.save(update_fields=["status"])
+    assert client.post(_approve_url(course, uploaded_assignment)).status_code == 201
+
+
 # --- export preview -------------------------------------------------------------
 
 
