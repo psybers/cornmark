@@ -21,6 +21,7 @@ import {
 
 import {
   ApiError,
+  getGradingProgress,
   getGradingQueue,
   getGradingWorkspace,
   getFileRotation,
@@ -28,6 +29,7 @@ import {
   getViewerState,
   saveFileRotation,
   saveViewerState,
+  type GradingProgress,
   type GradingQueue,
   type GradingWorkspace,
   type ViewerStateResponse,
@@ -101,6 +103,12 @@ export function GradingPage() {
   const [navError, setNavError] = useState<string | null>(null);
   const navigate = useNavigate();
   const [queue, setQueue] = useState<GradingQueue | null>(null);
+  // Assignment-wide progress (P08-03): refreshed on save, window focus,
+  // and a periodic poll — no WebSockets or claiming.
+  const [progress, setProgress] = useState<GradingProgress | null>(null);
+  // Set when the latest progress fetch failed; the last good snapshot
+  // stays visible but is flagged stale with a retry affordance.
+  const [progressError, setProgressError] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpDialogRef = useRef<HTMLDivElement>(null);
   const helpOpenerRef = useRef<HTMLElement | null>(null);
@@ -166,6 +174,30 @@ export function GradingPage() {
     };
      
   }, [courseId, aid, vid]);
+
+  // Progress refresh (P08-03): fetch once, then on window focus and a
+  // 30s poll. Failures keep the last good snapshot — progress is
+  // advisory and must never break grading.
+  const refreshProgress = useCallback(() => {
+    if (!courseId || !aid) return;
+    getGradingProgress(courseId, aid)
+      .then((p) => {
+        setProgress(p);
+        setProgressError(false);
+      })
+      .catch(() => setProgressError(true));
+  }, [courseId, aid]);
+
+  useEffect(() => {
+    refreshProgress();
+    const onFocus = () => refreshProgress();
+    window.addEventListener("focus", onFocus);
+    const timer = window.setInterval(refreshProgress, 30_000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(timer);
+    };
+  }, [refreshProgress]);
 
   // When question changes: restore that question's saved view.
   useEffect(() => {
@@ -506,6 +538,31 @@ export function GradingPage() {
           attempt {workspace.version.attempt}
           {workspace.version.superseded ? " (superseded)" : ""}
         </span>
+        {progress && (
+          <span
+            className="text-xs text-slate-500"
+            title={`Refreshed ${new Date(progress.refreshed_at).toLocaleString()}`}
+          >
+            Progress: {progress.percent_graded ?? "—"}% graded (
+            {progress.graded_count}/{progress.total_cells}) · updated{" "}
+            {new Date(progress.refreshed_at).toLocaleTimeString()}
+            {progressError ? " · may be stale" : ""}
+          </span>
+        )}
+        {progressError && (
+          <span className="flex items-center gap-1 text-xs text-amber-700">
+            {progress
+              ? "Progress could not be refreshed."
+              : "Progress unavailable."}
+            <button
+              type="button"
+              onClick={refreshProgress}
+              className="rounded border border-amber-300 px-1.5 py-0.5 font-medium text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              Retry
+            </button>
+          </span>
+        )}
         {queueVersions.length > 0 && queueIndex >= 0 && (
           <nav aria-label="Submission navigation" className="flex items-center gap-1">
             <button
@@ -730,7 +787,8 @@ export function GradingPage() {
                 onDirtyChange={setControlsDirty}
                 registerFlush={registerFlush}
                 suppressShortcuts={blocker.state === "blocked" || helpOpen}
-                onSaved={(r) =>
+                onSaved={(r) => {
+                  refreshProgress();
                   setWorkspace((ws) =>
                     ws === null
                       ? ws
@@ -749,8 +807,8 @@ export function GradingPage() {
                                 { question_id: r.question_id, status: r.status },
                               ],
                         },
-                  )
-                }
+                  );
+                }}
               />
             ) : (
               <p className="p-3 text-sm text-slate-600">

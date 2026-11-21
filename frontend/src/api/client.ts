@@ -947,6 +947,18 @@ export function updateGradingResult(
 
 export type GradingResultConflict =
   paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/results/{result_id}/"]["patch"]["responses"][409]["content"]["application/json"];
+export type ResultHistoryEntry =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/results/{result_id}/history/"]["get"]["responses"][200]["content"]["application/json"][number];
+
+export function getResultHistory(
+  courseId: string,
+  assignmentId: number,
+  resultId: number,
+): Promise<ResultHistoryEntry[]> {
+  return apiFetch<ResultHistoryEntry[]>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/results/${resultId}/history/`,
+  );
+}
 
 // --- Grading eligibility, acknowledgment, exclusion, progress (P06-03) -----
 
