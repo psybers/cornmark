@@ -444,6 +444,27 @@ export function GradingPage() {
                 }
                 onDirtyChange={setControlsDirty}
                 registerFlush={registerFlush}
+                onSaved={(r) =>
+                  setWorkspace((ws) =>
+                    ws === null
+                      ? ws
+                      : {
+                          ...ws,
+                          results: ws.results.some(
+                            (x) => x.question_id === r.question_id,
+                          )
+                            ? ws.results.map((x) =>
+                                x.question_id === r.question_id
+                                  ? { ...x, status: r.status }
+                                  : x,
+                              )
+                            : [
+                                ...ws.results,
+                                { question_id: r.question_id, status: r.status },
+                              ],
+                        },
+                  )
+                }
               />
             ) : (
               <p className="p-3 text-sm text-slate-600">

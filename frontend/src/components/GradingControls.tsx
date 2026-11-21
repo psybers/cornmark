@@ -58,6 +58,9 @@ interface GradingControlsProps {
   /** Registers an imperative flush: saves pending edits, resolves true on
    * success or when there is nothing to save, false on save failure. */
   registerFlush?: (fn: (() => Promise<boolean>) | null) => void;
+  /** Called after each server-acknowledged save so the parent can refresh
+   * derived state (e.g. the per-leaf status strip). */
+  onSaved?: (result: VersionResult) => void;
 }
 
 export function GradingControls({
@@ -68,6 +71,7 @@ export function GradingControls({
   maxPoints,
   onDirtyChange,
   registerFlush,
+  onSaved,
 }: GradingControlsProps) {
   const [rubric, setRubric] = useState<Rubric | null>(null);
   const [result, setResult] = useState<VersionResult | null>(null);
@@ -261,6 +265,7 @@ export function GradingControls({
         if (!mountedRef.current) return true;
         setResult(saved as unknown as VersionResult);
         statusOverrideRef.current = undefined;
+        onSaved?.(saved as unknown as VersionResult);
         const l = latestRef.current;
         const unchanged =
           l.manualScore === sentInputs.manualScore &&
@@ -313,6 +318,7 @@ export function GradingControls({
       comment,
       isManual,
       setDirty,
+      onSaved,
     ],
   );
 

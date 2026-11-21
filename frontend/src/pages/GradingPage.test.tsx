@@ -112,7 +112,13 @@ interface RecordedCall {
 }
 
 function stubApi(
-  opts: { savedView?: unknown; rotation?: number; rotationFails?: boolean } = {},
+  opts: {
+    savedView?: unknown;
+    rotation?: number;
+    rotationFails?: boolean;
+    result?: unknown;
+    results?: { question_id: number; status: string | null }[];
+  } = {},
 ) {
   const calls: RecordedCall[] = [];
   const base = "/api/v1/courses/c1/assignments/7";
@@ -131,7 +137,9 @@ function stubApi(
       return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
     }
     if (url === `${base}/grading/versions/11/workspace/`) {
-      return Promise.resolve(jsonResponse(WORKSPACE));
+      return Promise.resolve(
+        jsonResponse({ ...WORKSPACE, results: opts.results ?? WORKSPACE.results }),
+      );
     }
     if (url.startsWith(`${base}/grading/versions/11/view/`)) {
       calls.push({ method, url, body });
@@ -189,7 +197,7 @@ function stubApi(
       );
     }
     if (url.startsWith(`${base}/grading/versions/11/results/`)) {
-      return Promise.resolve(jsonResponse(RESULT));
+      return Promise.resolve(jsonResponse(opts.result ?? RESULT));
     }
     if (url === `${base}/grading/results/` && method === "POST") {
       calls.push({ method, url, body });
@@ -198,7 +206,13 @@ function stubApi(
     if (url.startsWith(`${base}/grading/results/`)) {
       if (method === "PATCH") {
         calls.push({ method, url, body });
-        return Promise.resolve(jsonResponse({ ...RESULT, revision: 4 }));
+        return Promise.resolve(
+          jsonResponse({
+            ...RESULT,
+            status: typeof body?.status === "string" ? body.status : RESULT.status,
+            revision: 4,
+          }),
+        );
       }
       return Promise.resolve(jsonResponse(RESULT));
     }
@@ -432,5 +446,36 @@ describe("GradingPage", () => {
     await user.click(await screen.findByRole("button", { name: "Stay" }));
     expect(screen.getByLabelText("Question")).toHaveValue("2");
     expect(screen.getByLabelText("Comment")).toHaveValue("note");
+  });
+
+  it("refreshes the status strip after Mark graded", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const group = screen.getByRole("group", { name: /per-question grading status/i });
+    expect(group).toHaveTextContent("Question 1: Draft");
+
+    await user.click(await screen.findByRole("button", { name: "Mark graded" }));
+    await waitFor(() => expect(group).toHaveTextContent("Question 1: Graded"));
+  });
+
+  it("refreshes the status strip after Reopen", async () => {
+    stubApi({
+      result: { ...RESULT, status: "graded" },
+      results: [
+        { question_id: 2, status: "graded" },
+        { question_id: 3, status: "graded" },
+      ],
+    });
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const group = screen.getByRole("group", { name: /per-question grading status/i });
+    expect(group).toHaveTextContent("Question 1: Graded");
+
+    await user.click(await screen.findByRole("button", { name: "Reopen" }));
+    await waitFor(() => expect(group).toHaveTextContent("Question 1: Draft"));
+    expect(group).not.toHaveTextContent("Question 1: Graded");
   });
 });
