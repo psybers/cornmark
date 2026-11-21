@@ -52,8 +52,10 @@ class ScoreComputation:
     selected_item_ids: tuple[int, ...]
 
 
-def _decimal_input(value: Any, field_name: str) -> Decimal:
-    """Validate a grader numeric input: decimal, finite, ≤2dp, in range."""
+def _decimal_input(
+    value: Any, field_name: str, *, quantum: Decimal = POINT_QUANTUM
+) -> Decimal:
+    """Validate a numeric input: decimal, finite, bounded decimal places."""
     if isinstance(value, (bool, float)):
         raise exceptions.ValidationError(
             {field_name: "Score inputs must be decimal strings or integers."}
@@ -73,9 +75,12 @@ def _decimal_input(value: Any, field_name: str) -> Decimal:
         raise exceptions.ValidationError({field_name: "Must be a finite decimal number."})
     if abs(dec) > MAX_POINTS:
         raise exceptions.ValidationError({field_name: "Value exceeds the supported maximum."})
-    if dec != dec.quantize(POINT_QUANTUM):
-        raise exceptions.ValidationError({field_name: "Value allows at most two decimal places."})
-    return dec.quantize(POINT_QUANTUM)
+    if dec != dec.quantize(quantum):
+        places = -quantum.as_tuple().exponent
+        raise exceptions.ValidationError(
+            {field_name: f"Value allows at most {places} decimal places."}
+        )
+    return dec.quantize(quantum)
 
 
 def _round_score(value: Decimal) -> Decimal:
@@ -878,8 +883,12 @@ def save_viewer_state(
     if submission_file.page_count is not None and page > submission_file.page_count:
         raise exceptions.ValidationError({"page": "Page is beyond the end of this file."})
 
+    # Anchors are normalized page coordinates stored at 4dp — the shared
+    # 2dp score-input rule does not apply to them.
+    anchor_quantum = Decimal("0.0001")
+
     def _unit(value: Any, field: str) -> Decimal:
-        d = _decimal_input(value, field)
+        d = _decimal_input(value, field, quantum=anchor_quantum)
         if d < ZERO or d > Decimal("1"):
             raise exceptions.ValidationError({field: "Must be between 0 and 1."})
         return d
