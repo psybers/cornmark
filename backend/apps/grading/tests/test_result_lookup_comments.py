@@ -104,9 +104,12 @@ def test_version_result_lookup(
     _publish(assignment, instructor, leaf)
     url = RESULT_URL.format(course=course.pk, assignment=assignment.pk, version=version.pk)
     client.force_login(instructor)
-    # No result yet -> 404.
+    # No result yet -> 404 with the standard error envelope.
     resp = client.get(f"{url}?question_id={leaf.pk}")
     assert resp.status_code == 404
+    body = resp.json()
+    assert body["code"] == "not_found"
+    assert "detail" in body and "request_id" in body
     services.create_result(version=version, question=leaf, actor=instructor, comment="ok")
     resp = client.get(f"{url}?question_id={leaf.pk}")
     assert resp.status_code == 200
