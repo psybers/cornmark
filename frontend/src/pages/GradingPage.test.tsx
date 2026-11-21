@@ -151,6 +151,7 @@ function stubApi(
     result?: unknown;
     results?: { question_id: number; status: string | null }[];
     progress?: unknown;
+    progressFails?: boolean;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -208,6 +209,11 @@ function stubApi(
     }
     if (url === `${base}/grading/progress/`) {
       calls.push({ method, url, body });
+      if (opts.progressFails) {
+        return Promise.resolve(
+          jsonResponse({ detail: "boom", code: "server_error", request_id: "t" }, 500),
+        );
+      }
       return Promise.resolve(jsonResponse(opts.progress ?? PROGRESS));
     }
     if (url === `${base}/grading/results/77/history/`) {
@@ -662,5 +668,41 @@ describe("GradingPage", () => {
         calls.filter((c) => c.url.endsWith("/grading/progress/")).length,
       ).toBeGreaterThan(before),
     );
+  });
+
+  it("surfaces a failed progress refresh with a stale cue and retry", async () => {
+    const user = userEvent.setup();
+    stubApi({ progressFails: true });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    // Grading stays usable; progress reports unavailable + retry.
+    expect(
+      await screen.findByText("Progress unavailable."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+
+    // A successful retry clears the error and shows the strip.
+    stubApi();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByText(/Progress: 25\.00% graded \(1\/4\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Progress unavailable.")).not.toBeInTheDocument();
+  });
+
+  it("flags a previously loaded progress snapshot as stale on refresh failure", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await screen.findByText(/Progress: 25\.00% graded \(1\/4\)/);
+
+    // Next refresh fails: last good values stay, marked stale.
+    stubApi({ progressFails: true });
+    window.dispatchEvent(new Event("focus"));
+    expect(
+      await screen.findByText("Progress could not be refreshed."),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/may be stale/)).toBeInTheDocument();
+    expect(screen.getByText(/Progress: 25\.00% graded/)).toBeInTheDocument();
   });
 });

@@ -106,6 +106,9 @@ export function GradingPage() {
   // Assignment-wide progress (P08-03): refreshed on save, window focus,
   // and a periodic poll — no WebSockets or claiming.
   const [progress, setProgress] = useState<GradingProgress | null>(null);
+  // Set when the latest progress fetch failed; the last good snapshot
+  // stays visible but is flagged stale with a retry affordance.
+  const [progressError, setProgressError] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpDialogRef = useRef<HTMLDivElement>(null);
   const helpOpenerRef = useRef<HTMLElement | null>(null);
@@ -178,8 +181,11 @@ export function GradingPage() {
   const refreshProgress = useCallback(() => {
     if (!courseId || !aid) return;
     getGradingProgress(courseId, aid)
-      .then(setProgress)
-      .catch(() => {});
+      .then((p) => {
+        setProgress(p);
+        setProgressError(false);
+      })
+      .catch(() => setProgressError(true));
   }, [courseId, aid]);
 
   useEffect(() => {
@@ -540,6 +546,21 @@ export function GradingPage() {
             Progress: {progress.percent_graded ?? "—"}% graded (
             {progress.graded_count}/{progress.total_cells}) · updated{" "}
             {new Date(progress.refreshed_at).toLocaleTimeString()}
+            {progressError ? " · may be stale" : ""}
+          </span>
+        )}
+        {progressError && (
+          <span className="flex items-center gap-1 text-xs text-amber-700">
+            {progress
+              ? "Progress could not be refreshed."
+              : "Progress unavailable."}
+            <button
+              type="button"
+              onClick={refreshProgress}
+              className="rounded border border-amber-300 px-1.5 py-0.5 font-medium text-amber-800 hover:bg-amber-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              Retry
+            </button>
           </span>
         )}
         {queueVersions.length > 0 && queueIndex >= 0 && (
