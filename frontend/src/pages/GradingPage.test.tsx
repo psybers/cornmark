@@ -569,6 +569,31 @@ describe("GradingPage", () => {
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
   });
 
+  it("traps focus in the help dialog and restores it to the opener", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const opener = screen.getByRole("button", { name: "Keyboard shortcuts" });
+    await user.click(opener);
+
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    const close = screen.getByRole("button", { name: "Close" });
+    await waitFor(() => expect(close).toHaveFocus());
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+
+    // Only Close is focusable — Tab and Shift+Tab must stay inside.
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    expect(close).toHaveFocus();
+
+    await user.click(close);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument(),
+    );
+    expect(opener).toHaveFocus();
+  });
+
   it("does not announce a submission change the blocker stopped", async () => {
     const user = userEvent.setup();
     renderApp();
