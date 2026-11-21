@@ -248,3 +248,31 @@ def test_viewer_endpoints_authz(
         },
     )
     assert resp.status_code == 200
+
+
+def test_workspace_reports_per_leaf_statuses(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    version: SubmissionVersion,
+    question: Question,
+    instructor: User,
+    members: None,
+) -> None:
+    from apps.grading import services as grading_services
+
+    outline_services.create_rubric_entry(
+        question=question, kind="item", title="Part", points=Decimal("2.00")
+    )
+    outline_services.publish_outline(assignment=assignment, actor=instructor)
+    client.force_login(instructor)
+    grading_services.create_result(
+        version=version,
+        question=question,
+        actor=instructor,
+        status="graded",
+    )
+    resp = client.get(WS_URL.format(course=course.pk, assignment=assignment.pk, version=version.pk))
+    assert resp.status_code == 200
+    results = {row["question_id"]: row["status"] for row in resp.json()["results"]}
+    assert results == {question.pk: "graded"}

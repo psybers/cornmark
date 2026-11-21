@@ -460,9 +460,17 @@ class WorkspaceVersionSerializer(serializers.Serializer[dict[str, Any]]):
     state = serializers.CharField(read_only=True)
 
 
+class WorkspaceResultSerializer(serializers.Serializer[dict[str, Any]]):
+    """Per-leaf result status for the workspace status strip (P07-03)."""
+
+    question_id = serializers.IntegerField(read_only=True)
+    status = serializers.CharField(read_only=True, allow_null=True)
+
+
 class GradingVersionWorkspaceSerializer(serializers.Serializer[dict[str, Any]]):
     version = WorkspaceVersionSerializer(read_only=True)
     files = WorkspaceFileSerializer(many=True, read_only=True)
+    results = WorkspaceResultSerializer(many=True, read_only=True)
 
 
 class ViewerStateSerializer(_StrictSerializer):

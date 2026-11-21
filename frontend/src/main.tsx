@@ -1,8 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter } from "react-router";
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  RouterProvider,
+} from "react-router";
 
-import App from "./App";
+import { appRoutes } from "./App";
 import "./index.css";
 
 const rootElement = document.getElementById("root");
@@ -10,10 +14,12 @@ if (!rootElement) {
   throw new Error("Missing #root element");
 }
 
+// Data router is required for navigation blocking (useBlocker) used by
+// the grading workspace autosave guard.
+const router = createBrowserRouter(createRoutesFromElements(appRoutes));
+
 createRoot(rootElement).render(
   <StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <RouterProvider router={router} />
   </StrictMode>,
 );
