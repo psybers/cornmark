@@ -711,6 +711,13 @@ describe("GradingControls", () => {
     expect(screen.getByRole("checkbox", { name: /Correct setup/ })).toBeChecked();
   });
 
+  it("ignores Shift-modified digit shortcuts", async () => {
+    renderControls();
+    await screen.findByText("Method");
+    fireEvent.keyDown(window, { key: "1", shiftKey: true });
+    expect(screen.getByRole("checkbox", { name: /Correct setup/ })).toBeChecked();
+  });
+
   it("suppresses item shortcuts when suppressShortcuts is set", async () => {
     renderControls({ suppressShortcuts: true });
     await screen.findByText("Method");
