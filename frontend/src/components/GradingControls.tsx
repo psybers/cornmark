@@ -69,6 +69,10 @@ export function GradingControls({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Monotonic request id: only the newest preview response may update the
+  // displayed score — a slow earlier response must not overwrite newer
+  // inputs' result.
+  const previewSeq = useRef(0);
 
   // Load rubric + existing result + suggestions for the selected question.
   useEffect(() => {
@@ -113,6 +117,7 @@ export function GradingControls({
     if (!rubric || saving) return;
     if (previewTimer.current) clearTimeout(previewTimer.current);
     previewTimer.current = setTimeout(() => {
+      const seq = ++previewSeq.current;
       const body: Record<string, unknown> = {
         question_id: questionId,
         selected_item_ids: [...selected],
@@ -120,8 +125,12 @@ export function GradingControls({
       if (isManual && manualScore.trim() !== "") body.manual_score = manualScore.trim();
       if (adjustment.trim() !== "") body.adjustment = adjustment.trim();
       previewScore(courseId, assignmentId, body as never)
-        .then(setPreview)
-        .catch(() => setPreview(null));
+        .then((p) => {
+          if (previewSeq.current === seq) setPreview(p);
+        })
+        .catch(() => {
+          if (previewSeq.current === seq) setPreview(null);
+        });
     }, 400);
     return () => {
       if (previewTimer.current) clearTimeout(previewTimer.current);

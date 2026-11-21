@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -242,6 +242,76 @@ describe("GradingControls", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/conflict/i);
     expect(commentBox).toHaveValue("edited note");
     expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+  });
+
+  it("ignores a stale preview response that resolves after a newer one", async () => {
+    // Deferred preview responses resolved out of order.
+    const pending: ((score: string) => void)[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url.endsWith("/rubric/")) return Promise.resolve(jsonResponse(RUBRIC));
+        if (url.includes("/grading/versions/11/results/")) {
+          return Promise.resolve(jsonResponse(RESULT));
+        }
+        if (url.endsWith("/comments/")) return Promise.resolve(jsonResponse([]));
+        if (url.endsWith("/grading/score-preview/") && method === "POST") {
+          return new Promise<Response>((resolve) => {
+            pending.push((score: string) =>
+              resolve(
+                jsonResponse({
+                  score,
+                  max_points: "5.00",
+                  scoring_mode: "additive",
+                }),
+              ),
+            );
+          });
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderControls();
+      await screen.findByText("Method");
+      // Initial preview request fires after the debounce.
+      await vi.advanceTimersByTimeAsync(500);
+      expect(pending.length).toBe(1);
+
+      // Change inputs twice; each schedules a newer preview request.
+      await user.click(screen.getByRole("checkbox", { name: /Final answer/ }));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(pending.length).toBe(2);
+      await user.click(screen.getByRole("checkbox", { name: /Correct setup/ }));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(pending.length).toBe(3);
+
+      // Newest resolves first with "9.00", then the stale middle one with "1.00".
+      await act(async () => {
+        pending[2]("9.00");
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText("9.00", { exact: false })).toBeInTheDocument();
+      await act(async () => {
+        pending[1]("1.00");
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      // Stale response must not overwrite the newer score.
+      expect(screen.getByText("9.00", { exact: false })).toBeInTheDocument();
+      expect(screen.queryByText("1.00", { exact: false })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the manual score input only in manual mode", async () => {
