@@ -42,8 +42,8 @@ cannot proceed without these policies.
 
 1. **Per-student outcomes.** The export job persists one outcome per
    student item: `pending`, `sent`, `accepted`, `failed`,
-   `uncertain`, `not_sent`. Only `failed` items are retryable, and
-   only after the failure is definite.
+   `uncertain`, `not_sent`, `stale_target`. Only `failed` items are
+   retryable, and only after the failure is definite.
 2. **Ambiguous acceptance.** A provider timeout, connection reset, or
    5xx after the request may have been sent marks the item
    `uncertain` — never auto-retried. Reconciliation reads the remote
@@ -61,6 +61,31 @@ cannot proceed without these policies.
    current revision and explicitly triggers export again; per-student
    outcomes record what was written. There is no automatic rollback
    of accepted remote writes and no separate repair API.
+   The stale-target case needs an explicit rule, because a
+   corrective re-export only writes *currently eligible* totals and
+   PLAN.md prohibits silently zeroing missing work:
+   - Export outcomes must persist the Canvas target identity
+     (user + grade item) alongside each `accepted` write, so a
+     later export can detect that a previously written target is no
+     longer bound to an eligible submission.
+   - A previously `accepted` target that is **still eligible** is
+     repaired automatically: the corrective export writes that
+     student's current approved total over the stale value
+     (Gradely-wins, decision 3).
+   - A previously `accepted` target that is **no longer eligible**
+     (identity reassigned away, submission excluded, roster removal)
+     is never silently zeroed. The export marks the item
+     `stale_target` in its outcomes and surfaces it to the
+     instructor, who must explicitly choose per item: **retract**
+     (an audited repair write of score 0 through the same
+     passback path) or **leave** (keep the remote value; instructor
+     fixes Canvas manually). Unresolved `stale_target` items block
+     the export from reporting complete, exactly like `uncertain`
+     items.
+   - Retract writes are ordinary audited per-student outcomes —
+     they appear in export history like any other write and require
+     the same instructor authorization; they are never implied by
+     approval alone.
 
 ## Rationale
 
@@ -78,8 +103,9 @@ UX for an edge case the plan does not require.
 - The fake LMS adapter must support score read-back for
   reconciliation tests; live Canvas read-back semantics remain a
   release-verification item (PLAN.md Phase 9 gate).
-- `uncertain` items block export completion until reconciled —
-  instructors get an explicit stuck state rather than silent risk.
+- `uncertain` and unresolved `stale_target` items block export
+  completion until reconciled/decided — instructors get an explicit
+  stuck state rather than silent risk or silent zeroing.
 - Remote manual edits are overwritten on the next export; this is a
   documented limitation, not a bug.
 - Accepted remote writes are never rolled back automatically;
