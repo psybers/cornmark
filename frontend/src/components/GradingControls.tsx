@@ -90,6 +90,11 @@ export function GradingControls({
   const [preview, setPreview] = useState<ScorePreview | null>(null);
   const [saveState, setSaveState] = useState<SaveState>("clean");
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  // On a 409 the current authorized server result is fetched so the
+  // grader can compare their preserved edits against it and choose an
+  // explicit reload or reapply — never a silent overwrite (P08-02).
+  const [serverResult, setServerResult] = useState<VersionResult | null>(null);
+  const [serverResultError, setServerResultError] = useState(false);
 
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Monotonic request id: only the newest preview response may update the
@@ -108,8 +113,12 @@ export function GradingControls({
   // Latest form values, refreshed every render — used to detect edits
   // made while a save request was in flight.
   const latestRef = useRef({ selected, manualScore, adjustment, comment });
+  // Mirror of `result` readable inside async callbacks — reapply swaps
+  // the CAS baseline to the freshly fetched server revision.
+  const resultRef = useRef<VersionResult | null>(null);
   useEffect(() => {
     latestRef.current = { selected, manualScore, adjustment, comment };
+    resultRef.current = result;
   });
 
   const setDirty = useCallback(
@@ -140,6 +149,8 @@ export function GradingControls({
       setSaveState("clean");
       dirtyRef.current = false;
       statusOverrideRef.current = undefined;
+      setServerResult(null);
+      setServerResultError(false);
       onDirtyChange?.(false);
     });
     Promise.all([
@@ -265,6 +276,26 @@ export function GradingControls({
     return () => window.removeEventListener("keydown", onKey);
   }, [suppressShortcuts, itemShortcuts, rubric, selected, toggleItem]);
 
+  /** Fetch the current authorized server result for conflict comparison. */
+  const loadServerResult = useCallback(() => {
+    setServerResultError(false);
+    getVersionResult(courseId, assignmentId, versionId, questionId)
+      .then((latest) => {
+        if (mountedRef.current) setServerResult(latest);
+      })
+      .catch((e) => {
+        if (!mountedRef.current) return;
+        if (e instanceof ApiError && e.status === 404) {
+          // The conflicting write was a create that has since been
+          // removed, or the result is otherwise absent — nothing to
+          // compare against; the grader can reload the question.
+          setServerResult(null);
+        } else {
+          setServerResultError(true);
+        }
+      });
+  }, [courseId, assignmentId, versionId, questionId]);
+
   /**
    * Perform one save request with the current inputs and any pending
    * status override. Resolves true only after server acknowledgment.
@@ -298,10 +329,11 @@ export function GradingControls({
         comment,
       };
       try {
-        const saved: GradingResult = result
-          ? await updateGradingResult(courseId, assignmentId, result.id, {
+        const base = resultRef.current;
+        const saved: GradingResult = base
+          ? await updateGradingResult(courseId, assignmentId, base.id, {
               ...body,
-              expected_revision: result.revision,
+              expected_revision: base.revision,
             })
           : await createGradingResult(courseId, assignmentId, {
               ...body,
@@ -337,8 +369,9 @@ export function GradingControls({
         if (e instanceof ApiError && e.status === 409) {
           setSaveState("conflict");
           setSaveMessage(
-            `Save conflict: ${errorMessage(e, "the result changed elsewhere")}. Your inputs are kept; reload to compare.`,
+            `Save conflict: ${errorMessage(e, "the result changed elsewhere")}. Your inputs are kept — compare below, then reload or reapply.`,
           );
+          loadServerResult();
         } else if (e instanceof ApiError && e.status === 401) {
           setSaveState("failed");
           setSaveMessage(
@@ -358,7 +391,6 @@ export function GradingControls({
       assignmentId,
       versionId,
       questionId,
-      result,
       selected,
       manualScore,
       adjustment,
@@ -366,6 +398,7 @@ export function GradingControls({
       isManual,
       setDirty,
       onSaved,
+      loadServerResult,
     ],
   );
 
@@ -390,6 +423,52 @@ export function GradingControls({
     },
     [doSave],
   );
+
+  /**
+   * Adopt the fetched server result as both baseline and form values —
+   * the explicit "reload" path. Local edits are discarded only by this
+   * deliberate choice.
+   */
+  const adoptServerResult = useCallback(() => {
+    const latest = serverResult;
+    if (!latest) return;
+    setSelected(new Set(latest.selected_item_ids));
+    setManualScore(latest.manual_score ?? "");
+    setAdjustment(latest.adjustment ?? "0.00");
+    setComment(latest.comment ?? "");
+    resultRef.current = latest;
+    setResult(latest);
+    statusOverrideRef.current = undefined;
+    setServerResult(null);
+    setServerResultError(false);
+    setSaveMessage(null);
+    setDirty(false);
+  }, [serverResult, setDirty]);
+
+  /**
+   * Reapply the preserved local edits against the fetched server
+   * revision — the explicit "reapply" path. The pending status
+   * override (if any) is retried with them.
+   */
+  const reapplyEdits = useCallback(async () => {
+    const latest = serverResult;
+    if (!latest) return;
+    resultRef.current = latest;
+    setResult(latest);
+    setServerResult(null);
+    setServerResultError(false);
+    setSaveMessage(null);
+    await save();
+  }, [serverResult, save]);
+
+  /** Dismiss the comparison and keep editing; autosave will retry and
+   * surface a fresh conflict if the server result still differs. */
+  const keepEditing = useCallback(() => {
+    setServerResult(null);
+    setServerResultError(false);
+    setSaveMessage(null);
+    setSaveState("dirty");
+  }, []);
 
   // Keep the imperative ref current for flush/autosave callers. Flush
   // awaits any in-flight save and keeps saving while edits remain dirty
@@ -422,6 +501,59 @@ export function GradingControls({
   const scoreDisplay = preview?.score ?? result?.score ?? null;
   const maxDisplay = preview?.max_points ?? result?.max_points ?? maxPoints;
   const isGraded = result?.status === "graded";
+
+  // Conflict comparison rows (P08-02): local preserved edits vs the
+  // fetched current server result. ``differs`` flags rows for emphasis.
+  const itemTitle = (id: number) =>
+    rubric?.entries.find((e) => e.id === id)?.title ?? `Item ${id}`;
+  const namesFor = (ids: Iterable<number>) => {
+    const list = [...ids];
+    return list.length ? list.map(itemTitle).join(", ") : "None selected";
+  };
+  const conflictRows: { label: string; local: string; server: string; differs: boolean }[] =
+    serverResult
+      ? [
+          {
+            label: "Rubric items",
+            local: namesFor(selected),
+            server: namesFor(serverResult.selected_item_ids),
+            differs:
+              selected.size !== serverResult.selected_item_ids.length ||
+              [...selected].some((id) => !serverResult.selected_item_ids.includes(id)),
+          },
+          ...(isManual
+            ? [
+                {
+                  label: "Manual score",
+                  local: manualScore.trim() || "—",
+                  server: serverResult.manual_score ?? "—",
+                  differs:
+                    (manualScore.trim() || null) !== serverResult.manual_score,
+                },
+              ]
+            : []),
+          {
+            label: "Adjustment",
+            local: adjustment.trim() || "0.00",
+            server: serverResult.adjustment,
+            differs: adjustment.trim() !== serverResult.adjustment,
+          },
+          {
+            label: "Comment",
+            local: comment || "—",
+            server: serverResult.comment || "—",
+            differs: comment !== serverResult.comment,
+          },
+          {
+            label: "Status",
+            local: statusOverrideRef.current ?? result?.status ?? "draft",
+            server: serverResult.status,
+            differs:
+              (statusOverrideRef.current ?? result?.status ?? "draft") !==
+              serverResult.status,
+          },
+        ]
+      : [];
 
   const statusLabel: Record<SaveState, string> = {
     clean: "",
@@ -584,6 +716,100 @@ export function GradingControls({
       </div>
 
       <div className="border-t border-slate-200 p-3">
+        {saveState === "conflict" && (
+          <div
+            className="mb-2 rounded border border-amber-300 bg-amber-50 p-3"
+            data-testid="conflict-panel"
+          >
+            <h3 className="text-sm font-semibold text-amber-900">
+              This result changed elsewhere
+            </h3>
+            {serverResultError ? (
+              <div className="mt-2">
+                <p className="text-sm text-amber-900">
+                  Couldn&apos;t load the current server version.
+                </p>
+                <button
+                  type="button"
+                  onClick={loadServerResult}
+                  className="mt-2 rounded border border-amber-400 px-3 py-1 text-sm font-medium text-amber-900 hover:bg-amber-100"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : serverResult ? (
+              <>
+                <p className="mt-1 text-xs text-amber-800">
+                  Server rev {serverResult.revision}
+                  {serverResult.last_grader_email
+                    ? ` · last saved by ${serverResult.last_grader_email}`
+                    : ""}
+                  {serverResult.updated_at
+                    ? ` · ${new Date(serverResult.updated_at).toLocaleString()}`
+                    : ""}
+                </p>
+                <table className="mt-2 w-full text-left text-xs">
+                  <thead>
+                    <tr className="text-amber-800">
+                      <th scope="col" className="py-1 pr-2 font-medium">
+                        Field
+                      </th>
+                      <th scope="col" className="py-1 pr-2 font-medium">
+                        Your edits
+                      </th>
+                      <th scope="col" className="py-1 font-medium">
+                        On server
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {conflictRows.map((row) => (
+                      <tr
+                        key={row.label}
+                        className={row.differs ? "font-semibold" : ""}
+                      >
+                        <td className="py-1 pr-2 text-amber-900">{row.label}</td>
+                        <td className="max-w-44 break-words py-1 pr-2 text-slate-800">
+                          {row.local}
+                        </td>
+                        <td className="max-w-44 break-words py-1 text-slate-800">
+                          {row.server}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={adoptServerResult}
+                    className="rounded border border-amber-500 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-600"
+                  >
+                    Use server version
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void reapplyEdits()}
+                    className="rounded bg-amber-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-800 focus-visible:outline-2 focus-visible:outline-amber-600"
+                  >
+                    Reapply my edits
+                  </button>
+                  <button
+                    type="button"
+                    onClick={keepEditing}
+                    className="rounded px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-amber-600"
+                  >
+                    Keep editing
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="mt-1 text-sm text-amber-900">
+                Loading the current server version…
+              </p>
+            )}
+          </div>
+        )}
         {saveMessage && (
           <div
             role="alert"
