@@ -1402,20 +1402,43 @@ def identity_blockers(*, assignment: Assignment) -> list[dict[str, Any]]:
     return blockers
 
 
+def _export_destination(assignment: Assignment) -> dict[str, Any] | None:
+    """The LMS write target an approval/preview binds to (P09-02).
+
+    Identity is provider + connection base URL + external assignment
+    id — the fields that determine where totals would be written. The
+    display name is intentionally excluded: renaming the LMS
+    assignment does not change the destination.
+    """
+    connection = assignment.course.lms_connection
+    if connection is None:
+        return None
+    return {
+        "provider": connection.provider,
+        "base_url": connection.base_url,
+        "external_assignment_id": assignment.external_assignment_id,
+    }
+
+
 def review_approval_state(*, assignment: Assignment) -> dict[str, Any]:
-    """Latest review approval plus its currency against the live revision.
+    """Latest review approval plus its currency against live state.
 
     An approval is current only while its bound ``grading_revision``
-    equals the assignment's current one; any later grading-relevant
-    mutation makes it stale without deleting the audit record.
+    equals the assignment's current one AND its bound export
+    destination matches the course's current LMS connection/target —
+    reconnecting or retargeting invalidates it just like a score
+    change, without deleting the audit record.
     """
     approval = assignment.review_approvals.first()
+    approval_current = False
+    if approval is not None and approval.grading_revision == assignment.grading_revision:
+        approval_current = (approval.snapshot or {}).get("destination") == _export_destination(
+            assignment
+        )
     return {
         "grading_revision": assignment.grading_revision,
         "approval": approval,
-        "approval_current": (
-            approval is not None and approval.grading_revision == assignment.grading_revision
-        ),
+        "approval_current": approval_current,
         "blockers": identity_blockers(assignment=assignment),
     }
 
@@ -1448,6 +1471,7 @@ def approve_review(*, assignment: Assignment, actor: User) -> ReviewApproval:
                 "complete_count": dataset["complete_count"],
                 "totals": dataset["totals"],
                 "students": dataset["students"],
+                "destination": _export_destination(locked),
             },
         )
 
@@ -1462,15 +1486,9 @@ def export_preview(*, assignment: Assignment) -> dict[str, Any]:
     labeled by ``counts`` and never exported as zero.
     """
     dataset = review_dataset(assignment=assignment)
-    connection = assignment.course.lms_connection
-    destination = None
-    if connection is not None:
-        destination = {
-            "provider": connection.provider,
-            "base_url": connection.base_url,
-            "external_assignment_id": assignment.external_assignment_id,
-            "name": assignment.name,
-        }
+    destination = _export_destination(assignment)
+    if destination is not None:
+        destination = {**destination, "name": assignment.name}
     state = review_approval_state(assignment=assignment)
     return {
         "assignment_id": assignment.pk,
