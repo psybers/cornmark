@@ -16,5 +16,5 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 export function isModifiedKeyEvent(e: KeyboardEvent): boolean {
-  return e.metaKey || e.ctrlKey || e.altKey;
+  return e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
 }

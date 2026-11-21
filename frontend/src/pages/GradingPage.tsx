@@ -305,7 +305,17 @@ export function GradingPage() {
   useEffect(() => {
     if (!shortcutsActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (isEditableTarget(e.target) || isModifiedKeyEvent(e)) return;
+      if (isEditableTarget(e.target)) return;
+      // "?" inherently requires Shift on US layouts, so it is handled
+      // before the modified-key guard; Ctrl/Meta/Alt still suppress it.
+      if (e.key === "?") {
+        if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          setHelpOpen(true);
+        }
+        return;
+      }
+      if (isModifiedKeyEvent(e)) return;
       switch (e.key) {
         case "ArrowLeft":
           if (prevQueueVersion) {
@@ -335,10 +345,6 @@ export function GradingPage() {
           return;
         case ".":
           stepQuestion(1);
-          return;
-        case "?":
-          e.preventDefault();
-          setHelpOpen(true);
           return;
         default:
           return;
