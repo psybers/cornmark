@@ -964,6 +964,18 @@ export function getGradingProgress(
   );
 }
 
+export type GradingQueue =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/queue/"]["get"]["responses"][200]["content"]["application/json"];
+
+export function getGradingQueue(
+  courseId: string,
+  assignmentId: number,
+): Promise<GradingQueue> {
+  return apiFetch<GradingQueue>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/queue/`,
+  );
+}
+
 export function acknowledgeAttempt(
   courseId: string,
   assignmentId: number,

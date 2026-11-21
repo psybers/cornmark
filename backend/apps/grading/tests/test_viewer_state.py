@@ -276,3 +276,52 @@ def test_workspace_reports_per_leaf_statuses(
     assert resp.status_code == 200
     results = {row["question_id"]: row["status"] for row in resp.json()["results"]}
     assert results == {question.pk: "graded"}
+
+
+QUEUE_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/queue/"
+
+
+def test_grading_queue_orders_versions_and_reports_graded(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    version: SubmissionVersion,
+    question: Question,
+    instructor: User,
+    members: None,
+) -> None:
+    from apps.grading import services as grading_services
+
+    # Second gradable submission whose name sorts before "Stu".
+    conn = LmsConnection.objects.get(owner=instructor)
+    amy = Student.objects.create(connection=conn, provider_user_id="u2", name="Amy")
+    amy_sub = Submission.objects.create(
+        assignment=assignment,
+        enrollment=Enrollment.objects.create(course=course, student=amy),
+        state=Submission.State.SUBMITTED,
+    )
+    SubmissionVersion.objects.create(submission=amy_sub, attempt=1, provider_submission_id="p2")
+    # A non-submitted submission must not appear in the queue.
+    missing_student = Student.objects.create(connection=conn, provider_user_id="u3", name="Zed")
+    Submission.objects.create(
+        assignment=assignment,
+        enrollment=Enrollment.objects.create(course=course, student=missing_student),
+        state=Submission.State.MISSING,
+    )
+
+    outline_services.create_rubric_entry(
+        question=question, kind="item", title="Part", points=Decimal("2.00")
+    )
+    outline_services.publish_outline(assignment=assignment, actor=instructor)
+    grading_services.create_result(
+        version=version, question=question, actor=instructor, status="graded"
+    )
+
+    client.force_login(instructor)
+    resp = client.get(QUEUE_URL.format(course=course.pk, assignment=assignment.pk))
+    assert resp.status_code == 200
+    rows = resp.json()["versions"]
+    assert [r["student_name"] for r in rows] == ["Amy", "Stu"]
+    assert rows[0]["graded_question_ids"] == []
+    assert rows[1]["graded_question_ids"] == [question.pk]
+    assert rows[1]["version_id"] == version.pk

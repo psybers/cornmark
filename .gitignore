@@ -231,6 +231,7 @@ private-files/
 node_modules/
 dist/
 coverage/
+!frontend/src/lib/
 
 # Editor swap files
 *.swp
