@@ -999,7 +999,7 @@ class ReviewTotalsView(APIView):
 class ReviewExportView(APIView):
     """GET the formula-escaped review CSV (members read)."""
 
-    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    @extend_schema(responses={(200, "text/csv"): OpenApiTypes.BINARY})
     def get(self, request: Request, course_id: str, assignment_id: int) -> HttpResponse:
         _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
         dataset = services.review_dataset(assignment=assignment)

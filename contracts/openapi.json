@@ -4838,7 +4838,7 @@
                 "responses": {
                     "200": {
                         "content": {
-                            "application/json": {
+                            "text/csv": {
                                 "schema": {
                                     "type": "string",
                                     "format": "binary"
