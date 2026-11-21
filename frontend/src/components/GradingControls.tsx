@@ -13,8 +13,9 @@
  * question/route navigation.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import {
   ApiError,
   createGradingResult,
@@ -61,6 +62,8 @@ interface GradingControlsProps {
   /** Called after each server-acknowledged save so the parent can refresh
    * derived state (e.g. the per-leaf status strip). */
   onSaved?: (result: VersionResult) => void;
+  /** Suppresses the 1–9 rubric-item shortcuts (modal dialogs open). */
+  suppressShortcuts?: boolean;
 }
 
 export function GradingControls({
@@ -72,6 +75,7 @@ export function GradingControls({
   onDirtyChange,
   registerFlush,
   onSaved,
+  suppressShortcuts = false,
 }: GradingControlsProps) {
   const [rubric, setRubric] = useState<Rubric | null>(null);
   const [result, setResult] = useState<VersionResult | null>(null);
@@ -220,6 +224,46 @@ export function GradingControls({
     },
     [markDirty],
   );
+
+  // 1–9 toggles the corresponding *item* (groups are not numbered targets).
+  // Only the first nine selectable items get a shortcut.
+  const itemShortcuts = useMemo(() => {
+    const map = new Map<number, number>(); // entry id -> 1-based shortcut number
+    if (!rubric) return map;
+    let n = 0;
+    for (const entry of rubric.entries) {
+      if (entry.kind !== "item") continue;
+      n += 1;
+      if (n <= 9) map.set(entry.id, n);
+    }
+    return map;
+  }, [rubric]);
+
+  const [shortcutNote, setShortcutNote] = useState<{ n: number; text: string }>({
+    n: 0,
+    text: "",
+  });
+
+  useEffect(() => {
+    if (suppressShortcuts || itemShortcuts.size === 0) return;
+    const byNumber = new Map<number, number>();
+    for (const [id, num] of itemShortcuts) byNumber.set(num, id);
+    const onKey = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target) || isModifiedKeyEvent(e)) return;
+      if (e.key.length !== 1 || e.key < "1" || e.key > "9") return;
+      const id = byNumber.get(Number(e.key));
+      if (id === undefined) return;
+      e.preventDefault();
+      const entry = rubric?.entries.find((en) => en.id === id);
+      toggleItem(id);
+      setShortcutNote((a) => ({
+        n: a.n + 1,
+        text: `Rubric item ${e.key} ${selected.has(id) ? "deselected" : "selected"}: ${entry?.title ?? ""}`,
+      }));
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [suppressShortcuts, itemShortcuts, rubric, selected, toggleItem]);
 
   /**
    * Perform one save request with the current inputs and any pending
@@ -390,6 +434,10 @@ export function GradingControls({
 
   return (
     <div className="flex h-full flex-col">
+      {/* Screen-reader announcements for shortcut actions (P07-04). */}
+      <div aria-live="polite" className="sr-only">
+        <span key={shortcutNote.n}>{shortcutNote.text}</span>
+      </div>
       <div className="border-b border-slate-200 px-3 py-2">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-sm font-medium text-slate-700">Score</span>
@@ -444,6 +492,11 @@ export function GradingControls({
                       {entry.title}
                       {entry.points !== null && (
                         <span className="ml-1 text-slate-500">({entry.points})</span>
+                      )}
+                      {itemShortcuts.has(entry.id) && (
+                        <kbd className="ml-2 rounded border border-slate-300 bg-slate-100 px-1 text-[10px] text-slate-500">
+                          {itemShortcuts.get(entry.id)}
+                        </kbd>
                       )}
                     </span>
                   </label>

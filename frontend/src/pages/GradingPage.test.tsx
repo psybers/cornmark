@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, createRoutesFromElements, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -96,6 +96,25 @@ const RESULT = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
+const QUEUE = {
+  versions: [
+    {
+      version_id: 11,
+      submission_id: 21,
+      student_name: "Stu Dent",
+      attempt: 1,
+      graded_question_ids: [2],
+    },
+    {
+      version_id: 12,
+      submission_id: 22,
+      student_name: "Amy Poe",
+      attempt: 1,
+      graded_question_ids: [3],
+    },
+  ],
+};
+
 const OUTLINE = {
   questions: [
     { id: 1, parent_id: null, title: "Section A", points: null, position: 0, depth: 0 },
@@ -136,12 +155,12 @@ function stubApi(
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
     }
-    if (url === `${base}/grading/versions/11/workspace/`) {
+    if (url.includes("/grading/versions/") && url.endsWith("/workspace/")) {
       return Promise.resolve(
         jsonResponse({ ...WORKSPACE, results: opts.results ?? WORKSPACE.results }),
       );
     }
-    if (url.startsWith(`${base}/grading/versions/11/view/`)) {
+    if (url.includes("/grading/versions/") && url.includes("/view/")) {
       calls.push({ method, url, body });
       if (method === "PUT") {
         return Promise.resolve(
@@ -170,6 +189,9 @@ function stubApi(
     if (url.startsWith(`${base}/grading/files/102/rotation/`)) {
       return Promise.resolve(jsonResponse({ rotation: 0 }));
     }
+    if (url === `${base}/grading/queue/`) {
+      return Promise.resolve(jsonResponse(QUEUE));
+    }
     if (url === `${base}/outline/`) {
       return Promise.resolve(jsonResponse(OUTLINE));
     }
@@ -196,7 +218,7 @@ function stubApi(
         }),
       );
     }
-    if (url.startsWith(`${base}/grading/versions/11/results/`)) {
+    if (url.includes("/grading/versions/") && url.includes("/results/")) {
       return Promise.resolve(jsonResponse(opts.result ?? RESULT));
     }
     if (url === `${base}/grading/results/` && method === "POST") {
@@ -477,5 +499,127 @@ describe("GradingPage", () => {
     await user.click(await screen.findByRole("button", { name: "Reopen" }));
     await waitFor(() => expect(group).toHaveTextContent("Question 1: Draft"));
     expect(group).not.toHaveTextContent("Question 1: Graded");
+  });
+
+  it("navigates submissions with arrow keys and announces the action", async () => {
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument());
+    expect(screen.getByText("Next submission: Amy Poe")).toBeInTheDocument();
+  });
+
+  it("jumps to the next ungraded submission with z", async () => {
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    fireEvent.keyDown(window, { key: "z" });
+    await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument());
+    expect(screen.getByText("Next ungraded: Amy Poe")).toBeInTheDocument();
+  });
+
+  it("steps questions with comma and period", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+    fireEvent.keyDown(window, { key: "." });
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("3"));
+    fireEvent.keyDown(window, { key: "," });
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+    void user;
+  });
+
+  it("changes pages with PageUp/PageDown", async () => {
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const pane = await screen.findByTestId("pdf-page");
+    expect(pane).toHaveAttribute("data-page", "1");
+    fireEvent.keyDown(window, { key: "PageDown" });
+    await waitFor(() => expect(pane).toHaveAttribute("data-page", "2"));
+    fireEvent.keyDown(window, { key: "PageUp" });
+    await waitFor(() => expect(pane).toHaveAttribute("data-page", "1"));
+  });
+
+  it("opens shortcut help with ? and suppresses shortcuts inside it", async () => {
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    fireEvent.keyDown(window, { key: "?" });
+    expect(await screen.findByRole("dialog", { name: "Keyboard shortcuts" })).toBeInTheDocument();
+    // While the dialog is open, digit shortcuts must not toggle items.
+    const box = screen.getByRole("checkbox", { name: /Correct answer/ });
+    expect(box).not.toBeChecked();
+    fireEvent.keyDown(window, { key: "1" });
+    expect(box).not.toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("ignores Shift-modified keys so browser selection still works", async () => {
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    fireEvent.keyDown(window, { key: "ArrowRight", shiftKey: true });
+    fireEvent.keyDown(window, { key: "PageDown", shiftKey: true });
+    fireEvent.keyDown(window, { key: "z", shiftKey: true });
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    expect(await screen.findByTestId("pdf-page")).toHaveAttribute("data-page", "1");
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument();
+  });
+
+  it("traps focus in the help dialog and restores it to the opener", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const opener = screen.getByRole("button", { name: "Keyboard shortcuts" });
+    await user.click(opener);
+
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    const close = screen.getByRole("button", { name: "Close" });
+    await waitFor(() => expect(close).toHaveFocus());
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+
+    // Only Close is focusable — Tab and Shift+Tab must stay inside.
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab" });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(document.activeElement as Element, { key: "Tab", shiftKey: true });
+    expect(close).toHaveFocus();
+
+    await user.click(close);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).not.toBeInTheDocument(),
+    );
+    expect(opener).toHaveFocus();
+  });
+
+  it("does not announce a submission change the blocker stopped", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const comment = await screen.findByLabelText("Comment");
+    await user.type(comment, "note");
+
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByText(/Next submission:/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Stay" }));
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    expect(screen.queryByText(/Next submission:/)).not.toBeInTheDocument();
+  });
+
+  it("ignores shortcuts while typing in editable fields", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const comment = await screen.findByLabelText("Comment");
+    await user.click(comment);
+    fireEvent.keyDown(comment, { key: "ArrowRight" });
+    fireEvent.keyDown(comment, { key: "z" });
+    fireEvent.keyDown(comment, { key: "." });
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
   });
 });

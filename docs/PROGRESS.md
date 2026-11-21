@@ -700,6 +700,19 @@ Integration/verification pass over the merged Phase 6 tree (P06-01 #36, P06-02 #
 - Deferred: Phase 8 side-by-side conflict comparison UI (conflict state preserves inputs + message only); submission-to-submission list navigation; keyboard shortcut map.
 - Unrun checks: live browser evidence — deferred to the Phase 7 gate.
 
+### P07-04 — keyboard shortcut map (#44)
+
+- Backend (`apps/grading`): new `GET .../grading/queue/` — course/member-scoped ordered queue of eligible gradable versions (submitted state, active version, acknowledged/excused rules via shared `_gradable_versions` helper now also used by `grading_progress`), sorted student-name case-insensitive then submission id, each entry carrying `graded_question_ids` for leaf questions with points. Serializers `QueueVersionSerializer`/`GradingQueueSerializer`; standard error envelope.
+- Frontend `GradingPage`: loads workspace + outline + queue together; `←`/`→` step previous/next queue submission (through the existing `useBlocker` autosave guard — programmatic `navigate` is intercepted like any route change), `PageUp`/`PageDown` step PDF pages, `z` jumps cyclically to the next submission where the current leaf is ungraded and announces "All submissions are graded for this question." on exhaustion, `,`/`.` step leaf questions via `setSearchParams` (blocker-guarded), `?` opens an accessible shortcuts dialog. Accessible button alternatives for every action (prev/next submission, next ungraded, prev/next question, shortcuts help) plus an `aria-live="polite"` region announcing each completed action (navigation announcements fire only after the route commits, never for blocker-stopped or abandoned navigations). Shortcuts suppressed for editable targets, modified-key combos, and while the blocker/help dialogs are open.
+- Frontend `GradingControls`: digits `1`–`9` toggle the corresponding visible rubric **item** (groups never numbered — first nine `kind==="item"` entries only), with `<kbd>` hints beside those items, editable/modified-key suppression, `suppressShortcuts` prop while dialogs are active, and its own live region announcing select/deselect.
+- `.gitignore`: `!frontend/src/lib/` negation — the Python `lib/` rule was silently ignoring the new `src/lib/keyboard.ts` helper module.
+- Tests: backend queue ordering/eligibility/graded-ids/authorization in `test_viewer_state.py`; `GradingPage.test.tsx` 22 tests (submission arrows, page keys, `z` jump + exhaustion, `,`/`.`, `?` help dialog with focus trap + focus restore to opener, editable/dialog/modified-key incl. Shift suppression, announcements deferred until navigation commits — blocked/stayed navigations announce nothing, live announcements, saved-view compatibility); `GradingControls.test.tsx` 21 tests (digit toggles, group exclusion, Shift/modified-key suppression).
+- Verification:
+  - `cd backend && DJANGO_DEBUG=1 uv run pytest apps/grading -x -q` → **80 passed**; full suite `DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` → **558 passed** (real PostgreSQL + RabbitMQ + worker subprocesses).
+  - `uv run ruff check .` / `ruff format --check .` / `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` (134 files) / `manage.py check` / `makemigrations --check --dry-run` → all clean.
+  - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**93 passed**) / `pnpm build` → clean; `contracts/openapi.json` + `schema.d.ts` regenerated; `scripts/check-api-drift.sh` artifacts committed.
+- Deferred: live browser/screen-reader evidence — Phase 7 gate.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).
