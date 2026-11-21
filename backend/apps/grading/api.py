@@ -645,10 +645,7 @@ class GradingVersionResultView(APIView):
         )
         result = services.result_for_question(version=version, question=question)
         if result is None:
-            return Response(
-                {"detail": "No result for this question.", "code": "not_found"},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+            raise exceptions.NotFound("No result for this question.")
         return Response(GradingResultSerializer(services.result_document(result)).data)
 
 
