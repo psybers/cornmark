@@ -89,7 +89,9 @@ interface RecordedCall {
   body: unknown;
 }
 
-function stubApi(opts: { savedView?: unknown; rotation?: number } = {}) {
+function stubApi(
+  opts: { savedView?: unknown; rotation?: number; rotationFails?: boolean } = {},
+) {
   const calls: RecordedCall[] = [];
   const base = "/api/v1/courses/c1/assignments/7";
 
@@ -125,6 +127,11 @@ function stubApi(opts: { savedView?: unknown; rotation?: number } = {}) {
     }
     if (url.startsWith(`${base}/grading/files/101/rotation/`)) {
       calls.push({ method, url, body });
+      if (opts.rotationFails && method === "GET") {
+        return Promise.resolve(
+          jsonResponse({ detail: "boom", code: "server_error", request_id: "t" }, 500),
+        );
+      }
       if (method === "PUT") {
         return Promise.resolve(jsonResponse({ rotation: body?.rotation ?? 0 }));
       }
@@ -193,6 +200,9 @@ describe("GradingPage", () => {
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-rotate", "0"),
     );
 
+    await waitFor(() =>
+      expect(screen.getByLabelText("Rotate 90 degrees")).toBeEnabled(),
+    );
     await user.click(screen.getByLabelText("Rotate 90 degrees"));
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-rotate", "90"),
@@ -276,6 +286,18 @@ describe("GradingPage", () => {
     await waitFor(() => expect(pageInput).toHaveValue(1));
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1"),
+    );
+  });
+
+  it("surfaces rotation-load failure and disables rotate", async () => {
+    stubApi({ rotationFails: true });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /rotation/i,
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText("Rotate 90 degrees")).toBeDisabled(),
     );
   });
 
