@@ -20,11 +20,13 @@ import {
   ApiError,
   createGradingResult,
   getQuestionComments,
+  getResultHistory,
   getRubric,
   getVersionResult,
   previewScore,
   updateGradingResult,
   type GradingResult,
+  type ResultHistoryEntry,
   type Rubric,
   type SavedCommentSuggestion,
   type ScorePreview,
@@ -46,6 +48,13 @@ function errorMessage(e: unknown, fallback: string): string {
 type SaveState = "clean" | "dirty" | "saving" | "saved" | "failed" | "conflict";
 
 const AUTOSAVE_DELAY_MS = 1500;
+
+// Compact one-line summary of an audit entry's post-save snapshot.
+function historySummary(after: Record<string, unknown>): string {
+  const score = after.manual_score ?? after.score ?? null;
+  const status = typeof after.status === "string" ? after.status : "";
+  return `${status}${score !== null ? ` · score ${String(score)}` : ""}`;
+}
 
 interface GradingControlsProps {
   courseId: string;
@@ -103,6 +112,16 @@ export function GradingControls({
   // question/version no longer readable) — surface that explicitly
   // instead of an endless "loading" state.
   const [serverResultMissing, setServerResultMissing] = useState(false);
+  // Append-only save history for the loaded result (P08-03): fetched
+  // per result+revision so it stays current after every acknowledged
+  // save without polling. Keyed so a stale result's entries never
+  // render under a new question.
+  const [history, setHistory] = useState<{
+    key: string;
+    entries: ResultHistoryEntry[];
+  } | null>(null);
+  const [historyErrorKey, setHistoryErrorKey] = useState<string | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Monotonic request id: only the newest preview response may update the
@@ -189,6 +208,30 @@ export function GradingControls({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId, assignmentId, versionId, questionId]);
+
+  // Load the append-only history whenever the result identity or its
+  // acknowledged revision changes (P08-03).
+  const resultId = result?.id ?? null;
+  const resultRevision = result?.revision ?? null;
+  const historyKey =
+    resultId === null ? null : `${resultId}:${resultRevision ?? 0}`;
+  useEffect(() => {
+    if (resultId === null || historyKey === null) return;
+    let cancelled = false;
+    getResultHistory(courseId, assignmentId, resultId)
+      .then((entries) => {
+        if (!cancelled) setHistory({ key: historyKey, entries });
+      })
+      .catch(() => {
+        if (!cancelled) setHistoryErrorKey(historyKey);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, assignmentId, resultId, historyKey]);
+  const historyEntries =
+    history !== null && history.key === historyKey ? history.entries : null;
+  const historyFailed = historyErrorKey === historyKey;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -599,11 +642,59 @@ export function GradingControls({
           </span>
         </div>
         {result && (
-          <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
             <span>
               {result.status === "graded" ? "Graded" : "Draft"} · rev {result.revision}
             </span>
-            {result.last_grader_email && <span>· {result.last_grader_email}</span>}
+            {result.first_grader_email && (
+              <span>· first: {result.first_grader_email}</span>
+            )}
+            {result.last_grader_email && (
+              <span>· last: {result.last_grader_email}</span>
+            )}
+          </div>
+        )}
+        {result && (
+          <div className="mt-1">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen((o) => !o)}
+              aria-expanded={historyOpen}
+              className="text-xs text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              Grading history
+              {historyEntries ? ` (${historyEntries.length})` : ""}
+            </button>
+            {historyOpen && (
+              <ul className="mt-1 max-h-40 space-y-1 overflow-y-auto text-xs text-slate-600">
+                {historyFailed && (
+                  <li role="alert" className="text-red-700">
+                    Could not load grading history.
+                  </li>
+                )}
+                {!historyFailed && historyEntries === null && <li>Loading…</li>}
+                {!historyFailed &&
+                  historyEntries !== null &&
+                  historyEntries.length === 0 && <li>No saves recorded yet.</li>}
+                {!historyFailed &&
+                  historyEntries !== null &&
+                  [...historyEntries].reverse().map((entry) => (
+                    <li key={entry.id} className="rounded bg-slate-50 px-2 py-1">
+                      <span className="font-medium">rev {entry.revision}</span>
+                      {" · "}
+                      {entry.actor_email ?? "unknown"}
+                      {" · "}
+                      {new Date(entry.created_at).toLocaleString()}
+                      {entry.after && (
+                        <span className="text-slate-500">
+                          {" — "}
+                          {historySummary(entry.after as Record<string, unknown>)}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+              </ul>
+            )}
           </div>
         )}
       </div>

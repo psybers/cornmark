@@ -428,3 +428,43 @@ def test_next_ungraded_invalid_question(
     assert client.get(f"{_next(course, assignment)}?question_id={unpointed.pk}").status_code == 400
     assert client.get(f"{_next(course, assignment)}?question_id=999999").status_code == 400
     assert client.get(f"{_next(course, assignment)}?question_id=abc").status_code == 400
+
+
+# --- result history (P08-03) -------------------------------------------------
+
+
+def test_result_history_endpoint(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    instructor: User,
+    ta: User,
+    outsider: User,
+    members: None,
+    published: None,
+) -> None:
+    client.force_login(instructor)
+    _s, v = _submission(assignment, course, instructor, name="Hist")
+    result = _result(v, leaf_a, instructor, GradingResult.Status.DRAFT)
+    services.update_result(result=result, actor=ta, expected_revision=1, comment="ta follow-up")
+
+    url = (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/grading/results/{result.pk}/history/"
+    )
+    resp = client.get(url)
+    assert resp.status_code == 200
+    entries = resp.json()
+    assert [e["revision"] for e in entries] == [1, 2]
+    assert entries[0]["actor_email"] == instructor.email
+    assert entries[0]["before"] is None
+    assert entries[0]["after"]["comment"] == ""
+    assert entries[1]["actor_email"] == ta.email
+    assert entries[1]["before"]["comment"] == ""
+    assert entries[1]["after"]["comment"] == "ta follow-up"
+
+    client.force_login(ta)
+    assert client.get(url).status_code == 200
+    client.force_login(outsider)
+    assert client.get(url).status_code == 404

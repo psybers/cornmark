@@ -286,6 +286,40 @@ class GradingResultDetailView(APIView):
         return _result_response(updated)
 
 
+class ResultHistoryEntrySerializer(serializers.Serializer[Any]):
+    """One append-only audit entry for a grading result (P08-03)."""
+
+    id = serializers.IntegerField(read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+    actor_email = serializers.CharField(allow_null=True, read_only=True)
+    created_at = serializers.CharField(read_only=True)
+    before = serializers.DictField(allow_null=True, read_only=True)
+    after = serializers.DictField(allow_null=True, read_only=True)
+
+
+class GradingResultHistoryView(APIView):
+    """GET the append-only save history for one result (members read)."""
+
+    serializer_class = ResultHistoryEntrySerializer
+
+    @extend_schema(responses={200: ResultHistoryEntrySerializer(many=True)})
+    def get(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        result_id: int,
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        result = get_object_or_404(
+            GradingResult.objects.select_related("version__submission", "question"),
+            pk=result_id,
+            question__assignment=assignment,
+        )
+        entries = services.result_history(result)
+        return Response(ResultHistoryEntrySerializer(entries, many=True).data)
+
+
 # --- Eligibility, acknowledgment, exclusion, progress (P06-03) ---------------
 
 

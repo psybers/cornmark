@@ -488,6 +488,25 @@ def result_document(result: GradingResult) -> dict[str, Any]:
     }
 
 
+def result_history(result: GradingResult) -> list[dict[str, Any]]:
+    """Append-only audit entries for one result, oldest first (P08-03).
+
+    Authorized read for course members via the owning API view; entries
+    are never mutated, so this is a straight ordered read.
+    """
+    return [
+        {
+            "id": entry.pk,
+            "revision": entry.revision,
+            "actor_email": entry.actor.email if entry.actor else None,
+            "created_at": entry.created_at.isoformat(),
+            "before": entry.before,
+            "after": entry.after,
+        }
+        for entry in result.entries.select_related("actor").order_by("id")
+    ]
+
+
 # --- submission-version eligibility, acknowledgment, exclusion (P06-03) -----
 
 

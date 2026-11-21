@@ -357,4 +357,74 @@ test.describe("grading conflict resolution", () => {
       await instPage.context().close();
     }
   });
+
+  test("progress refreshes across sessions and history shows the other grader", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const taPage = await secondSession(browser, TA);
+    const instPage = await secondSession(browser, INSTRUCTOR);
+    const progressRequests: string[] = [];
+    instPage.on("request", (r) => {
+      if (r.url().includes("/grading/progress/")) progressRequests.push(r.url());
+    });
+    try {
+      const probeContext = await browser.newContext({
+        baseURL: test.info().project.use.baseURL,
+      });
+      const probe = await probeContext.newPage();
+      await login(probe, TA);
+      const versions = await gradingQueue(probe);
+      expect(versions.length, "gradable queue entries").toBeGreaterThan(0);
+      const target = versions[0];
+      await probeContext.close();
+
+      // Instructor's workspace shows the progress strip with a refresh time.
+      await instPage.goto(gradingUrl(target.version_id, leafAId));
+      await expect(instPage.getByText(/Progress: /)).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(instPage.getByText(/updated/)).toBeVisible();
+      const baseline = progressRequests.length;
+      expect(baseline).toBeGreaterThan(0);
+
+      // TA grades the same question in a separate session — no
+      // WebSockets or claiming; the instructor's page learns via
+      // refresh only.
+      await taPage.goto(gradingUrl(target.version_id, leafAId));
+      await expect(taPage.getByRole("checkbox").first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await taPage
+        .getByLabel("Comment")
+        .fill(`TA cross-session note ${Date.now()}`);
+      await taPage
+        .getByRole("button", { name: "Save", exact: true })
+        .click();
+      await expect(taPage.getByTestId("save-state")).toHaveAttribute(
+        "data-state",
+        "saved",
+        { timeout: 15_000 },
+      );
+
+      // Window focus triggers a progress refetch on the instructor page.
+      await instPage.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect
+        .poll(() => progressRequests.length, { timeout: 10_000 })
+        .toBeGreaterThan(baseline);
+
+      // After reloading, the authorized append-only history shows the
+      // TA's save alongside the instructor's own entries.
+      await instPage.reload();
+      await instPage
+        .getByRole("button", { name: /Grading history/ })
+        .click();
+      await expect(
+        instPage.getByText(TA.email).first(),
+      ).toBeVisible({ timeout: 15_000 });
+    } finally {
+      await taPage.context().close();
+      await instPage.context().close();
+    }
+  });
 });

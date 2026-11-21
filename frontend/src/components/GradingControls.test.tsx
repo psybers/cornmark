@@ -69,6 +69,25 @@ const RESULT = {
   updated_at: "2026-01-01T00:00:00Z",
 };
 
+const HISTORY = [
+  {
+    id: 1,
+    revision: 1,
+    actor_email: "instructor@example.com",
+    created_at: "2026-01-01T00:00:00Z",
+    before: null,
+    after: { ...RESULT, revision: 1, comment: "" },
+  },
+  {
+    id: 2,
+    revision: 2,
+    actor_email: "ta@example.com",
+    created_at: "2026-01-01T01:00:00Z",
+    before: { ...RESULT, revision: 1, comment: "" },
+    after: { ...RESULT, revision: 2, comment: "ta note" },
+  },
+];
+
 const COMMENTS = [
   {
     id: 9,
@@ -92,6 +111,7 @@ function stubApi(
     conflict?: boolean;
     saveStatus?: number;
     saveStatuses?: number[];
+    history?: unknown[] | null;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -164,6 +184,14 @@ function stubApi(
         );
       }
       return Promise.resolve(jsonResponse({ ...RESULT, id: 78, revision: 1 }));
+    }
+    if (url === `${base}/grading/results/77/history/` && method === "GET") {
+      if (opts.history === null) {
+        return Promise.resolve(
+          jsonResponse({ detail: "gone", code: "not_found", request_id: "t" }, 404),
+        );
+      }
+      return Promise.resolve(jsonResponse(opts.history ?? HISTORY));
     }
     if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
       calls.push({ method, url, body });
@@ -875,5 +903,37 @@ describe("GradingControls", () => {
     await screen.findByText("Method");
     fireEvent.keyDown(window, { key: "1" });
     expect(screen.getByRole("checkbox", { name: /Correct setup/ })).toBeChecked();
+  });
+
+  it("shows first/last grader and expandable append-only history", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      result: {
+        ...RESULT,
+        first_grader_email: "instructor@example.com",
+        last_grader_email: "ta@example.com",
+      },
+    });
+    renderControls();
+    await screen.findByText("Method");
+    expect(screen.getByText(/first: instructor@example\.com/)).toBeInTheDocument();
+    expect(screen.getByText(/last: ta@example\.com/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Grading history/ }));
+    // Newest entry first; each line carries revision, actor, and time.
+    expect(await screen.findByText(/rev 2/)).toBeInTheDocument();
+    expect(screen.getAllByText(/ta@example\.com/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/rev 1/)).toBeInTheDocument();
+  });
+
+  it("shows an error when the history fetch fails", async () => {
+    const user = userEvent.setup();
+    stubApi({ history: null });
+    renderControls();
+    await screen.findByText("Method");
+    await user.click(screen.getByRole("button", { name: /Grading history/ }));
+    expect(
+      await screen.findByText("Could not load grading history."),
+    ).toBeInTheDocument();
   });
 });
