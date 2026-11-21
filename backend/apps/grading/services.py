@@ -622,6 +622,74 @@ def set_submission_exclusion(
         return locked
 
 
+def _gradable_versions(
+    submissions: list[Submission],
+) -> list[tuple[Submission, SubmissionVersion]]:
+    """(submission, active version) pairs that accept grading results.
+
+    Same eligibility rule as ``_version_ineligibility``: submitted state,
+    an acknowledged active version, and not excused.
+    """
+    pairs: list[tuple[Submission, SubmissionVersion]] = []
+    for s in submissions:
+        if s.state != Submission.State.SUBMITTED:
+            continue
+        active = active_version(s)
+        if active is not None and not active.excused:
+            pairs.append((s, active))
+    return pairs
+
+
+def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
+    """Ordered gradable-version queue for submission navigation (P07-04).
+
+    Versions are ordered by student name then submission id — the same
+    roster order instructors see elsewhere. Each entry carries the leaf
+    question ids already marked ``graded`` so the client can find the
+    next ungraded submission without extra requests.
+    """
+    submissions = list(
+        Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
+    )
+    pairs = _gradable_versions(submissions)
+    pairs.sort(
+        key=lambda p: (
+            p[0].enrollment.student.name.casefold(),
+            p[0].pk,
+        )
+    )
+    leaf_ids = list(
+        Question.objects.filter(assignment=assignment, children__isnull=True)
+        .exclude(points__isnull=True)
+        .values_list("pk", flat=True)
+    )
+    graded: dict[int, list[int]] = {}
+    version_ids = [v.pk for _s, v in pairs]
+    if version_ids and leaf_ids:
+        for version_id, question_id in (
+            GradingResult.objects.filter(
+                version_id__in=version_ids,
+                question_id__in=leaf_ids,
+                status=GradingResult.Status.GRADED,
+            )
+            .order_by("version_id", "question_id")
+            .values_list("version_id", "question_id")
+        ):
+            graded.setdefault(version_id, []).append(question_id)
+    return {
+        "versions": [
+            {
+                "version_id": v.pk,
+                "submission_id": s.pk,
+                "student_name": s.enrollment.student.name,
+                "attempt": v.attempt,
+                "graded_question_ids": graded.get(v.pk, []),
+            }
+            for s, v in pairs
+        ]
+    }
+
+
 def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
     """Aggregate grading progress (PLAN.md §3 concurrency-and-progress).
 
@@ -640,16 +708,8 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
     submissions = list(
         Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
     )
-    eligible_versions: list[SubmissionVersion] = []
-    for s in submissions:
-        if s.state != Submission.State.SUBMITTED:
-            continue
-        active = active_version(s)
-        # Excused versions are ineligible for grading (same rule as
-        # _version_ineligibility) — counting them would add cells that
-        # can never be graded and block completion.
-        if active is not None and not active.excused:
-            eligible_versions.append(active)
+    eligible_pairs = _gradable_versions(submissions)
+    eligible_versions = [v for _s, v in eligible_pairs]
     version_ids = [v.pk for v in eligible_versions]
     leaf_ids = [pk for pk, _ in leaves]
     counts = {"draft": 0, "graded": 0}
