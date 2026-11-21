@@ -102,6 +102,8 @@ export function GradingPage() {
   const navigate = useNavigate();
   const [queue, setQueue] = useState<GradingQueue | null>(null);
   const [helpOpen, setHelpOpen] = useState(false);
+  const helpDialogRef = useRef<HTMLDivElement>(null);
+  const helpOpenerRef = useRef<HTMLElement | null>(null);
   const [announcement, setAnnouncement] = useState<{ n: number; text: string }>({
     n: 0,
     text: "",
@@ -385,6 +387,49 @@ export function GradingPage() {
     goToNextUngraded,
     stepQuestion,
   ]);
+
+  // Help dialog focus management: move focus inside on open, trap Tab
+  // within the modal, and restore focus to the opener on close.
+  useEffect(() => {
+    if (!helpOpen) return;
+    helpOpenerRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const dialog = helpDialogRef.current;
+    const focusables = () =>
+      dialog
+        ? Array.from(
+            dialog.querySelectorAll<HTMLElement>(
+              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => !el.hasAttribute("disabled"))
+        : [];
+    focusables()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !dialog) return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      helpOpenerRef.current?.focus();
+      helpOpenerRef.current = null;
+    };
+  }, [helpOpen]);
 
   const onAnchorConsumed = useCallback(() => setRestoreAnchor(null), []);
 
@@ -719,6 +764,7 @@ export function GradingPage() {
       {/* Keyboard shortcut help (P07-04). */}
       {helpOpen && (
         <div
+          ref={helpDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Keyboard shortcuts"
@@ -749,7 +795,6 @@ export function GradingPage() {
             <div className="mt-4 flex justify-end">
               <button
                 type="button"
-                autoFocus
                 onClick={() => setHelpOpen(false)}
                 className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
               >
