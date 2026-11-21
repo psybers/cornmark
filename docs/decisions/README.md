@@ -52,7 +52,9 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0032](0032-active-attempt-eligibility.md) | Active-attempt eligibility, acknowledgment, exclusion, and progress (P06-03) | Accepted |
 | [0033](0033-identity-correction.md) | Audited identity correction after grading begins (P06-04) | Accepted |
 | [0034](0034-grading-viewer-state.md) | Per-user saved grading views and file rotation | Accepted |
+| [0035](0035-export-reconciliation-and-repair.md) | Export outcome reconciliation and wrong-student repair | Accepted |
+| [0036](0036-export-in-flight-race-policy.md) | Export in-flight race policy | Accepted |
 
 ## Pending decisions
 
-The open-decision register in [ARCHITECTURE.md](../../ARCHITECTURE.md) owns the outstanding questions, including dependency/tool selections, numeric capacity, remote-export reconciliation/races, and deployment policies. Do not create accepted ADRs for those choices until resolved. Phase evidence belongs in `docs/PROGRESS.md` once created, not in an ADR status.
+The open-decision register in [ARCHITECTURE.md](../../ARCHITECTURE.md) owns the outstanding questions, including dependency/tool selections, numeric capacity, and deployment policies. Do not create accepted ADRs for those choices until resolved. Phase evidence belongs in `docs/PROGRESS.md` once created, not in an ADR status.
