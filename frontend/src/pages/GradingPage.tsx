@@ -203,18 +203,21 @@ export function GradingPage() {
     };
   }, [courseId, aid, fileId]);
 
-  // Question switch: flush pending grading edits first; on failure ask
-  // before discarding them (PLAN.md: keep the user on unsaved work).
+  // Keep the selected question in sync with the URL: a navigation
+  // blocked by the unsaved-changes guard never changes the address bar,
+  // so local state can't diverge from it.
+  useEffect(() => {
+    const requested = Number(searchParams.get("question"));
+    if (leafQuestions.some((q) => q.id === requested)) {
+      setQuestionId(requested);
+    }
+  }, [searchParams, leafQuestions]);
+
+  // Question switches go through the same navigation blocker as route
+  // changes — one confirmation path, no double prompt (P07-03).
   const onQuestionChange = useCallback(
     (qid: number) => {
-      void (async () => {
-        const ok = (await flushRef.current?.()) ?? true;
-        if (!ok && !window.confirm("Couldn't save your changes. Switch anyway?")) {
-          return;
-        }
-        setQuestionId(qid);
-        setSearchParams({ question: String(qid) }, { replace: true });
-      })();
+      setSearchParams({ question: String(qid) }, { replace: true });
     },
     [setSearchParams],
   );
