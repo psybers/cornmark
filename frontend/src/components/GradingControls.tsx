@@ -95,6 +95,14 @@ export function GradingControls({
   // explicit reload or reapply — never a silent overwrite (P08-02).
   const [serverResult, setServerResult] = useState<VersionResult | null>(null);
   const [serverResultError, setServerResultError] = useState(false);
+  // Render-safe mirror of statusOverrideRef for the conflict panel.
+  const [pendingStatus, setPendingStatus] = useState<
+    "draft" | "graded" | undefined
+  >(undefined);
+  // The conflict refresh can legitimately 404 (result removed or the
+  // question/version no longer readable) — surface that explicitly
+  // instead of an endless "loading" state.
+  const [serverResultMissing, setServerResultMissing] = useState(false);
 
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Monotonic request id: only the newest preview response may update the
@@ -149,8 +157,10 @@ export function GradingControls({
       setSaveState("clean");
       dirtyRef.current = false;
       statusOverrideRef.current = undefined;
+      setPendingStatus(undefined);
       setServerResult(null);
       setServerResultError(false);
+      setServerResultMissing(false);
       onDirtyChange?.(false);
     });
     Promise.all([
@@ -279,6 +289,7 @@ export function GradingControls({
   /** Fetch the current authorized server result for conflict comparison. */
   const loadServerResult = useCallback(() => {
     setServerResultError(false);
+    setServerResultMissing(false);
     getVersionResult(courseId, assignmentId, versionId, questionId)
       .then((latest) => {
         if (mountedRef.current) setServerResult(latest);
@@ -288,8 +299,9 @@ export function GradingControls({
         if (e instanceof ApiError && e.status === 404) {
           // The conflicting write was a create that has since been
           // removed, or the result is otherwise absent — nothing to
-          // compare against; the grader can reload the question.
+          // compare against.
           setServerResult(null);
+          setServerResultMissing(true);
         } else {
           setServerResultError(true);
         }
@@ -344,6 +356,7 @@ export function GradingControls({
         if (!mountedRef.current) return true;
         setResult(saved as unknown as VersionResult);
         statusOverrideRef.current = undefined;
+        setPendingStatus(undefined);
         onSaved?.(saved as unknown as VersionResult);
         const l = latestRef.current;
         const unchanged =
@@ -412,7 +425,10 @@ export function GradingControls({
   const save = useCallback(
     (statusOverride?: "draft" | "graded"): Promise<boolean> => {
       if (inFlightRef.current) return inFlightRef.current;
-      if (statusOverride) statusOverrideRef.current = statusOverride;
+      if (statusOverride) {
+        statusOverrideRef.current = statusOverride;
+        setPendingStatus(statusOverride);
+      }
       const run = doSave();
       inFlightRef.current = run;
       const clear = () => {
@@ -439,8 +455,10 @@ export function GradingControls({
     resultRef.current = latest;
     setResult(latest);
     statusOverrideRef.current = undefined;
+    setPendingStatus(undefined);
     setServerResult(null);
     setServerResultError(false);
+    setServerResultMissing(false);
     setSaveMessage(null);
     setDirty(false);
   }, [serverResult, setDirty]);
@@ -457,6 +475,7 @@ export function GradingControls({
     setResult(latest);
     setServerResult(null);
     setServerResultError(false);
+    setServerResultMissing(false);
     setSaveMessage(null);
     await save();
   }, [serverResult, save]);
@@ -466,6 +485,7 @@ export function GradingControls({
   const keepEditing = useCallback(() => {
     setServerResult(null);
     setServerResultError(false);
+    setServerResultMissing(false);
     setSaveMessage(null);
     setSaveState("dirty");
   }, []);
@@ -546,10 +566,10 @@ export function GradingControls({
           },
           {
             label: "Status",
-            local: statusOverrideRef.current ?? result?.status ?? "draft",
+            local: pendingStatus ?? result?.status ?? "draft",
             server: serverResult.status,
             differs:
-              (statusOverrideRef.current ?? result?.status ?? "draft") !==
+              (pendingStatus ?? result?.status ?? "draft") !==
               serverResult.status,
           },
         ]
@@ -803,6 +823,30 @@ export function GradingControls({
                   </button>
                 </div>
               </>
+            ) : serverResultMissing ? (
+              <div className="mt-2">
+                <p className="text-sm text-amber-900">
+                  The current server result is unavailable, so there is
+                  nothing to compare against. Your edits are still kept —
+                  you can retry the lookup or keep editing and save again.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={loadServerResult}
+                    className="rounded border border-amber-400 px-3 py-1 text-sm font-medium text-amber-900 hover:bg-amber-100"
+                  >
+                    Try again
+                  </button>
+                  <button
+                    type="button"
+                    onClick={keepEditing}
+                    className="rounded px-3 py-1 text-sm font-medium text-amber-900 hover:bg-amber-100"
+                  >
+                    Keep editing
+                  </button>
+                </div>
+              </div>
             ) : (
               <p className="mt-1 text-sm text-amber-900">
                 Loading the current server version…

@@ -118,6 +118,11 @@ function stubApi(
           jsonResponse({ detail: "none", code: "not_found", request_id: "t" }, 404),
         );
       }
+      if (conflicted && opts.conflictResult === null) {
+        return Promise.resolve(
+          jsonResponse({ detail: "gone", code: "not_found", request_id: "t" }, 404),
+        );
+      }
       const doc =
         conflicted && opts.conflictResult !== undefined
           ? opts.conflictResult
@@ -371,6 +376,34 @@ describe("GradingControls", () => {
     });
     // Local inputs were never overwritten by the server doc.
     expect(commentBox).toHaveValue("my edited note");
+  });
+
+  it("shows an explicit unavailable state when the conflict refresh 404s", async () => {
+    stubApi({ saveStatuses: [409], conflictResult: null });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    const commentBox = screen.getByLabelText("Comment");
+    await user.clear(commentBox);
+    await user.type(commentBox, "still mine");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    const panel = await screen.findByTestId("conflict-panel");
+    // Explicit unavailable state — not an endless "Loading…".
+    await waitFor(() =>
+      expect(panel).toHaveTextContent("current server result is unavailable"),
+    );
+    expect(panel).not.toHaveTextContent("Loading the current server version");
+    // Recovery paths: retry the lookup or keep editing (edits preserved).
+    await user.click(
+      screen.getByRole("button", { name: "Keep editing" }),
+    );
+    expect(screen.queryByTestId("conflict-panel")).not.toBeInTheDocument();
+    expect(commentBox).toHaveValue("still mine");
+    expect(screen.getByTestId("save-state")).toHaveAttribute(
+      "data-state",
+      "dirty",
+    );
   });
 
   it("keeps local edits dirty when the grader chooses to keep editing", async () => {
