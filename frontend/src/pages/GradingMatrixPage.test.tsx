@@ -28,7 +28,7 @@ const COURSE = {
 };
 
 const MATRIX = {
-  count: 2,
+  count: 3,
   page: 1,
   page_size: 50,
   questions: [
@@ -75,6 +75,22 @@ const MATRIX = {
       excluded_at: null,
       first_ungraded_question_id: null,
       cells: {},
+    },
+    {
+      submission_id: 7,
+      student_name: "Excluded Erin",
+      state: "excluded",
+      attempt: 1,
+      version_id: 102,
+      gradable: false,
+      ungradable_reason: "excluded",
+      import_error: null,
+      pending_replacement: false,
+      excluded_reason: "duplicate",
+      excluded_by_email: "inst@example.com",
+      excluded_at: "2026-01-02T00:00:00Z",
+      first_ungraded_question_id: null,
+      cells: { "11": "graded", "12": "graded" },
     },
   ],
 };
@@ -171,6 +187,23 @@ describe("GradingMatrixPage", () => {
     expect(ungraded.length).toBeGreaterThan(0);
     // Missing row has no gradeable cells.
     expect(screen.getAllByLabelText("Not applicable").length).toBe(2);
+  });
+
+  it("renders preserved history on excluded rows read-only", async () => {
+    stubApi();
+    const { container } = renderApp();
+    await screen.findByText("Excluded Erin");
+    // Erin's two graded cells render as plain text, not workspace links.
+    const historyCells = container.querySelectorAll(
+      'span[data-cell-status="graded"]',
+    );
+    expect(historyCells.length).toBe(2);
+    expect(historyCells[0].textContent).toBe("Graded");
+    // Amy's graded cell remains a link; Erin's row has no cell links.
+    const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
+    expect(erinRow.querySelectorAll("a")).toHaveLength(0);
+    const amyRow = screen.getByText("Amy First").closest("tr")!;
+    expect(amyRow.querySelectorAll("a").length).toBe(2);
   });
 
   it("navigates to the advisory next-ungraded target", async () => {
