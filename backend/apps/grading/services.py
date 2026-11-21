@@ -52,9 +52,7 @@ class ScoreComputation:
     selected_item_ids: tuple[int, ...]
 
 
-def _decimal_input(
-    value: Any, field_name: str, *, quantum: Decimal = POINT_QUANTUM
-) -> Decimal:
+def _decimal_input(value: Any, field_name: str, *, quantum: Decimal = POINT_QUANTUM) -> Decimal:
     """Validate a numeric input: decimal, finite, bounded decimal places."""
     if isinstance(value, (bool, float)):
         raise exceptions.ValidationError(
