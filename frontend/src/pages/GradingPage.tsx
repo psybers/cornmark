@@ -23,6 +23,7 @@ import {
   type GradingWorkspace,
   type ViewerStateResponse,
 } from "../api/client";
+import { GradingControls } from "../components/GradingControls";
 import { PdfPane } from "../components/PdfPane";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 
@@ -52,7 +53,9 @@ export function GradingPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [workspace, setWorkspace] = useState<GradingWorkspace | null>(null);
-  const [leafQuestions, setLeafQuestions] = useState<{ id: number; title: string }[]>([]);
+  const [leafQuestions, setLeafQuestions] = useState<
+    { id: number; title: string; points: string | null }[]
+  >([]);
   const [questionId, setQuestionId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +88,7 @@ export function GradingPage() {
           const all = outline.questions;
           const leaves = all
             .filter((q) => !all.some((c) => c.parent_id === q.id))
-            .map((q) => ({ id: q.id, title: q.title }));
+            .map((q) => ({ id: q.id, title: q.title, points: q.points }));
           setLeafQuestions(leaves);
           const requested = Number(searchParams.get("question"));
           const chosen = leaves.find((q) => q.id === requested) ?? leaves[0] ?? null;
@@ -361,10 +364,22 @@ export function GradingPage() {
               ))}
             </select>
           </div>
-          <div className="flex-1 overflow-y-auto p-3 text-sm text-slate-600">
-            {leafQuestions.length === 0
-              ? "No leaf questions are defined for this assignment yet."
-              : "Grading controls for this question arrive in a later Phase 7 task."}
+          <div className="min-h-0 flex-1">
+            {questionId !== null ? (
+              <GradingControls
+                courseId={courseId!}
+                assignmentId={aid}
+                versionId={vid}
+                questionId={questionId}
+                maxPoints={
+                  leafQuestions.find((q) => q.id === questionId)?.points ?? null
+                }
+              />
+            ) : (
+              <p className="p-3 text-sm text-slate-600">
+                No leaf questions are defined for this assignment yet.
+              </p>
+            )}
           </div>
         </aside>
       </div>

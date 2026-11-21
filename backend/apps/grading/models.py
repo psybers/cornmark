@@ -168,3 +168,36 @@ class ViewerRotation(models.Model):
         constraints = (
             models.UniqueConstraint(fields=("user", "file"), name="unique_viewer_rotation"),
         )
+
+
+class SavedComment(models.Model):
+    """Reusable grading-comment suggestion (PLAN.md §3, P07-02).
+
+    One row per (course, question, author, text); each result save with a
+    non-empty comment bumps ``usage_count``/``last_used_at``. Suggestions
+    are course-authorized: any course member may read them for questions
+    in that course.
+    """
+
+    course = models.ForeignKey(
+        "courses.Course", on_delete=models.CASCADE, related_name="saved_comments"
+    )
+    question = models.ForeignKey(
+        "assignments.Question", on_delete=models.CASCADE, related_name="saved_comments"
+    )
+    author = models.ForeignKey(
+        "accounts.User", on_delete=models.CASCADE, related_name="saved_comments"
+    )
+    text = models.TextField()
+    usage_count = models.PositiveIntegerField(default=1)
+    last_used_at = models.DateTimeField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(
+                fields=("course", "question", "author", "text"),
+                name="unique_saved_comment",
+            ),
+        )
+        ordering = ("-last_used_at",)
