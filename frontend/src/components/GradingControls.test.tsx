@@ -507,4 +507,21 @@ describe("GradingControls", () => {
     );
     expect((patchBodies[1] as { comment: string }).comment).toBe("first-more");
   });
+
+  it("retries a failed status change with the same override", async () => {
+    const { calls } = stubApi({ result: null, saveStatus: 500 });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Mark graded" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed"),
+    );
+    await user.click(screen.getByRole("button", { name: "Retry save" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    for (const post of calls.filter((c) => c.method === "POST")) {
+      expect(post.body).toMatchObject({ status: "graded" });
+    }
+  });
 });

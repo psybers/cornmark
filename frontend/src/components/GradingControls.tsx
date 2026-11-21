@@ -90,6 +90,10 @@ export function GradingControls({
   const previewSeq = useRef(0);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
+  // A failed Mark graded/Reopen keeps its status override so Retry (and
+  // any later autosave/flush) repeats the same operation instead of
+  // silently saving without it. Cleared only on server acknowledgment.
+  const statusOverrideRef = useRef<"draft" | "graded" | undefined>(undefined);
   const saveRef = useRef<() => Promise<boolean>>(async () => false);
   const mountedRef = useRef(true);
   // Latest form values, refreshed every render — used to detect edits
@@ -126,6 +130,7 @@ export function GradingControls({
       setPreview(null);
       setSaveState("clean");
       dirtyRef.current = false;
+      statusOverrideRef.current = undefined;
       onDirtyChange?.(false);
     });
     Promise.all([
@@ -219,6 +224,8 @@ export function GradingControls({
   const save = useCallback(
     async (statusOverride?: "draft" | "graded"): Promise<boolean> => {
       if (savingRef.current) return false;
+      if (statusOverride) statusOverrideRef.current = statusOverride;
+      const override = statusOverrideRef.current;
       savingRef.current = true;
       setSaveState("saving");
       setSaveMessage(null);
@@ -229,7 +236,7 @@ export function GradingControls({
         ...(isManual
           ? { manual_score: manualScore.trim() === "" ? null : manualScore.trim() }
           : {}),
-        ...(statusOverride ? { status: statusOverride } : {}),
+        ...(override ? { status: override } : {}),
       };
       // Snapshot the exact inputs sent so a successful response only
       // clears dirty state when nothing newer was typed mid-flight.
@@ -253,6 +260,7 @@ export function GradingControls({
             });
         if (!mountedRef.current) return true;
         setResult(saved as unknown as VersionResult);
+        statusOverrideRef.current = undefined;
         const l = latestRef.current;
         const unchanged =
           l.manualScore === sentInputs.manualScore &&
