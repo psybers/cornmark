@@ -1479,36 +1479,45 @@ def approve_review(*, assignment: Assignment, actor: User) -> ReviewApproval:
 def export_preview(*, assignment: Assignment) -> dict[str, Any]:
     """Bound export preview: destination, score snapshot, blockers (P09-02).
 
-    The payload carries the current ``grading_revision`` and approval
-    state so a later export can verify the reviewed revision still
-    matches before any remote write. Only fully graded eligible
-    submissions contribute student totals — incomplete/missing work is
-    labeled by ``counts`` and never exported as zero.
+    Everything — dataset, revision, destination, approval state, and
+    blockers — is read inside one transaction holding the assignment
+    row lock, the same lock every grading-relevant mutation takes to
+    bump ``grading_revision``. A concurrent score/attempt/identity
+    change therefore cannot interleave: the preview either reflects
+    the pre-mutation state fully or waits and reflects the new one,
+    never a mix labeled with the wrong revision. The payload carries
+    the bound ``grading_revision`` so a later export can verify the
+    reviewed revision still matches before any remote write. Only
+    fully graded eligible submissions contribute student totals —
+    incomplete/missing work is labeled by ``counts`` and never
+    exported as zero.
     """
-    dataset = review_dataset(assignment=assignment)
-    destination = _export_destination(assignment)
-    if destination is not None:
-        destination = {**destination, "name": assignment.name}
-    state = review_approval_state(assignment=assignment)
-    return {
-        "assignment_id": assignment.pk,
-        "grading_revision": state["grading_revision"],
-        "destination": destination,
-        "approval": state["approval"],
-        "approval_current": state["approval_current"],
-        "blockers": state["blockers"],
-        "counts": dataset["counts"],
-        "complete_count": dataset["complete_count"],
-        "students": [
-            {
-                "submission_id": s["submission_id"],
-                "student_name": s["student_name"],
-                "total": s["total"],
-            }
-            for s in dataset["students"]
-            if s["state"] == "complete"
-        ],
-    }
+    with transaction.atomic():
+        locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
+        dataset = review_dataset(assignment=locked)
+        destination = _export_destination(locked)
+        if destination is not None:
+            destination = {**destination, "name": locked.name}
+        state = review_approval_state(assignment=locked)
+        return {
+            "assignment_id": locked.pk,
+            "grading_revision": state["grading_revision"],
+            "destination": destination,
+            "approval": state["approval"],
+            "approval_current": state["approval_current"],
+            "blockers": state["blockers"],
+            "counts": dataset["counts"],
+            "complete_count": dataset["complete_count"],
+            "students": [
+                {
+                    "submission_id": s["submission_id"],
+                    "student_name": s["student_name"],
+                    "total": s["total"],
+                }
+                for s in dataset["students"]
+                if s["state"] == "complete"
+            ],
+        }
 
 
 # --- viewer state / rotation (P07-01) --------------------------------------
