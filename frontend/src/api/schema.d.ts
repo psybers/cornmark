@@ -4985,8 +4985,8 @@ export interface operations {
     };
     courses_assignments_grading_versions_results_retrieve: {
         parameters: {
-            query?: {
-                question_id?: number;
+            query: {
+                question_id: number;
             };
             header?: never;
             path: {
@@ -5004,6 +5004,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GradingResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
@@ -5055,8 +5063,8 @@ export interface operations {
     };
     courses_assignments_grading_versions_view_retrieve: {
         parameters: {
-            query?: {
-                question_id?: number;
+            query: {
+                question_id: number;
             };
             header?: never;
             path: {
@@ -5074,6 +5082,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ViewerStateResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
