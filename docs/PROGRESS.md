@@ -787,9 +787,38 @@ Integration/verification pass over the merged Phase 7 tree (P07-01 #41, P07-02 #
 - Unrun checks: full backend suite not rerun for this slice (focused `apps/grading` 91 passed; change is additive — one read endpoint + service); screen-reader pass — no AT tooling; the 30s poll cadence is covered by code review, the live run exercised the focus path.
 - Next task: Phase 8 review workflow / remaining P08 items per PLAN.md §6.
 
+### P08-GATE — Phase 8 acceptance gate (#49)
+
+Phase 8 implementation tasks all merged: P08-01 matrix/advisory navigation (#46, PR #109), P08-02 conflict compare/reload/reapply (#47, PR #110), P08-03 progress refresh + authorized history (#48, PR #111). This gate adds the two missing live-evidence tests to `frontend/e2e/conflict-resolution.spec.ts` (now 5 tests, all `GRADELY_E2E_LIVE=1`-gated, serial, real Django sessions in separate browser contexts against the seeded demo backend on :8000/:5173).
+
+**Gate criteria → evidence:**
+
+- *Separate questions save independently* — test 1: TA grades leaf A while instructor grades leaf B on the same submission in two sessions; both reach `saved`; API confirms each persisted independently.
+- *Competing edits cannot silently overwrite; local edits survive* — test 2: both sessions load leaf A stale; TA saves first; instructor's save gets HTTP 409 → comparison panel shows both notes + server revision; **Reapply my edits** preserves the instructor's inputs and saves at the newer revision; API confirms the instructor's comment persisted (rev ≥ 2). No silent overwrite anywhere in the flow.
+- *Progress updates after refresh* — test 3: instructor's workspace shows `Progress: X% graded (n/m) · updated <time>`; a TA session toggles grading status (Mark graded/Reopen) on the same question; after a window-focus event the instructor page refetches `/grading/progress/` **and** the displayed percent/count summary verifiably changes (`expect.poll` on rendered text). Refresh-based — no WebSockets, no claiming. Failed refreshes surface "Progress unavailable."/"may be stale" + Retry (unit-tested).
+- *Next-ungraded reports exhaustion clearly* — test 4 (new): every gradable version is graded for leaf B via the real results API; `GET .../next-ungraded/?question_id=` returns `exhausted: true`; in the workspace, `z` announces "All submissions are graded for this question." without navigating.
+- *Missing and excluded submissions remain distinct* — test 5 (new): instructor excludes a submitted row via the audited exclusion endpoint with a reason; the matrix API keeps `state: "excluded"`/`gradable: false` distinct from the roster `state: "missing"` row; the matrix page renders both "Excluded" and "Missing" badges. The exclusion is reinstated in `finally` to leave demo data clean.
+- *Authorized append-only history + first/last grader* — test 3 also asserts the history panel shows the TA's actor email after reload; backend test covers ordering/snapshots/scoping.
+
+**Environment note:** the long-running `runserver --noreload` process predated the P08-01 routes (matrix/next-ungraded returned 404 while queue/progress returned 401); it was restarted on current `main` before the gate run — recorded because stale dev servers can produce misleading live-evidence failures.
+
+**Verification:**
+
+- `cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/conflict-resolution.spec.ts` → **5 passed**.
+- `cd backend && DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test .venv/bin/python -m pytest -q` → **569 passed** (real PostgreSQL + RabbitMQ + worker subprocesses).
+- `cd backend && ruff check .` / `ruff format --check .` / `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev mypy .` (135 files) / `manage.py check` / `makemigrations --check --dry-run` → all clean.
+- `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**109 passed**) / `pnpm build` → clean; `scripts/check-api-drift.sh` clean (no API changes in this gate).
+- Demo steps: seed via `manage.py reset_demo` (GRADELY_DEMO_MODE=1), run backend :8000 + Vite :5173, log in as instructor@demo.gradely.test / ta@demo.gradely.test (password `gradely-demo`), open a course assignment's grading matrix and a submission workspace; grade the same question from two sessions to see conflict comparison, watch the progress strip update on focus, and expand "Grading history".
+
+**Unrun checks:** screen-reader pass — no AT tooling in this environment; keyboard operability and focus management are covered by unit tests + the live keyboard paths. Live Canvas/OCR — Phase 9 scope.
+
+**Blockers:** none.
+
+**Next task:** Phase 9 — review workflow, review acknowledgment bound to `Assignment.grading_revision`, and controlled Canvas export per PLAN.md §6.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).
 - Phase 7 gate: **passed via #45** — all PLAN.md §6 criteria evidenced by live browser tests + unit/integration suites (mapping above).
-- Phase 8: review workflow per PLAN.md §6.
+- Phase 8 gate: **passed via #49** — all PLAN.md §6 criteria evidenced by the 5-test live two-session spec + full suites (mapping above).
 - Phase 9: review acknowledgment bound to `Assignment.grading_revision`; export eligibility rechecks.
