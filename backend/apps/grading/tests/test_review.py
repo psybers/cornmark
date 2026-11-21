@@ -265,6 +265,32 @@ def test_review_csv_matches_dataset_and_escapes_formulas(
             assert r[4] == (json_totals[name] or "")
 
 
+def test_review_csv_escapes_formula_leading_question_titles(
+    course: Course,
+    assignment: Assignment,
+    leaf_a: Question,
+    leaf_b: Question,
+    instructor: User,
+    members: None,
+    published: None,
+) -> None:
+    leaf_a.title = "=cmd|'/c calc'!A0"
+    leaf_a.save(update_fields=["title"])
+    leaf_b.title = "@SUM(A1:A9)"
+    leaf_b.save(update_fields=["title"])
+
+    data = services.review_dataset(assignment=assignment)
+    rows = list(csv.reader(io.StringIO(services.review_csv(assignment=assignment, dataset=data))))
+
+    assert rows[0] == [
+        "student_name",
+        "state",
+        "'=cmd|'/c calc'!A0",
+        "'@SUM(A1:A9)",
+        "total",
+    ]
+
+
 # --- API authorization + payload ------------------------------------------------
 
 

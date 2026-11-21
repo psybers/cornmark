@@ -1320,7 +1320,8 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     leaves = _scored_leaves(assignment)
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["student_name", "state"] + [title for _qid, title, _p in leaves] + ["total"])
+    header = ["student_name", "state"] + [title for _qid, title, _p in leaves] + ["total"]
+    writer.writerow([_formula_escape(c) for c in header])
     by_submission = {s["submission_id"]: s for s in dataset["students"]}
     submissions = list(
         Submission.objects.filter(assignment=assignment)
