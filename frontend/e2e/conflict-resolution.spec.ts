@@ -590,10 +590,14 @@ test.describe("grading conflict resolution", () => {
       await expect(instPage.getByText("Missing").first()).toBeVisible();
     } finally {
       if (excludedSubmissionId !== null) {
-        await instPage.request.delete(
+        const reinstate = await instPage.request.delete(
           `/api/v1/courses/${courseId}/assignments/${assignmentId}/submissions/${excludedSubmissionId}/exclusion/`,
           { headers: { "X-CSRFToken": await csrf(instPage) } },
         );
+        expect(
+          reinstate.status(),
+          "reinstate excluded submission during cleanup",
+        ).toBe(200);
       }
       await instPage.context().close();
     }
