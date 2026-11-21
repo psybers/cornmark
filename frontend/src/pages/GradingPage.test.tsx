@@ -115,6 +115,19 @@ const QUEUE = {
   ],
 };
 
+const PROGRESS = {
+  refreshed_at: "2026-01-02T12:00:00Z",
+  leaf_question_count: 2,
+  eligible_version_count: 2,
+  total_cells: 4,
+  draft_count: 1,
+  graded_count: 1,
+  ungraded_count: 2,
+  percent_graded: "25.00",
+  per_question: [],
+  submissions: { eligible: 2, missing: 0, excluded: 0 },
+};
+
 const OUTLINE = {
   questions: [
     { id: 1, parent_id: null, title: "Section A", points: null, position: 0, depth: 0 },
@@ -137,6 +150,7 @@ function stubApi(
     rotationFails?: boolean;
     result?: unknown;
     results?: { question_id: number; status: string | null }[];
+    progress?: unknown;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -191,6 +205,13 @@ function stubApi(
     }
     if (url === `${base}/grading/queue/`) {
       return Promise.resolve(jsonResponse(QUEUE));
+    }
+    if (url === `${base}/grading/progress/`) {
+      calls.push({ method, url, body });
+      return Promise.resolve(jsonResponse(opts.progress ?? PROGRESS));
+    }
+    if (url === `${base}/grading/results/77/history/`) {
+      return Promise.resolve(jsonResponse([]));
     }
     if (url === `${base}/outline/`) {
       return Promise.resolve(jsonResponse(OUTLINE));
@@ -621,5 +642,25 @@ describe("GradingPage", () => {
     fireEvent.keyDown(comment, { key: "." });
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+  });
+
+  it("shows assignment progress with its refresh time and refetches on focus", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    // Progress strip renders percent, counts, and the server refresh time.
+    const strip = await screen.findByText(/Progress: 25\.00% graded \(1\/4\)/);
+    expect(strip).toBeInTheDocument();
+    expect(strip).toHaveTextContent(/updated/);
+    const before = calls.filter((c) => c.url.endsWith("/grading/progress/")).length;
+    expect(before).toBeGreaterThan(0);
+
+    // Window focus triggers another progress fetch (P08-03).
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.url.endsWith("/grading/progress/")).length,
+      ).toBeGreaterThan(before),
+    );
   });
 });

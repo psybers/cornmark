@@ -10,6 +10,7 @@ from apps.grading.api import (
     GradingQueueView,
     GradingResultCreateView,
     GradingResultDetailView,
+    GradingResultHistoryView,
     GradingVersionResultView,
     GradingVersionWorkspaceView,
     NextUngradedView,
@@ -34,6 +35,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/results/<int:result_id>/",
         GradingResultDetailView.as_view(),
         name="grading-result-detail",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/results/<int:result_id>/history/",
+        GradingResultHistoryView.as_view(),
+        name="grading-result-history",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/versions/<int:version_id>/results/",
