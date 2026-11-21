@@ -1063,3 +1063,31 @@ export function saveFileRotation(
     { method: "PUT", body: JSON.stringify({ rotation }) },
   );
 }
+
+// --- Grading controls: result lookup + comment suggestions (P07-02) --------
+
+export type VersionResult =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/versions/{version_id}/results/"]["get"]["responses"][200]["content"]["application/json"];
+export type SavedCommentSuggestion =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/questions/{question_id}/comments/"]["get"]["responses"][200]["content"]["application/json"][number];
+
+export function getVersionResult(
+  courseId: string,
+  assignmentId: number,
+  versionId: number,
+  questionId: number,
+): Promise<VersionResult> {
+  return apiFetch<VersionResult>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${versionId}/results/?question_id=${questionId}`,
+  );
+}
+
+export function getQuestionComments(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+): Promise<SavedCommentSuggestion[]> {
+  return apiFetch<SavedCommentSuggestion[]>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/questions/${questionId}/comments/`,
+  );
+}

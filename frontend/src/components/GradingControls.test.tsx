@@ -1,0 +1,282 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { GradingControls } from "./GradingControls";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const RUBRIC = {
+  scoring_mode: "additive",
+  manual_base: null,
+  allow_negative: false,
+  allow_over_max: false,
+  ready: true,
+  entries: [
+    {
+      id: 501,
+      parent_id: null,
+      kind: "group",
+      title: "Method",
+      description: "",
+      points: null,
+      position: 0,
+      depth: 0,
+    },
+    {
+      id: 502,
+      parent_id: 501,
+      kind: "item",
+      title: "Correct setup",
+      description: "",
+      points: "3.00",
+      position: 0,
+      depth: 1,
+    },
+    {
+      id: 503,
+      parent_id: null,
+      kind: "item",
+      title: "Final answer",
+      description: "",
+      points: "2.00",
+      position: 1,
+      depth: 0,
+    },
+  ],
+};
+
+const RESULT = {
+  id: 77,
+  submission_version_id: 11,
+  question_id: 2,
+  status: "draft",
+  score: "3.00",
+  max_points: "5.00",
+  selected_item_ids: [502],
+  manual_score: null,
+  adjustment: "0.00",
+  comment: "prior note",
+  revision: 3,
+  first_grader_email: "instructor@example.com",
+  last_grader_email: "instructor@example.com",
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-01T00:00:00Z",
+};
+
+const COMMENTS = [
+  {
+    id: 9,
+    text: "Show your work.",
+    author_email: "instructor@example.com",
+    usage_count: 4,
+    last_used_at: "2026-01-02T00:00:00Z",
+  },
+];
+
+interface RecordedCall {
+  method: string;
+  url: string;
+  body: unknown;
+}
+
+function stubApi(opts: { result?: unknown; conflict?: boolean } = {}) {
+  const calls: RecordedCall[] = [];
+  const base = "/api/v1/courses/c1/assignments/7";
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+    }
+    if (url === `${base}/outline/questions/2/rubric/`) {
+      return Promise.resolve(jsonResponse(RUBRIC));
+    }
+    if (url.startsWith(`${base}/grading/versions/11/results/`)) {
+      if (opts.result === null) {
+        return Promise.resolve(
+          jsonResponse({ detail: "none", code: "not_found", request_id: "t" }, 404),
+        );
+      }
+      return Promise.resolve(jsonResponse(opts.result ?? RESULT));
+    }
+    if (url === `${base}/grading/questions/2/comments/`) {
+      return Promise.resolve(jsonResponse(COMMENTS));
+    }
+    if (url === `${base}/grading/score-preview/`) {
+      return Promise.resolve(
+        jsonResponse({ score: "3.00", max_points: "5.00", scoring_mode: "additive" }),
+      );
+    }
+    if (url === `${base}/grading/results/` && method === "POST") {
+      calls.push({ method, url, body });
+      if (opts.conflict) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              code: "conflict",
+              detail: "stale",
+              request_id: "t",
+              result: RESULT,
+            },
+            409,
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse({ ...RESULT, id: 78, revision: 1 }));
+    }
+    if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
+      calls.push({ method, url, body });
+      if (opts.conflict) {
+        return Promise.resolve(
+          jsonResponse(
+            { code: "conflict", detail: "stale", request_id: "t", result: RESULT },
+            409,
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse({ ...RESULT, revision: RESULT.revision + 1 }));
+    }
+    return Promise.resolve(
+      jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { calls };
+}
+
+function renderControls() {
+  return render(
+    <GradingControls
+      courseId="c1"
+      assignmentId={7}
+      versionId={11}
+      questionId={2}
+      maxPoints="5.00"
+    />,
+  );
+}
+
+beforeEach(() => {
+  stubApi();
+});
+
+describe("GradingControls", () => {
+  it("loads rubric, existing result, and comment suggestions", async () => {
+    renderControls();
+    expect(await screen.findByText("Method")).toBeInTheDocument();
+    expect(screen.getByText("Correct setup")).toBeInTheDocument();
+    expect(screen.getByLabelText("Comment")).toHaveValue("prior note");
+    expect(screen.getByText(/rev 3/)).toBeInTheDocument();
+    expect(screen.getByText("Show your work.")).toBeInTheDocument();
+    // Existing selection is reflected in the checkbox.
+    expect(screen.getByRole("checkbox", { name: /Correct setup/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Final answer/ })).not.toBeChecked();
+  });
+
+  it("toggles rubric items and saves via PATCH with CAS revision", async () => {
+    const { calls } = stubApi();
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("checkbox", { name: /Final answer/ }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.getByText("Saved.")).toBeInTheDocument());
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch).toBeDefined();
+    expect(patch!.url).toContain("/grading/results/77/");
+    expect(patch!.body).toMatchObject({
+      expected_revision: 3,
+      selected_item_ids: expect.arrayContaining([502, 503]),
+      comment: "prior note",
+      adjustment: "0.00",
+    });
+  });
+
+  it("creates a result via POST when none exists", async () => {
+    const { calls } = stubApi({ result: null });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByText("Saved.")).toBeInTheDocument());
+    const post = calls.find((c) => c.method === "POST");
+    expect(post!.body).toMatchObject({
+      expected_revision: 0,
+      submission_version_id: 11,
+      question_id: 2,
+    });
+  });
+
+  it("fills the comment from a saved suggestion", async () => {
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    await user.click(screen.getByRole("button", { name: /Show your work/ }));
+    expect(screen.getByLabelText("Comment")).toHaveValue("Show your work.");
+  });
+
+  it("keeps inputs and shows an error on save conflict", async () => {
+    stubApi({ conflict: true });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    const commentBox = screen.getByLabelText("Comment");
+    await user.clear(commentBox);
+    await user.type(commentBox, "edited note");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/conflict/i);
+    expect(commentBox).toHaveValue("edited note");
+    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+  });
+
+  it("shows the manual score input only in manual mode", async () => {
+    const manualRubric = {
+      ...RUBRIC,
+      scoring_mode: "manual",
+      manual_base: "5.00",
+      entries: [],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url.endsWith("/rubric/")) return Promise.resolve(jsonResponse(manualRubric));
+        if (url.includes("/grading/versions/11/results/")) {
+          return Promise.resolve(
+            jsonResponse({ detail: "none", code: "not_found", request_id: "t" }, 404),
+          );
+        }
+        if (url.endsWith("/comments/")) return Promise.resolve(jsonResponse([]));
+        if (url.endsWith("/grading/score-preview/")) {
+          return Promise.resolve(
+            jsonResponse({ score: "4.00", max_points: "5.00", scoring_mode: "manual" }),
+          );
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    renderControls();
+    expect(await screen.findByLabelText("Manual score")).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+});
