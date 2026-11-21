@@ -201,3 +201,29 @@ class SavedComment(models.Model):
             ),
         )
         ordering = ("-last_used_at",)
+
+
+class ReviewApproval(models.Model):
+    """Instructor acknowledgment of an exact review state (P09-02).
+
+    Binds to ``Assignment.grading_revision`` at approval time plus a
+    snapshot of the reviewed students, totals, and eligibility counts.
+    Every grading-relevant mutation — result saves, attempt
+    acknowledgment/exclusion, identity corrections, and new scan
+    batches — bumps that revision and renders the approval stale.
+    Read-only review remains available; export eligibility must be
+    re-established against the new revision (PLAN.md §3/§6 Phase 9).
+    """
+
+    assignment = models.ForeignKey(
+        "lms.Assignment", on_delete=models.CASCADE, related_name="review_approvals"
+    )
+    approved_by = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    grading_revision = models.PositiveIntegerField()
+    snapshot = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")

@@ -12,8 +12,14 @@ import { Link, useParams } from "react-router";
 
 import {
   ApiError,
+  approveReview,
+  getCourse,
+  getExportPreview,
+  getReviewApprovalState,
   getReviewTotals,
   reviewExportUrl,
+  type ExportPreview,
+  type ReviewApprovalState,
   type ReviewTotals,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -39,15 +45,39 @@ export function ReviewPage() {
   }>();
   const aid = Number(assignmentId);
   const [data, setData] = useState<ReviewTotals | null>(null);
+  const [approval, setApproval] = useState<ReviewApprovalState | null>(null);
+  const [preview, setPreview] = useState<ExportPreview | null>(null);
+  const [isInstructor, setIsInstructor] = useState(false);
+  const [approveBusy, setApproveBusy] = useState(false);
+  const [approveError, setApproveError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const refreshApproval = () => {
+    if (!courseId || !aid) return;
+    getReviewApprovalState(courseId, aid)
+      .then(setApproval)
+      .catch(() => setApproval(null));
+    getExportPreview(courseId, aid)
+      .then(setPreview)
+      .catch(() => setPreview(null));
+  };
 
   useEffect(() => {
     if (!courseId || !aid) return;
     let cancelled = false;
-    getReviewTotals(courseId, aid)
-      .then((d) => {
-        if (!cancelled) setData(d);
+    Promise.all([
+      getReviewTotals(courseId, aid),
+      getReviewApprovalState(courseId, aid),
+      getExportPreview(courseId, aid),
+      getCourse(courseId),
+    ])
+      .then(([d, a, p, c]) => {
+        if (cancelled) return;
+        setData(d);
+        setApproval(a);
+        setPreview(p);
+        setIsInstructor(c.role === "instructor");
       })
       .catch((e) => {
         if (!cancelled)
@@ -60,6 +90,21 @@ export function ReviewPage() {
       cancelled = true;
     };
   }, [courseId, aid]);
+
+  const onApprove = async () => {
+    if (!courseId || !aid || approveBusy) return;
+    setApproveBusy(true);
+    setApproveError(null);
+    try {
+      await approveReview(courseId, aid);
+      refreshApproval();
+    } catch (e) {
+      setApproveError(errorMessage(e, "Approval failed."));
+      refreshApproval();
+    } finally {
+      setApproveBusy(false);
+    }
+  };
 
   if (loading) return <LoadingState label="Loading review totals…" />;
   if (error) return <ErrorState title="Could not load review totals" detail={error} />;
@@ -119,6 +164,112 @@ export function ReviewPage() {
         eligible submission{data.complete_count === 1 ? "" : "s"}; missing
         and incomplete work is never counted as zero.
       </p>
+
+      {approval && (
+        <section
+          aria-label="Review approval and export preview"
+          className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <h2 className="text-sm font-semibold text-slate-800">
+              Review approval
+            </h2>
+            {approval.blockers.length > 0 ? (
+              <span className="rounded-full border border-red-300 bg-red-50 px-3 py-1 text-xs text-red-800">
+                {approval.blockers.length} unresolved exam packet
+                {approval.blockers.length === 1 ? "" : "s"} block approval
+              </span>
+            ) : approval.approval_current ? (
+              <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
+                Approved at revision {approval.grading_revision}
+              </span>
+            ) : approval.approval ? (
+              <span className="rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs text-amber-800">
+                Approval stale — review state changed
+              </span>
+            ) : (
+              <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs text-slate-600">
+                Not yet approved
+              </span>
+            )}
+            {isInstructor && approval.blockers.length === 0 && !approval.approval_current && (
+              <button
+                type="button"
+                onClick={() => void onApprove()}
+                disabled={approveBusy}
+                className="rounded border border-sky-600 bg-sky-600 px-3 py-1 text-sm text-white hover:bg-sky-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                {approveBusy ? "Approving…" : "Approve current review"}
+              </button>
+            )}
+          </div>
+          {approval.blockers.length > 0 && (
+            <ul className="list-disc pl-5 text-sm text-red-800">
+              {approval.blockers.map((b) => (
+                <li key={`${b.code}-${b.packet_id ?? b.batch_id}`}>
+                  {b.packet_id === null
+                    ? `Scan batch ${b.batch_id} — ${b.match_status}; matches are not yet verified`
+                    : `Packet ${b.batch_id}/${b.packet_index} — ${b.match_status} match awaiting verification`}
+                </li>
+              ))}
+            </ul>
+          )}
+          {approveError && (
+            <p role="alert" className="text-sm text-red-700">
+              {approveError}
+            </p>
+          )}
+          {approval.approval && !approval.approval_current && (
+            <p className="text-xs text-slate-500">
+              Approved by {approval.approval.approved_by_email} at revision{" "}
+              {approval.approval.grading_revision}; the review state has since
+              changed, so export eligibility must be re-established.
+            </p>
+          )}
+
+          {preview && (
+            <div className="border-t border-slate-100 pt-3">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Export preview
+              </h3>
+              <p className="text-sm text-slate-700">
+                Destination:{" "}
+                {preview.destination ? (
+                  <>
+                    <strong>{preview.destination.name}</strong> (
+                    {preview.destination.provider}:{" "}
+                    {preview.destination.external_assignment_id})
+                  </>
+                ) : (
+                  "no LMS destination configured"
+                )}
+                {" — "}
+                {preview.students.length} student
+                {preview.students.length === 1 ? "" : "s"} · revision{" "}
+                {preview.grading_revision}
+              </p>
+              {preview.students.length > 0 && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600">
+                    Score snapshot ({preview.students.length})
+                  </summary>
+                  <ul className="mt-1 max-h-48 overflow-y-auto text-sm">
+                    {preview.students.map((s) => (
+                      <li
+                        key={s.submission_id}
+                        className="flex justify-between border-b border-slate-100 py-1"
+                      >
+                        <span>{s.student_name}</span>
+                        <span className="font-medium">{s.total}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {data.complete_count === 0 ? (
         <EmptyState

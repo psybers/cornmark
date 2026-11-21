@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   createMemoryRouter,
   createRoutesFromElements,
@@ -89,20 +89,92 @@ const REVIEW = {
   ],
 };
 
-function stubApi(review: unknown = REVIEW) {
+const APPROVAL_STATE = {
+  grading_revision: 3,
+  approval: null,
+  approval_current: false,
+  blockers: [],
+};
+
+const PREVIEW = {
+  assignment_id: 7,
+  grading_revision: 3,
+  destination: {
+    provider: "fake",
+    base_url: "fake://t",
+    external_assignment_id: "ext-1",
+    name: "Exam 1",
+  },
+  approval: null,
+  approval_current: false,
+  blockers: [],
+  counts: REVIEW.counts,
+  complete_count: 2,
+  students: [
+    { submission_id: 5, student_name: "Amy First", total: "14.00" },
+    { submission_id: 6, student_name: "Bob Second", total: "12.00" },
+  ],
+};
+
+const COURSE = { id: "c1", name: "Bio 101", role: "instructor" };
+
+function stubApi(
+  review: unknown = REVIEW,
+  approval: unknown = APPROVAL_STATE,
+  preview: unknown = PREVIEW,
+  course: unknown = COURSE,
+) {
+  let approved = false;
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "t" }));
     }
-    if (url.includes("/grading/review/")) {
+    if (url.endsWith("/grading/review/approval/")) {
+      const state = approval as Record<string, unknown>;
+      return Promise.resolve(
+        jsonResponse({
+          ...state,
+          approval_current: approved || state.approval_current,
+          approval: approved
+            ? {
+                id: 9,
+                approved_by_email: "instructor@example.com",
+                grading_revision: state.grading_revision,
+                created_at: "2026-01-01T00:00:00Z",
+                snapshot: {},
+              }
+            : state.approval,
+        }),
+      );
+    }
+    if (url.endsWith("/grading/review/approve/")) {
+      approved = true;
+      return Promise.resolve(
+        jsonResponse({
+          id: 9,
+          approved_by_email: "instructor@example.com",
+          grading_revision: 3,
+          created_at: "2026-01-01T00:00:00Z",
+          snapshot: {},
+        }),
+      );
+    }
+    if (url.endsWith("/grading/review/export-preview/")) {
+      return Promise.resolve(jsonResponse(preview));
+    }
+    if (url.endsWith("/grading/review/")) {
       return Promise.resolve(jsonResponse(review));
+    }
+    if (url === "/api/v1/courses/c1/") {
+      return Promise.resolve(jsonResponse(course));
     }
     return Promise.resolve(
       jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
     );
   });
   vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
 }
 
 function renderApp() {
@@ -141,7 +213,8 @@ describe("ReviewPage", () => {
     expect(screen.getByText("Part B")).toBeInTheDocument();
 
     // Student totals: complete rows show totals, incomplete shows dash.
-    expect(screen.getByText("Amy First")).toBeInTheDocument();
+    // (Names also appear in the export-preview score snapshot.)
+    expect(screen.getAllByText("Amy First").length).toBeGreaterThan(0);
     expect(screen.getAllByText("14.00").length).toBeGreaterThan(0);
     expect(screen.getByText("Cid Third")).toBeInTheDocument();
     expect(screen.getByText("Incomplete")).toBeInTheDocument();
@@ -152,6 +225,87 @@ describe("ReviewPage", () => {
       "href",
       "/api/v1/courses/c1/assignments/7/grading/review/export/",
     );
+
+    // Export preview shows destination, revision, and score snapshot.
+    expect(screen.getByText("Export preview")).toBeInTheDocument();
+    expect(screen.getByText(/fake: ext-1/)).toBeInTheDocument();
+    expect(
+      screen.getByText("Score snapshot (2)", { selector: "summary" }),
+    ).toBeInTheDocument();
+  });
+
+  it("lets an instructor approve the current review", async () => {
+    stubApi();
+    renderApp();
+
+    const button = await screen.findByRole("button", {
+      name: "Approve current review",
+    });
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(
+        screen.getByText("Approved at revision 3"),
+      ).toBeInTheDocument(),
+    );
+    expect(screen.queryByRole("button", { name: /Approve/ })).not.toBeInTheDocument();
+  });
+
+  it("shows match blockers and hides approval for TAs", async () => {
+    stubApi(
+      REVIEW,
+      {
+        grading_revision: 3,
+        approval: null,
+        approval_current: false,
+        blockers: [
+          {
+            packet_id: null,
+            batch_id: 9,
+            packet_index: null,
+            code: "batch_pending",
+            match_status: "processing",
+          },
+          {
+            packet_id: 41,
+            batch_id: 2,
+            packet_index: 0,
+            code: "unverified_packet",
+            match_status: "ambiguous",
+          },
+        ],
+      },
+      {
+        ...PREVIEW,
+        blockers: [
+          {
+            packet_id: null,
+            batch_id: 9,
+            packet_index: null,
+            code: "batch_pending",
+            match_status: "processing",
+          },
+          {
+            packet_id: 41,
+            batch_id: 2,
+            packet_index: 0,
+            code: "unverified_packet",
+            match_status: "ambiguous",
+          },
+        ],
+      },
+      { ...COURSE, role: "ta" },
+    );
+    renderApp();
+
+    expect(
+      await screen.findByText(/2 unresolved exam packets block approval/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Scan batch 9 — processing/)).toBeInTheDocument();
+    expect(screen.getByText(/ambiguous match awaiting verification/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Approve/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the empty state when nothing is fully graded", async () => {

@@ -1009,3 +1009,113 @@ class ReviewExportView(APIView):
             f'attachment; filename="review-{assignment.pk}-totals.csv"'
         )
         return response
+
+
+class ReviewBlockerSerializer(serializers.Serializer[Any]):
+    """One unresolved exam-match blocker (P09-02)."""
+
+    packet_id = serializers.IntegerField(read_only=True, allow_null=True)
+    batch_id = serializers.IntegerField(read_only=True)
+    packet_index = serializers.IntegerField(read_only=True, allow_null=True)
+    code = serializers.CharField(read_only=True)
+    match_status = serializers.CharField(read_only=True)
+
+
+class ReviewApprovalSerializer(serializers.Serializer[Any]):
+    """Persisted instructor approval bound to a grading revision."""
+
+    id = serializers.IntegerField(read_only=True)
+    approved_by_email = serializers.SerializerMethodField()
+    grading_revision = serializers.IntegerField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    snapshot = serializers.DictField(read_only=True)
+
+    def get_approved_by_email(self, obj: Any) -> str | None:
+        return obj.approved_by.email if obj.approved_by is not None else None
+
+
+class ReviewApprovalStateSerializer(serializers.Serializer[Any]):
+    """Current revision, latest approval, its currency, and blockers."""
+
+    grading_revision = serializers.IntegerField(read_only=True)
+    approval = ReviewApprovalSerializer(read_only=True, allow_null=True)
+    approval_current = serializers.BooleanField(read_only=True)
+    blockers = ReviewBlockerSerializer(many=True, read_only=True)
+
+
+class ReviewApprovalStateView(APIView):
+    """GET review-approval state and identity blockers (members read)."""
+
+    serializer_class = ReviewApprovalStateSerializer
+
+    @extend_schema(responses={200: ReviewApprovalStateSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        state = services.review_approval_state(assignment=assignment)
+        return Response(ReviewApprovalStateSerializer(state).data)
+
+
+class ReviewApproveView(APIView):
+    """POST instructor review approval bound to the current revision.
+
+    Returns 409 with the blocker list while unresolved exam packets
+    remain; any later grading-relevant mutation makes the approval
+    stale without deleting the audit record.
+    """
+
+    serializer_class = ReviewApprovalSerializer
+
+    @extend_schema(
+        request=None,
+        responses={201: ReviewApprovalSerializer, 409: ErrorEnvelopeSerializer},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        _instructor_only(membership)
+        approval = services.approve_review(assignment=assignment, actor=cast(User, request.user))
+        return Response(ReviewApprovalSerializer(approval).data, status=status.HTTP_201_CREATED)
+
+
+class ExportDestinationSerializer(serializers.Serializer[Any]):
+    provider = serializers.CharField(read_only=True)
+    base_url = serializers.CharField(read_only=True)
+    external_assignment_id = serializers.CharField(read_only=True)
+    name = serializers.CharField(read_only=True)
+
+
+class ExportPreviewStudentSerializer(serializers.Serializer[Any]):
+    submission_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    total = serializers.CharField(read_only=True)
+
+
+class ExportPreviewSerializer(serializers.Serializer[Any]):
+    """Bound export preview: destination, snapshot, approval, blockers."""
+
+    assignment_id = serializers.IntegerField(read_only=True)
+    grading_revision = serializers.IntegerField(read_only=True)
+    destination = ExportDestinationSerializer(read_only=True, allow_null=True)
+    approval = ReviewApprovalSerializer(read_only=True, allow_null=True)
+    approval_current = serializers.BooleanField(read_only=True)
+    blockers = ReviewBlockerSerializer(many=True, read_only=True)
+    counts = ReviewCountsSerializer(read_only=True)
+    complete_count = serializers.IntegerField(read_only=True)
+    students = ExportPreviewStudentSerializer(many=True, read_only=True)
+
+
+class ExportPreviewView(APIView):
+    """GET the bound export preview (members read).
+
+    Carries the current ``grading_revision``, approval state, LMS
+    destination, per-student totals for fully graded eligible
+    submissions, and assignment-wide blockers so the later export can
+    verify the reviewed revision before any remote write.
+    """
+
+    serializer_class = ExportPreviewSerializer
+
+    @extend_schema(responses={200: ExportPreviewSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        preview = services.export_preview(assignment=assignment)
+        return Response(ExportPreviewSerializer(preview).data)

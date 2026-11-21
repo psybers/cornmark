@@ -1174,6 +1174,41 @@ export function reviewExportUrl(courseId: string, assignmentId: number): string 
   return `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/export/`;
 }
 
+// --- Review approval + export preview (P09-02) ------------------------------
+
+export type ReviewApproval = components["schemas"]["ReviewApproval"];
+export type ReviewApprovalState =
+  components["schemas"]["ReviewApprovalState"];
+export type ExportPreview = components["schemas"]["ExportPreview"];
+
+export function getReviewApprovalState(
+  courseId: string,
+  assignmentId: number,
+): Promise<ReviewApprovalState> {
+  return apiFetch<ReviewApprovalState>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/approval/`,
+  );
+}
+
+export function approveReview(
+  courseId: string,
+  assignmentId: number,
+): Promise<ReviewApproval> {
+  return apiFetch<ReviewApproval>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/approve/`,
+    { method: "POST" },
+  );
+}
+
+export function getExportPreview(
+  courseId: string,
+  assignmentId: number,
+): Promise<ExportPreview> {
+  return apiFetch<ExportPreview>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/review/export-preview/`,
+  );
+}
+
 export function getQuestionComments(
   courseId: string,
   assignmentId: number,

@@ -279,6 +279,12 @@ def create_scan_batch(
         packet_size=packet_size,
         split_revision=current_revision,
     )
+    # A new batch reopens match verification and invalidates any review
+    # approval/export preview bound to the prior grading revision
+    # (PLAN.md §3, P09-02).
+    Assignment.objects.filter(pk=template.assignment_id).update(
+        grading_revision=F("grading_revision") + 1
+    )
     return batch, True
 
 

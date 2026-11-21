@@ -4,6 +4,7 @@ from django.urls import path
 
 from apps.grading.api import (
     AcknowledgeAttemptView,
+    ExportPreviewView,
     FileRotationView,
     GradingMatrixView,
     GradingProgressView,
@@ -15,6 +16,8 @@ from apps.grading.api import (
     GradingVersionWorkspaceView,
     NextUngradedView,
     QuestionCommentsView,
+    ReviewApprovalStateView,
+    ReviewApproveView,
     ReviewExportView,
     ReviewTotalsView,
     ScorePreviewView,
@@ -82,6 +85,21 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/export/",
         ReviewExportView.as_view(),
         name="grading-review-export",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/approval/",
+        ReviewApprovalStateView.as_view(),
+        name="grading-review-approval",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/approve/",
+        ReviewApproveView.as_view(),
+        name="grading-review-approve",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/export-preview/",
+        ExportPreviewView.as_view(),
+        name="grading-export-preview",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/submissions/<int:submission_id>/acknowledge-attempt/",
