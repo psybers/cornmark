@@ -380,6 +380,184 @@ class GradingQueueView(APIView):
         return Response(GradingQueueSerializer(services.grading_queue(assignment=assignment)).data)
 
 
+# --- Submission/question status matrix + advisory navigation (P08-01) ------
+
+
+class MatrixQuestionSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    points = serializers.CharField(allow_null=True, read_only=True)
+
+
+class MatrixRowSerializer(serializers.Serializer[dict[str, Any]]):
+    """One submission row; ``cells`` maps leaf question ids to statuses."""
+
+    submission_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    attempt = serializers.IntegerField(allow_null=True, read_only=True)
+    version_id = serializers.IntegerField(allow_null=True, read_only=True)
+    gradable = serializers.BooleanField(read_only=True)
+    ungradable_reason = serializers.CharField(allow_null=True, read_only=True)
+    import_error = serializers.CharField(allow_null=True, read_only=True)
+    pending_replacement = serializers.BooleanField(read_only=True)
+    excluded_reason = serializers.CharField(read_only=True)
+    excluded_by_email = serializers.CharField(allow_null=True, read_only=True)
+    excluded_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    first_ungraded_question_id = serializers.IntegerField(allow_null=True, read_only=True)
+    cells = serializers.DictField(child=serializers.CharField(), read_only=True)
+
+
+class MatrixSummarySerializer(serializers.Serializer[dict[str, Any]]):
+    leaf_question_count = serializers.IntegerField(read_only=True)
+    eligible = serializers.IntegerField(read_only=True)
+    missing = serializers.IntegerField(read_only=True)
+    excluded = serializers.IntegerField(read_only=True)
+    import_failed = serializers.IntegerField(read_only=True)
+    pending_replacement = serializers.IntegerField(read_only=True)
+
+
+class GradingMatrixSerializer(serializers.Serializer[dict[str, Any]]):
+    count = serializers.IntegerField(read_only=True)
+    page = serializers.IntegerField(read_only=True)
+    page_size = serializers.IntegerField(read_only=True)
+    questions = MatrixQuestionSerializer(many=True, read_only=True)
+    summary = MatrixSummarySerializer(read_only=True)
+    results = MatrixRowSerializer(many=True, read_only=True)
+
+
+class NextUngradedSerializer(serializers.Serializer[dict[str, Any]]):
+    """Advisory next-ungraded target; absent fields mean exhaustion."""
+
+    exhausted = serializers.BooleanField(read_only=True)
+    version_id = serializers.IntegerField(required=False, read_only=True)
+    submission_id = serializers.IntegerField(required=False, read_only=True)
+    student_name = serializers.CharField(required=False, read_only=True)
+    attempt = serializers.IntegerField(required=False, read_only=True)
+    question_id = serializers.IntegerField(required=False, read_only=True)
+    question_title = serializers.CharField(required=False, read_only=True)
+    position = serializers.IntegerField(required=False, read_only=True)
+    total = serializers.IntegerField(read_only=True)
+
+
+def _positive_int_param(request: Request, name: str, default: int, maximum: int) -> int:
+    raw = request.query_params.get(name)
+    if raw is None:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise exceptions.ValidationError({name: "Must be an integer."}) from None
+    if value < 1 or value > maximum:
+        raise exceptions.ValidationError({name: f"Must be between 1 and {maximum}."})
+    return value
+
+
+class GradingMatrixView(APIView):
+    """GET the paginated submission/question grading status matrix.
+
+    ``state`` filters submission conditions (submitted, missing,
+    excluded, import_failed, pending_replacement); ``result_status``
+    keeps rows with a matching eligible cell state (draft, graded,
+    ungraded, complete). Members read; advisory only.
+    """
+
+    serializer_class = GradingMatrixSerializer
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="state",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=sorted(services.MATRIX_STATE_FILTERS),
+                description=(
+                    "Submission-state filter: all (default), submitted, "
+                    "missing, excluded, import_failed, pending_replacement."
+                ),
+            ),
+            OpenApiParameter(
+                name="result_status",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=sorted(services.MATRIX_RESULT_FILTERS),
+                description=(
+                    "Result-state filter over gradable rows: all (default), "
+                    "draft, graded, ungraded, complete."
+                ),
+            ),
+            OpenApiParameter(
+                name="page",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Page number (default 1).",
+            ),
+            OpenApiParameter(
+                name="page_size",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=f"Rows per page (default {services.MATRIX_PAGE_SIZE}, max 200).",
+            ),
+        ],
+        responses={200: GradingMatrixSerializer},
+    )
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        page = _positive_int_param(request, "page", 1, 10_000)
+        page_size = _positive_int_param(request, "page_size", services.MATRIX_PAGE_SIZE, 200)
+        matrix = services.grading_matrix(
+            assignment=assignment,
+            state=request.query_params.get("state", "all"),
+            result_status=request.query_params.get("result_status", "all"),
+            page=page,
+            page_size=page_size,
+        )
+        return Response(GradingMatrixSerializer(matrix).data)
+
+
+class NextUngradedView(APIView):
+    """GET the advisory next-ungraded target (members read).
+
+    ``question_id`` scopes to one scored leaf; omitted, returns the
+    first queue submission's first ungraded leaf — the first-ungraded
+    entry point. ``exhausted`` reports clearly when nothing remains.
+    Advisory only: it reserves no work.
+    """
+
+    serializer_class = NextUngradedSerializer
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="question_id",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Scored leaf question to scope the search to; omit for "
+                    "the first-ungraded entry point."
+                ),
+            )
+        ],
+        responses={200: NextUngradedSerializer},
+    )
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        raw_question = request.query_params.get("question_id")
+        question_id: int | None = None
+        if raw_question is not None:
+            try:
+                question_id = int(raw_question)
+            except ValueError:
+                raise exceptions.ValidationError({"question_id": "Must be an integer."}) from None
+        target = services.next_ungraded(assignment=assignment, question_id=question_id)
+        return Response(NextUngradedSerializer(target).data)
+
+
 class AcknowledgeAttemptView(APIView):
     """POST instructor acknowledgment of a pending replacement attempt."""
 

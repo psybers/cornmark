@@ -1,0 +1,292 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  createMemoryRouter,
+  createRoutesFromElements,
+  RouterProvider,
+} from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import { appRoutes } from "../App";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "c1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: "2026-01-01T00:00:00Z",
+  sync_stale: false,
+};
+
+const MATRIX = {
+  count: 3,
+  page: 1,
+  page_size: 50,
+  questions: [
+    { id: 11, title: "Part A", points: "10.00" },
+    { id: 12, title: "Part B", points: "10.00" },
+  ],
+  summary: {
+    leaf_question_count: 2,
+    eligible: 1,
+    missing: 1,
+    excluded: 0,
+    import_failed: 0,
+    pending_replacement: 0,
+  },
+  results: [
+    {
+      submission_id: 5,
+      student_name: "Amy First",
+      state: "submitted",
+      attempt: 1,
+      version_id: 101,
+      gradable: true,
+      ungradable_reason: null,
+      import_error: null,
+      pending_replacement: false,
+      excluded_reason: "",
+      excluded_by_email: null,
+      excluded_at: null,
+      first_ungraded_question_id: 12,
+      cells: { "11": "graded", "12": "ungraded" },
+    },
+    {
+      submission_id: 6,
+      student_name: "Missing Mike",
+      state: "missing",
+      attempt: null,
+      version_id: null,
+      gradable: false,
+      ungradable_reason: "missing",
+      import_error: null,
+      pending_replacement: false,
+      excluded_reason: "",
+      excluded_by_email: null,
+      excluded_at: null,
+      first_ungraded_question_id: null,
+      cells: {},
+    },
+    {
+      submission_id: 7,
+      student_name: "Excluded Erin",
+      state: "excluded",
+      attempt: 1,
+      version_id: 102,
+      gradable: false,
+      ungradable_reason: "excluded",
+      import_error: null,
+      pending_replacement: false,
+      excluded_reason: "duplicate",
+      excluded_by_email: "inst@example.com",
+      excluded_at: "2026-01-02T00:00:00Z",
+      first_ungraded_question_id: null,
+      cells: { "11": "graded", "12": "graded" },
+    },
+  ],
+};
+
+const NEXT = {
+  exhausted: false,
+  version_id: 101,
+  submission_id: 5,
+  student_name: "Amy First",
+  attempt: 1,
+  question_id: 12,
+  question_title: "Part B",
+  position: 1,
+  total: 1,
+};
+
+interface RecordedCall {
+  method: string;
+  url: string;
+  body: unknown;
+}
+
+function stubApi(opts: {
+  matrix?: unknown;
+  course?: unknown;
+  next?: unknown;
+} = {}) {
+  const calls: RecordedCall[] = [];
+  const matrix = opts.matrix ?? MATRIX;
+  const course = opts.course ?? COURSE;
+  const next = opts.next ?? NEXT;
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    calls.push({ method, url, body });
+
+    if (url === "/api/v1/auth/me/") {
+      return Promise.resolve(
+        jsonResponse(
+          { detail: "unauthenticated", code: "unauthenticated", request_id: "t" },
+          401,
+        ),
+      );
+    }
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+    }
+    if (url === "/api/v1/courses/c1/") {
+      return Promise.resolve(jsonResponse(course));
+    }
+    if (url.includes("/grading/matrix/")) {
+      return Promise.resolve(jsonResponse(matrix));
+    }
+    if (url.includes("/grading/next-ungraded/")) {
+      return Promise.resolve(jsonResponse(next));
+    }
+    if (url.includes("/submissions/") && method === "POST") {
+      return Promise.resolve(jsonResponse({ detail: "ok" }));
+    }
+    if (url.includes("/submissions/") && method === "DELETE") {
+      return Promise.resolve(jsonResponse({ detail: "ok" }));
+    }
+    return Promise.resolve(
+      jsonResponse(
+        { detail: "not found", code: "not_found", request_id: "t" },
+        404,
+      ),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { calls };
+}
+
+function renderApp(path = "/courses/c1/assignments/7/grading-matrix") {
+  const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+    initialEntries: [path],
+  });
+  return render(<RouterProvider router={router} />);
+}
+
+describe("GradingMatrixPage", () => {
+  it("renders rows, cell statuses, and the summary strip", async () => {
+    stubApi();
+    renderApp();
+    expect(await screen.findByText("Amy First")).toBeInTheDocument();
+    expect(screen.getByText("Missing Mike")).toBeInTheDocument();
+    expect(screen.getByText("Not gradable: missing")).toBeInTheDocument();
+    expect(screen.getByText(/1 gradable · 1 missing/)).toBeInTheDocument();
+    // Cell links carry status text, not color alone.
+    const graded = screen.getAllByText("Graded");
+    const ungraded = screen.getAllByText("Ungraded");
+    expect(graded.length).toBeGreaterThan(0);
+    expect(ungraded.length).toBeGreaterThan(0);
+    // Missing row has no gradeable cells.
+    expect(screen.getAllByLabelText("Not applicable").length).toBe(2);
+  });
+
+  it("renders preserved history on excluded rows read-only", async () => {
+    stubApi();
+    const { container } = renderApp();
+    await screen.findByText("Excluded Erin");
+    // Erin's two graded cells render as plain text, not workspace links.
+    const historyCells = container.querySelectorAll(
+      'span[data-cell-status="graded"]',
+    );
+    expect(historyCells.length).toBe(2);
+    expect(historyCells[0].textContent).toBe("Graded");
+    // Amy's graded cell remains a link; Erin's row has no cell links.
+    const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
+    expect(erinRow.querySelectorAll("a")).toHaveLength(0);
+    const amyRow = screen.getByText("Amy First").closest("tr")!;
+    expect(amyRow.querySelectorAll("a").length).toBe(2);
+  });
+
+  it("navigates to the advisory next-ungraded target", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Next ungraded →" }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.url.includes("/grading/next-ungraded/")),
+      ).toBe(true),
+    );
+    // Navigates into the grading workspace for the target version.
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.url.includes("/grading/versions/101/workspace/")),
+      ).toBe(true),
+    );
+  });
+
+  it("announces exhaustion without navigating", async () => {
+    const { calls } = stubApi({ next: { ...NEXT, exhausted: true } });
+    renderApp();
+    await screen.findByText("Amy First");
+    await userEvent.click(
+      screen.getByRole("button", { name: "Next ungraded →" }),
+    );
+    expect(
+      await screen.findByTestId("matrix-announcement"),
+    ).toHaveTextContent("All submissions are fully graded");
+    expect(
+      calls.some((c) => c.url.includes("/grading/versions/101/")),
+    ).toBe(false);
+  });
+
+  it("applies state filters through the URL and refetches", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+    await userEvent.selectOptions(
+      screen.getByLabelText("Submission state"),
+      "missing",
+    );
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.url.includes("state=missing")),
+      ).toBe(true),
+    );
+  });
+
+  it("lets an instructor exclude a submission with a reason", async () => {
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+    await userEvent.click(screen.getAllByRole("button", { name: "Exclude…" })[0]);
+    await userEvent.type(
+      screen.getByLabelText("Exclusion reason for Amy First"),
+      "duplicate",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url.includes("/submissions/5/exclusion/") &&
+            (c.body as { reason: string }).reason === "duplicate",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("hides manage controls from TAs", async () => {
+    stubApi({ course: { ...COURSE, role: "ta" } });
+    renderApp();
+    await screen.findByText("Amy First");
+    expect(
+      screen.queryByRole("button", { name: "Exclude…" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Next ungraded for Part A" }),
+    ).toBeInTheDocument(); // advisory nav stays available
+  });
+});
