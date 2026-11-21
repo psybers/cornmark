@@ -335,6 +335,8 @@ test.describe("grading workflow", () => {
 
     const firstItem = page.getByRole("checkbox").first();
     await firstItem.check();
+    const adjustment = page.getByLabel("Adjustment");
+    await adjustment.fill("1.25");
     const comment = page.getByLabel("Comment");
     await comment.fill("Inputs that must survive a failed save.");
 
@@ -349,6 +351,7 @@ test.describe("grading workflow", () => {
     await page.unroute(/\/grading\/results\//);
 
     await expect(firstItem).toBeChecked();
+    await expect(adjustment).toHaveValue("1.25");
     await expect(comment).toHaveValue(
       "Inputs that must survive a failed save.",
     );
