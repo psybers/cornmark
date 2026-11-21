@@ -713,8 +713,37 @@ Integration/verification pass over the merged Phase 6 tree (P06-01 #36, P06-02 #
   - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**93 passed**) / `pnpm build` → clean; `contracts/openapi.json` + `schema.d.ts` regenerated; `scripts/check-api-drift.sh` artifacts committed.
 - Deferred: live browser/screen-reader evidence — Phase 7 gate.
 
+### Phase 7 gate run — P07-GATE (#45) (run 2026-11-21, macOS, branch `p07-gate` at merged main `57d9a70`)
+
+Integration/verification pass over the merged Phase 7 tree (P07-01 #41, P07-02 #42, P07-03 #43, P07-04 #44 — PRs #105/#106/#107 merged). One real defect was exposed by live browser evidence and fixed narrowly; everything else already had automated coverage.
+
+- **Defect fixed — viewer anchor precision** (`apps/grading/services.py`): `_decimal_input` enforced the shared 2-decimal score-input rule on `anchor_x`/`anchor_y`, but saved views store normalized coordinates at 4dp — every real viewer save with a fractional anchor was rejected 400. `_decimal_input` now takes a `quantum` parameter (default `POINT_QUANTUM` = 2dp); `save_viewer_state` passes `Decimal("0.0001")` for anchors while all score inputs keep 2dp. Regression coverage in `test_viewer_state.py` (accepts `0.5123`/`0.0049`, rejects `0.51234`).
+- **Live browser evidence added** — `frontend/e2e/grading-workflow.spec.ts` (`GRADELY_E2E_LIVE=1`-gated, serial, real Django session auth + real PDF.js rendering against the dev server on :5173/:8000, seeded demo data):
+  1. *Multi-file/multi-page navigation + saved views* — two attached files on one submission; file picker switches to the 2-page `work-part-b.pdf`, page nav/zoom work, "Save view" persists file+page+zoom and reload restores them.
+  2. *Zero-point grading + reload persistence* — comment-only save on "Blake Student" leaf A → explicit Save → Mark graded → reload shows identical comment, `0.00 / 60.00` score, `Graded · rev` status, graded status-strip chip, and all rubric items still unchecked.
+  3. *Failed save retains inputs* — item checked + comment + adjustment typed on "Emery Zero" leaf B, result writes aborted via `page.route` → save fails → every input retained and `data-state="failed"` shown.
+  4. *Comment typing does not trigger shortcuts* — `z . , 1 ArrowRight PageDown ?` typed into the focused comment textarea: queue position, selected question, first-item checked state, and no help dialog — nothing navigates or toggles.
+  5. *Keyboard-operable core workflow* — `?` opens help (focus enters dialog), Enter closes it; `.` steps leaf questions; `1` toggles the first rubric item (verified via checkbox state, waits for the new question's rubric fetch to avoid the stale-closure window); autosave acknowledged; `→` moves to the next queue submission with the deferred live-region announcement "Next submission: Emery Zero".
+- **Gate criteria coverage** (PLAN.md §6 Phase 7 gate → evidence):
+  - *TA grades an answer including zero points; reload shows identical inputs/status* — live test 2 (zero-score comment save → graded → reload assertions) plus `GradingControls.test.tsx`/`GradingPage.test.tsx` reload-resume coverage.
+  - *Multi-file and multi-page navigation and saved views work* — live test 1.
+  - *Network/save failures retain input* — live test 3 (aborted writes) plus `GradingControls.test.tsx` failure/conflict/401 cases.
+  - *Typing shortcut keys in comments does not navigate or toggle* — live test 4 plus editable-target suppression unit tests.
+  - *Core workflow operable by keyboard* — live test 5 plus the full shortcut-map unit coverage from P07-04 (22 page + 21 controls tests).
+- **Verification:**
+  - `cd backend && DJANGO_DEBUG=1 uv run pytest apps/grading -x -q` → **80 passed**.
+  - Full suite `DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` → **558 passed, 0 skipped** (real PostgreSQL + RabbitMQ + worker subprocesses; throwaway broker `gradely-broker-test` restarted for this run).
+  - `uv run ruff check .` / `ruff format --check .` / `mypy .` / `manage.py check` / `makemigrations --check --dry-run` → all clean.
+  - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**93 passed**) / `pnpm build` → clean.
+  - `cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/grading-workflow.spec.ts` → **5 passed** (backend `runserver` + Vite dev server, seeded demo; serial ~1.3 min including one login-throttle retry).
+- **Demo steps:** seed demo (`manage.py seed_demo` or existing fixture) → instructor publishes outline/rubric → TA logs in → course → assignment → grading workspace → pick submission/question → grade (rubric items, manual score, adjustment, comment) → autosave/Save → Mark graded → reload to confirm persistence → `?` for the shortcut map; `←`/`→`/`z`/`,`/`.`/digits/PageUp/PageDown for keyboard grading.
+- **E2E harness notes:** instructor setup seeding runs once per worker (login endpoint throttled at 10/min per IP — `login()` retries once after the window); saved viewer state persists across runs so the spec pins page 1 before asserting and treats Mark graded as idempotent; result writes are aborted only for non-GET requests.
+- **Unrun checks:** screen-reader pass — no AT tooling in this environment; keyboard operability is covered by the live keyboard test + focus-trap unit tests but not by an actual screen reader. Live Canvas/OCR — out of Phase 7 scope (Phase 8/9).
+- **Blockers:** none. Next task: Phase 8 per PLAN.md §6 (review workflow) — Phase 7 gate criteria are all evidenced above.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).
-- Phase 7: grading UI + identity-correction UX; result list/history read endpoints as needed by the UI.
+- Phase 7 gate: **passed via #45** — all PLAN.md §6 criteria evidenced by live browser tests + unit/integration suites (mapping above).
+- Phase 8: review workflow per PLAN.md §6.
 - Phase 9: review acknowledgment bound to `Assignment.grading_revision`; export eligibility rechecks.
