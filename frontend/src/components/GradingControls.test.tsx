@@ -621,4 +621,65 @@ describe("GradingControls", () => {
     }
     expect(dirtyCalls[dirtyCalls.length - 1]).toBe(false);
   });
+
+  it("arms the navigation guard during a delayed failing status request", async () => {
+    const base = "/api/v1/courses/c1/assignments/7";
+    const patchResolvers: Array<(r: Response) => void> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url === `${base}/outline/questions/2/rubric/`) {
+          return Promise.resolve(jsonResponse(RUBRIC));
+        }
+        if (url.startsWith(`${base}/grading/versions/11/results/`)) {
+          return Promise.resolve(jsonResponse(RESULT));
+        }
+        if (url === `${base}/grading/questions/2/comments/`) {
+          return Promise.resolve(jsonResponse(COMMENTS));
+        }
+        if (url === `${base}/grading/score-preview/`) {
+          return Promise.resolve(
+            jsonResponse({ score: "3.00", max_points: "5.00", scoring_mode: "additive" }),
+          );
+        }
+        if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
+          return new Promise<Response>((resolve) => patchResolvers.push(resolve));
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    const dirtyCalls: boolean[] = [];
+    let flushFn: (() => Promise<boolean>) | null = null;
+    const user = userEvent.setup();
+    renderControls({
+      onDirtyChange: (d: boolean) => dirtyCalls.push(d),
+      registerFlush: (fn: (() => Promise<boolean>) | null) => { flushFn = fn; },
+    });
+    await screen.findByText("Method");
+
+    // Clean form; only the status change is pending. Guard must arm
+    // before the request resolves, not after it fails.
+    await user.click(screen.getByRole("button", { name: "Mark graded" }));
+    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+    expect(dirtyCalls).toContain(true);
+
+    // A navigation flush during the flight awaits it; the delayed 500
+    // then surfaces as a failed flush — the override stays pending.
+    const flushPromise = flushFn!();
+    await act(async () => {
+      patchResolvers[0](
+        jsonResponse({ detail: "nope", code: "error", request_id: "t" }, 500),
+      );
+    });
+    await expect(flushPromise).resolves.toBe(false);
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed");
+    expect(dirtyCalls[dirtyCalls.length - 1]).toBe(true);
+  });
 });

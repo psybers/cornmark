@@ -227,10 +227,16 @@ export function GradingControls({
    */
   const doSave = useCallback(async (): Promise<boolean> => {
     const override = statusOverrideRef.current;
-      savingRef.current = true;
-      setSaveState("saving");
-      setSaveMessage(null);
-      const body = {
+    savingRef.current = true;
+    setSaveState("saving");
+    setSaveMessage(null);
+    if (override !== undefined) {
+      // A pending status change is unsaved work for the whole request —
+      // arm the navigation guard before it starts, not only on failure,
+      // so navigating mid-flight still prompts and surfaces the result.
+      setDirty(true);
+    }
+    const body = {
         selected_item_ids: [...selected],
         adjustment: adjustment.trim() === "" ? "0.00" : adjustment.trim(),
         comment,
@@ -298,13 +304,6 @@ export function GradingControls({
           setSaveState("failed");
           setSaveMessage(errorMessage(e, "Save failed; your inputs are kept."));
         }
-        if (statusOverrideRef.current !== undefined) {
-          // A pending status change is unsaved work even on an otherwise
-          // clean form — keep the navigation guard armed until the
-          // override is acknowledged so flush/retry can repeat it.
-          dirtyRef.current = true;
-          onDirtyChange?.(true);
-        }
         return false;
       } finally {
         savingRef.current = false;
@@ -323,7 +322,6 @@ export function GradingControls({
       isManual,
       setDirty,
       onSaved,
-      onDirtyChange,
     ],
   );
 
