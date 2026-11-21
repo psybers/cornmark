@@ -14,7 +14,8 @@ from typing import Any, cast
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.openapi import AutoSchema
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import exceptions, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -26,7 +27,7 @@ from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.grading import services
 from apps.grading.models import GradingResult
-from apps.lms.models import Assignment, Submission, SubmissionVersion
+from apps.lms.models import Assignment, Submission, SubmissionFile, SubmissionVersion
 
 
 def _course_assignment(
@@ -435,3 +436,184 @@ def _exclusion_response(submission: Any) -> Response:
             }
         ).data
     )
+
+
+# --- grading workspace viewer state (P07-01) -------------------------------
+
+
+class WorkspaceFileSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    filename = serializers.CharField(read_only=True)
+    position = serializers.IntegerField(read_only=True)
+    page_count = serializers.IntegerField(read_only=True, allow_null=True)
+    status = serializers.CharField(read_only=True)
+
+
+class WorkspaceVersionSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    attempt = serializers.IntegerField(read_only=True)
+    source_type = serializers.CharField(read_only=True)
+    superseded = serializers.BooleanField(read_only=True)
+    excused = serializers.BooleanField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    state = serializers.CharField(read_only=True)
+
+
+class GradingVersionWorkspaceSerializer(serializers.Serializer[dict[str, Any]]):
+    version = WorkspaceVersionSerializer(read_only=True)
+    files = WorkspaceFileSerializer(many=True, read_only=True)
+
+
+class ViewerStateSerializer(_StrictSerializer):
+    """Saved view for (user, version, question); anchor is normalized 0..1."""
+
+    question_id = serializers.IntegerField()
+    file_id = serializers.IntegerField()
+    page = serializers.IntegerField(min_value=1)
+    zoom = serializers.DecimalField(max_digits=5, decimal_places=2)
+    anchor_x = serializers.DecimalField(max_digits=5, decimal_places=4)
+    anchor_y = serializers.DecimalField(max_digits=5, decimal_places=4)
+
+
+class ViewerStateResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    file_id = serializers.IntegerField(read_only=True)
+    page = serializers.IntegerField(read_only=True)
+    zoom = serializers.CharField(read_only=True)
+    anchor_x = serializers.CharField(read_only=True)
+    anchor_y = serializers.CharField(read_only=True)
+
+
+class FileRotationSerializer(_StrictSerializer):
+    rotation = serializers.ChoiceField(choices=[0, 90, 180, 270])
+
+
+class FileRotationResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    rotation = serializers.IntegerField(read_only=True)
+
+
+def _version_for_workspace(
+    request: Request, course_id: str, assignment_id: int, version_id: int
+) -> tuple[Course, Assignment, SubmissionVersion]:
+    course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+    version = get_object_or_404(
+        SubmissionVersion.objects.select_related(
+            "submission__enrollment__student", "submission__assignment"
+        ),
+        pk=version_id,
+        submission__assignment=assignment,
+    )
+    return course, assignment, version
+
+
+class GradingVersionWorkspaceView(APIView):
+    """GET the PDF workspace payload for one submission version."""
+
+    @extend_schema(responses={200: GradingVersionWorkspaceSerializer})
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, version_id: int
+    ) -> Response:
+        _course, _assignment, version = _version_for_workspace(
+            request, course_id, assignment_id, version_id
+        )
+        return Response(
+            GradingVersionWorkspaceSerializer(services.version_workspace(version=version)).data
+        )
+
+
+class ViewerStateView(APIView):
+    """GET/PUT the caller's saved view for (version, question)."""
+
+    def _question(self, request: Request, version: SubmissionVersion) -> Question:
+        raw = (
+            request.query_params.get("question_id")
+            if request.method == "GET"
+            else request.data.get("question_id")
+            if isinstance(request.data, dict)
+            else None
+        )
+        try:
+            qid = int(cast(Any, raw))
+        except (TypeError, ValueError):
+            raise exceptions.ValidationError(
+                {"question_id": "A question_id is required."}
+            ) from None
+        return get_object_or_404(Question, pk=qid, assignment_id=version.submission.assignment_id)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="question_id", type=OpenApiTypes.INT, location=OpenApiParameter.QUERY
+            )
+        ],
+        responses={200: ViewerStateResponseSerializer},
+    )
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, version_id: int
+    ) -> Response:
+        _c, _a, version = _version_for_workspace(request, course_id, assignment_id, version_id)
+        question = self._question(request, version)
+        state = services.get_viewer_state(
+            user=cast(User, request.user), version=version, question=question
+        )
+        if state is None:
+            return Response({"detail": "No saved view."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(ViewerStateResponseSerializer(state).data)
+
+    @extend_schema(
+        request=ViewerStateSerializer,
+        responses={200: ViewerStateResponseSerializer},
+    )
+    def put(
+        self, request: Request, course_id: str, assignment_id: int, version_id: int
+    ) -> Response:
+        _c, _a, version = _version_for_workspace(request, course_id, assignment_id, version_id)
+        question = self._question(request, version)
+        serializer = ViewerStateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        state = services.save_viewer_state(
+            user=cast(User, request.user),
+            version=version,
+            question=question,
+            file_id=data["file_id"],
+            page=data["page"],
+            zoom=data["zoom"],
+            anchor_x=data["anchor_x"],
+            anchor_y=data["anchor_y"],
+        )
+        return Response(ViewerStateResponseSerializer(state).data)
+
+
+class FileRotationView(APIView):
+    """GET/PUT the caller's rotation preference for one submission file."""
+
+    def _file(
+        self, request: Request, course_id: str, assignment_id: int, file_id: int
+    ) -> SubmissionFile:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        return get_object_or_404(
+            SubmissionFile.objects.select_related("version__submission__assignment"),
+            pk=file_id,
+            version__submission__assignment=assignment,
+        )
+
+    @extend_schema(responses={200: FileRotationResponseSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int, file_id: int) -> Response:
+        file = self._file(request, course_id, assignment_id, file_id)
+        return Response(
+            FileRotationResponseSerializer(
+                {"rotation": services.get_file_rotation(user=cast(User, request.user), file=file)}
+            ).data
+        )
+
+    @extend_schema(request=FileRotationSerializer, responses={200: FileRotationResponseSerializer})
+    def put(self, request: Request, course_id: str, assignment_id: int, file_id: int) -> Response:
+        file = self._file(request, course_id, assignment_id, file_id)
+        serializer = FileRotationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        rotation = services.save_file_rotation(
+            user=cast(User, request.user),
+            file=file,
+            rotation=serializer.validated_data["rotation"],
+        )
+        return Response(FileRotationResponseSerializer({"rotation": rotation}).data)

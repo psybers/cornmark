@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router";
 
 import { ExamTemplatePage } from "./pages/ExamTemplatePage";
+import { GradingPage } from "./pages/GradingPage";
 import { OutlinePage } from "./pages/OutlinePage";
 import { VerifyMatchesPage } from "./pages/VerifyMatchesPage";
 
@@ -29,6 +30,10 @@ export default function App() {
         <Route
           path="courses/:courseId/assignments/:assignmentId/verify-matches"
           element={<VerifyMatchesPage />}
+        />
+        <Route
+          path="courses/:courseId/assignments/:assignmentId/grading/:versionId"
+          element={<GradingPage />}
         />
         <Route path="login" element={<LoginPage />} />
         <Route path="*" element={<NotFoundPage />} />

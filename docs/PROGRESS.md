@@ -669,6 +669,15 @@ Integration/verification pass over the merged Phase 6 tree (P06-01 #36, P06-02 #
 - **Unrun checks:** live browser evidence — no grading UI exists until Phase 7 (all endpoints covered by API/service tests); live Canvas/OCR — out of Phase 6 scope.
 - **Blockers:** none. Next task: Phase 7 per PLAN.md §6 — grading UI consuming the results/progress/conflict/eligibility/correction endpoints.
 
+### P07-01 — split-pane PDF viewer and per-user saved views (#41)
+
+- Backend (`apps/grading`): `ViewerState` (unique user+version+question; file, page, zoom, normalized anchor_x/anchor_y) and `ViewerRotation` (unique user+file; 0/90/180/270) models + migration `0002`. New member-scoped endpoints: `GET .../grading/versions/{id}/workspace/` (version identity + file list), `GET/PUT .../grading/versions/{id}/view/` (saved view upsert; validates file ownership, page bounds vs `page_count`, zoom 0<z<=8, anchors 0..1, strict unknown-field rejection), `GET/PUT .../grading/files/{id}/rotation/`. Non-members get 404; TAs may read/write viewer state (they grade). ADR 0034 records the design.
+- Frontend: `react-pdf` + `pdfjs-dist` (worker via Vite `?url`); `PdfPane` component (one page at a time, prev/next + page input, zoom 50-400%, pointer-drag pan, 90-degree rotate, load/render error states); `GradingPage` at `/courses/:c/assignments/:a/grading/:versionId?question=` — split panes (PDF left ~flex-1, question list right, stacks below `lg`), file picker limited to imported files, leaf-question selector driving saved views, Save view button, per-file rotation persistence, normalized-anchor restore centered in viewport. Private bytes stream through the existing authenticated `submission-files` endpoint.
+- Tests: `apps/grading/tests/test_viewer_state.py` (5 API tests: workspace listing, save/restore roundtrip + per-user isolation, validation rejections incl. page bounds/foreign file/unknown fields, rotation roundtrip + invalid value, member/non-member authz). `src/pages/GradingPage.test.tsx` (8 tests, react-pdf mocked): load/picker/question select, page nav + zoom, rotate persistence, save-view PUT body, saved-view restore, file switching, error state.
+- Verification: `pytest apps/grading` 75 passed; full backend suite `pytest -q` **552 passed, 1 skipped** (pre-existing conditional skip); ruff/format/mypy clean; `manage.py check` + `makemigrations --check` clean; frontend tsc/lint/**58 vitest**/build clean; OpenAPI + `schema.d.ts` regenerated (drift check artifacts committed).
+- Review fixes folded in: anchor restore waits for a fresh render of the current file/page/zoom/rotation (keyed page-size state, asserted via pan transform); rotation-load failures surface an error and disable Rotate until the preference loads.
+- Deferred (later P07 tasks): grading-result controls/autosave, mark-graded/reopen, submission-to-submission navigation, full keyboard shortcut map.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).
