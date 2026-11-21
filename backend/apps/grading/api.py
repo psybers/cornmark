@@ -1014,9 +1014,9 @@ class ReviewExportView(APIView):
 class ReviewBlockerSerializer(serializers.Serializer[Any]):
     """One unresolved exam-match blocker (P09-02)."""
 
-    packet_id = serializers.IntegerField(read_only=True)
+    packet_id = serializers.IntegerField(read_only=True, allow_null=True)
     batch_id = serializers.IntegerField(read_only=True)
-    packet_index = serializers.IntegerField(read_only=True)
+    packet_index = serializers.IntegerField(read_only=True, allow_null=True)
     code = serializers.CharField(read_only=True)
     match_status = serializers.CharField(read_only=True)
 
@@ -1072,9 +1072,7 @@ class ReviewApproveView(APIView):
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
         _instructor_only(membership)
-        approval = services.approve_review(
-            assignment=assignment, actor=cast(User, request.user)
-        )
+        approval = services.approve_review(assignment=assignment, actor=cast(User, request.user))
         return Response(ReviewApprovalSerializer(approval).data, status=status.HTTP_201_CREATED)
 
 

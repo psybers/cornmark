@@ -10,7 +10,13 @@ from apps.accounts.models import User
 from apps.assignments import services as outline_services
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
-from apps.exams.models import ExamPacket, ExamTemplate, PacketStatus, ScanBatch
+from apps.exams.models import (
+    BatchStatus,
+    ExamPacket,
+    ExamTemplate,
+    PacketStatus,
+    ScanBatch,
+)
 from apps.grading import services
 from apps.grading.models import GradingResult, ReviewApproval
 from apps.lms.models import (
@@ -24,9 +30,7 @@ from apps.lms.models import (
 
 APPROVAL_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/review/approval/"
 APPROVE_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/review/approve/"
-PREVIEW_URL = (
-    "/api/v1/courses/{course}/assignments/{assignment}/grading/review/export-preview/"
-)
+PREVIEW_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/review/export-preview/"
 
 
 @pytest.fixture
@@ -167,9 +171,7 @@ def test_approve_binds_revision_and_snapshot(
 ) -> None:
     _s1, v1 = _submission(assignment, course, instructor, name="Amy")
     _grade(v1, leaf, instructor, "8.00")
-    _submission(
-        assignment, course, instructor, name="Bob", state=Submission.State.MISSING
-    )
+    _submission(assignment, course, instructor, name="Bob", state=Submission.State.MISSING)
 
     client.force_login(instructor)
     resp = client.post(_approve_url(course, assignment))
@@ -263,6 +265,7 @@ def _candidate_packet(assignment: Assignment, index: int = 0) -> ExamPacket:
         sha256=f"{index:064x}",
         page_count=2,
         packet_size=2,
+        status=BatchStatus.READY,
     )
     return ExamPacket.objects.create(
         template=template,
@@ -307,6 +310,45 @@ def test_candidate_packet_blocks_approval_until_confirmed(
     packet.save(update_fields=["status", "excluded_reason"])
     resp = client.post(_approve_url(course, uploaded_assignment))
     assert resp.status_code == 201
+
+
+@pytest.mark.django_db
+def test_unfinished_batch_blocks_approval_before_packets_exist(
+    client: Client,
+    course: Course,
+    uploaded_assignment: Assignment,
+    instructor: User,
+    members: None,
+) -> None:
+    """A queued/processing batch has no packet rows yet but still blocks."""
+    template = ExamTemplate.objects.create(assignment=uploaded_assignment)
+    batch = ScanBatch.objects.create(
+        template=template,
+        object_key="b/pending.pdf",
+        sha256="f" * 64,
+        page_count=2,
+        packet_size=2,
+        status=BatchStatus.QUEUED,
+    )
+
+    client.force_login(instructor)
+    resp = client.post(_approve_url(course, uploaded_assignment))
+    assert resp.status_code == 409
+    blockers = resp.json()["blockers"]
+    assert blockers == [
+        {
+            "packet_id": None,
+            "batch_id": batch.pk,
+            "packet_index": None,
+            "code": "batch_pending",
+            "match_status": "queued",
+        }
+    ]
+
+    # Once split finishes and its packets are resolved, approval opens.
+    batch.status = BatchStatus.READY
+    batch.save(update_fields=["status"])
+    assert client.post(_approve_url(course, uploaded_assignment)).status_code == 201
 
 
 # --- export preview -------------------------------------------------------------
