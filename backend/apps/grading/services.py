@@ -1385,14 +1385,24 @@ def identity_blockers(*, assignment: Assignment) -> list[dict[str, Any]]:
                 "match_status": batch.status,
             }
         )
-    # A failed split that never produced packet rows leaves its scans
-    # unresolved — no candidate exists to confirm or exclude, so the
-    # batch itself blocks until it is retried successfully or
-    # otherwise resolved.
+    # A failed split leaves its scans unresolved — packets are written
+    # individually, so a mid-split failure can leave a partial set.
+    # Block until the batch's packet count reaches the expected
+    # page_count/packet_size total (successful retry) or the batch is
+    # otherwise resolved; remaining CANDIDATE packets block on their
+    # own below.
     failed_batches = ScanBatch.objects.filter(
         template__assignment=assignment, status=BatchStatus.FAILED
-    ).exclude(packets__isnull=False)
-    for batch in failed_batches.order_by("pk"):
+    ).order_by("pk")
+    for batch in failed_batches:
+        packet_size = batch.packet_size or 0
+        if packet_size <= 0:
+            revision = batch.split_revision or batch.template.current_revision
+            packet_size = revision.page_count if revision else 0
+        expected = batch.page_count // packet_size if packet_size > 0 else None
+        actual = batch.packets.count()
+        if expected is not None and actual >= expected:
+            continue
         blockers.append(
             {
                 "packet_id": None,

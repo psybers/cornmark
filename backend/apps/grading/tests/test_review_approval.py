@@ -426,6 +426,67 @@ def test_failed_batch_without_packets_blocks_approval(
     assert client.post(_approve_url(course, uploaded_assignment)).status_code == 201
 
 
+@pytest.mark.django_db
+def test_failed_batch_with_partial_packets_still_blocks(
+    client: Client,
+    course: Course,
+    uploaded_assignment: Assignment,
+    instructor: User,
+    members: None,
+) -> None:
+    """Mid-split failure leaves a partial packet set — still unresolved."""
+    template = ExamTemplate.objects.create(assignment=uploaded_assignment)
+    batch = ScanBatch.objects.create(
+        template=template,
+        object_key="b/partial.pdf",
+        sha256="d" * 64,
+        page_count=4,
+        packet_size=2,  # expects 2 packets
+        status=BatchStatus.FAILED,
+        error="render failed",
+    )
+    # One packet exists and is already excluded — resolving it must not
+    # unblock approval while the batch is missing its second packet.
+    ExamPacket.objects.create(
+        template=template,
+        assignment=uploaded_assignment,
+        batch=batch,
+        packet_index=0,
+        page_map=[0, 1],
+        object_key="p/partial-0.pdf",
+        sha256="d1" + "0" * 62,
+        status=PacketStatus.EXCLUDED,
+        excluded_reason="Duplicate.",
+    )
+
+    client.force_login(instructor)
+    resp = client.post(_approve_url(course, uploaded_assignment))
+    assert resp.status_code == 409
+    assert resp.json()["blockers"] == [
+        {
+            "packet_id": None,
+            "batch_id": batch.pk,
+            "packet_index": None,
+            "code": "batch_failed",
+            "match_status": "failed",
+        }
+    ]
+
+    # Completing the expected packet set clears the batch-level blocker.
+    ExamPacket.objects.create(
+        template=template,
+        assignment=uploaded_assignment,
+        batch=batch,
+        packet_index=1,
+        page_map=[2, 3],
+        object_key="p/partial-1.pdf",
+        sha256="d2" + "0" * 62,
+        status=PacketStatus.EXCLUDED,
+        excluded_reason="Duplicate.",
+    )
+    assert client.post(_approve_url(course, uploaded_assignment)).status_code == 201
+
+
 # --- export preview -------------------------------------------------------------
 
 
