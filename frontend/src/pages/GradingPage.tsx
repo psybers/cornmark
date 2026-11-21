@@ -10,7 +10,13 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import {
+  Link,
+  useBlocker,
+  useBeforeUnload,
+  useParams,
+  useSearchParams,
+} from "react-router";
 
 import {
   ApiError,
@@ -56,7 +62,14 @@ export function GradingPage() {
   const [leafQuestions, setLeafQuestions] = useState<
     { id: number; title: string; points: string | null }[]
   >([]);
-  const [questionId, setQuestionId] = useState<number | null>(null);
+  // Selected question derives from the URL (falling back to the first
+  // leaf), so a navigation blocked by the unsaved-changes guard never
+  // diverges local state from the address bar.
+  const requestedQuestion = Number(searchParams.get("question"));
+  const questionId =
+    leafQuestions.find((q) => q.id === requestedQuestion)?.id ??
+    leafQuestions[0]?.id ??
+    null;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -72,6 +85,26 @@ export function GradingPage() {
   const [restoreAnchor, setRestoreAnchor] = useState<{ x: number; y: number } | null>(null);
   const pageSizeRef = useRef<{ w: number; h: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+
+  // Autosave/navigation guard (P07-03): the controls report dirty state
+  // and register a flush that persists pending edits before navigation.
+  const [controlsDirty, setControlsDirty] = useState(false);
+  const flushRef = useRef<(() => Promise<boolean>) | null>(null);
+  const registerFlush = useCallback((fn: (() => Promise<boolean>) | null) => {
+    flushRef.current = fn;
+  }, []);
+  const blocker = useBlocker(controlsDirty);
+  const [navError, setNavError] = useState<string | null>(null);
+  const dirtyRef = useRef(false);
+  useEffect(() => {
+    dirtyRef.current = controlsDirty;
+  }, [controlsDirty]);
+  useBeforeUnload((event) => {
+    if (dirtyRef.current) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
 
   // Initial load: workspace + outline.
   useEffect(() => {
@@ -90,9 +123,6 @@ export function GradingPage() {
             .filter((q) => !all.some((c) => c.parent_id === q.id))
             .map((q) => ({ id: q.id, title: q.title, points: q.points }));
           setLeafQuestions(leaves);
-          const requested = Number(searchParams.get("question"));
-          const chosen = leaves.find((q) => q.id === requested) ?? leaves[0] ?? null;
-          setQuestionId(chosen?.id ?? null);
         })
         .catch((e) => {
           if (!cancelled)
@@ -105,7 +135,7 @@ export function GradingPage() {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, [courseId, aid, vid]);
 
   // When question changes: restore that question's saved view.
@@ -177,9 +207,10 @@ export function GradingPage() {
     };
   }, [courseId, aid, fileId]);
 
+  // Question switches go through the same navigation blocker as route
+  // changes — one confirmation path, no double prompt (P07-03).
   const onQuestionChange = useCallback(
     (qid: number) => {
-      setQuestionId(qid);
       setSearchParams({ question: String(qid) }, { replace: true });
     },
     [setSearchParams],
@@ -271,6 +302,37 @@ export function GradingPage() {
           Back to outline
         </Link>
       </header>
+
+      {/* Per-leaf status strip (P07-03): draft/graded/none per question. */}
+      <div
+        className="flex flex-wrap items-center gap-1.5"
+        role="group"
+        aria-label="Per-question grading status"
+      >
+        {leafQuestions.map((q) => {
+          const status =
+            workspace.results.find((r) => r.question_id === q.id)?.status ?? null;
+          const cls =
+            status === "graded"
+              ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+              : status === "draft"
+                ? "border-sky-300 bg-sky-50 text-sky-800"
+                : "border-slate-200 bg-white text-slate-500";
+          return (
+            <button
+              key={q.id}
+              type="button"
+              onClick={() => onQuestionChange(q.id)}
+              aria-pressed={q.id === questionId}
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${cls} ${
+                q.id === questionId ? "ring-2 ring-sky-500" : ""
+              } hover:opacity-80 focus-visible:outline-2 focus-visible:outline-sky-600`}
+            >
+              {q.title}: {status === "graded" ? "Graded" : status === "draft" ? "Draft" : "—"}
+            </button>
+          );
+        })}
+      </div>
 
       {actionError && (
         <div role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -374,6 +436,29 @@ export function GradingPage() {
                 maxPoints={
                   leafQuestions.find((q) => q.id === questionId)?.points ?? null
                 }
+                onDirtyChange={setControlsDirty}
+                registerFlush={registerFlush}
+                onSaved={(r) =>
+                  setWorkspace((ws) =>
+                    ws === null
+                      ? ws
+                      : {
+                          ...ws,
+                          results: ws.results.some(
+                            (x) => x.question_id === r.question_id,
+                          )
+                            ? ws.results.map((x) =>
+                                x.question_id === r.question_id
+                                  ? { ...x, status: r.status }
+                                  : x,
+                              )
+                            : [
+                                ...ws.results,
+                                { question_id: r.question_id, status: r.status },
+                              ],
+                        },
+                  )
+                }
               />
             ) : (
               <p className="p-3 text-sm text-slate-600">
@@ -383,6 +468,64 @@ export function GradingPage() {
           </div>
         </aside>
       </div>
+
+      {/* Navigation guard: flush or explicitly abandon unsaved edits. */}
+      {blocker.state === "blocked" && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Unsaved grading changes"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        >
+          <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-lg">
+            <h2 className="text-base font-semibold text-slate-900">
+              Unsaved grading changes
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              You have edits that haven't been saved yet. Save them before
+              leaving, or leave without saving.
+            </p>
+            {navError && (
+              <p role="alert" className="mt-2 text-sm text-red-700">
+                {navError}
+              </p>
+            )}
+            <div className="mt-4 flex flex-col gap-2">
+              <button
+                type="button"
+                className="rounded bg-sky-700 px-3 py-2 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
+                onClick={() => {
+                  void (async () => {
+                    setNavError(null);
+                    const ok = (await flushRef.current?.()) ?? true;
+                    if (ok) {
+                      blocker.proceed();
+                    } else {
+                      setNavError("Save failed — try again or leave without saving.");
+                    }
+                  })();
+                }}
+              >
+                Save &amp; leave
+              </button>
+              <button
+                type="button"
+                className="rounded border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                onClick={() => blocker.proceed()}
+              >
+                Leave without saving
+              </button>
+              <button
+                type="button"
+                className="rounded px-3 py-2 text-sm text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+                onClick={() => blocker.reset()}
+              >
+                Stay
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -85,13 +85,22 @@ interface RecordedCall {
   body: unknown;
 }
 
-function stubApi(opts: { result?: unknown; conflict?: boolean } = {}) {
+function stubApi(
+  opts: {
+    result?: unknown;
+    conflict?: boolean;
+    saveStatus?: number;
+    saveStatuses?: number[];
+  } = {},
+) {
   const calls: RecordedCall[] = [];
   const base = "/api/v1/courses/c1/assignments/7";
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const nextSaveStatus = () =>
+      opts.saveStatuses?.length ? opts.saveStatuses.shift() : opts.saveStatus;
 
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "t" }));
@@ -117,6 +126,15 @@ function stubApi(opts: { result?: unknown; conflict?: boolean } = {}) {
     }
     if (url === `${base}/grading/results/` && method === "POST") {
       calls.push({ method, url, body });
+      const failStatus = nextSaveStatus();
+      if (failStatus) {
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "nope", code: "error", request_id: "t" },
+            failStatus,
+          ),
+        );
+      }
       if (opts.conflict) {
         return Promise.resolve(
           jsonResponse(
@@ -134,6 +152,15 @@ function stubApi(opts: { result?: unknown; conflict?: boolean } = {}) {
     }
     if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
       calls.push({ method, url, body });
+      const failStatus = nextSaveStatus();
+      if (failStatus) {
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "nope", code: "error", request_id: "t" },
+            failStatus,
+          ),
+        );
+      }
       if (opts.conflict) {
         return Promise.resolve(
           jsonResponse(
@@ -152,7 +179,7 @@ function stubApi(opts: { result?: unknown; conflict?: boolean } = {}) {
   return { calls };
 }
 
-function renderControls() {
+function renderControls(extra: Record<string, unknown> = {}) {
   return render(
     <GradingControls
       courseId="c1"
@@ -160,6 +187,7 @@ function renderControls() {
       versionId={11}
       questionId={2}
       maxPoints="5.00"
+      {...extra}
     />,
   );
 }
@@ -190,7 +218,9 @@ describe("GradingControls", () => {
     await user.click(screen.getByRole("checkbox", { name: /Final answer/ }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(screen.getByText("Saved.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
     const patch = calls.find((c) => c.method === "PATCH");
     expect(patch).toBeDefined();
     expect(patch!.url).toContain("/grading/results/77/");
@@ -212,7 +242,9 @@ describe("GradingControls", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.getByText("Saved.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
     const post = calls.find((c) => c.method === "POST");
     expect(post!.body).toMatchObject({
       expected_revision: 0,
@@ -241,7 +273,7 @@ describe("GradingControls", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/conflict/i);
     expect(commentBox).toHaveValue("edited note");
-    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+    expect(screen.getByTestId("save-state")).not.toHaveAttribute("data-state", "saved");
   });
 
   it("ignores a stale preview response that resolves after a newer one", async () => {
@@ -348,5 +380,306 @@ describe("GradingControls", () => {
     renderControls();
     expect(await screen.findByLabelText("Manual score")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("autosaves dirty edits after the debounce and reports saved", async () => {
+    const { calls } = stubApi();
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.type(screen.getByLabelText("Comment"), "x");
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "dirty");
+
+    await waitFor(
+      () =>
+        expect(calls.some((c) => c.method === "PATCH")).toBe(true),
+      { timeout: 4000 },
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+  });
+
+  it("keeps inputs and shows retry after a failed save", async () => {
+    stubApi({ saveStatus: 500 });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("nope");
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed");
+    expect(screen.getByLabelText("Comment")).toHaveValue("prior note");
+    expect(screen.getByRole("button", { name: "Retry save" })).toBeInTheDocument();
+  });
+
+  it("keeps inputs and explains session expiry on 401", async () => {
+    stubApi({ saveStatus: 401 });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/session expired/i);
+    expect(screen.getByLabelText("Comment")).toHaveValue("prior note");
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed");
+  });
+
+  it("marks a graded result and reopens it via status override", async () => {
+    const { calls } = stubApi({ result: { ...RESULT, status: "graded" } });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Reopen" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch!.body).toMatchObject({ status: "draft", expected_revision: 3 });
+  });
+
+  it("creates a graded result via POST with status override", async () => {
+    const { calls } = stubApi({ result: null });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Mark graded" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+    const post = calls.find((c) => c.method === "POST");
+    expect(post!.body).toMatchObject({ status: "graded", expected_revision: 0 });
+  });
+
+  it("keeps edits made during an in-flight save dirty and resaves", async () => {
+    const base = "/api/v1/courses/c1/assignments/7";
+    const patchResolvers: Array<(r: Response) => void> = [];
+    const patchBodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url === `${base}/outline/questions/2/rubric/`) {
+          return Promise.resolve(jsonResponse(RUBRIC));
+        }
+        if (url.startsWith(`${base}/grading/versions/11/results/`)) {
+          return Promise.resolve(jsonResponse(RESULT));
+        }
+        if (url === `${base}/grading/questions/2/comments/`) {
+          return Promise.resolve(jsonResponse(COMMENTS));
+        }
+        if (url === `${base}/grading/score-preview/`) {
+          return Promise.resolve(
+            jsonResponse({ score: "3.00", max_points: "5.00", scoring_mode: "additive" }),
+          );
+        }
+        if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
+          patchBodies.push(JSON.parse(String(init?.body)));
+          return new Promise<Response>((resolve) => patchResolvers.push(resolve));
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    const comment = screen.getByLabelText("Comment");
+    await user.clear(comment);
+    await user.type(comment, "first");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+
+    // Edit again while the first PATCH is still in flight.
+    await user.type(comment, "-more");
+    await act(async () => {
+      patchResolvers[0](jsonResponse({ ...RESULT, revision: 4 }));
+    });
+
+    // The stale response must not report saved — the newer edit is dirty.
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "dirty");
+    // A follow-up save is scheduled for the newer inputs.
+    await waitFor(() => expect(patchResolvers).toHaveLength(2), { timeout: 4000 });
+    await act(async () => {
+      patchResolvers[1](jsonResponse({ ...RESULT, revision: 5 }));
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+    expect((patchBodies[1] as { comment: string }).comment).toBe("first-more");
+  });
+
+  it("retries a failed status change with the same override", async () => {
+    const { calls } = stubApi({ result: null, saveStatus: 500 });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Mark graded" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed"),
+    );
+    await user.click(screen.getByRole("button", { name: "Retry save" }));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    for (const post of calls.filter((c) => c.method === "POST")) {
+      expect(post.body).toMatchObject({ status: "graded" });
+    }
+  });
+
+  it("flush awaits an in-flight save instead of reporting failure", async () => {
+    const base = "/api/v1/courses/c1/assignments/7";
+    const patchResolvers: Array<(r: Response) => void> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url === `${base}/outline/questions/2/rubric/`) {
+          return Promise.resolve(jsonResponse(RUBRIC));
+        }
+        if (url.startsWith(`${base}/grading/versions/11/results/`)) {
+          return Promise.resolve(jsonResponse(RESULT));
+        }
+        if (url === `${base}/grading/questions/2/comments/`) {
+          return Promise.resolve(jsonResponse(COMMENTS));
+        }
+        if (url === `${base}/grading/score-preview/`) {
+          return Promise.resolve(
+            jsonResponse({ score: "3.00", max_points: "5.00", scoring_mode: "additive" }),
+          );
+        }
+        if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
+          return new Promise<Response>((resolve) => patchResolvers.push(resolve));
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    let flushFn: (() => Promise<boolean>) | null = null;
+    const user = userEvent.setup();
+    renderControls({ registerFlush: (fn: (() => Promise<boolean>) | null) => { flushFn = fn; } });
+    await screen.findByText("Method");
+
+    await user.type(screen.getByLabelText("Comment"), "x");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+
+    // Flush while the PATCH is still in flight: it must await the same
+    // request and resolve true — not fail because a save is running.
+    const flushPromise = flushFn!();
+    let resolved: boolean | null = null;
+    void flushPromise.then((v) => { resolved = v; });
+    await act(async () => {
+      patchResolvers[0](jsonResponse({ ...RESULT, revision: 4 }));
+    });
+    await expect(flushPromise).resolves.toBe(true);
+    expect(resolved).toBe(true);
+    expect(patchResolvers).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+  });
+
+  it("arms the navigation guard after a failed status change on a clean form", async () => {
+    const dirtyCalls: boolean[] = [];
+    const { calls } = stubApi({ result: null, saveStatuses: [500] });
+    let flushFn: (() => Promise<boolean>) | null = null;
+    const user = userEvent.setup();
+    renderControls({
+      onDirtyChange: (d: boolean) => dirtyCalls.push(d),
+      registerFlush: (fn: (() => Promise<boolean>) | null) => { flushFn = fn; },
+    });
+    await screen.findByText("Method");
+
+    // No edits — the form is clean; only the status change is pending.
+    await user.click(screen.getByRole("button", { name: "Mark graded" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed"),
+    );
+    // The pending override counts as unsaved work for the nav guard.
+    expect(dirtyCalls).toContain(true);
+
+    // Flush retries the pending override; second attempt succeeds.
+    await expect(flushFn!()).resolves.toBe(true);
+    const posts = calls.filter((c) => c.method === "POST");
+    expect(posts).toHaveLength(2);
+    for (const post of posts) {
+      expect(post.body).toMatchObject({ status: "graded" });
+    }
+    expect(dirtyCalls[dirtyCalls.length - 1]).toBe(false);
+  });
+
+  it("arms the navigation guard during a delayed failing status request", async () => {
+    const base = "/api/v1/courses/c1/assignments/7";
+    const patchResolvers: Array<(r: Response) => void> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url === `${base}/outline/questions/2/rubric/`) {
+          return Promise.resolve(jsonResponse(RUBRIC));
+        }
+        if (url.startsWith(`${base}/grading/versions/11/results/`)) {
+          return Promise.resolve(jsonResponse(RESULT));
+        }
+        if (url === `${base}/grading/questions/2/comments/`) {
+          return Promise.resolve(jsonResponse(COMMENTS));
+        }
+        if (url === `${base}/grading/score-preview/`) {
+          return Promise.resolve(
+            jsonResponse({ score: "3.00", max_points: "5.00", scoring_mode: "additive" }),
+          );
+        }
+        if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
+          return new Promise<Response>((resolve) => patchResolvers.push(resolve));
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    const dirtyCalls: boolean[] = [];
+    let flushFn: (() => Promise<boolean>) | null = null;
+    const user = userEvent.setup();
+    renderControls({
+      onDirtyChange: (d: boolean) => dirtyCalls.push(d),
+      registerFlush: (fn: (() => Promise<boolean>) | null) => { flushFn = fn; },
+    });
+    await screen.findByText("Method");
+
+    // Clean form; only the status change is pending. Guard must arm
+    // before the request resolves, not after it fails.
+    await user.click(screen.getByRole("button", { name: "Mark graded" }));
+    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+    expect(dirtyCalls).toContain(true);
+
+    // A navigation flush during the flight awaits it; the delayed 500
+    // then surfaces as a failed flush — the override stays pending.
+    const flushPromise = flushFn!();
+    await act(async () => {
+      patchResolvers[0](
+        jsonResponse({ detail: "nope", code: "error", request_id: "t" }, 500),
+      );
+    });
+    await expect(flushPromise).resolves.toBe(false);
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed");
+    expect(dirtyCalls[dirtyCalls.length - 1]).toBe(true);
   });
 });
