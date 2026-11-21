@@ -443,4 +443,68 @@ describe("GradingControls", () => {
     const post = calls.find((c) => c.method === "POST");
     expect(post!.body).toMatchObject({ status: "graded", expected_revision: 0 });
   });
+
+  it("keeps edits made during an in-flight save dirty and resaves", async () => {
+    const base = "/api/v1/courses/c1/assignments/7";
+    const patchResolvers: Array<(r: Response) => void> = [];
+    const patchBodies: unknown[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        if (url === "/api/v1/auth/csrf/") {
+          return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+        }
+        if (url === `${base}/outline/questions/2/rubric/`) {
+          return Promise.resolve(jsonResponse(RUBRIC));
+        }
+        if (url.startsWith(`${base}/grading/versions/11/results/`)) {
+          return Promise.resolve(jsonResponse(RESULT));
+        }
+        if (url === `${base}/grading/questions/2/comments/`) {
+          return Promise.resolve(jsonResponse(COMMENTS));
+        }
+        if (url === `${base}/grading/score-preview/`) {
+          return Promise.resolve(
+            jsonResponse({ score: "3.00", max_points: "5.00", scoring_mode: "additive" }),
+          );
+        }
+        if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
+          patchBodies.push(JSON.parse(String(init?.body)));
+          return new Promise<Response>((resolve) => patchResolvers.push(resolve));
+        }
+        return Promise.resolve(
+          jsonResponse({ detail: "nf", code: "not_found", request_id: "t" }, 404),
+        );
+      }),
+    );
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    const comment = screen.getByLabelText("Comment");
+    await user.clear(comment);
+    await user.type(comment, "first");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+
+    // Edit again while the first PATCH is still in flight.
+    await user.type(comment, "-more");
+    await act(async () => {
+      patchResolvers[0](jsonResponse({ ...RESULT, revision: 4 }));
+    });
+
+    // The stale response must not report saved — the newer edit is dirty.
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "dirty");
+    // A follow-up save is scheduled for the newer inputs.
+    await waitFor(() => expect(patchResolvers).toHaveLength(2), { timeout: 4000 });
+    await act(async () => {
+      patchResolvers[1](jsonResponse({ ...RESULT, revision: 5 }));
+    });
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+    expect((patchBodies[1] as { comment: string }).comment).toBe("first-more");
+  });
 });

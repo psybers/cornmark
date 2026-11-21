@@ -92,6 +92,12 @@ export function GradingControls({
   const savingRef = useRef(false);
   const saveRef = useRef<() => Promise<boolean>>(async () => false);
   const mountedRef = useRef(true);
+  // Latest form values, refreshed every render — used to detect edits
+  // made while a save request was in flight.
+  const latestRef = useRef({ selected, manualScore, adjustment, comment });
+  useEffect(() => {
+    latestRef.current = { selected, manualScore, adjustment, comment };
+  });
 
   const setDirty = useCallback(
     (dirty: boolean) => {
@@ -225,6 +231,14 @@ export function GradingControls({
           : {}),
         ...(statusOverride ? { status: statusOverride } : {}),
       };
+      // Snapshot the exact inputs sent so a successful response only
+      // clears dirty state when nothing newer was typed mid-flight.
+      const sentInputs = {
+        selected: new Set(selected),
+        manualScore,
+        adjustment,
+        comment,
+      };
       try {
         const saved: GradingResult = result
           ? await updateGradingResult(courseId, assignmentId, result.id, {
@@ -239,8 +253,24 @@ export function GradingControls({
             });
         if (!mountedRef.current) return true;
         setResult(saved as unknown as VersionResult);
-        setDirty(false);
-        setSaveState("saved");
+        const l = latestRef.current;
+        const unchanged =
+          l.manualScore === sentInputs.manualScore &&
+          l.adjustment === sentInputs.adjustment &&
+          l.comment === sentInputs.comment &&
+          l.selected.size === sentInputs.selected.size &&
+          [...l.selected].every((id) => sentInputs.selected.has(id));
+        if (unchanged) {
+          setDirty(false);
+          setSaveState("saved");
+        } else {
+          // Newer edits arrived during the request — keep them dirty and
+          // schedule another save so they aren't reported as saved.
+          setSaveState("dirty");
+          setTimeout(() => {
+            if (mountedRef.current && dirtyRef.current) void saveRef.current();
+          }, AUTOSAVE_DELAY_MS);
+        }
         return true;
       } catch (e) {
         if (!mountedRef.current) return false;
