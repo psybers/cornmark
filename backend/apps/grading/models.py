@@ -107,3 +107,64 @@ class GradingResultEntry(models.Model):
 
     def __str__(self) -> str:
         return f"result {self.result_id} rev {self.revision} by {self.actor_id}"
+
+
+class ViewerState(models.Model):
+    """Per-user saved grading view (PLAN.md §3 ViewerState, P07-01).
+
+    One row per (user, submission version, question): the last
+    explicitly saved file/page/zoom plus a normalized viewport anchor
+    so the same region is restored across viewport sizes. Rotation is
+    deliberately NOT here — it is per user+file (ViewerRotation).
+    """
+
+    user = models.ForeignKey(
+        "accounts.User", on_delete=models.CASCADE, related_name="viewer_states"
+    )
+    version = models.ForeignKey(
+        "lms.SubmissionVersion", on_delete=models.CASCADE, related_name="viewer_states"
+    )
+    question = models.ForeignKey(
+        "assignments.Question", on_delete=models.CASCADE, related_name="viewer_states"
+    )
+    file = models.ForeignKey(
+        "lms.SubmissionFile",
+        on_delete=models.CASCADE,
+        related_name="viewer_states",
+    )
+    page = models.PositiveIntegerField(default=1)
+    zoom = models.DecimalField(max_digits=5, decimal_places=2, default=1)
+    # Normalized viewport anchor (0..1 of the rendered page) restored
+    # proportionally regardless of pane size.
+    anchor_x = models.DecimalField(max_digits=5, decimal_places=4, default=0.5)
+    anchor_y = models.DecimalField(max_digits=5, decimal_places=4, default=0.5)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(
+                fields=("user", "version", "question"), name="unique_viewer_state"
+            ),
+        )
+
+
+class ViewerRotation(models.Model):
+    """Per-user PDF rotation preference for one file (P07-01).
+
+    Rotation is a viewing preference only — it never modifies the
+    stored PDF or other users' views.
+    """
+
+    user = models.ForeignKey(
+        "accounts.User", on_delete=models.CASCADE, related_name="viewer_rotations"
+    )
+    file = models.ForeignKey(
+        "lms.SubmissionFile", on_delete=models.CASCADE, related_name="viewer_rotations"
+    )
+    rotation = models.PositiveSmallIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("user", "file"), name="unique_viewer_rotation"),
+        )

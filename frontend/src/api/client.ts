@@ -997,3 +997,69 @@ export function reinstateSubmission(
     { method: "DELETE" },
   );
 }
+
+// --- Grading workspace viewer state (P07-01) -------------------------------
+
+export type GradingWorkspace =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/versions/{version_id}/workspace/"]["get"]["responses"][200]["content"]["application/json"];
+export type ViewerStateResponse =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/versions/{version_id}/view/"]["put"]["responses"][200]["content"]["application/json"];
+export type ViewerStateRequest =
+  components["schemas"]["ViewerState"];
+export type FileRotationResponse =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/files/{file_id}/rotation/"]["put"]["responses"][200]["content"]["application/json"];
+
+export function getGradingWorkspace(
+  courseId: string,
+  assignmentId: number,
+  versionId: number,
+): Promise<GradingWorkspace> {
+  return apiFetch<GradingWorkspace>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${versionId}/workspace/`,
+  );
+}
+
+export function getViewerState(
+  courseId: string,
+  assignmentId: number,
+  versionId: number,
+  questionId: number,
+): Promise<ViewerStateResponse> {
+  return apiFetch<ViewerStateResponse>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${versionId}/view/?question_id=${questionId}`,
+  );
+}
+
+export function saveViewerState(
+  courseId: string,
+  assignmentId: number,
+  versionId: number,
+  body: ViewerStateRequest,
+): Promise<ViewerStateResponse> {
+  return apiFetch<ViewerStateResponse>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${versionId}/view/`,
+    { method: "PUT", body: JSON.stringify(body) },
+  );
+}
+
+export function getFileRotation(
+  courseId: string,
+  assignmentId: number,
+  fileId: number,
+): Promise<FileRotationResponse> {
+  return apiFetch<FileRotationResponse>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/files/${fileId}/rotation/`,
+  );
+}
+
+export function saveFileRotation(
+  courseId: string,
+  assignmentId: number,
+  fileId: number,
+  rotation: 0 | 90 | 180 | 270,
+): Promise<FileRotationResponse> {
+  return apiFetch<FileRotationResponse>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/files/${fileId}/rotation/`,
+    { method: "PUT", body: JSON.stringify({ rotation }) },
+  );
+}

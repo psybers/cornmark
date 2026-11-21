@@ -1,0 +1,375 @@
+/**
+ * Grading workspace (P07-01): split-pane PDF viewer.
+ *
+ * Left pane renders one page of the selected submission file through the
+ * authenticated private download endpoint; right pane lists the leaf
+ * questions that key saved views. Saved file/page/zoom/normalized anchor
+ * persist per user+version+question; rotation persists per user+file.
+ * Full grading controls (rubric inputs, marks, navigation between
+ * submissions) are later Phase 7 tasks.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+
+import {
+  ApiError,
+  getGradingWorkspace,
+  getFileRotation,
+  getOutline,
+  getViewerState,
+  saveFileRotation,
+  saveViewerState,
+  type GradingWorkspace,
+  type ViewerStateResponse,
+} from "../api/client";
+import { PdfPane } from "../components/PdfPane";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+
+function errorMessage(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return fallback;
+}
+
+const fileUrl = (courseId: string, fileId: number) =>
+  `/api/v1/courses/${courseId}/submission-files/${fileId}/`;
+
+export function GradingPage() {
+  const { courseId, assignmentId, versionId } = useParams<{
+    courseId: string;
+    assignmentId: string;
+    versionId: string;
+  }>();
+  const aid = Number(assignmentId);
+  const vid = Number(versionId);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [workspace, setWorkspace] = useState<GradingWorkspace | null>(null);
+  const [leafQuestions, setLeafQuestions] = useState<{ id: number; title: string }[]>([]);
+  const [questionId, setQuestionId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [savedNote, setSavedNote] = useState<string | null>(null);
+
+  // Viewer state (controlled).
+  const [fileId, setFileId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [numPages, setNumPages] = useState<number | null>(null);
+  const [restoreAnchor, setRestoreAnchor] = useState<{ x: number; y: number } | null>(null);
+  const pageSizeRef = useRef<{ w: number; h: number } | null>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+
+  // Initial load: workspace + outline.
+  useEffect(() => {
+    if (!courseId || !aid || !vid) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setLoading(true);
+      setError(null);
+      Promise.all([getGradingWorkspace(courseId, aid, vid), getOutline(courseId, aid)])
+        .then(([ws, outline]) => {
+          if (cancelled) return;
+          setWorkspace(ws);
+          const all = outline.questions;
+          const leaves = all
+            .filter((q) => !all.some((c) => c.parent_id === q.id))
+            .map((q) => ({ id: q.id, title: q.title }));
+          setLeafQuestions(leaves);
+          const requested = Number(searchParams.get("question"));
+          const chosen = leaves.find((q) => q.id === requested) ?? leaves[0] ?? null;
+          setQuestionId(chosen?.id ?? null);
+        })
+        .catch((e) => {
+          if (!cancelled)
+            setError(errorMessage(e, "Failed to load the grading workspace."));
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [courseId, aid, vid]);
+
+  // When question changes: restore that question's saved view.
+  useEffect(() => {
+    if (!courseId || !aid || !vid || questionId === null || workspace === null) return;
+    let cancelled = false;
+
+    const firstFile = workspace.files.find((f) => f.status === "imported") ?? null;
+    // Defaults before the saved-view fetch resolves.
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setSavedNote(null);
+      setActionError(null);
+      setNumPages(null);
+      pageSizeRef.current = null;
+      setRestoreAnchor(null);
+      setFileId(firstFile?.id ?? null);
+      setPage(1);
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+    });
+
+    getViewerState(courseId, aid, vid, questionId)
+      .then((state: ViewerStateResponse) => {
+        if (cancelled) return;
+        setFileId(state.file_id);
+        setPage(state.page);
+        setZoom(Number(state.zoom));
+        setPan({ x: 0, y: 0 });
+        setRestoreAnchor({ x: Number(state.anchor_x), y: Number(state.anchor_y) });
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        if (!(e instanceof ApiError && e.status === 404)) {
+          setActionError(errorMessage(e, "Could not restore the saved view."));
+        }
+      })
+      .finally(() => {
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, aid, vid, questionId, workspace]);
+
+  // Per-user rotation preference for the selected file. A failed load is
+  // surfaced and Rotate stays disabled so a blind rotate cannot silently
+  // overwrite a preference we failed to read.
+  const [rotationReady, setRotationReady] = useState(false);
+  useEffect(() => {
+    if (!courseId || !aid || fileId === null) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) setRotationReady(false);
+    });
+    getFileRotation(courseId, aid, fileId)
+      .then((r) => {
+        if (cancelled) return;
+        setRotation(r.rotation as 0 | 90 | 180 | 270);
+        setRotationReady(true);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        setActionError(
+          `Could not load the saved rotation: ${errorMessage(e, "request failed")}`,
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, aid, fileId]);
+
+  const onQuestionChange = useCallback(
+    (qid: number) => {
+      setQuestionId(qid);
+      setSearchParams({ question: String(qid) }, { replace: true });
+    },
+    [setSearchParams],
+  );
+
+  const onPageSize = useCallback((w: number, h: number) => {
+    pageSizeRef.current = { w, h };
+  }, []);
+
+  const onAnchorConsumed = useCallback(() => setRestoreAnchor(null), []);
+
+  const currentFile = useMemo(
+    () => workspace?.files.find((f) => f.id === fileId) ?? null,
+    [workspace, fileId],
+  );
+
+  const selectableFiles = useMemo(
+    () => workspace?.files.filter((f) => f.status === "imported") ?? [],
+    [workspace],
+  );
+
+  const rotate = useCallback(() => {
+    if (!courseId || !aid || fileId === null || !rotationReady) return;
+    const next = ((rotation + 90) % 360) as 0 | 90 | 180 | 270;
+    setRotation(next);
+    saveFileRotation(courseId, aid, fileId, next).catch((e) => {
+      setActionError(errorMessage(e, "Could not save the rotation preference."));
+      setRotation(rotation);
+    });
+  }, [courseId, aid, fileId, rotation, rotationReady]);
+
+  const saveView = useCallback(async () => {
+    if (!courseId || !aid || !vid || questionId === null || fileId === null) return;
+    // Normalized anchor: page-space fraction currently at viewport center.
+    let anchorX = 0.5;
+    let anchorY = 0.5;
+    const vp = viewportRef.current;
+    const size = pageSizeRef.current;
+    if (vp && size && size.w > 0 && size.h > 0) {
+      anchorX = Math.min(1, Math.max(0, (vp.clientWidth / 2 - pan.x) / size.w));
+      anchorY = Math.min(1, Math.max(0, (vp.clientHeight / 2 - pan.y) / size.h));
+    }
+    setSavedNote(null);
+    setActionError(null);
+    try {
+      await saveViewerState(courseId, aid, vid, {
+        question_id: questionId,
+        file_id: fileId,
+        page,
+        zoom: zoom.toFixed(2),
+        anchor_x: anchorX.toFixed(4),
+        anchor_y: anchorY.toFixed(4),
+      });
+      setSavedNote("View saved.");
+    } catch (e) {
+      setActionError(errorMessage(e, "Could not save the view."));
+    }
+  }, [courseId, aid, vid, questionId, fileId, page, zoom, pan]);
+
+  if (loading) {
+    return <LoadingState label="Loading grading workspace…" />;
+  }
+  if (error) {
+    return <ErrorState detail={error} />;
+  }
+  if (!workspace || selectableFiles.length === 0) {
+    return (
+      <EmptyState
+        title="No gradable files"
+        description="This submission version has no imported PDF files to view."
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3 p-4">
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="text-lg font-semibold text-slate-900">
+          Grading — {workspace.version.student_name}
+        </h1>
+        <span className="text-sm text-slate-500">
+          attempt {workspace.version.attempt}
+          {workspace.version.superseded ? " (superseded)" : ""}
+        </span>
+        <Link
+          to={`/courses/${courseId}/assignments/${aid}/outline`}
+          className="ml-auto text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          Back to outline
+        </Link>
+      </header>
+
+      {actionError && (
+        <div role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          {actionError}
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+        {/* Left pane: PDF viewer. */}
+        <section
+          aria-label="Submission PDF"
+          className="flex min-h-[24rem] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white lg:min-h-0"
+        >
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2">
+            <label className="text-sm text-slate-600">
+              File{" "}
+              <select
+                aria-label="Submission file"
+                value={fileId ?? ""}
+                onChange={(e) => {
+                  const next = Number(e.target.value);
+                  setFileId(next);
+                  setPage(1);
+                  setPan({ x: 0, y: 0 });
+                  setNumPages(null);
+                }}
+                className="rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                {workspace.files.map((f) => (
+                  <option key={f.id} value={f.id} disabled={f.status !== "imported"}>
+                    {f.filename}
+                    {f.page_count ? ` (${f.page_count}p)` : ""}
+                    {f.status !== "imported" ? ` — ${f.status}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {questionId !== null && (
+              <button
+                type="button"
+                onClick={() => void saveView()}
+                className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                Save view
+              </button>
+            )}
+            {savedNote && <span className="text-sm text-emerald-700">{savedNote}</span>}
+          </div>
+          <div ref={viewportRef} className="min-h-0 flex-1">
+            {fileId !== null && currentFile ? (
+              <PdfPane
+                url={fileUrl(courseId!, fileId)}
+                page={page}
+                onPageChange={setPage}
+                zoom={zoom}
+                onZoomChange={setZoom}
+                rotation={rotation}
+                onRotate={rotate}
+                onPageSize={onPageSize}
+                pan={pan}
+                onPanChange={setPan}
+                restoreAnchor={restoreAnchor}
+                onAnchorConsumed={onAnchorConsumed}
+                numPages={numPages}
+                onNumPages={setNumPages}
+                rotateDisabled={!rotationReady}
+              />
+            ) : null}
+          </div>
+        </section>
+
+        {/* Right pane: question selector (grading controls arrive in later P07 tasks). */}
+        <aside
+          aria-label="Questions"
+          className="flex min-h-[16rem] w-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white lg:w-80 lg:min-h-0"
+        >
+          <div className="border-b border-slate-200 px-3 py-2">
+            <label className="text-sm font-medium text-slate-700" htmlFor="question-select">
+              Question
+            </label>
+            <select
+              id="question-select"
+              value={questionId ?? ""}
+              onChange={(e) => onQuestionChange(Number(e.target.value))}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              {leafQuestions.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex-1 overflow-y-auto p-3 text-sm text-slate-600">
+            {leafQuestions.length === 0
+              ? "No leaf questions are defined for this assignment yet."
+              : "Grading controls for this question arrive in a later Phase 7 task."}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+export default GradingPage;
