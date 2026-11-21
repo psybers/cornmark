@@ -397,7 +397,7 @@ describe("GradingPage", () => {
     expect(group).toHaveTextContent("Question 2: Graded");
   });
 
-  it("flushes pending edits before switching questions", async () => {
+  it("guards question switches and flushes via the navigation dialog", async () => {
     const { calls } = stubApi();
     const user = userEvent.setup();
     renderApp();
@@ -405,6 +405,12 @@ describe("GradingPage", () => {
     const comment = await screen.findByLabelText("Comment");
     await user.type(comment, "note");
     await user.click(screen.getByRole("button", { name: /Question 2: Graded/ }));
+
+    // Dirty state blocks the switch and offers explicit choices.
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Question")).toHaveValue("2");
+
+    await user.click(screen.getByRole("button", { name: /Save & leave/ }));
     await waitFor(() =>
       expect(calls.some((c) => c.method === "PATCH")).toBe(true),
       { timeout: 4000 },
@@ -412,5 +418,19 @@ describe("GradingPage", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Question")).toHaveValue("3"),
     );
+  });
+
+  it("lets the user stay on a question switch without saving", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const comment = await screen.findByLabelText("Comment");
+    await user.type(comment, "note");
+    await user.click(screen.getByRole("button", { name: /Question 2: Graded/ }));
+
+    await user.click(await screen.findByRole("button", { name: "Stay" }));
+    expect(screen.getByLabelText("Question")).toHaveValue("2");
+    expect(screen.getByLabelText("Comment")).toHaveValue("note");
   });
 });
