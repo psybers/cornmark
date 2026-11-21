@@ -4686,7 +4686,16 @@ export interface operations {
     };
     courses_assignments_grading_matrix_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Page number (default 1). */
+                page?: number;
+                /** @description Rows per page (default 50, max 200). */
+                page_size?: number;
+                /** @description Result-state filter over gradable rows: all (default), draft, graded, ungraded, complete. */
+                result_status?: "all" | "complete" | "draft" | "graded" | "ungraded";
+                /** @description Submission-state filter: all (default), submitted, missing, excluded, import_failed, pending_replacement. */
+                state?: "all" | "excluded" | "import_failed" | "missing" | "pending_replacement" | "submitted";
+            };
             header?: never;
             path: {
                 assignment_id: number;
@@ -4753,7 +4762,10 @@ export interface operations {
     };
     courses_assignments_grading_next_ungraded_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Scored leaf question to scope the search to; omit for the first-ungraded entry point. */
+                question_id?: number;
+            };
             header?: never;
             path: {
                 assignment_id: number;

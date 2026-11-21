@@ -464,7 +464,47 @@ class GradingMatrixView(APIView):
 
     serializer_class = GradingMatrixSerializer
 
-    @extend_schema(responses={200: GradingMatrixSerializer})
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="state",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=sorted(services.MATRIX_STATE_FILTERS),
+                description=(
+                    "Submission-state filter: all (default), submitted, "
+                    "missing, excluded, import_failed, pending_replacement."
+                ),
+            ),
+            OpenApiParameter(
+                name="result_status",
+                type=str,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                enum=sorted(services.MATRIX_RESULT_FILTERS),
+                description=(
+                    "Result-state filter over gradable rows: all (default), "
+                    "draft, graded, ungraded, complete."
+                ),
+            ),
+            OpenApiParameter(
+                name="page",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description="Page number (default 1).",
+            ),
+            OpenApiParameter(
+                name="page_size",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=f"Rows per page (default {services.MATRIX_PAGE_SIZE}, max 200).",
+            ),
+        ],
+        responses={200: GradingMatrixSerializer},
+    )
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
         page = _positive_int_param(request, "page", 1, 10_000)
@@ -490,7 +530,21 @@ class NextUngradedView(APIView):
 
     serializer_class = NextUngradedSerializer
 
-    @extend_schema(responses={200: NextUngradedSerializer})
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                name="question_id",
+                type=int,
+                location=OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Scored leaf question to scope the search to; omit for "
+                    "the first-ungraded entry point."
+                ),
+            )
+        ],
+        responses={200: NextUngradedSerializer},
+    )
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
         raw_question = request.query_params.get("question_id")

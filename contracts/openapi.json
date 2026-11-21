@@ -3794,6 +3794,53 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "page",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Page number (default 1)."
+                    },
+                    {
+                        "in": "query",
+                        "name": "page_size",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Rows per page (default 50, max 200)."
+                    },
+                    {
+                        "in": "query",
+                        "name": "result_status",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "complete",
+                                "draft",
+                                "graded",
+                                "ungraded"
+                            ]
+                        },
+                        "description": "Result-state filter over gradable rows: all (default), draft, graded, ungraded, complete."
+                    },
+                    {
+                        "in": "query",
+                        "name": "state",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "excluded",
+                                "import_failed",
+                                "missing",
+                                "pending_replacement",
+                                "submitted"
+                            ]
+                        },
+                        "description": "Submission-state filter: all (default), submitted, missing, excluded, import_failed, pending_replacement."
                     }
                 ],
                 "tags": [
@@ -3888,6 +3935,14 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "question_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Scored leaf question to scope the search to; omit for the first-ungraded entry point."
                     }
                 ],
                 "tags": [

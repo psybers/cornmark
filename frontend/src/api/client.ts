@@ -1102,12 +1102,21 @@ export type MatrixRow = GradingMatrix["results"][number];
 export type NextUngraded =
   paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/next-ungraded/"]["get"]["responses"][200]["content"]["application/json"];
 
+export type MatrixStateFilter =
+  | "all"
+  | "submitted"
+  | "missing"
+  | "excluded"
+  | "import_failed"
+  | "pending_replacement";
+export type MatrixResultFilter = "all" | "draft" | "graded" | "ungraded" | "complete";
+
 export function getGradingMatrix(
   courseId: string,
   assignmentId: number,
   params: {
-    state?: string;
-    result_status?: string;
+    state?: MatrixStateFilter;
+    result_status?: MatrixResultFilter;
     page?: number;
     page_size?: number;
   } = {},
