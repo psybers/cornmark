@@ -184,6 +184,25 @@ def test_viewer_state_validation(
     ):
         resp = _json(client, "PUT", url, {**base, **patch})
         assert resp.status_code == 400, patch
+    # Anchors store at 4dp: fractional coordinates the viewer actually
+    # produces are accepted; finer precision is still rejected.
+    resp = _json(
+        client,
+        "PUT",
+        url,
+        {**base, "anchor_x": "0.5123", "anchor_y": "0.0049"},
+    )
+    assert resp.status_code == 200, resp.json()
+    got = client.get(f"{url}?question_id={question.pk}").json()
+    assert got["anchor_x"] == "0.5123"
+    assert got["anchor_y"] == "0.0049"
+    resp = _json(
+        client,
+        "PUT",
+        url,
+        {**base, "anchor_x": "0.51234"},
+    )
+    assert resp.status_code == 400
     # Missing question_id -> 400.
     resp = _json(client, "PUT", url, {k: v for k, v in base.items() if k != "question_id"})
     assert resp.status_code == 400
