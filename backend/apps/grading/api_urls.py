@@ -6,6 +6,8 @@ from apps.grading.api import (
     AcknowledgeAttemptView,
     ExportPreviewView,
     FileRotationView,
+    GradeExportDetailView,
+    GradeExportListCreateView,
     GradingMatrixView,
     GradingProgressView,
     GradingQueueView,
@@ -95,6 +97,16 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/approve/",
         ReviewApproveView.as_view(),
         name="grading-review-approve",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/export/",
+        GradeExportListCreateView.as_view(),
+        name="grading-export",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/export/<int:batch_id>/",
+        GradeExportDetailView.as_view(),
+        name="grading-export-detail",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/export-preview/",

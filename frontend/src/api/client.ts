@@ -1209,6 +1209,41 @@ export function getExportPreview(
   );
 }
 
+// --- Controlled grade export (P09-04) ----------------------------------------
+
+export type GradeExportBatch = components["schemas"]["ExportBatch"];
+export type GradeExportBatchDetail =
+  components["schemas"]["ExportBatchDetail"];
+
+export function getGradeExports(
+  courseId: string,
+  assignmentId: number,
+): Promise<GradeExportBatch[]> {
+  return apiFetch<GradeExportBatch[]>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/export/`,
+  );
+}
+
+export function startGradeExport(
+  courseId: string,
+  assignmentId: number,
+): Promise<GradeExportBatch> {
+  return apiFetch<GradeExportBatch>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/export/`,
+    { method: "POST" },
+  );
+}
+
+export function getGradeExport(
+  courseId: string,
+  assignmentId: number,
+  batchId: number,
+): Promise<GradeExportBatchDetail> {
+  return apiFetch<GradeExportBatchDetail>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/export/${batchId}/`,
+  );
+}
+
 export function getQuestionComments(
   courseId: string,
   assignmentId: number,
