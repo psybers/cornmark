@@ -76,6 +76,55 @@ async function apiPost(
   });
 }
 
+async function apiPatch(
+  page: Page,
+  url: string,
+  data: unknown,
+): Promise<import("@playwright/test").APIResponse> {
+  return page.request.patch(url, {
+    headers: {
+      "X-CSRFToken": await csrf(page),
+      "Content-Type": "application/json",
+    },
+    data,
+  });
+}
+
+/** Grade one leaf for every queue version via the real results API. */
+async function gradeLeafEverywhere(
+  page: Page,
+  versions: QueueVersion[],
+  questionId: number,
+) {
+  for (const v of versions) {
+    const lookup = await page.request.get(
+      `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${v.version_id}/results/?question_id=${questionId}`,
+    );
+    if (lookup.status() === 200) {
+      const doc = (await lookup.json()) as { id: number; revision: number };
+      const res = await apiPatch(
+        page,
+        `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/results/${doc.id}/`,
+        { expected_revision: doc.revision, status: "graded" },
+      );
+      expect(res.status(), `grade ${v.student_name}`).toBe(200);
+    } else {
+      expect(lookup.status()).toBe(404);
+      const res = await apiPost(
+        page,
+        `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/results/`,
+        {
+          expected_revision: 0,
+          submission_version_id: v.version_id,
+          question_id: questionId,
+          status: "graded",
+        },
+      );
+      expect(res.status(), `create grade ${v.student_name}`).toBe(201);
+    }
+  }
+}
+
 /** Ensure Biology 101 / Exam 1 has a published two-leaf grading setup. */
 async function ensureGradingSetup(page: Page) {
   const coursesRes = await page.request.get("/api/v1/courses/");
@@ -439,6 +488,117 @@ test.describe("grading conflict resolution", () => {
       ).toBeVisible({ timeout: 15_000 });
     } finally {
       await taPage.context().close();
+      await instPage.context().close();
+    }
+  });
+
+  test("next-ungraded reports exhaustion clearly once a leaf is fully graded", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const instPage = await secondSession(browser, INSTRUCTOR);
+    try {
+      const probeContext = await browser.newContext({
+        baseURL: test.info().project.use.baseURL,
+      });
+      const probe = await probeContext.newPage();
+      await login(probe, INSTRUCTOR);
+      const versions = await gradingQueue(probe);
+      expect(versions.length, "gradable queue entries").toBeGreaterThan(0);
+      await probeContext.close();
+
+      // Grade leaf B for every gradable version through the real API.
+      await gradeLeafEverywhere(instPage, versions, leafBId);
+
+      // Advisory endpoint reports exhaustion for that leaf.
+      const exhausted = await instPage.request.get(
+        `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/next-ungraded/?question_id=${leafBId}`,
+      );
+      expect(exhausted.status()).toBe(200);
+      expect(((await exhausted.json()) as { exhausted: boolean }).exhausted).toBe(
+        true,
+      );
+
+      // In the workspace, "next ungraded" (z) announces exhaustion
+      // instead of navigating — the queue snapshot is fresh after load.
+      await instPage.goto(gradingUrl(versions[0].version_id, leafBId));
+      await expect(instPage.getByRole("checkbox").first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await instPage.keyboard.press("z");
+      await expect(
+        instPage.getByText("All submissions are graded for this question."),
+      ).toBeVisible({ timeout: 10_000 });
+    } finally {
+      await instPage.context().close();
+    }
+  });
+
+  test("missing and excluded submissions remain distinct in the matrix", async ({
+    browser,
+  }) => {
+    test.setTimeout(120_000);
+    const instPage = await secondSession(browser, INSTRUCTOR);
+    const matrixUrl = `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/matrix/`;
+    let excludedSubmissionId: number | null = null;
+    try {
+      // Pick a gradable submitted row and confirm a missing row exists.
+      const before = await instPage.request.get(`${matrixUrl}?page_size=200`);
+      expect(before.status()).toBe(200);
+      const matrix = (await before.json()) as {
+        results: {
+          submission_id: number;
+          state: string;
+          gradable: boolean;
+        }[];
+      };
+      const missingRow = matrix.results.find((r) => r.state === "missing");
+      const submittedRow = matrix.results.find(
+        (r) => r.state === "submitted" && r.gradable,
+      );
+      expect(missingRow, "a missing roster row").toBeTruthy();
+      expect(submittedRow, "a gradable submitted row").toBeTruthy();
+
+      // Instructor excludes the submitted row with a recorded reason.
+      const exclude = await apiPost(
+        instPage,
+        `/api/v1/courses/${courseId}/assignments/${assignmentId}/submissions/${submittedRow!.submission_id}/exclusion/`,
+        { reason: "Phase 8 gate check" },
+      );
+      expect(exclude.status()).toBe(200);
+      excludedSubmissionId = submittedRow!.submission_id;
+
+      // The matrix keeps the two states distinct: excluded rows are
+      // non-gradable with preserved history; missing rows never had an
+      // attempt.
+      const after = await instPage.request.get(`${matrixUrl}?page_size=200`);
+      const rows = ((await after.json()) as typeof matrix).results;
+      const excl = rows.find((r) => r.submission_id === excludedSubmissionId);
+      const miss = rows.find((r) => r.submission_id === missingRow!.submission_id);
+      expect(excl?.state).toBe("excluded");
+      expect(excl?.gradable).toBe(false);
+      expect(miss?.state).toBe("missing");
+      expect(miss?.gradable).toBe(false);
+
+      // UI evidence: both badges render on the matrix page.
+      await instPage.goto(
+        `/courses/${courseId}/assignments/${assignmentId}/grading-matrix`,
+      );
+      await expect(instPage.getByText("Excluded").first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(instPage.getByText("Missing").first()).toBeVisible();
+    } finally {
+      if (excludedSubmissionId !== null) {
+        const reinstate = await instPage.request.delete(
+          `/api/v1/courses/${courseId}/assignments/${assignmentId}/submissions/${excludedSubmissionId}/exclusion/`,
+          { headers: { "X-CSRFToken": await csrf(instPage) } },
+        );
+        expect(
+          reinstate.status(),
+          "reinstate excluded submission during cleanup",
+        ).toBe(200);
+      }
       await instPage.context().close();
     }
   });
