@@ -5,12 +5,14 @@ from django.urls import path
 from apps.grading.api import (
     AcknowledgeAttemptView,
     FileRotationView,
+    GradingMatrixView,
     GradingProgressView,
     GradingQueueView,
     GradingResultCreateView,
     GradingResultDetailView,
     GradingVersionResultView,
     GradingVersionWorkspaceView,
+    NextUngradedView,
     QuestionCommentsView,
     ScorePreviewView,
     SubmissionExclusionView,
@@ -52,6 +54,16 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/queue/",
         GradingQueueView.as_view(),
         name="grading-queue",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/matrix/",
+        GradingMatrixView.as_view(),
+        name="grading-matrix",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/next-ungraded/",
+        NextUngradedView.as_view(),
+        name="grading-next-ungraded",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/submissions/<int:submission_id>/acknowledge-attempt/",

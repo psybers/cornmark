@@ -644,6 +644,33 @@ def _gradable_versions(
     return pairs
 
 
+def _scored_leaves(assignment: Assignment) -> list[tuple[int, str, Decimal | None]]:
+    """Ordered (id, title, points) for leaf questions that carry points.
+
+    Single definition shared by the queue, progress, matrix, and
+    next-ungraded paths so "leaf question" can never diverge (P08-01).
+    """
+    return list(
+        Question.objects.filter(assignment=assignment, children__isnull=True)
+        .exclude(points__isnull=True)
+        .order_by("position", "id")
+        .values_list("pk", "title", "points")
+    )
+
+
+def _sorted_gradable_pairs(
+    submissions: list[Submission],
+) -> list[tuple[Submission, SubmissionVersion]]:
+    """Gradable (submission, active version) pairs in queue order.
+
+    Student name case-insensitive, then submission id — the same order
+    instructors see in the grading queue.
+    """
+    pairs = _gradable_versions(submissions)
+    pairs.sort(key=lambda p: (p[0].enrollment.student.name.casefold(), p[0].pk))
+    return pairs
+
+
 def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
     """Ordered gradable-version queue for submission navigation (P07-04).
 
@@ -655,18 +682,8 @@ def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
     submissions = list(
         Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
     )
-    pairs = _gradable_versions(submissions)
-    pairs.sort(
-        key=lambda p: (
-            p[0].enrollment.student.name.casefold(),
-            p[0].pk,
-        )
-    )
-    leaf_ids = list(
-        Question.objects.filter(assignment=assignment, children__isnull=True)
-        .exclude(points__isnull=True)
-        .values_list("pk", flat=True)
-    )
+    pairs = _sorted_gradable_pairs(submissions)
+    leaf_ids = [pk for pk, _title, _points in _scored_leaves(assignment)]
     graded: dict[int, list[int]] = {}
     version_ids = [v.pk for _s, v in pairs]
     if version_ids and leaf_ids:
@@ -703,12 +720,7 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
     work, and an empty denominator reports zero progress rather than a
     misleading 100%.
     """
-    leaves = list(
-        Question.objects.filter(assignment=assignment, children__isnull=True)
-        .exclude(points__isnull=True)
-        .order_by("position", "id")
-        .values_list("pk", "title")
-    )
+    leaves = [(pk, title) for pk, title, _points in _scored_leaves(assignment)]
     submissions = list(
         Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
     )
@@ -791,6 +803,308 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
             "pending_replacement": sum(1 for s in submissions if s.pending_replacement),
         },
     }
+
+
+# --- submission/question status matrix + advisory navigation (P08-01) -----
+
+MATRIX_PAGE_SIZE = 50
+MATRIX_STATE_FILTERS = {
+    "all",
+    "submitted",
+    "missing",
+    "excluded",
+    "import_failed",
+    "pending_replacement",
+}
+# ``result`` filters match rows that have at least one eligible leaf cell
+# in that state; ``complete`` requires every scored leaf graded.
+MATRIX_RESULT_FILTERS = {"all", "draft", "graded", "ungraded", "complete"}
+
+
+def _cell_status_map(version_ids: list[int], leaf_ids: list[int]) -> dict[int, dict[int, str]]:
+    """version_id -> {question_id: result status} for scored leaves."""
+    statuses: dict[int, dict[int, str]] = {}
+    if not version_ids or not leaf_ids:
+        return statuses
+    for version_id, question_id, result_status in (
+        GradingResult.objects.filter(version_id__in=version_ids, question_id__in=leaf_ids)
+        .order_by("version_id", "question_id")
+        .values_list("version_id", "question_id", "status")
+    ):
+        statuses.setdefault(version_id, {})[question_id] = result_status
+    return statuses
+
+
+def _gradable_info(
+    submission: Submission,
+) -> tuple[SubmissionVersion | None, str | None]:
+    """(active version, None) when the submission accepts grading, else a reason.
+
+    Mirrors ``_gradable_versions`` exactly: submitted state, an
+    acknowledged active version, and not excused. ``active_version``
+    already resolves pending-replacement fallbacks, so a submission
+    awaiting acknowledgment of a *newer* attempt still grades its
+    acknowledged attempt.
+    """
+    if submission.state == Submission.State.EXCLUDED:
+        return None, "excluded"
+    if submission.state != Submission.State.SUBMITTED:
+        return None, submission.state
+    active = active_version(submission)
+    if active is None:
+        return (
+            None,
+            "pending_replacement" if submission.pending_replacement else "no_active_attempt",
+        )
+    if active.excused:
+        return None, "excused"
+    return active, None
+
+
+def _matrix_row(
+    submission: Submission,
+    leaf_ids: list[int],
+    status_map: dict[int, dict[int, str]],
+    display_version: SubmissionVersion | None,
+    gradable_version: SubmissionVersion | None,
+    reason: str | None,
+) -> dict[str, Any]:
+    # Cells reflect the active acknowledged attempt whenever one exists —
+    # including preserved results on excluded submissions — while
+    # ``gradable`` marks whether new saves are accepted right now.
+    cells: dict[str, str] = {}
+    first_ungraded: int | None = None
+    if display_version is not None:
+        per_question = status_map.get(display_version.pk, {})
+        for qid in leaf_ids:
+            cell = per_question.get(qid, "ungraded")
+            cells[str(qid)] = cell
+            if first_ungraded is None and cell != GradingResult.Status.GRADED:
+                first_ungraded = qid
+    return {
+        "submission_id": submission.pk,
+        "student_name": submission.enrollment.student.name,
+        "state": submission.state,
+        "attempt": display_version.attempt if display_version else None,
+        "version_id": display_version.pk if display_version else None,
+        "gradable": gradable_version is not None,
+        "ungradable_reason": reason,
+        "import_error": submission.import_error,
+        "pending_replacement": submission.pending_replacement,
+        "excluded_reason": submission.excluded_reason,
+        "excluded_by_email": (submission.excluded_by.email if submission.excluded_by else None),
+        "excluded_at": submission.excluded_at,
+        "first_ungraded_question_id": first_ungraded,
+        "cells": cells,
+    }
+
+
+def _matches_result_filter(
+    cells: dict[str, str],
+    leaf_ids: list[int],
+    gradable: bool,
+    result_status: str,
+) -> bool:
+    if result_status == "all":
+        return True
+    if not gradable or not leaf_ids:
+        return False
+    statuses = [cells.get(str(qid), "ungraded") for qid in leaf_ids]
+    if result_status == "draft":
+        return any(s == GradingResult.Status.DRAFT for s in statuses)
+    if result_status == "graded":
+        return any(s == GradingResult.Status.GRADED for s in statuses)
+    if result_status == "ungraded":
+        return any(s == "ungraded" for s in statuses)
+    if result_status == "complete":
+        return all(s == GradingResult.Status.GRADED for s in statuses)
+    return True
+
+
+def grading_matrix(
+    *,
+    assignment: Assignment,
+    state: str = "all",
+    result_status: str = "all",
+    page: int = 1,
+    page_size: int = MATRIX_PAGE_SIZE,
+) -> dict[str, Any]:
+    """Paginated submission-by-leaf-question grading status matrix (P08-01).
+
+    Rows are submissions in roster order (student name, then id); each
+    row's ``cells`` maps scored-leaf question ids to ``graded`` /
+    ``draft`` / ``ungraded`` for the active acknowledged attempt.
+    ``state`` filters submission-level conditions (missing, excluded,
+    import-failed, pending replacement); ``result_status`` keeps rows
+    whose eligible cells include the given state — advisory navigation
+    aid only, it reserves no work.
+    """
+    if state not in MATRIX_STATE_FILTERS:
+        raise exceptions.ValidationError({"state": "Unsupported status filter."})
+    if result_status not in MATRIX_RESULT_FILTERS:
+        raise exceptions.ValidationError({"result_status": "Unsupported result filter."})
+
+    leaves = _scored_leaves(assignment)
+    leaf_ids = [pk for pk, _t, _p in leaves]
+
+    submissions_qs = (
+        Submission.objects.filter(assignment=assignment)
+        .select_related("enrollment__student", "excluded_by")
+        .prefetch_related("versions")
+    )
+    if state == "submitted":
+        submissions_qs = submissions_qs.filter(state=Submission.State.SUBMITTED)
+    elif state == "missing":
+        submissions_qs = submissions_qs.filter(state=Submission.State.MISSING)
+    elif state == "excluded":
+        submissions_qs = submissions_qs.filter(state=Submission.State.EXCLUDED)
+    elif state == "import_failed":
+        submissions_qs = submissions_qs.exclude(import_error__isnull=True).exclude(import_error="")
+    elif state == "pending_replacement":
+        submissions_qs = submissions_qs.filter(pending_replacement=True)
+
+    submissions = sorted(
+        submissions_qs,
+        key=lambda s: (s.enrollment.student.name.casefold(), s.pk),
+    )
+
+    # One bulk result lookup covers every row's cells — needed anyway
+    # for result-status filtering and cheap enough unfiltered. Cells are
+    # only shown for states that can hold work history (submitted or
+    # excluded); missing rows never display attempt cells.
+    display_versions = {
+        s.pk: (
+            active_version(s)
+            if s.state in (Submission.State.SUBMITTED, Submission.State.EXCLUDED)
+            else None
+        )
+        for s in submissions
+    }
+    status_map = _cell_status_map(
+        [v.pk for v in display_versions.values() if v is not None], leaf_ids
+    )
+
+    rows: list[dict[str, Any]] = []
+    counts = {
+        "eligible": 0,
+        "missing": 0,
+        "excluded": 0,
+        "import_failed": 0,
+        "pending_replacement": 0,
+    }
+    for submission in submissions:
+        gradable_version, reason = _gradable_info(submission)
+        display_version = display_versions[submission.pk]
+        counts["import_failed"] += 1 if submission.import_error else 0
+        counts["pending_replacement"] += 1 if submission.pending_replacement else 0
+        if submission.state == Submission.State.MISSING:
+            counts["missing"] += 1
+        elif submission.state == Submission.State.EXCLUDED:
+            counts["excluded"] += 1
+        if gradable_version is not None:
+            counts["eligible"] += 1
+        per_question = status_map.get(display_version.pk, {}) if display_version else {}
+        cells = {str(qid): per_question.get(qid, "ungraded") for qid in leaf_ids}
+        if not _matches_result_filter(cells, leaf_ids, gradable_version is not None, result_status):
+            continue
+        rows.append(
+            _matrix_row(submission, leaf_ids, status_map, display_version, gradable_version, reason)
+        )
+
+    total = len(rows)
+    start = (page - 1) * page_size
+    page_rows = rows[start : start + page_size]
+
+    return {
+        "count": total,
+        "page": page,
+        "page_size": page_size,
+        "questions": [
+            {
+                "id": pk,
+                "title": title,
+                "points": str(points) if points is not None else None,
+            }
+            for pk, title, points in leaves
+        ],
+        "summary": {
+            "leaf_question_count": len(leaf_ids),
+            **counts,
+        },
+        "results": page_rows,
+    }
+
+
+def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> dict[str, Any]:
+    """Advisory next-ungraded target in queue order (P08-01).
+
+    ``question_id`` scopes the search to one scored leaf; without it the
+    first submission with any ungraded leaf and that leaf's first
+    ungraded question are returned — the "first-ungraded question"
+    entry point. ``exhausted`` reports clearly when nothing remains.
+    This is advisory only: it neither reserves nor locks work.
+    """
+    leaves = _scored_leaves(assignment)
+    leaf_ids = [pk for pk, _t, _p in leaves]
+    leaf_titles = {pk: title for pk, title, _p in leaves}
+
+    if question_id is not None and question_id not in leaf_titles:
+        raise exceptions.ValidationError(
+            {"question_id": "Not a scored leaf question of this assignment."}
+        )
+
+    submissions = list(
+        Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
+    )
+    pairs = _sorted_gradable_pairs(submissions)
+    version_ids = [v.pk for _s, v in pairs]
+
+    graded_qids: dict[int, set[int]] = {}
+    if version_ids and leaf_ids:
+        wanted = [question_id] if question_id is not None else leaf_ids
+        for version_id, qid in (
+            GradingResult.objects.filter(
+                version_id__in=version_ids,
+                question_id__in=wanted,
+                status=GradingResult.Status.GRADED,
+            )
+            .order_by("version_id", "question_id")
+            .values_list("version_id", "question_id")
+        ):
+            graded_qids.setdefault(version_id, set()).add(qid)
+
+    if question_id is not None:
+        for index, (submission, version) in enumerate(pairs):
+            if question_id not in graded_qids.get(version.pk, set()):
+                return {
+                    "exhausted": False,
+                    "version_id": version.pk,
+                    "submission_id": submission.pk,
+                    "student_name": submission.enrollment.student.name,
+                    "attempt": version.attempt,
+                    "question_id": question_id,
+                    "question_title": leaf_titles[question_id],
+                    "position": index + 1,
+                    "total": len(pairs),
+                }
+        return {"exhausted": True, "total": len(pairs)}
+
+    for index, (submission, version) in enumerate(pairs):
+        done = graded_qids.get(version.pk, set())
+        for qid in leaf_ids:
+            if qid not in done:
+                return {
+                    "exhausted": False,
+                    "version_id": version.pk,
+                    "submission_id": submission.pk,
+                    "student_name": submission.enrollment.student.name,
+                    "attempt": version.attempt,
+                    "question_id": qid,
+                    "question_title": leaf_titles[qid],
+                    "position": index + 1,
+                    "total": len(pairs),
+                }
+    return {"exhausted": True, "total": len(pairs)}
 
 
 # --- viewer state / rotation (P07-01) --------------------------------------

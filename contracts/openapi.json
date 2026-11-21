@@ -3774,6 +3774,194 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/matrix/": {
+            "get": {
+                "operationId": "courses_assignments_grading_matrix_retrieve",
+                "description": "GET the paginated submission/question grading status matrix.\n\n``state`` filters submission conditions (submitted, missing,\nexcluded, import_failed, pending_replacement); ``result_status``\nkeeps rows with a matching eligible cell state (draft, graded,\nungraded, complete). Members read; advisory only.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GradingMatrix"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/next-ungraded/": {
+            "get": {
+                "operationId": "courses_assignments_grading_next_ungraded_retrieve",
+                "description": "GET the advisory next-ungraded target (members read).\n\n``question_id`` scopes to one scored leaf; omitted, returns the\nfirst queue submission's first ungraded leaf — the first-ungraded\nentry point. ``exhausted`` reports clearly when nothing remains.\nAdvisory only: it reserves no work.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/NextUngraded"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/progress/": {
             "get": {
                 "operationId": "courses_assignments_grading_progress_retrieve",
@@ -9584,6 +9772,53 @@
                     "rotation"
                 ]
             },
+            "GradingMatrix": {
+                "type": "object",
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "page": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "page_size": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MatrixQuestion"
+                        },
+                        "readOnly": true
+                    },
+                    "summary": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/MatrixSummary"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/MatrixRow"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "count",
+                    "page",
+                    "page_size",
+                    "questions",
+                    "results",
+                    "summary"
+                ]
+            },
             "GradingProgress": {
                 "type": "object",
                 "description": "Aggregate progress; ``percent_graded`` is null on an empty set.",
@@ -10370,6 +10605,155 @@
                     "password"
                 ]
             },
+            "MatrixQuestion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "points",
+                    "title"
+                ]
+            },
+            "MatrixRow": {
+                "type": "object",
+                "description": "One submission row; ``cells`` maps leaf question ids to statuses.",
+                "properties": {
+                    "submission_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "attempt": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "version_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "gradable": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "ungradable_reason": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "import_error": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "pending_replacement": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "excluded_reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "excluded_by_email": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "excluded_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "first_ungraded_question_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "cells": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempt",
+                    "cells",
+                    "excluded_at",
+                    "excluded_by_email",
+                    "excluded_reason",
+                    "first_ungraded_question_id",
+                    "gradable",
+                    "import_error",
+                    "pending_replacement",
+                    "state",
+                    "student_name",
+                    "submission_id",
+                    "ungradable_reason",
+                    "version_id"
+                ]
+            },
+            "MatrixSummary": {
+                "type": "object",
+                "properties": {
+                    "leaf_question_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "eligible": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "missing": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "excluded": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "import_failed": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "pending_replacement": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "eligible",
+                    "excluded",
+                    "import_failed",
+                    "leaf_question_count",
+                    "missing",
+                    "pending_replacement"
+                ]
+            },
             "MemberUser": {
                 "type": "object",
                 "properties": {
@@ -10397,6 +10781,59 @@
                     "first_name",
                     "id",
                     "last_name"
+                ]
+            },
+            "NextUngraded": {
+                "type": "object",
+                "description": "Advisory next-ungraded target; absent fields mean exhaustion.",
+                "properties": {
+                    "exhausted": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "version_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "submission_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "attempt": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "question_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "question_title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "position": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "total": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempt",
+                    "exhausted",
+                    "position",
+                    "question_id",
+                    "question_title",
+                    "student_name",
+                    "submission_id",
+                    "total",
+                    "version_id"
                 ]
             },
             "Outline": {
