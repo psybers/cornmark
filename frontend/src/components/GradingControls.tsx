@@ -298,6 +298,13 @@ export function GradingControls({
           setSaveState("failed");
           setSaveMessage(errorMessage(e, "Save failed; your inputs are kept."));
         }
+        if (statusOverrideRef.current !== undefined) {
+          // A pending status change is unsaved work even on an otherwise
+          // clean form — keep the navigation guard armed until the
+          // override is acknowledged so flush/retry can repeat it.
+          dirtyRef.current = true;
+          onDirtyChange?.(true);
+        }
         return false;
       } finally {
         savingRef.current = false;
@@ -316,6 +323,7 @@ export function GradingControls({
       isManual,
       setDirty,
       onSaved,
+      onDirtyChange,
     ],
   );
 

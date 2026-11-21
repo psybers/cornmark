@@ -86,7 +86,12 @@ interface RecordedCall {
 }
 
 function stubApi(
-  opts: { result?: unknown; conflict?: boolean; saveStatus?: number } = {},
+  opts: {
+    result?: unknown;
+    conflict?: boolean;
+    saveStatus?: number;
+    saveStatuses?: number[];
+  } = {},
 ) {
   const calls: RecordedCall[] = [];
   const base = "/api/v1/courses/c1/assignments/7";
@@ -94,6 +99,8 @@ function stubApi(
     const url = String(input);
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const nextSaveStatus = () =>
+      opts.saveStatuses?.length ? opts.saveStatuses.shift() : opts.saveStatus;
 
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "t" }));
@@ -119,11 +126,12 @@ function stubApi(
     }
     if (url === `${base}/grading/results/` && method === "POST") {
       calls.push({ method, url, body });
-      if (opts.saveStatus) {
+      const failStatus = nextSaveStatus();
+      if (failStatus) {
         return Promise.resolve(
           jsonResponse(
             { detail: "nope", code: "error", request_id: "t" },
-            opts.saveStatus,
+            failStatus,
           ),
         );
       }
@@ -144,11 +152,12 @@ function stubApi(
     }
     if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
       calls.push({ method, url, body });
-      if (opts.saveStatus) {
+      const failStatus = nextSaveStatus();
+      if (failStatus) {
         return Promise.resolve(
           jsonResponse(
             { detail: "nope", code: "error", request_id: "t" },
-            opts.saveStatus,
+            failStatus,
           ),
         );
       }
@@ -582,5 +591,34 @@ describe("GradingControls", () => {
     await waitFor(() =>
       expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
     );
+  });
+
+  it("arms the navigation guard after a failed status change on a clean form", async () => {
+    const dirtyCalls: boolean[] = [];
+    const { calls } = stubApi({ result: null, saveStatuses: [500] });
+    let flushFn: (() => Promise<boolean>) | null = null;
+    const user = userEvent.setup();
+    renderControls({
+      onDirtyChange: (d: boolean) => dirtyCalls.push(d),
+      registerFlush: (fn: (() => Promise<boolean>) | null) => { flushFn = fn; },
+    });
+    await screen.findByText("Method");
+
+    // No edits — the form is clean; only the status change is pending.
+    await user.click(screen.getByRole("button", { name: "Mark graded" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed"),
+    );
+    // The pending override counts as unsaved work for the nav guard.
+    expect(dirtyCalls).toContain(true);
+
+    // Flush retries the pending override; second attempt succeeds.
+    await expect(flushFn!()).resolves.toBe(true);
+    const posts = calls.filter((c) => c.method === "POST");
+    expect(posts).toHaveLength(2);
+    for (const post of posts) {
+      expect(post.body).toMatchObject({ status: "graded" });
+    }
+    expect(dirtyCalls[dirtyCalls.length - 1]).toBe(false);
   });
 });
