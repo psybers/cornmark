@@ -35,8 +35,9 @@ vi.mock("react-pdf", async () => {
       onRenderSuccess?: (size: { width: number; height: number }) => void;
     }) => {
       React.useEffect(() => {
-        onRenderSuccess?.({ width: 612 * scale, height: 792 * scale });
-      }, [onRenderSuccess, scale]);
+        // pdf.js reports intrinsic unscaled page dimensions.
+        onRenderSuccess?.({ width: 612, height: 792 });
+      }, [onRenderSuccess]);
       return (
         <div
           data-testid="pdf-page"
@@ -169,7 +170,7 @@ describe("GradingPage", () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText(/Stu Dent/);
-    const pageInput = screen.getByLabelText("Page number") as HTMLInputElement;
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
     await waitFor(() => expect(pageInput).toHaveValue(1));
 
     await user.click(screen.getByLabelText("Next page"));
@@ -213,7 +214,7 @@ describe("GradingPage", () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText(/Stu Dent/);
-    const pageInput = screen.getByLabelText("Page number") as HTMLInputElement;
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
     await waitFor(() => expect(pageInput).toHaveValue(1));
     await user.click(screen.getByLabelText("Next page"));
 
@@ -247,18 +248,26 @@ describe("GradingPage", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Submission file")).toHaveValue("102"),
     );
-    const pageInput = screen.getByLabelText("Page number") as HTMLInputElement;
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
     await waitFor(() => expect(pageInput).toHaveValue(2));
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "2"),
     );
+    // Anchor restore: normalized anchor (0.25, 0.75) applied against the
+    // freshly rendered page size (612x792 pt @ zoom 2 -> 1224x1584 px).
+    // jsdom reports a 0x0 viewport, so pan = -anchor * size.
+    await waitFor(() => {
+      expect(screen.getByTestId("pdf-transform")).toHaveStyle({
+        transform: "translate(-306px, -1188px)",
+      });
+    });
   });
 
   it("switches files via the picker and resets the page", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText(/Stu Dent/);
-    const pageInput = screen.getByLabelText("Page number") as HTMLInputElement;
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
     await waitFor(() => expect(pageInput).toHaveValue(1));
     await user.click(screen.getByLabelText("Next page"));
     expect(pageInput).toHaveValue(2);

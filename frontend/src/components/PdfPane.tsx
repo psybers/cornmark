@@ -65,20 +65,28 @@ export function PdfPane({
     null,
   );
   const [loadError, setLoadError] = useState<string | null>(null);
-  const lastSizeRef = useRef<{ w: number; h: number } | null>(null);
+  // Pixel size of the rendered page, tagged with the url+page it was
+  // measured for so a pending anchor only applies to a fresh render of
+  // the current file/page — never stale dimensions from a previous one.
+  const renderKey = `${url}#${page}@${zoom}#${rotation}`;
+  const [pageSize, setPageSize] = useState<{
+    key: string;
+    w: number;
+    h: number;
+  } | null>(null);
 
   // Apply a normalized anchor once per request: center the saved page
   // point in the viewport regardless of current pane size.
   useEffect(() => {
-    if (!restoreAnchor || !lastSizeRef.current || !viewportRef.current) return;
+    if (!restoreAnchor || !pageSize || pageSize.key !== renderKey) return;
+    if (!viewportRef.current) return;
     const vp = viewportRef.current;
-    const { w, h } = lastSizeRef.current;
     onPanChange({
-      x: vp.clientWidth / 2 - restoreAnchor.x * w,
-      y: vp.clientHeight / 2 - restoreAnchor.y * h,
+      x: vp.clientWidth / 2 - restoreAnchor.x * pageSize.w,
+      y: vp.clientHeight / 2 - restoreAnchor.y * pageSize.h,
     });
     onAnchorConsumed?.();
-  }, [restoreAnchor, onPanChange, onAnchorConsumed]);
+  }, [restoreAnchor, pageSize, renderKey, onPanChange, onAnchorConsumed]);
 
   const clampZoom = useCallback(
     (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z * 100) / 100)),
@@ -87,12 +95,16 @@ export function PdfPane({
 
   const onRenderSuccess = useCallback(
     (pageObj: { width: number; height: number }) => {
-      const w = pageObj.width * zoom;
-      const h = pageObj.height * zoom;
-      lastSizeRef.current = { w, h };
+      // pdf.js reports intrinsic (unscaled, unrotated) page dimensions.
+      let w = pageObj.width * zoom;
+      let h = pageObj.height * zoom;
+      if (rotation % 180 !== 0) {
+        [w, h] = [h, w];
+      }
+      setPageSize({ key: renderKey, w, h });
       onPageSize?.(w, h);
     },
-    [zoom, onPageSize],
+    [zoom, rotation, renderKey, onPageSize],
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -224,6 +236,7 @@ export function PdfPane({
           >
             <div
               className="absolute left-0 top-0 will-change-transform"
+              data-testid="pdf-transform"
               style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}
             >
               <Page
