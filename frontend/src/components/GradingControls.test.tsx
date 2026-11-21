@@ -85,7 +85,9 @@ interface RecordedCall {
   body: unknown;
 }
 
-function stubApi(opts: { result?: unknown; conflict?: boolean } = {}) {
+function stubApi(
+  opts: { result?: unknown; conflict?: boolean; saveStatus?: number } = {},
+) {
   const calls: RecordedCall[] = [];
   const base = "/api/v1/courses/c1/assignments/7";
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -117,6 +119,14 @@ function stubApi(opts: { result?: unknown; conflict?: boolean } = {}) {
     }
     if (url === `${base}/grading/results/` && method === "POST") {
       calls.push({ method, url, body });
+      if (opts.saveStatus) {
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "nope", code: "error", request_id: "t" },
+            opts.saveStatus,
+          ),
+        );
+      }
       if (opts.conflict) {
         return Promise.resolve(
           jsonResponse(
@@ -134,6 +144,14 @@ function stubApi(opts: { result?: unknown; conflict?: boolean } = {}) {
     }
     if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
       calls.push({ method, url, body });
+      if (opts.saveStatus) {
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "nope", code: "error", request_id: "t" },
+            opts.saveStatus,
+          ),
+        );
+      }
       if (opts.conflict) {
         return Promise.resolve(
           jsonResponse(
@@ -190,7 +208,9 @@ describe("GradingControls", () => {
     await user.click(screen.getByRole("checkbox", { name: /Final answer/ }));
     await user.click(screen.getByRole("button", { name: "Save" }));
 
-    await waitFor(() => expect(screen.getByText("Saved.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
     const patch = calls.find((c) => c.method === "PATCH");
     expect(patch).toBeDefined();
     expect(patch!.url).toContain("/grading/results/77/");
@@ -212,7 +232,9 @@ describe("GradingControls", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.getByText("Saved.")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
     const post = calls.find((c) => c.method === "POST");
     expect(post!.body).toMatchObject({
       expected_revision: 0,
@@ -241,7 +263,7 @@ describe("GradingControls", () => {
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/conflict/i);
     expect(commentBox).toHaveValue("edited note");
-    expect(screen.queryByText("Saved.")).not.toBeInTheDocument();
+    expect(screen.getByTestId("save-state")).not.toHaveAttribute("data-state", "saved");
   });
 
   it("ignores a stale preview response that resolves after a newer one", async () => {
@@ -348,5 +370,77 @@ describe("GradingControls", () => {
     renderControls();
     expect(await screen.findByLabelText("Manual score")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  });
+
+  it("autosaves dirty edits after the debounce and reports saved", async () => {
+    const { calls } = stubApi();
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.type(screen.getByLabelText("Comment"), "x");
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "dirty");
+
+    await waitFor(
+      () =>
+        expect(calls.some((c) => c.method === "PATCH")).toBe(true),
+      { timeout: 4000 },
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+  });
+
+  it("keeps inputs and shows retry after a failed save", async () => {
+    stubApi({ saveStatus: 500 });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("nope");
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed");
+    expect(screen.getByLabelText("Comment")).toHaveValue("prior note");
+    expect(screen.getByRole("button", { name: "Retry save" })).toBeInTheDocument();
+  });
+
+  it("keeps inputs and explains session expiry on 401", async () => {
+    stubApi({ saveStatus: 401 });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/session expired/i);
+    expect(screen.getByLabelText("Comment")).toHaveValue("prior note");
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed");
+  });
+
+  it("marks a graded result and reopens it via status override", async () => {
+    const { calls } = stubApi({ result: { ...RESULT, status: "graded" } });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Reopen" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+    const patch = calls.find((c) => c.method === "PATCH");
+    expect(patch!.body).toMatchObject({ status: "draft", expected_revision: 3 });
+  });
+
+  it("creates a graded result via POST with status override", async () => {
+    const { calls } = stubApi({ result: null });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    await user.click(screen.getByRole("button", { name: "Mark graded" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+    const post = calls.find((c) => c.method === "POST");
+    expect(post!.body).toMatchObject({ status: "graded", expected_revision: 0 });
   });
 });

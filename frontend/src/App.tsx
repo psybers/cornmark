@@ -12,32 +12,32 @@ import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
+export const appRoutes = (
+  <Route element={<AppShell />}>
+    <Route index element={<HomePage />} />
+    <Route path="courses/:courseId" element={<CourseDetailPage />} />
+    <Route path="courses/:courseId/roster" element={<RosterPage />} />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/exam-template"
+      element={<ExamTemplatePage />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/outline"
+      element={<OutlinePage />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/verify-matches"
+      element={<VerifyMatchesPage />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/grading/:versionId"
+      element={<GradingPage />}
+    />
+    <Route path="login" element={<LoginPage />} />
+    <Route path="*" element={<NotFoundPage />} />
+  </Route>
+);
+
 export default function App() {
-  return (
-    <Routes>
-      <Route element={<AppShell />}>
-        <Route index element={<HomePage />} />
-        <Route path="courses/:courseId" element={<CourseDetailPage />} />
-        <Route path="courses/:courseId/roster" element={<RosterPage />} />
-        <Route
-          path="courses/:courseId/assignments/:assignmentId/exam-template"
-          element={<ExamTemplatePage />}
-        />
-        <Route
-          path="courses/:courseId/assignments/:assignmentId/outline"
-          element={<OutlinePage />}
-        />
-        <Route
-          path="courses/:courseId/assignments/:assignmentId/verify-matches"
-          element={<VerifyMatchesPage />}
-        />
-        <Route
-          path="courses/:courseId/assignments/:assignmentId/grading/:versionId"
-          element={<GradingPage />}
-        />
-        <Route path="login" element={<LoginPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Route>
-    </Routes>
-  );
+  return <Routes>{appRoutes}</Routes>;
 }

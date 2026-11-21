@@ -1,12 +1,16 @@
 /**
- * Per-question grading controls (P07-02).
+ * Per-question grading controls (P07-02/P07-03).
  *
  * Right pane of the grading workspace: rubric item toggles (grouped),
  * manual score when the leaf is manual-mode, adjustment, comment with
- * recent saved-comment suggestions, authoritative score display, and an
- * explicit Save that goes through the CAS-guarded results API. All
- * validation is server-side; conflicts keep local inputs for explicit
- * resolution.
+ * recent saved-comment suggestions, authoritative score display, and a
+ * debounced autosave lifecycle.
+ *
+ * Save states are only ever shown after server acknowledgment:
+ * clean → dirty → saving → saved | failed | conflict. Failed saves keep
+ * every local input; conflicts preserve them for explicit resolution.
+ * The parent registers a flush callback so pending work is saved before
+ * question/route navigation.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -38,6 +42,10 @@ function errorMessage(e: unknown, fallback: string): string {
   return fallback;
 }
 
+type SaveState = "clean" | "dirty" | "saving" | "saved" | "failed" | "conflict";
+
+const AUTOSAVE_DELAY_MS = 1500;
+
 interface GradingControlsProps {
   courseId: string;
   assignmentId: number;
@@ -45,6 +53,11 @@ interface GradingControlsProps {
   questionId: number;
   /** Leaf maximum points (decimal string) from the outline. */
   maxPoints: string | null;
+  /** Reports whether the form has unacknowledged edits (navigation guard). */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Registers an imperative flush: saves pending edits, resolves true on
+   * success or when there is nothing to save, false on save failure. */
+  registerFlush?: (fn: (() => Promise<boolean>) | null) => void;
 }
 
 export function GradingControls({
@@ -53,6 +66,8 @@ export function GradingControls({
   versionId,
   questionId,
   maxPoints,
+  onDirtyChange,
+  registerFlush,
 }: GradingControlsProps) {
   const [rubric, setRubric] = useState<Rubric | null>(null);
   const [result, setResult] = useState<VersionResult | null>(null);
@@ -65,14 +80,35 @@ export function GradingControls({
   const [comment, setComment] = useState("");
 
   const [preview, setPreview] = useState<ScorePreview | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const [savedFlash, setSavedFlash] = useState(false);
+  const [saveState, setSaveState] = useState<SaveState>("clean");
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Monotonic request id: only the newest preview response may update the
   // displayed score — a slow earlier response must not overwrite newer
   // inputs' result.
   const previewSeq = useRef(0);
+  const dirtyRef = useRef(false);
+  const savingRef = useRef(false);
+  const saveRef = useRef<() => Promise<boolean>>(async () => false);
+  const mountedRef = useRef(true);
+
+  const setDirty = useCallback(
+    (dirty: boolean) => {
+      dirtyRef.current = dirty;
+      setSaveState((prev) => {
+        if (dirty) return prev === "saving" ? prev : "dirty";
+        return prev === "saving" ? prev : "clean";
+      });
+      onDirtyChange?.(dirty);
+    },
+    [onDirtyChange],
+  );
+
+  const markDirty = useCallback(() => {
+    setSaveMessage(null);
+    setDirty(true);
+  }, [setDirty]);
 
   // Load rubric + existing result + suggestions for the selected question.
   useEffect(() => {
@@ -80,9 +116,11 @@ export function GradingControls({
     void Promise.resolve().then(() => {
       if (cancelled) return;
       setLoadError(null);
-      setSaveError(null);
-      setSavedFlash(false);
+      setSaveMessage(null);
       setPreview(null);
+      setSaveState("clean");
+      dirtyRef.current = false;
+      onDirtyChange?.(false);
     });
     Promise.all([
       getRubric(courseId, assignmentId, questionId),
@@ -108,13 +146,21 @@ export function GradingControls({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId, assignmentId, versionId, questionId]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const isManual = rubric?.scoring_mode === "manual";
 
   // Debounced authoritative score preview while inputs are dirty.
   useEffect(() => {
-    if (!rubric || saving) return;
+    if (!rubric || savingRef.current) return;
     if (previewTimer.current) clearTimeout(previewTimer.current);
     previewTimer.current = setTimeout(() => {
       const seq = ++previewSeq.current;
@@ -144,70 +190,126 @@ export function GradingControls({
     questionId,
     courseId,
     assignmentId,
-    saving,
   ]);
 
-  const toggleItem = useCallback((id: number) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-    setSavedFlash(false);
-  }, []);
+  const toggleItem = useCallback(
+    (id: number) => {
+      setSelected((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      markDirty();
+    },
+    [markDirty],
+  );
 
-  const save = useCallback(async () => {
-    setSaving(true);
-    setSaveError(null);
-    setSavedFlash(false);
-    const body = {
-      selected_item_ids: [...selected],
-      adjustment: adjustment.trim() === "" ? "0.00" : adjustment.trim(),
+  /**
+   * Save current inputs. ``statusOverride`` is used by Mark graded/Reopen;
+   * otherwise the server keeps the existing status (draft on create).
+   * Resolves true only after server acknowledgment.
+   */
+  const save = useCallback(
+    async (statusOverride?: "draft" | "graded"): Promise<boolean> => {
+      if (savingRef.current) return false;
+      savingRef.current = true;
+      setSaveState("saving");
+      setSaveMessage(null);
+      const body = {
+        selected_item_ids: [...selected],
+        adjustment: adjustment.trim() === "" ? "0.00" : adjustment.trim(),
+        comment,
+        ...(isManual
+          ? { manual_score: manualScore.trim() === "" ? null : manualScore.trim() }
+          : {}),
+        ...(statusOverride ? { status: statusOverride } : {}),
+      };
+      try {
+        const saved: GradingResult = result
+          ? await updateGradingResult(courseId, assignmentId, result.id, {
+              ...body,
+              expected_revision: result.revision,
+            })
+          : await createGradingResult(courseId, assignmentId, {
+              ...body,
+              expected_revision: 0,
+              submission_version_id: versionId,
+              question_id: questionId,
+            });
+        if (!mountedRef.current) return true;
+        setResult(saved as unknown as VersionResult);
+        setDirty(false);
+        setSaveState("saved");
+        return true;
+      } catch (e) {
+        if (!mountedRef.current) return false;
+        if (e instanceof ApiError && e.status === 409) {
+          setSaveState("conflict");
+          setSaveMessage(
+            `Save conflict: ${errorMessage(e, "the result changed elsewhere")}. Your inputs are kept; reload to compare.`,
+          );
+        } else if (e instanceof ApiError && e.status === 401) {
+          setSaveState("failed");
+          setSaveMessage(
+            "Your session expired. Your inputs are kept on this page — sign in again, then retry.",
+          );
+        } else {
+          setSaveState("failed");
+          setSaveMessage(errorMessage(e, "Save failed; your inputs are kept."));
+        }
+        return false;
+      } finally {
+        savingRef.current = false;
+      }
+    },
+    [
+      courseId,
+      assignmentId,
+      versionId,
+      questionId,
+      result,
+      selected,
+      manualScore,
+      adjustment,
       comment,
-      ...(isManual ? { manual_score: manualScore.trim() === "" ? null : manualScore.trim() } : {}),
-    };
-    try {
-      const saved: GradingResult = result
-        ? await updateGradingResult(courseId, assignmentId, result.id, {
-            ...body,
-            expected_revision: result.revision,
-          })
-        : await createGradingResult(courseId, assignmentId, {
-            ...body,
-            expected_revision: 0,
-            submission_version_id: versionId,
-            question_id: questionId,
-          });
-      setResult(saved as unknown as VersionResult);
-      setSavedFlash(true);
-    } catch (e) {
-      // Keep all local inputs; surface the conflict/failure for explicit
-      // resolution (PLAN.md: never silently overwrite or lose edits).
-      setSaveError(
-        e instanceof ApiError && e.status === 409
-          ? `Save conflict: ${errorMessage(e, "the result changed elsewhere")}. Your inputs are kept; reload to compare.`
-          : errorMessage(e, "Save failed; your inputs are kept."),
-      );
-    } finally {
-      setSaving(false);
-    }
-  }, [
-    courseId,
-    assignmentId,
-    versionId,
-    questionId,
-    result,
-    selected,
-    manualScore,
-    adjustment,
-    comment,
-    isManual,
-  ]);
+      isManual,
+      setDirty,
+    ],
+  );
 
-  const entries = rubric?.entries ?? [];
+  // Keep the imperative ref current for flush/autosave callers.
+  useEffect(() => {
+    saveRef.current = () => (dirtyRef.current ? save() : Promise.resolve(true));
+  }, [save]);
+
+  // Debounced autosave: only fires while there are unacknowledged edits.
+  useEffect(() => {
+    if (saveState !== "dirty") return;
+    const t = setTimeout(() => {
+      void saveRef.current();
+    }, AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [saveState, selected, manualScore, adjustment, comment]);
+
+  // Navigation flush + dirty reporting for the parent.
+  useEffect(() => {
+    registerFlush?.(() => saveRef.current());
+    return () => registerFlush?.(null);
+  }, [registerFlush]);
+
   const scoreDisplay = preview?.score ?? result?.score ?? null;
   const maxDisplay = preview?.max_points ?? result?.max_points ?? maxPoints;
+  const isGraded = result?.status === "graded";
+
+  const statusLabel: Record<SaveState, string> = {
+    clean: "",
+    dirty: "Unsaved changes",
+    saving: "Saving…",
+    saved: "Saved",
+    failed: "Save failed",
+    conflict: "Conflict",
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -236,11 +338,11 @@ export function GradingControls({
           </div>
         )}
 
-        {rubric && entries.length > 0 && !isManual && (
+        {rubric && rubric.entries.length > 0 && !isManual && (
           <fieldset>
             <legend className="text-sm font-medium text-slate-700">Rubric</legend>
             <div className="mt-1 space-y-1">
-              {entries.map((entry) =>
+              {rubric.entries.map((entry) =>
                 entry.kind === "group" ? (
                   <div
                     key={entry.id}
@@ -276,7 +378,7 @@ export function GradingControls({
         {rubric && isManual && (
           <p className="text-sm text-slate-600">Manual scoring — no rubric items.</p>
         )}
-        {rubric && entries.length === 0 && !isManual && (
+        {rubric && rubric.entries.length === 0 && !isManual && (
           <p className="text-sm text-slate-600">No rubric items configured for this question.</p>
         )}
 
@@ -289,7 +391,7 @@ export function GradingControls({
               value={manualScore}
               onChange={(e) => {
                 setManualScore(e.target.value);
-                setSavedFlash(false);
+                markDirty();
               }}
               className="mt-1 w-full rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
             />
@@ -304,7 +406,7 @@ export function GradingControls({
             value={adjustment}
             onChange={(e) => {
               setAdjustment(e.target.value);
-              setSavedFlash(false);
+              markDirty();
             }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
           />
@@ -319,7 +421,7 @@ export function GradingControls({
             value={comment}
             onChange={(e) => {
               setComment(e.target.value);
-              setSavedFlash(false);
+              markDirty();
             }}
             rows={3}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
@@ -334,7 +436,7 @@ export function GradingControls({
                       type="button"
                       onClick={() => {
                         setComment(s.text);
-                        setSavedFlash(false);
+                        markDirty();
                       }}
                       className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-left text-xs text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
                     >
@@ -352,21 +454,43 @@ export function GradingControls({
       </div>
 
       <div className="border-t border-slate-200 p-3">
-        {saveError && (
-          <div role="alert" className="mb-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-            {saveError}
+        {saveMessage && (
+          <div
+            role="alert"
+            className={`mb-2 rounded border px-3 py-2 text-sm ${
+              saveState === "conflict"
+                ? "border-amber-300 bg-amber-50 text-amber-900"
+                : "border-red-200 bg-red-50 text-red-800"
+            }`}
+          >
+            {saveMessage}
           </div>
         )}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void save()}
-            disabled={saving || rubric === null}
+            disabled={saveState === "saving" || rubric === null}
             className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
           >
-            {saving ? "Saving…" : "Save"}
+            {saveState === "saving" ? "Saving…" : saveState === "failed" ? "Retry save" : "Save"}
           </button>
-          {savedFlash && <span className="text-sm text-emerald-700">Saved.</span>}
+          <button
+            type="button"
+            onClick={() => void save(isGraded ? "draft" : "graded")}
+            disabled={saveState === "saving" || rubric === null}
+            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            {isGraded ? "Reopen" : "Mark graded"}
+          </button>
+          <span
+            className="text-sm"
+            aria-live="polite"
+            data-testid="save-state"
+            data-state={saveState}
+          >
+            {statusLabel[saveState]}
+          </span>
         </div>
       </div>
     </div>

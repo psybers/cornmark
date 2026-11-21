@@ -130,6 +130,15 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 - Unrun checks: none for the Phase 1 gate scope. Live Canvas/OCR verification is out of Phase 1 scope (Phase 2+).
 - Blockers: none. Next task: Phase 2 (P02-01, LMS connection/jobs/submission import) per PLAN.md §6.
 
+### P07-03 — autosave lifecycle and protected navigation (#43)
+
+- Backend (`apps/grading`): `version_workspace` now returns `results` — per-leaf `{question_id, status|null}` for every leaf question in the assignment (leaf = question with no children), powering the workspace status strip. Typed `WorkspaceResultSerializer`; no migration needed.
+- Frontend `GradingControls`: explicit save-state machine `clean → dirty → saving → saved | failed | conflict` shown only after server acknowledgment (`data-state` + aria-live label). Debounced autosave (1.5s) fires only while dirty; explicit Save/Retry button always attempts a save; Mark graded/Reopen send `status` overrides through the same CAS path. Failures keep every local input; 401 shows a session-expired message; 409 shows a conflict notice preserving inputs for Phase 8 comparison. `onDirtyChange` + `registerFlush` props let the parent coordinate navigation; a monotonic `previewSeq` still guards stale preview responses.
+- Frontend `GradingPage`: per-leaf status strip (chips per leaf question: Graded/Draft/—, click to switch); question switches flush pending edits first and confirm before discarding on failure; `useBlocker` + `useBeforeUnload` guard route/tab navigation with a dialog offering Save & leave / Leave without saving / Stay. App migrated from `BrowserRouter` to a data router (`createBrowserRouter` + `RouterProvider` over the shared `appRoutes` elements) because `useBlocker` requires a data router.
+- Tests: backend `test_workspace_reports_per_leaf_statuses`; frontend `GradingControls.test.tsx` now 12 tests (autosave debounce → PATCH → saved, failed-save retry keeps inputs, 401 session-expired message, Reopen→draft / Mark graded→graded status overrides); `GradingPage.test.tsx` now 10 tests incl. status strip and flush-before-question-switch (asserts PATCH precedes navigation).
+- Verification: `pytest apps/grading` **79 passed**; ruff/format/mypy (134 files)/`manage.py check`/`makemigrations --check` clean; frontend tsc/lint/**72 vitest**/build clean; OpenAPI + `schema.d.ts` regenerated.
+- Deferred: Phase 8 side-by-side conflict comparison UI (conflict state currently preserves inputs + message only); submission-to-submission list navigation; keyboard shortcut map.
+
 ### Not yet done / next
 
 - Phase 1 complete and gate-verified. Next: Phase 2 (LMS connection, jobs, submission import) per PLAN.md §6 — builds on the `apps.lms` models/adapter seam and extends demo fixtures per TESTING.md.

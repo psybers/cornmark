@@ -9832,10 +9832,18 @@
                             "$ref": "#/components/schemas/WorkspaceFile"
                         },
                         "readOnly": true
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WorkspaceResult"
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "files",
+                    "results",
                     "version"
                 ]
             },
@@ -11464,6 +11472,25 @@
                     "id",
                     "page_count",
                     "position",
+                    "status"
+                ]
+            },
+            "WorkspaceResult": {
+                "type": "object",
+                "description": "Per-leaf result status for the workspace status strip (P07-03).",
+                "properties": {
+                    "question_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "question_id",
                     "status"
                 ]
             },
