@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -681,5 +681,40 @@ describe("GradingControls", () => {
     await expect(flushPromise).resolves.toBe(false);
     expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed");
     expect(dirtyCalls[dirtyCalls.length - 1]).toBe(true);
+  });
+
+  it("toggles the first rubric item with key 1 and announces it", async () => {
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    const box = screen.getByRole("checkbox", { name: /Correct setup/ });
+    expect(box).toBeChecked(); // loaded selection includes 502
+
+    fireEvent.keyDown(window, { key: "1" });
+    await waitFor(() => expect(box).not.toBeChecked());
+    expect(screen.getByText(/Rubric item 1 deselected: Correct setup/)).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: "2" });
+    await waitFor(() =>
+      expect(screen.getByRole("checkbox", { name: /Final answer/ })).toBeChecked(),
+    );
+    void user;
+  });
+
+  it("ignores digit shortcuts while typing in the comment", async () => {
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    const comment = screen.getByLabelText("Comment");
+    await user.click(comment);
+    fireEvent.keyDown(comment, { key: "1" });
+    expect(screen.getByRole("checkbox", { name: /Correct setup/ })).toBeChecked();
+  });
+
+  it("suppresses item shortcuts when suppressShortcuts is set", async () => {
+    renderControls({ suppressShortcuts: true });
+    await screen.findByText("Method");
+    fireEvent.keyDown(window, { key: "1" });
+    expect(screen.getByRole("checkbox", { name: /Correct setup/ })).toBeChecked();
   });
 });

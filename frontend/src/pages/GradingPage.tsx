@@ -14,21 +14,25 @@ import {
   Link,
   useBlocker,
   useBeforeUnload,
+  useNavigate,
   useParams,
   useSearchParams,
 } from "react-router";
 
 import {
   ApiError,
+  getGradingQueue,
   getGradingWorkspace,
   getFileRotation,
   getOutline,
   getViewerState,
   saveFileRotation,
   saveViewerState,
+  type GradingQueue,
   type GradingWorkspace,
   type ViewerStateResponse,
 } from "../api/client";
+import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { GradingControls } from "../components/GradingControls";
 import { PdfPane } from "../components/PdfPane";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -95,6 +99,16 @@ export function GradingPage() {
   }, []);
   const blocker = useBlocker(controlsDirty);
   const [navError, setNavError] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const [queue, setQueue] = useState<GradingQueue | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState<{ n: number; text: string }>({
+    n: 0,
+    text: "",
+  });
+  const announce = useCallback((text: string) => {
+    setAnnouncement((a) => ({ n: a.n + 1, text }));
+  }, []);
   const dirtyRef = useRef(false);
   useEffect(() => {
     dirtyRef.current = controlsDirty;
@@ -114,10 +128,15 @@ export function GradingPage() {
       if (cancelled) return;
       setLoading(true);
       setError(null);
-      Promise.all([getGradingWorkspace(courseId, aid, vid), getOutline(courseId, aid)])
-        .then(([ws, outline]) => {
+      Promise.all([
+        getGradingWorkspace(courseId, aid, vid),
+        getOutline(courseId, aid),
+        getGradingQueue(courseId, aid),
+      ])
+        .then(([ws, outline, q]) => {
           if (cancelled) return;
           setWorkspace(ws);
+          setQueue(q);
           const all = outline.questions;
           const leaves = all
             .filter((q) => !all.some((c) => c.parent_id === q.id))
@@ -220,6 +239,123 @@ export function GradingPage() {
     pageSizeRef.current = { w, h };
   }, []);
 
+  // --- Submission/question/page navigation + keyboard map (P07-04) ---
+
+  const queueVersions = useMemo(() => queue?.versions ?? [], [queue]);
+  const queueIndex = queueVersions.findIndex((v) => v.version_id === vid);
+  const prevQueueVersion = queueIndex > 0 ? queueVersions[queueIndex - 1] : null;
+  const nextQueueVersion =
+    queueIndex >= 0 && queueIndex < queueVersions.length - 1
+      ? queueVersions[queueIndex + 1]
+      : null;
+
+  const goToVersion = useCallback(
+    (versionId: number, label?: string) => {
+      navigate(
+        `/courses/${courseId}/assignments/${aid}/grading/${versionId}` +
+          (questionId !== null ? `?question=${questionId}` : ""),
+      );
+      if (label) announce(label);
+    },
+    [navigate, courseId, aid, questionId, announce],
+  );
+
+  const stepQuestion = useCallback(
+    (delta: 1 | -1) => {
+      if (questionId === null || leafQuestions.length === 0) return;
+      const idx = leafQuestions.findIndex((q) => q.id === questionId);
+      const next = leafQuestions[(idx + delta + leafQuestions.length) % leafQuestions.length];
+      if (next && next.id !== questionId) {
+        onQuestionChange(next.id);
+        announce(`Question: ${next.title}`);
+      }
+    },
+    [questionId, leafQuestions, onQuestionChange, announce],
+  );
+
+  const goToNextUngraded = useCallback(() => {
+    if (queueVersions.length === 0 || questionId === null) return;
+    const n = queueVersions.length;
+    const start = queueIndex >= 0 ? queueIndex : -1;
+    for (let i = 1; i <= n; i += 1) {
+      const v = queueVersions[(start + i + n) % n];
+      if (!v.graded_question_ids.includes(questionId)) {
+        goToVersion(v.version_id, `Next ungraded: ${v.student_name}`);
+        return;
+      }
+    }
+    announce("All submissions are graded for this question.");
+  }, [queueVersions, queueIndex, questionId, goToVersion, announce]);
+
+  const stepPage = useCallback(
+    (delta: 1 | -1) => {
+      const max = numPages ?? Number.MAX_SAFE_INTEGER;
+      const next = Math.min(Math.max(1, page + delta), max);
+      if (next !== page) {
+        setPage(next);
+        announce(`Page ${next}`);
+      }
+    },
+    [page, numPages, announce],
+  );
+
+  const shortcutsActive =
+    blocker.state !== "blocked" && !helpOpen && workspace !== null;
+
+  useEffect(() => {
+    if (!shortcutsActive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target) || isModifiedKeyEvent(e)) return;
+      switch (e.key) {
+        case "ArrowLeft":
+          if (prevQueueVersion) {
+            e.preventDefault();
+            goToVersion(prevQueueVersion.version_id, `Previous submission: ${prevQueueVersion.student_name}`);
+          }
+          return;
+        case "ArrowRight":
+          if (nextQueueVersion) {
+            e.preventDefault();
+            goToVersion(nextQueueVersion.version_id, `Next submission: ${nextQueueVersion.student_name}`);
+          }
+          return;
+        case "PageUp":
+          e.preventDefault();
+          stepPage(-1);
+          return;
+        case "PageDown":
+          e.preventDefault();
+          stepPage(1);
+          return;
+        case "z":
+          goToNextUngraded();
+          return;
+        case ",":
+          stepQuestion(-1);
+          return;
+        case ".":
+          stepQuestion(1);
+          return;
+        case "?":
+          e.preventDefault();
+          setHelpOpen(true);
+          return;
+        default:
+          return;
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [
+    shortcutsActive,
+    prevQueueVersion,
+    nextQueueVersion,
+    goToVersion,
+    stepPage,
+    goToNextUngraded,
+    stepQuestion,
+  ]);
+
   const onAnchorConsumed = useCallback(() => setRestoreAnchor(null), []);
 
   const currentFile = useMemo(
@@ -295,6 +431,57 @@ export function GradingPage() {
           attempt {workspace.version.attempt}
           {workspace.version.superseded ? " (superseded)" : ""}
         </span>
+        {queueVersions.length > 0 && queueIndex >= 0 && (
+          <nav aria-label="Submission navigation" className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() =>
+                prevQueueVersion &&
+                goToVersion(prevQueueVersion.version_id, `Previous submission: ${prevQueueVersion.student_name}`)
+              }
+              disabled={!prevQueueVersion}
+              aria-label="Previous submission"
+              title="Previous submission (←)"
+              className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              ←
+            </button>
+            <span className="text-xs text-slate-500">
+              {queueIndex + 1} / {queueVersions.length}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                nextQueueVersion &&
+                goToVersion(nextQueueVersion.version_id, `Next submission: ${nextQueueVersion.student_name}`)
+              }
+              disabled={!nextQueueVersion}
+              aria-label="Next submission"
+              title="Next submission (→)"
+              className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              →
+            </button>
+            <button
+              type="button"
+              onClick={goToNextUngraded}
+              aria-label="Next ungraded submission"
+              title="Next ungraded submission (z)"
+              className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              Next ungraded
+            </button>
+          </nav>
+        )}
+        <button
+          type="button"
+          onClick={() => setHelpOpen(true)}
+          aria-label="Keyboard shortcuts"
+          title="Keyboard shortcuts (?)"
+          className="rounded border border-slate-300 px-2 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          ?
+        </button>
         <Link
           to={`/courses/${courseId}/assignments/${aid}/outline`}
           className="ml-auto text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
@@ -302,6 +489,11 @@ export function GradingPage() {
           Back to outline
         </Link>
       </header>
+
+      {/* Screen-reader announcements for shortcut actions (P07-04). */}
+      <div aria-live="polite" className="sr-only">
+        <span key={announcement.n}>{announcement.text}</span>
+      </div>
 
       {/* Per-leaf status strip (P07-03): draft/graded/none per question. */}
       <div
@@ -410,9 +602,33 @@ export function GradingPage() {
           className="flex min-h-[16rem] w-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white lg:w-80 lg:min-h-0"
         >
           <div className="border-b border-slate-200 px-3 py-2">
-            <label className="text-sm font-medium text-slate-700" htmlFor="question-select">
-              Question
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium text-slate-700" htmlFor="question-select">
+                Question
+              </label>
+              <span className="flex gap-1">
+                <button
+                  type="button"
+                  onClick={() => stepQuestion(-1)}
+                  disabled={leafQuestions.length < 2}
+                  aria-label="Previous question"
+                  title="Previous question (,)"
+                  className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepQuestion(1)}
+                  disabled={leafQuestions.length < 2}
+                  aria-label="Next question"
+                  title="Next question (.)"
+                  className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  ›
+                </button>
+              </span>
+            </div>
             <select
               id="question-select"
               value={questionId ?? ""}
@@ -438,6 +654,7 @@ export function GradingPage() {
                 }
                 onDirtyChange={setControlsDirty}
                 registerFlush={registerFlush}
+                suppressShortcuts={blocker.state === "blocked" || helpOpen}
                 onSaved={(r) =>
                   setWorkspace((ws) =>
                     ws === null
@@ -468,6 +685,50 @@ export function GradingPage() {
           </div>
         </aside>
       </div>
+
+      {/* Keyboard shortcut help (P07-04). */}
+      {helpOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        >
+          <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-lg">
+            <h2 className="text-base font-semibold text-slate-900">
+              Keyboard shortcuts
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Shortcuts are disabled while typing in inputs, in dialogs, and
+              on conflicting controls.
+            </p>
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+              <dt className="font-mono text-slate-700">← / →</dt>
+              <dd className="text-slate-600">Previous / next submission</dd>
+              <dt className="font-mono text-slate-700">PageUp / PageDown</dt>
+              <dd className="text-slate-600">Previous / next PDF page</dd>
+              <dt className="font-mono text-slate-700">z</dt>
+              <dd className="text-slate-600">Next ungraded submission</dd>
+              <dt className="font-mono text-slate-700">, / .</dt>
+              <dd className="text-slate-600">Previous / next question</dd>
+              <dt className="font-mono text-slate-700">1–9</dt>
+              <dd className="text-slate-600">Toggle rubric item</dd>
+              <dt className="font-mono text-slate-700">?</dt>
+              <dd className="text-slate-600">This help</dd>
+            </dl>
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setHelpOpen(false)}
+                className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Navigation guard: flush or explicitly abandon unsaved edits. */}
       {blocker.state === "blocked" && (

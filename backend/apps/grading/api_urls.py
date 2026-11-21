@@ -6,6 +6,7 @@ from apps.grading.api import (
     AcknowledgeAttemptView,
     FileRotationView,
     GradingProgressView,
+    GradingQueueView,
     GradingResultCreateView,
     GradingResultDetailView,
     GradingVersionResultView,
@@ -46,6 +47,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/progress/",
         GradingProgressView.as_view(),
         name="grading-progress",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/queue/",
+        GradingQueueView.as_view(),
+        name="grading-queue",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/submissions/<int:submission_id>/acknowledge-attempt/",

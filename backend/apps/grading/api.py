@@ -355,6 +355,31 @@ class GradingProgressView(APIView):
         )
 
 
+class QueueVersionSerializer(serializers.Serializer[dict[str, Any]]):
+    """One gradable version in the submission-navigation queue (P07-04)."""
+
+    version_id = serializers.IntegerField(read_only=True)
+    submission_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    attempt = serializers.IntegerField(read_only=True)
+    graded_question_ids = serializers.ListField(child=serializers.IntegerField(), read_only=True)
+
+
+class GradingQueueSerializer(serializers.Serializer[dict[str, Any]]):
+    versions = QueueVersionSerializer(many=True, read_only=True)
+
+
+class GradingQueueView(APIView):
+    """GET ordered gradable versions + per-leaf graded ids (members read)."""
+
+    serializer_class = GradingQueueSerializer
+
+    @extend_schema(responses={200: GradingQueueSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        return Response(GradingQueueSerializer(services.grading_queue(assignment=assignment)).data)
+
+
 class AcknowledgeAttemptView(APIView):
     """POST instructor acknowledgment of a pending replacement attempt."""
 
