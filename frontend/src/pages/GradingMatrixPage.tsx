@@ -10,7 +10,9 @@ import {
   getNextUngraded,
   reinstateSubmission,
   type GradingMatrix,
+  type MatrixResultFilter,
   type MatrixRow,
+  type MatrixStateFilter,
   type NextUngraded,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -61,8 +63,9 @@ export function GradingMatrixPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const state = searchParams.get("state") ?? "all";
-  const resultStatus = searchParams.get("result_status") ?? "all";
+  const state = (searchParams.get("state") ?? "all") as MatrixStateFilter;
+  const resultStatus = (searchParams.get("result_status") ??
+    "all") as MatrixResultFilter;
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
   const [matrix, setMatrix] = useState<GradingMatrix | null>(null);
