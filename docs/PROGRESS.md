@@ -130,15 +130,6 @@ Full acceptance workflow re-run end to end; every command below was actually exe
 - Unrun checks: none for the Phase 1 gate scope. Live Canvas/OCR verification is out of Phase 1 scope (Phase 2+).
 - Blockers: none. Next task: Phase 2 (P02-01, LMS connection/jobs/submission import) per PLAN.md §6.
 
-### P07-03 — autosave lifecycle and protected navigation (#43)
-
-- Backend (`apps/grading`): `version_workspace` now returns `results` — per-leaf `{question_id, status|null}` for every leaf question in the assignment (leaf = question with no children), powering the workspace status strip. Typed `WorkspaceResultSerializer`; no migration needed.
-- Frontend `GradingControls`: explicit save-state machine `clean → dirty → saving → saved | failed | conflict` shown only after server acknowledgment (`data-state` + aria-live label). Debounced autosave (1.5s) fires only while dirty; explicit Save/Retry button always attempts a save; Mark graded/Reopen send `status` overrides through the same CAS path. Failures keep every local input; 401 shows a session-expired message; 409 shows a conflict notice preserving inputs for Phase 8 comparison. `onDirtyChange` + `registerFlush` props let the parent coordinate navigation; a monotonic `previewSeq` still guards stale preview responses.
-- Frontend `GradingPage`: per-leaf status strip (chips per leaf question: Graded/Draft/—, click to switch); question switches flush pending edits first and confirm before discarding on failure; `useBlocker` + `useBeforeUnload` guard route/tab navigation with a dialog offering Save & leave / Leave without saving / Stay. App migrated from `BrowserRouter` to a data router (`createBrowserRouter` + `RouterProvider` over the shared `appRoutes` elements) because `useBlocker` requires a data router.
-- Tests: backend `test_workspace_reports_per_leaf_statuses`; frontend `GradingControls.test.tsx` now 12 tests (autosave debounce → PATCH → saved, failed-save retry keeps inputs, 401 session-expired message, Reopen→draft / Mark graded→graded status overrides); `GradingPage.test.tsx` now 10 tests incl. status strip and flush-before-question-switch (asserts PATCH precedes navigation).
-- Verification: `pytest apps/grading` **79 passed**; ruff/format/mypy (134 files)/`manage.py check`/`makemigrations --check` clean; frontend tsc/lint/**72 vitest**/build clean; OpenAPI + `schema.d.ts` regenerated.
-- Deferred: Phase 8 side-by-side conflict comparison UI (conflict state currently preserves inputs + message only); submission-to-submission list navigation; keyboard shortcut map.
-
 ### Not yet done / next
 
 - Phase 1 complete and gate-verified. Next: Phase 2 (LMS connection, jobs, submission import) per PLAN.md §6 — builds on the `apps.lms` models/adapter seam and extends demo fixtures per TESTING.md.
@@ -694,6 +685,20 @@ Integration/verification pass over the merged Phase 6 tree (P06-01 #36, P06-02 #
 - Tests: `apps/grading/tests/test_result_lookup_comments.py` (3 API/service tests: result lookup 404/200/400, comment record+suggest+usage bump+per-author/course scoping+blank rejection, question scoping + non-member 404). `src/components/GradingControls.test.tsx` (6 tests: load/selection state, PATCH CAS body, POST create body, suggestion fill, conflict keeps inputs, manual-mode-only input).
 - Verification: `pytest apps/grading` 78 passed; full backend suite `pytest -q` **556 passed**; ruff/format/mypy clean; frontend tsc/lint/**64 vitest**/build clean; OpenAPI + `schema.d.ts` regenerated.
 - Deferred (later P07 tasks): debounced autosave states, Mark graded/Reopen, submission navigation, keyboard map.
+
+### P07-03 — autosave lifecycle and protected navigation (#43)
+
+- Backend (`apps/grading`): `version_workspace` now returns `results` — per-leaf `{question_id, status|null}` for every leaf question in the assignment (leaf = question with no children), powering the workspace status strip. Typed `WorkspaceResultSerializer`; no migration needed.
+- Frontend `GradingControls`: explicit save-state machine `clean → dirty → saving → saved | failed | conflict` shown only after server acknowledgment (`data-state` + aria-live label). Debounced autosave (1.5s) fires only while dirty; explicit Save/Retry button always attempts a save; Mark graded/Reopen send `status` overrides through the same CAS path, and a failed status change keeps its override so Retry/autosave/flush repeat it until acknowledged. A successful response clears dirty only when the sent input snapshot still matches current values — edits made mid-flight stay dirty and trigger a follow-up save. Failures keep every local input; 401 shows a session-expired message; 409 shows a conflict notice preserving inputs for Phase 8 comparison.
+- Frontend `GradingPage`: per-leaf status strip (chips per leaf question: Graded/Draft/—, click to switch); `useBlocker` + `useBeforeUnload` guard all navigation — question switches, route changes, and tab close — with one dialog offering Save & leave / Leave without saving / Stay. The selected question derives from the URL so a blocked navigation can't diverge local state. App migrated from `BrowserRouter` to a data router (`createBrowserRouter` + `RouterProvider` over the shared `appRoutes` elements) because `useBlocker` requires a data router.
+- Tests: backend `test_workspace_reports_per_leaf_statuses`; frontend `GradingControls.test.tsx` 14 tests (autosave debounce → PATCH → saved, in-flight edits stay dirty + resave, failed-save retry keeps inputs, 401 session-expired message, Reopen→draft / Mark graded→graded overrides, failed status change retries with the same override); `GradingPage.test.tsx` 11 tests incl. status strip and blocker-guarded question switch (dialog → Save & leave → PATCH precedes navigation; Stay keeps edits).
+- Verification:
+  - `cd backend && DJANGO_DEBUG=1 uv run pytest apps/grading -x -q` → **79 passed**; full suite `DJANGO_DEBUG=1 GRADELY_BROKER_CONTAINER=gradely-broker-test uv run pytest -q` → **557 passed** (real PostgreSQL + RabbitMQ + worker subprocesses).
+  - `uv run ruff check apps/grading` / `ruff format --check` / `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` (134 files) / `manage.py check` / `makemigrations --check --dry-run` → all clean.
+  - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**75 passed**) / `pnpm build` → clean; `scripts/check-api-drift.sh` artifacts regenerated and committed.
+- Review fixes folded in: in-flight edits no longer reported as saved (input-snapshot comparison + reschedule); failed Mark graded/Reopen retries with the same status override; question switches use the blocker dialog only (no double confirm), with question selection URL-derived.
+- Deferred: Phase 8 side-by-side conflict comparison UI (conflict state preserves inputs + message only); submission-to-submission list navigation; keyboard shortcut map.
+- Unrun checks: live browser evidence — deferred to the Phase 7 gate.
 
 ### Not yet done / next
 
