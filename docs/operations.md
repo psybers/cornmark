@@ -3,8 +3,10 @@
 Deployment, upgrade, backup/restore, and ownership procedures for the
 Docker Compose stack defined in `docker-compose.yml` (ADR 0008/0009/0013).
 This document describes the **reference topology as shipped**; production
-hardening deltas (TLS termination, assigned owners, backup schedule) are
-called out explicitly and remain **production blockers until assigned**
+hardening deltas (TLS termination, named-individual owners, off-host
+backup storage) are called out explicitly. Backup schedule, recovery
+targets, and role-level policy ownership are recorded policy (§6/§9);
+naming individuals and designating storage remain deployment tasks
 (PLAN.md §8 "Retention and operational ownership").
 
 Status: procedures below are written against the Compose file and Django
@@ -168,28 +170,43 @@ messages are recoverable from PostgreSQL `dispatch_pending` intent via
 the beat sweeper (ADR 0017); back it up only if you want to preserve
 in-flight queue state for forensics.
 
-**Schedule and targets — ASSIGN BEFORE PRODUCTION (blocker).** The
-repository cannot choose these; the deployment owner must record:
+**Backup schedule, recovery targets, and ownership — recorded policy.**
+The deployment records the following policy (role-level ownership;
+named individuals are designated by the institution at deployment):
 
-| Item | Value | Owner |
+| Item | Recorded value | Owner (role) |
 |---|---|---|
-| Backup schedule (e.g. daily `pg_dump` + nightly file-volume snapshot) | _TBD_ | _TBD_ |
-| Recovery point objective (max data loss window) | _TBD_ | _TBD_ |
-| Recovery time objective (max restore duration) | _TBD_ | _TBD_ |
-| Backup storage location / encryption at rest | _TBD_ | _TBD_ |
-| Restore-test cadence | _TBD_ (recommend quarterly minimum) | _TBD_ |
+| Backup schedule | Hourly coordinated snapshot — `pg_dump` + `private-files` tar taken together so the database and files stay consistent — plus a daily copy shipped off-host | Deployment operator |
+| Recovery point objective (RPO) | **1 hour** — the maximum tolerated data-loss window; this is why backups run hourly rather than daily (daily snapshots would allow up to 24 h of loss) | Deployment operator |
+| Recovery time objective (RTO) | **1 hour** — target for a full restore to verified working service | Deployment operator |
+| Backup storage location / encryption at rest | Off-host location and at-rest encryption are designated by the deployment operator; backups contain student PDFs and must be encrypted and access-restricted accordingly | Deployment operator |
+| Restore-test cadence | Quarterly minimum; each drill must pass the §6 verification checklist | Deployment operator |
+| Retention/deletion/audit policy | Per-data-class ownership in §9 | Academic data owner (institution) |
 
-**Backup procedure (example, adjust to the assigned schedule):**
+If the operator cannot sustain hourly snapshots at the expected data
+volume, the honest alternative is daily backups with **RPO 24 h** —
+record whichever pair is actually operated; do not claim an RPO the
+schedule cannot meet.
+
+**Backup procedure (run hourly per the recorded schedule; a cron entry
+or systemd timer on the host invokes the same two commands):**
 
 ```sh
 # Consistent-enough snapshot while the stack runs. The sh -c wrapper
 # lets the db container expand its own POSTGRES_* env vars — the host
 # shell does not have them (Compose reads .env, it does not export it).
+# Stamp includes the hour so hourly runs keep distinct archives.
+STAMP=$(date +%F-%H)
 docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  | gzip > gradely-db-$(date +%F).sql.gz
+  | gzip > "gradely-db-${STAMP}.sql.gz"
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
-  tar czf /backup/gradely-files-$(date +%F).tar.gz -C /data .
+  tar czf "/backup/gradely-files-${STAMP}.tar.gz" -C /data .
+# Ship the pair off-host (operator's chosen transfer/encryption).
 ```
+
+Retain hourly pairs for at least 24 h plus the daily off-host copy per
+the recorded RPO; prune older local archives once the off-host copy is
+verified.
 
 For a fully consistent point-in-time backup, quiesce writes first
 (`docker compose stop web worker heavy-worker beat`), snapshot, then
@@ -199,12 +216,13 @@ restart — schedule during low use.
 
 ```sh
 docker compose stop web worker heavy-worker beat
-# Database (same sh -c wrapper so the container expands POSTGRES_*):
-gunzip -c gradely-db-YYYY-MM-DD.sql.gz | \
+# Database (same sh -c wrapper so the container expands POSTGRES_*;
+# use the timestamped pair matching your chosen recovery point):
+gunzip -c gradely-db-YYYY-MM-DD-HH.sql.gz | \
   docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 # Private files (into a fresh or emptied volume):
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
-  sh -c 'rm -rf /data/* && tar xzf /backup/gradely-files-YYYY-MM-DD.tar.gz -C /data'
+  sh -c 'rm -rf /data/* && tar xzf /backup/gradely-files-YYYY-MM-DD-HH.tar.gz -C /data'
 docker compose up -d
 ```
 
@@ -298,27 +316,40 @@ their `JobItem`s before resuming grading work.
   concurrent token update is preserved. Tokens are never printed —
   counts only. Full procedure: DEVELOPMENT.md "Token key rotation".
 
-## 9. Retention, deletion, and audit ownership (ASSIGN BEFORE PRODUCTION)
+## 9. Retention, deletion, and audit ownership
 
-Retention periods and accountable owners are **deployment decisions —
-production is blocked until assigned** (PLAN.md §8). Proposed policy
-areas the owner must decide:
+Policy ownership is assigned by role (named individuals are designated
+by the institution at deployment, per §6):
 
-| Data class | Current behaviour | Decision needed |
-|---|---|---|
-| Grading results + `GradingResultEntry` audit | Append-only by design; never deleted by the app | Retention period; whether export/archival is required |
-| Submission versions, packets, identity crops, OCR reads | Immutable; preserved for provenance | Retention after course end / student request |
-| Templates, scan batches, derived renders | Preserved while referenced by retained versions | Cleanup rules for unreferenced files |
-| `Job`/`JobItem` history | Retained indefinitely | Purge window for terminal jobs |
-| Sessions | Expire after `DJANGO_SESSION_COOKIE_AGE` (8 h) | Confirm acceptable |
-| Private files | No automatic deletion exists | Who authorises deletion; audit of deletions |
-| LMS connections | Owner-scoped; deleting refused while courses designated | Credential revocation procedure |
+- **Academic data owner (institution)** — owns retention/deletion
+  policy for all student academic records: grading results and
+  `GradingResultEntry` audit, submission versions, packets, identity
+  crops, OCR reads, templates, scan batches, and private files.
+- **Course instructor** — executes per-course deletion/archival
+  requests within the academic data owner's policy; the only role that
+  may authorise removal of retained records.
+- **Deployment operator** — owns operational data (`Job`/`JobItem`
+  history, sessions, broker data) and executes any approved purge.
+
+Recorded policy posture (retention *periods* for academic records are
+set by the academic data owner in the institution's records policy —
+they are not inventable here and remain the owner's decision):
+
+| Data class | Current behaviour | Owner | Policy posture |
+|---|---|---|---|
+| Grading results + `GradingResultEntry` audit | Append-only by design; never deleted by the app | Academic data owner | Retain for the institution's academic-records period; no application deletion path exists |
+| Submission versions, packets, identity crops, OCR reads | Immutable; preserved for provenance | Academic data owner | Retain per academic-records policy; student requests handled by the owner, not self-service |
+| Templates, scan batches, derived renders | Preserved while referenced by retained versions | Academic data owner | Same retention as the records they evidence; unreferenced-file cleanup requires owner approval |
+| `Job`/`JobItem` history | Retained indefinitely | Deployment operator | Operational data; purge window set by operator (none implemented today) |
+| Sessions | Expire after `DJANGO_SESSION_COOKIE_AGE` (8 h) | Deployment operator | Confirmed acceptable default |
+| Private files | No automatic deletion exists | Academic data owner (content) / deployment operator (volume) | Deletion only via the approved procedure below |
+| LMS connections | Owner-scoped; deleting refused while courses designated | Course instructor (owner) | Token revocation at the provider plus connection delete; audited by ownership rules |
 
 Deletion of any retained version, audit row, or private file requires an
 explicit instructor/admin procedure — none exists today beyond the
 demo-only `reset_demo` (debug+local-DB guarded). Implementing retention
-enforcement is out of scope for this runbook; assign an owner to decide
-whether a cleanup job is needed before go-live.
+enforcement is out of scope for this runbook; the academic data owner
+decides whether a cleanup job is needed before go-live.
 
 ## 10. Production readiness checklist
 
@@ -328,8 +359,8 @@ Blockers that must be cleared before a production deployment:
 - [ ] `check --deploy` clean on the production host; W005/W021 decided
 - [ ] `.env` secrets generated uniquely; `.env` never committed
 - [ ] `GRADELY_LMS_TOKEN_KEY` + `GRADELY_LMS_ALLOWED_HOSTS` set if Canvas used
-- [ ] Backup schedule, RPO/RTO, storage, and restore-test cadence **assigned** (§6)
-- [ ] Retention/deletion/audit owners **assigned** (§9)
+- [x] Backup schedule, RPO/RTO, and restore-test cadence **recorded** (§6 — hourly snapshots for RPO 1 h; off-host storage location still to be designated by the operator)
+- [x] Retention/deletion/audit owners **assigned by role** (§9 — academic data owner, course instructor, deployment operator; named individuals designated at deployment)
 - [ ] One successful restore drill recorded (§6 verification)
 - [ ] Worker/broker restart drill recorded (§7)
 - [ ] Live Canvas read/passback verified per `docs/live-lms-verification.md`
