@@ -6,7 +6,7 @@ PDF exam grading for instructors and TAs: connect a course roster from Canvas, i
 
 ## Status
 
-Phase 0 (repository and reproducible tooling) is complete and verified by its fresh-checkout gate; Phase 1 (authentication, course membership, demo fixtures) is complete — see PLAN.md for phases and docs/PROGRESS.md for verified status. Most application features are not yet implemented.
+Phases 0–10 are implemented and verified through their gates — see PLAN.md for phases and docs/PROGRESS.md for verified status and evidence. Release verification is recorded there too; live Canvas read/passback remains an explicit live-deployment blocker (no authorized test course/token), documented in docs/live-lms-verification.md — mocks and the fake adapter do not establish live compatibility.
 
 ## Prerequisites
 
