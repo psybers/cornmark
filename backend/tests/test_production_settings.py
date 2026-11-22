@@ -14,7 +14,7 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 _PROBE = (
     "import config.settings as s; "
     "print(s.DEBUG, s.SESSION_COOKIE_SECURE, s.CSRF_COOKIE_SECURE, "
-    "s.SESSION_COOKIE_HTTPONLY, s.SECURE_SSL_REDIRECT)"
+    "s.SESSION_COOKIE_HTTPONLY, s.SECURE_SSL_REDIRECT, s.SECURE_HSTS_SECONDS)"
 )
 
 
@@ -34,11 +34,11 @@ def _run_probe(extra_env: dict[str, str], remove: tuple[str, ...] = ()) -> str:
 
 def test_production_defaults_secure_cookies_and_redirect() -> None:
     """DEBUG off + no cookie overrides => Secure cookies, HttpOnly, SSL redirect."""
-    assert _run_probe({}) == "False True True True True"
+    assert _run_probe({}) == "False True True True True 31536000"
 
 
 def test_debug_mode_keeps_cookies_non_secure_for_local_dev() -> None:
-    assert _run_probe({"DJANGO_DEBUG": "1"}) == "True False False True False"
+    assert _run_probe({"DJANGO_DEBUG": "1"}) == "True False False True False 0"
 
 
 def test_blank_flag_values_fall_back_to_production_defaults() -> None:
@@ -51,7 +51,7 @@ def test_blank_flag_values_fall_back_to_production_defaults() -> None:
                 "DJANGO_SECURE_SSL_REDIRECT": "",
             }
         )
-        == "False True True True True"
+        == "False True True True True 31536000"
     )
 
 
@@ -59,7 +59,7 @@ def test_explicit_cookie_override_is_respected() -> None:
     """An operator may explicitly disable Secure cookies (e.g. non-TLS proxy)."""
     assert (
         _run_probe({"DJANGO_SESSION_COOKIE_SECURE": "0", "DJANGO_CSRF_COOKIE_SECURE": "0"})
-        == "False False False True True"
+        == "False False False True True 31536000"
     )
 
 

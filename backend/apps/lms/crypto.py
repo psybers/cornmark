@@ -5,9 +5,16 @@ the database and are never serialized by the API. The key comes from
 ``settings.LMS_TOKEN_KEY`` (``GRADELY_LMS_TOKEN_KEY``); ``key_version``
 on the connection records which key generation produced a ciphertext so
 rotation can re-encrypt lazily.
+
+``GRADELY_LMS_TOKEN_KEY`` accepts a comma-separated list of Fernet keys:
+the first key encrypts new ciphertexts and every listed key can decrypt,
+which is what makes rotation possible without downtime. The procedure
+(development docs) is: prepend the new key, deploy, run
+``manage.py reencrypt_lms_tokens`` to rewrite stored ciphertexts under
+the new key, then drop the old key from the list.
 """
 
-from cryptography.fernet import Fernet, InvalidToken
+from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from django.conf import settings
 
 
@@ -15,14 +22,15 @@ class LMSCredentialError(Exception):
     """Token encryption/decryption failed (missing key or bad ciphertext)."""
 
 
-def _fernet() -> Fernet:
-    key = settings.LMS_TOKEN_KEY
-    if not key:
+def _fernet() -> MultiFernet:
+    raw = settings.LMS_TOKEN_KEY
+    keys = [part.strip() for part in raw.split(",") if part.strip()]
+    if not keys:
         raise LMSCredentialError(
             "GRADELY_LMS_TOKEN_KEY is not configured; cannot handle LMS credentials."
         )
     try:
-        return Fernet(key.encode())
+        return MultiFernet([Fernet(key.encode()) for key in keys])
     except (ValueError, TypeError) as exc:
         raise LMSCredentialError("GRADELY_LMS_TOKEN_KEY is not a valid Fernet key.") from exc
 
