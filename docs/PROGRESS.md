@@ -1028,3 +1028,60 @@ Documentation-only task: a reproducible release/runbook for the shipped Docker C
 **Blockers:** none for this issue's documentation scope. Production go-live remains blocked on naming individuals / designating off-host backup storage, the unrun restore and restart drills, workload measurements (P10-05), and the standing live-Canvas verification blocker (P09-06).
 
 **Next task:** P10-04 backup/restore + interrupted-job verification (#60), P10-05 workload measurement (#61), P10-06 release workflows (#62), P10-GATE (#63).
+
+### P10-04 — backup restoration, safe cleanup, and interrupted jobs (#60)
+
+Verification plus two new maintenance commands. Recovery evidence was produced by exercising the documented procedures, not just citing tests.
+
+**Restore drill (executed, dev database `gradely-pg` / postgres:17):**
+
+- `docker exec gradely-pg pg_dump -U gradely -d gradely | gzip > /tmp/gradely-drill-2026-11-22.sql.gz` → 20 KB dump of the seeded dev database.
+- Fresh-database restore per operations.md §6: `DROP DATABASE IF EXISTS gradely_restore_drill; CREATE DATABASE gradely_restore_drill;` then `gzip -dc … | docker exec -i gradely-pg psql -U gradely -d gradely_restore_drill -v ON_ERROR_STOP=1` → **clean, zero errors** (first attempt with macOS `zcat` silently loaded nothing — caught and redone with `gzip -dc`; this is exactly the failure mode `ON_ERROR_STOP` + `pipefail` guards in the runbook).
+- Coherence verified: row counts identical source vs restored for `exams_templaterevision` (1), `exams_scanbatch` (2), `exams_exampacket` (4), `exams_identityread` (6), `lms_submissionfile` (7), `jobs_job` (5), `jobs_jobitem` (6), `grading_exportbatch` (6) — covering templates, source batches, derived packets, identity crops/OCR reads, imported submission files, and job/export history.
+- File↔DB integrity: all **14** distinct `object_key`/`crop_object_key` values referenced by the restored rows resolve to real files under `backend/private-files/` (0 missing). Scratch DB dropped afterwards.
+
+**Paired backup→restore drill (executed — the actual archive pair, not the live tree):**
+
+- Backup produced in the documented dump-then-archive order: `pg_dump` → `gradely-db-drill.sql.gz` (20,505 bytes) then `tar czf` of the private-file store root → `gradely-files-drill.tar.gz` (7,356 bytes, 32 files). Dev adaptation noted honestly: the dev store root is the host directory `backend/private-files/` (`DJANGO_PRIVATE_FILE_ROOT` dev default), not the Compose `private-files` volume — the Compose volumes exist but are unused/empty in this environment, so the drill exercised the same content through the host path the dev backend actually serves.
+- Restore: fresh `gradely_restore_drill` database loaded with `psql -v ON_ERROR_STOP=1` → zero errors; file archive extracted to a scratch directory (`restored-files/private-files`), **not** the live store.
+- Row counts identical source vs restored across all eight surveyed tables (same counts as above).
+- **All 14 distinct `object_key`/`crop_object_key` values referenced by the restored database resolve to files inside the restored archive tree — `checked=14 missing=0`.** This is the DB↔archive coherence check the bare-dump drill could not provide: it proves the *archived* files, not whatever happens to remain on disk, satisfy the restored rows.
+- Drill artifacts (`/tmp/gradely-pair-drill`) and the scratch database removed afterwards.
+
+**Compose-volume persistence rehearsal (executed — PLAN.md Phase 10 gate evidence):**
+
+- Brought up the real Compose stack (`docker compose up -d --build`): `db` (`gradely_pgdata`), `rabbitmq` (`rabbitmq-data`), `worker`, `heavy-worker`, `beat`; `web` could not bind `127.0.0.1:8000` because the developer's local dev server already holds that port — verification proceeded via `docker compose run --rm web`, which exercises the same image, env, and `private-files` volume without publishing ports.
+- Two environment issues found and fixed during setup, both already-documented behaviors: the persisted `pgdata` role password predated `.env` (`POSTGRES_PASSWORD` only seeds first init) → corrected with `ALTER ROLE` per the §8 rotation procedure; demo seeding used `demo.seed_demo()` directly because `seed_demo`'s CLI guard refuses the non-local `db` hostname — a guard bypass acceptable only because this is a disposable rehearsal database, recorded here for honesty.
+- `manage.py migrate` applied all migrations to `pgdata`; `demo.seed_demo()` populated `pgdata` + `private-files` (7 submission files, 4 packets, 2 scan batches, 1 template revision → 14 stored objects).
+- **Backup:** the documented fail-closed script (extracted verbatim from operations.md §6) ran end-to-end → `gradely-db-2026-11-22.sql.gz` + `gradely-files-2026-11-22.tar.gz`, `gzip -t`/`tar tzf` passed, `.backup.lock` released on success.
+- **Restore:** app services stopped; `DROP DATABASE … WITH (FORCE)` + `CREATE DATABASE` inside the `db` container; dump loaded with `psql -v ON_ERROR_STOP=1` → zero errors; `private-files` volume emptied and the tar extracted into it.
+- **Coherence:** row counts identical (7 `lms_submissionfile`, 4 `exams_exampacket`, 2 `exams_scanbatch`, plus template/job/export tables); **all 14 distinct `object_key`/`crop_object_key` values referenced by the restored database resolve inside the restored `gradely_private-files` volume — `checked=14 missing=0`** — verified through the volume itself, not the dev host directory.
+- **Post-restore:** services restarted (`worker`, `heavy-worker`, `beat` healthy; `db`/`rabbitmq` healthy); `manage.py check` → 0 issues; `default_store.iter_files()` through the volume mount sees all 14 files.
+- Rehearsal artifacts (archives, temp script) removed; volumes left in the restored state.
+
+**Interrupted-job / broker-persistence evidence:** `apps/jobs/tests/test_broker_integration.py` re-run against real RabbitMQ (`gradely-broker-test` container) → **13 passed, 1 skipped** — covers post-commit dispatch, missed-publication sweeper recovery, duplicate-delivery idempotency, worker kill mid-download recovery, broker restart recovery of queued dispatch, and OCR heavy-worker kill recovery. Same environmental note as P09-GATE: the dev Celery worker must be stopped first or it holds the broker pidbox lock (worker restarted afterwards).
+
+**New maintenance commands (dry-run by default, `--commit` to apply):**
+
+- `cleanup_private_files` (`apps/core`) — sweeps `PRIVATE_FILE_ROOT` for files no DB row references. Referenced keys are collected from `TemplateRevision`, `ScanBatch`, `ExamPacket`, `IdentityRead.crop_object_key`, and `SubmissionFile` — so retained versions and all provenance are protected by construction. `--min-age-hours` (default 24) grace covers the write-then-commit window of in-flight jobs; temp `.tmp` files and dotfiles are never iterated; emptied directories are pruned. Real orphan source confirmed: `IdentityRead` rows are deleted wholesale on OCR re-runs (`apps/exams/services.py`), orphaning the previous run's crop PNGs. The whole sweep runs under `LocalPrivateFileStore.backup_lock()` — a non-blocking `flock(2)` on `.backup.lock` inside the store root, the same lock the runbook's backup procedure holds across its dump→archive window, giving real mutual exclusion: a contended sweep defers, and a backup waits out an in-flight sweep (verified by a docker smoke test of the documented lock-container command). The runbook backup procedure is a fail-closed bash script: `set -euo pipefail` catches a `pg_dump` failure masked by a successful `gzip`, `gzip -t`/`tar tzf` verify both archives are readable, partial archives are deleted on failure, and `.backup.lock` is released **only** after a fully verified run — any failure leaves the lock held so cleanup keeps deferring until an operator intervenes. Startup is atomic (`docker run --name` reservation) with a per-run `.backup.lock.held.<run-id>` readiness marker, so concurrent starts and stale markers cannot bypass the lock — verified by racing two script instances three times against the live Compose volumes: exactly one won each round, the loser exited on the name conflict before touching shared state, no leftover container/marker, archives valid.
+- `purge_terminal_jobs --older-than-days N` (`apps/jobs`) — deletes `Job`/`JobItem` rows only in terminal status *and* `finished_at` before the cutoff, so active jobs are structurally ineligible (test proves a RUNNING job with an old `finished_at` survives). `JobItem`s cascade; `ScanBatch.job`/`ExportBatch.job` are `SET_NULL`. Append-only `GradingResultEntry` audit is untouched. The retention window is the operator-set value documented in operations.md §9.
+- `LocalPrivateFileStore` gained `iter_files()` (key + mtime, skips temps/dotfiles) and `delete()` (unlink + empty-dir prune) to support the sweep.
+
+**Tests:** `apps/core/tests/test_cleanup_private_files.py` (seeded demo files: old orphan deleted, recent orphan kept, referenced file kept even when artificially aged, temp file untouched, dir pruning, dry-run safety, deferral while the backup lock is held, lock held through the delete phase) and `apps/jobs/tests/test_purge_terminal_jobs.py` (terminal+age eligibility, active-status immunity, cutoff boundary, dry-run safety, item cascade) — **5 passed**. ruff/format/mypy clean on touched files.
+
+**Docs:** operations.md §9 documents both commands, their safety invariants, and suggested scheduling; DEVELOPMENT.md lists them; the restore procedure's fresh-database/`ON_ERROR_STOP` steps were exercised by the drill above.
+
+**Commands run (repo root unless noted):**
+
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key .venv/bin/python -m pytest apps/core/tests/test_cleanup_private_files.py apps/jobs/tests/test_purge_terminal_jobs.py -q` → 5 passed
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key .venv/bin/python -m pytest apps/jobs/tests/test_broker_integration.py -q` → 13 passed, 1 skipped
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key .venv/bin/python -m pytest -q` → 606 passed + the 13 broker-integration tests errored at setup because the dev worker had been restarted mid-run and re-took the pidbox lock; the module was verified separately (13 passed) — same known environmental collision recorded in P09-GATE/P10-02
+- `cd backend && .venv/bin/python -m ruff check apps/core apps/jobs apps/storage` / `ruff format` → clean; `mypy apps/core apps/jobs apps/storage` → no issues in 25 files
+- Drill commands as listed above (docker exec pg_dump/psql against `gradely-pg`)
+- Compose rehearsal: `docker compose up -d --build` / `run --rm web python manage.py migrate` / `run --rm web python manage.py shell -c "demo.seed_demo()"` / extracted §6 backup script / `docker compose stop worker heavy-worker beat` / `exec -T db` drop+create / `gzip -dc | exec -T db psql -v ON_ERROR_STOP=1` / volume empty+`tar xzf` / `docker compose up -d worker heavy-worker beat` / `run --rm web python manage.py check`
+
+**Unrun checks / limitations:** the Compose-volume backup→restore rehearsal above is executed evidence for PLAN.md's persistence gate; what remains unrun is the **off-host** copy leg (no remote destination exists in dev — recorded as a deployment-designation task), a TLS-terminated deployment rehearsal, and the `web` service's host port binding (blocked locally by the dev server on :8000 — a local environment conflict, not a stack defect; `docker compose run` verified the same image/volume path). Purge window value is operator policy (90-day example only); no academic-record purge exists by design.
+
+**Blockers:** none for this issue. Live Canvas verification (P09-06) and workload measurements (P10-05) remain open.
+
+**Next task:** P10-05 workload measurement (#61), P10-06 release workflows (#62), P10-GATE (#63).

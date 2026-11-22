@@ -189,27 +189,153 @@ older than 24 h. If a tighter RPO is ever required, shorten the
 snapshot *and* off-host shipping interval together — a local-only
 hourly copy does not improve disaster recovery.
 
-**Backup procedure (run daily per the recorded schedule; a cron entry
-or systemd timer on the host invokes the same two commands):**
+**Backup procedure (run daily per the recorded schedule; save it as a
+script — `pipefail` requires bash, which a pasted interactive snippet
+does not guarantee):**
 
 ```sh
+#!/bin/bash
+# Fail-closed backup: any failed step aborts BEFORE the lock is
+# released, leaving .backup.lock held so cleanup_private_files keeps
+# deferring until an operator investigates. A successful run is the
+# ONLY path that releases the lock.
+set -euo pipefail
+cd "$(dirname "$0")"   # run from the directory holding .env
+
+# COORDINATION — hold the shared backup lock for the whole
+# dump→archive window. cleanup_private_files takes the same flock(2)
+# on .backup.lock inside the private-files volume and defers while it
+# is held, so no sweep can delete a key the dumped database still
+# references (a row deletion — e.g. an OCR re-run replacing
+# IdentityRead rows — landing between the dump and the archive would
+# otherwise orphan-then-delete a referenced file). The lock container
+# blocks on flock until the lock is free (waiting out an in-flight
+# sweep), then writes a PER-RUN readiness marker
+# .backup.lock.held.<run-id> — the wait loop below confirms the lock
+# is REALLY held before the dump starts. If the host dies the
+# container dies with it and the lock releases — the backup is dead
+# too, so there is no stale-lock failure mode.
+#
+# STARTUP IS ATOMIC: `docker run --name` fails if the name is taken,
+# so exactly one concurrent script proceeds past it — the loser exits
+# under set -e before touching any shared state. The readiness marker
+# is per-run, so a stale marker from a crashed run can never
+# false-positive this run's poll, and no script-side deletion can
+# disturb another run's marker (each run only ever removes its own
+# .backup.lock.held.<run-id>).
+RUN_ID="$(date +%s)-$$"
+if docker container inspect gradely-backup-lock >/dev/null 2>&1; then
+  if [ "$(docker container inspect -f '{{.State.Running}}' \
+       gradely-backup-lock)" = "true" ]; then
+    echo "another backup holds gradely-backup-lock; refusing to start" >&2
+    exit 1
+  fi
+  # Stopped leftover from a crashed run — clear it so the fixed name
+  # does not block this backup.
+  docker rm gradely-backup-lock >/dev/null
+fi
+docker run -d --name gradely-backup-lock \
+  -e RUN_ID="$RUN_ID" \
+  -v gradely_private-files:/data alpine \
+  sh -c 'rm -f /data/.backup.lock.held.* \
+    && exec 9>/data/.backup.lock \
+    && flock -x 9 \
+    && touch "/data/.backup.lock.held.$RUN_ID" \
+    && while :; do sleep 86400; done'
+# Wait (bounded) until THIS run's lock is actually held — docker run
+# -d returns before flock is acquired, so do not skip this.
+lock_held=0
+for _ in $(seq 1 60); do
+  if docker run --rm -e RUN_ID="$RUN_ID" -v gradely_private-files:/data \
+      alpine test -f "/data/.backup.lock.held.$RUN_ID"; then
+    lock_held=1; break
+  fi
+  sleep 1
+done
+if [ "$lock_held" != 1 ]; then
+  echo "backup lock not acquired within 60s; aborting" >&2
+  # Stop the waiting container so it cannot acquire the lock later
+  # (it would hold it indefinitely and block future backups via the
+  # name conflict), and remove this run's readiness marker — the
+  # per-run filename means this cannot touch another run's marker.
+  docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
+  docker run --rm -v gradely_private-files:/data alpine \
+    rm -f "/data/.backup.lock.held.$RUN_ID"
+  exit 1
+fi
+
+backup_ok=0
+DB_ARCHIVE=""
+FILES_ARCHIVE=""
+release_lock() {
+  # Remove THIS run's readiness marker (per-run filename — cannot
+  # touch another run's) regardless of outcome.
+  docker run --rm -v gradely_private-files:/data alpine \
+    rm -f "/data/.backup.lock.held.$RUN_ID"
+  if [ "$backup_ok" = 1 ]; then
+    docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
+  else
+    # FAIL CLOSED: leave the lock container running so cleanup keeps
+    # deferring. Remove the partial archives so nobody restores a
+    # truncated pair.
+    [ -z "$DB_ARCHIVE" ] || rm -f "$DB_ARCHIVE"
+    [ -z "$FILES_ARCHIVE" ] || rm -f "$FILES_ARCHIVE"
+    cat >&2 <<'MSG'
+BACKUP FAILED — .backup.lock is intentionally still held, so
+cleanup_private_files keeps deferring. Investigate the error above,
+fix the cause, then release manually:
+  docker rm -f gradely-backup-lock
+  docker run --rm -v gradely_private-files:/data alpine \
+    rm -f '/data/.backup.lock.held.*'
+MSG
+  fi
+}
+trap release_lock EXIT
+
+STAMP=$(date +%F)
+DB_ARCHIVE="gradely-db-${STAMP}.sql.gz"
+FILES_ARCHIVE="gradely-files-${STAMP}.tar.gz"
+
 # ORDER MATTERS — database dump FIRST, file archive SECOND. Private
 # files are write-once and never deleted, so every file a dumped row
 # can reference already existed when the dump ran and is captured by
 # the later tar; files created in the gap are harmless unreferenced
 # extras. Reversing the order could leave DB rows pointing at files
 # missing from the archive.
-# The sh -c wrapper lets the db container expand its own POSTGRES_*
-# env vars — the host shell does not have them (Compose reads .env,
-# it does not export it).
-STAMP=$(date +%F)
+# pipefail (set above) makes a pg_dump failure fail the pipeline even
+# though gzip exits 0; the sh -c wrapper lets the db container expand
+# its own POSTGRES_* env vars — the host shell does not have them.
 docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  | gzip > "gradely-db-${STAMP}.sql.gz"
+  | gzip > "$DB_ARCHIVE"
+# Archive validity: gzip -t verifies the stream is intact, not merely
+# that gzip exited 0 on partial input.
+gzip -t "$DB_ARCHIVE"
+
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
-  tar czf "/backup/gradely-files-${STAMP}.tar.gz" -C /data .
+  tar czf "/backup/$FILES_ARCHIVE" --exclude='.backup.lock*' -C /data .
+# Archive validity: tar must be able to list the whole stream.
+docker run --rm -v "$PWD":/backup alpine tar tzf "/backup/$FILES_ARCHIVE" \
+  >/dev/null
+
 # REQUIRED: ship BOTH archives off-host (operator's chosen
 # transfer/encryption) — only the off-host copy survives host loss.
+# Wire this into the same script (e.g. rclone/aws s3 cp) so a failed
+# upload also fails the backup; it is deliberately not automated here.
+backup_ok=1
+echo "Backup pair verified: $DB_ARCHIVE + $FILES_ARCHIVE"
 ```
+
+Every step is checked: `set -euo pipefail` aborts on the first failure
+(including a `pg_dump` error masked by a successful `gzip`), `gzip -t`
+and `tar tzf` verify both archives are actually readable, and only a
+fully verified run releases `.backup.lock`. On any failure the partial
+archives are deleted and the lock stays held — cleanup keeps deferring
+(fail closed) until an operator fixes the cause and releases it
+manually. A backup that cannot be verified is treated as no backup.
+
+The lock files are excluded from the archive so a restored volume
+carries no stale lock state (flock is not preserved by tar anyway —
+the file itself is just an inode the next locker reuses).
 
 This ordering gives a consistent pair **as long as private files are
 never modified in place** — true today (uploads, crops, and renders are
@@ -260,7 +386,14 @@ idempotent (the volume is emptied first).
 log in as an instructor, open a course with submissions, load a private
 PDF page and an identity crop endpoint (proves DB↔file integrity), check
 `Job`/`JobItem` rows render in review, and confirm a grading result
-loads with its append-only audit entries.
+loads with its append-only audit entries. Before declaring the drill
+passed, also verify the *archived* files satisfy the restored rows —
+e.g. query every `object_key`/`crop_object_key` column
+(`exams_scanbatch`, `exams_exampacket`, `exams_identityread.crop_object_key`,
+`exams_templaterevision`, `lms_submissionfile`) from the restored
+database and assert each resolves under the restored
+`private-files` volume — so coherence is proven against the recovery
+point, not whatever happens to remain on the live host.
 
 ## 7. Broker persistence and graceful recovery
 
@@ -377,9 +510,36 @@ they are not inventable here and remain the owner's decision):
 
 Deletion of any retained version, audit row, or private file requires an
 explicit instructor/admin procedure — none exists today beyond the
-demo-only `reset_demo` (debug+local-DB guarded). Implementing retention
-enforcement is out of scope for this runbook; the academic data owner
-decides whether a cleanup job is needed before go-live.
+demo-only `reset_demo` (debug+local-DB guarded). Two maintenance commands
+implement the safe-cleanup half of this policy:
+
+- `docker compose exec web python manage.py cleanup_private_files`
+  (dry-run; add `--commit` to delete, `--min-age-hours` to tune the
+  grace period, default 24 h) removes files under `PRIVATE_FILE_ROOT`
+  that **no database row references** — e.g. crop PNGs orphaned when
+  `IdentityRead` rows are replaced on OCR re-runs, or files left by
+  jobs that crashed between `put()` and the row commit. The age grace
+  protects files an in-flight job has written but not yet referenced;
+  every key referenced by a template revision, scan batch, packet,
+  identity read, or submission file is always protected, so retained
+  versions are respected by construction. The sweep runs under the
+  store's `backup_lock` — the same `flock(2)` on `.backup.lock` the
+  backup procedure holds for the dump→archive window (§6) — so a sweep
+  defers while a backup runs and a backup waits for an in-flight
+  sweep; no deletion can land inside a backup window.
+- `docker compose exec web python manage.py purge_terminal_jobs
+  --older-than-days N` (dry-run; `--commit` to delete) removes `Job`/
+  `JobItem` rows in a terminal status finished before the cutoff —
+  the operator-set retention window for operational history. Active
+  jobs are structurally ineligible, and `ScanBatch.job`/`ExportBatch.job`
+  references are `SET_NULL` so pointers clear rather than dangle.
+  Academic audit (`GradingResultEntry`) is append-only and untouched.
+
+Schedule both from cron/systemd on the host (e.g. daily
+`cleanup_private_files --commit` and a quarterly
+`purge_terminal_jobs --older-than-days 90 --commit` once the operator
+sets the window); the academic data owner decides whether academic
+records themselves ever need a purge job — none exists today.
 
 ## 10. Production readiness checklist
 
