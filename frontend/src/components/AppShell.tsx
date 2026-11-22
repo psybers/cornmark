@@ -37,7 +37,7 @@ export function AppShell() {
         Skip to main content
       </a>
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center gap-6 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3">
           <span className="text-lg font-semibold">Gradely</span>
           <nav aria-label="Primary" className="flex gap-1">
             <NavLink to="/" end className={navLinkClass}>
