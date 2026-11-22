@@ -176,7 +176,7 @@ named individuals are designated by the institution at deployment):
 
 | Item | Recorded value | Owner (role) |
 |---|---|---|
-| Backup schedule | Daily coordinated snapshot — `pg_dump` + `private-files` tar taken together so the database and files stay consistent — **every snapshot shipped off-host** (the off-host copy is the disaster-recovery point if the host is lost) | Deployment operator |
+| Backup schedule | Daily coordinated snapshot — `pg_dump` taken **before** the `private-files` tar so the pair shares a consistent point (write-once files; see procedure notes), and **every snapshot shipped off-host** (the off-host copy is the disaster-recovery point if the host is lost) | Deployment operator |
 | Recovery point objective (RPO) | **24 hours** — matches the daily backup interval; the newest off-host pair is at most one day old | Deployment operator |
 | Recovery time objective (RTO) | **1 hour** — target for a full restore to verified working service | Deployment operator |
 | Backup storage location / encryption at rest | Off-host location and at-rest encryption are designated by the deployment operator; backups contain student PDFs and must be encrypted and access-restricted accordingly | Deployment operator |
@@ -193,9 +193,15 @@ hourly copy does not improve disaster recovery.
 or systemd timer on the host invokes the same two commands):**
 
 ```sh
-# Consistent-enough snapshot while the stack runs. The sh -c wrapper
-# lets the db container expand its own POSTGRES_* env vars — the host
-# shell does not have them (Compose reads .env, it does not export it).
+# ORDER MATTERS — database dump FIRST, file archive SECOND. Private
+# files are write-once and never deleted, so every file a dumped row
+# can reference already existed when the dump ran and is captured by
+# the later tar; files created in the gap are harmless unreferenced
+# extras. Reversing the order could leave DB rows pointing at files
+# missing from the archive.
+# The sh -c wrapper lets the db container expand its own POSTGRES_*
+# env vars — the host shell does not have them (Compose reads .env,
+# it does not export it).
 STAMP=$(date +%F)
 docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   | gzip > "gradely-db-${STAMP}.sql.gz"
@@ -205,14 +211,17 @@ docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
 # transfer/encryption) — only the off-host copy survives host loss.
 ```
 
+This ordering gives a consistent pair **as long as private files are
+never modified in place** — true today (uploads, crops, and renders are
+written once and only referenced afterwards). If that ever changes, or
+for the strictest guarantee, quiesce writes for the snapshot instead:
+`docker compose stop web worker heavy-worker beat`, run the same two
+commands, then `docker compose up -d` — schedule during low use.
+
 Retain local pairs for at least 7 days as a convenience cache, but the
 off-host copy is the authoritative recovery point; prune off-host
 archives per the retention policy only after newer verified copies
 exist.
-
-For a fully consistent point-in-time backup, quiesce writes first
-(`docker compose stop web worker heavy-worker beat`), snapshot, then
-restart — schedule during low use.
 
 **Restore procedure:** always restore into a **fresh, empty database** —
 replaying a plain SQL dump over an existing database produces
