@@ -253,6 +253,9 @@ test.describe("review and export", () => {
   test("instructor approves the review and exports accepted totals", async ({
     page,
   }) => {
+    // The config-wide 30s timeout cannot cover the login throttle retry
+    // (up to ~70s), API setup/grading, and the export job poll (90s).
+    test.setTimeout(240_000);
     await login(page, INSTRUCTOR);
     await ensureGradingSetup(page);
     await gradeAllVersions(page);
