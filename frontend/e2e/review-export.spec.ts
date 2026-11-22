@@ -283,23 +283,34 @@ test.describe("review and export", () => {
     }
     await expect(page.getByText(/Approved at revision \d+/)).toBeVisible();
 
+    // Batches list newest-first; scope every assertion to the batch this
+    // run just created so repeat runs (which accumulate batches) stay
+    // deterministic.
+    const exportSection = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: "Grade export" }) })
+      .last();
+    const priorBatchCount = await exportSection.locator("li").count();
+
     // Explicit instructor export to the bound LMS destination.
     await page
       .getByRole("button", { name: "Export approved totals" })
       .click();
 
-    // The batch job runs on the real worker; the page polls until the
-    // batch reaches a terminal state.
-    await expect(page.getByText("Succeeded").first()).toBeVisible({
+    // Wait for the history refresh to show the new batch, then for the
+    // real worker to drive it to a terminal state.
+    await expect(exportSection.locator("li")).toHaveCount(priorBatchCount + 1);
+    const newestBatch = exportSection.locator("li").first();
+    await expect(newestBatch.getByText("Succeeded")).toBeVisible({
       timeout: 90_000,
     });
-    await expect(page.getByText("1 accepted")).toBeVisible();
+    await expect(newestBatch.getByText("1 accepted")).toBeVisible();
 
-    // Expand the latest batch and verify the per-student outcome.
-    await page.getByRole("button", { name: "Show outcomes" }).first().click();
-    const outcomes = page
-      .getByRole("table")
-      .filter({ has: page.getByRole("columnheader", { name: "Outcome" }) });
+    // Expand the batch and verify the per-student outcome.
+    await newestBatch
+      .getByRole("button", { name: "Show outcomes" })
+      .click();
+    const outcomes = newestBatch.getByRole("table");
     await expect(outcomes.getByRole("cell", { name: "Accepted" })).toBeVisible();
     await expect(outcomes.getByRole("cell", { name: EXPECTED_TOTAL })).toBeVisible();
   });
