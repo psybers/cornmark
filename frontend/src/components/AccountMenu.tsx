@@ -62,9 +62,13 @@ export function AccountMenu() {
   const displayName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email;
   return (
     <div className="flex items-center gap-3">
-      <span className="text-sm text-slate-600" title={user.email}>
+      <Link
+        to="/settings"
+        className="text-sm text-slate-600 hover:text-slate-900 hover:underline"
+        title={user.email}
+      >
         {displayName}
-      </span>
+      </Link>
       <button
         type="button"
         onClick={onLogout}

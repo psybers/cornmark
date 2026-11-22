@@ -1,0 +1,197 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "../App";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const CONNECTION = {
+  id: "7",
+  provider: "canvas",
+  base_url: "https://canvas.example.edu",
+  status: "active",
+  created_at: "2026-01-01T00:00:00Z",
+};
+
+const USER = {
+  id: 1,
+  email: "instructor@example.edu",
+  first_name: "Ada",
+  last_name: "Instructor",
+};
+
+function stubApi(connections: unknown[] = [CONNECTION]) {
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
+    calls.push({
+      url,
+      method,
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    });
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/auth/me/") {
+      return Promise.resolve(jsonResponse(USER));
+    }
+    if (url === "/api/v1/lms/connections/" && method === "GET") {
+      return Promise.resolve(
+        jsonResponse({ count: connections.length, next: null, previous: null, results: connections }),
+      );
+    }
+    if (url === "/api/v1/lms/connections/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ ...CONNECTION, id: "8" }, 201));
+    }
+    if (url === "/api/v1/lms/connections/7/" && method === "DELETE") {
+      return Promise.resolve(jsonResponse(null, 204));
+    }
+    if (url === "/api/v1/lms/connections/7/" && method === "PATCH") {
+      return Promise.resolve(jsonResponse(CONNECTION));
+    }
+    if (url === "/api/v1/lms/connections/7/jobs/") {
+      return Promise.resolve(
+        jsonResponse({ count: 0, next: null, previous: null, results: [] }),
+      );
+    }
+    if (url === "/api/v1/lms/connections/7/sync/" && method === "POST") {
+      return Promise.resolve(
+        jsonResponse({
+          id: "j1",
+          kind: "lms.connection_metadata",
+          status: "pending",
+          total_items: 1,
+          completed_items: 0,
+          error: "",
+          created_at: "2026-01-01T00:00:00Z",
+          started_at: null,
+          finished_at: null,
+        }),
+      );
+    }
+    return Promise.resolve(
+      jsonResponse({ detail: "not found", code: "not_found", request_id: "t" }, 404),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return calls;
+}
+
+function renderSettings() {
+  return render(
+    <MemoryRouter initialEntries={["/settings"]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  stubApi();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("SettingsPage", () => {
+  it("lists existing connections with provider, URL, and status", async () => {
+    renderSettings();
+    expect(await screen.findByText("Canvas connection")).toBeInTheDocument();
+    expect(screen.getByText("https://canvas.example.edu")).toBeInTheDocument();
+    expect(screen.getByText("active")).toBeInTheDocument();
+  });
+
+  it("requires a token before posting a Canvas connection", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi([CONNECTION]);
+    renderSettings();
+    await screen.findByText("Canvas connection");
+
+    await user.type(screen.getByLabelText(/Base URL/), "https://canvas.example.edu");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+
+    expect(
+      await screen.findByText("A Canvas API token is required."),
+    ).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.url === "/api/v1/lms/connections/")).toBe(
+      false,
+    );
+  });
+
+  it("posts provider, base_url, and token when creating a connection", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi([CONNECTION]);
+    renderSettings();
+    await screen.findByText("Canvas connection");
+
+    await user.type(screen.getByLabelText(/Base URL/), "https://canvas.example.edu");
+    await user.type(screen.getByLabelText(/API token/), "canvas-token-123");
+    await user.click(screen.getByRole("button", { name: "Connect" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url === "/api/v1/lms/connections/" &&
+            (c.body as Record<string, unknown>).provider === "canvas" &&
+            (c.body as Record<string, unknown>).base_url ===
+              "https://canvas.example.edu" &&
+            (c.body as Record<string, unknown>).token === "canvas-token-123",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("requires a second click before deleting a connection", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi([CONNECTION]);
+    renderSettings();
+    await screen.findByText("Canvas connection");
+
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    expect(
+      calls.some((c) => c.method === "DELETE" && c.url === "/api/v1/lms/connections/7/"),
+    ).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Confirm delete" }));
+    await waitFor(() =>
+      expect(
+        calls.some((c) => c.method === "DELETE" && c.url === "/api/v1/lms/connections/7/"),
+      ).toBe(true),
+    );
+  });
+
+  it("reconnect PATCHes a new token for the connection", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi([CONNECTION]);
+    renderSettings();
+    await screen.findByText("Canvas connection");
+
+    await user.click(screen.getByRole("button", { name: "Reconnect" }));
+    await user.type(
+      screen.getByLabelText(/New API token/),
+      "fresh-token",
+    );
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PATCH" &&
+            c.url === "/api/v1/lms/connections/7/" &&
+            (c.body as Record<string, unknown>).token === "fresh-token",
+        ),
+      ).toBe(true),
+    );
+  });
+});

@@ -269,6 +269,33 @@ export function listConnectionJobs(connectionId: string): Promise<CourseJobListR
   return apiFetch<CourseJobListResponse>(`/api/v1/lms/connections/${connectionId}/jobs/`);
 }
 
+export type ConnectionCreate = components["schemas"]["ConnectionCreate"];
+export type ConnectionUpdate = components["schemas"]["PatchedConnectionUpdate"];
+
+export function createConnection(data: ConnectionCreate): Promise<Connection> {
+  return apiFetch<Connection>("/api/v1/lms/connections/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+}
+
+/** Reconnect: replace the stored token and/or base URL. */
+export function updateConnection(
+  connectionId: string,
+  data: ConnectionUpdate,
+): Promise<Connection> {
+  return apiFetch<Connection>(`/api/v1/lms/connections/${connectionId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
+export function deleteConnection(connectionId: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/lms/connections/${connectionId}/`, {
+    method: "DELETE",
+  });
+}
+
 // --- Exam templates (P03-02) -------------------------------------------
 
 export type ExamTemplate =
