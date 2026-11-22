@@ -1869,6 +1869,25 @@ def export_batch_status(batch: ExportBatch) -> str:
     return "partial"
 
 
+def _export_items_abandoned(job: Any, keys: Any, reason: str) -> None:
+    """Mark pending ExportItems terminal when their JobItems are skipped.
+
+    Job cancellation or requester revocation abandons items without
+    running the handler; without this hook the ExportItems would stay
+    ``pending`` and a later export job's resolver could pick them up —
+    sending writes the instructor never re-authorized (ADR 0036).
+    """
+    pks = [int(k) for k in keys if str(k).isdigit()]
+    if not pks:
+        return
+    ExportItem.objects.filter(pk__in=pks, status=ExportItem.Status.PENDING).update(
+        status=ExportItem.Status.NOT_SENT,
+        error=f"Export {reason} before this item ran.",
+        finished_at=timezone.now(),
+        updated_at=timezone.now(),
+    )
+
+
 def export_batches(*, assignment: Assignment) -> list[dict[str, Any]]:
     """Export batch summaries newest-first for the review UI."""
     batches = (
@@ -1931,7 +1950,12 @@ def export_batch_detail(*, assignment: Assignment, batch_id: int) -> dict[str, A
 from apps.jobs.models import Job  # noqa: E402
 from apps.jobs.registry import register_job_kind  # noqa: E402
 
-register_job_kind(KIND_EXPORT, export_grade_item, item_keys=_export_item_keys)
+register_job_kind(
+    KIND_EXPORT,
+    export_grade_item,
+    item_keys=_export_item_keys,
+    on_abandoned=_export_items_abandoned,
+)
 
 
 # --- viewer state / rotation (P07-01) --------------------------------------
