@@ -28,7 +28,7 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from apps.accounts.models import User
@@ -653,6 +653,8 @@ class Command(BaseCommand):
         report["counts"]["identity_reads"] = IdentityRead.objects.filter(
             packet__batch=batch
         ).count()
+        if job.status != Job.Status.SUCCEEDED:
+            raise CommandError(f"exams.ocr_match job finished {job.status}: {job.error}")
 
     def _purge_measure_rows(self) -> None:
         """Delete any leftover measurement rows (idempotent teardown).
