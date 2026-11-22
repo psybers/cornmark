@@ -145,6 +145,8 @@ export type AssignmentListResponse =
   paths["/api/v1/courses/{course_id}/assignments/"]["get"]["responses"][200]["content"]["application/json"];
 
 export type Job = components["schemas"]["Job"];
+export type JobDetail = components["schemas"]["JobDetail"];
+export type JobItemDetail = JobDetail["items"][number];
 
 export type CourseJobListResponse =
   paths["/api/v1/courses/{course_id}/jobs/"]["get"]["responses"][200]["content"]["application/json"];
@@ -267,6 +269,13 @@ export function syncConnectionMetadata(connectionId: string): Promise<Job> {
 
 export function listConnectionJobs(connectionId: string): Promise<CourseJobListResponse> {
   return apiFetch<CourseJobListResponse>(`/api/v1/lms/connections/${connectionId}/jobs/`);
+}
+
+export function getConnectionJob(
+  connectionId: string,
+  jobId: string,
+): Promise<JobDetail> {
+  return apiFetch<JobDetail>(`/api/v1/lms/connections/${connectionId}/jobs/${jobId}/`);
 }
 
 export type ConnectionCreate = components["schemas"]["ConnectionCreate"];

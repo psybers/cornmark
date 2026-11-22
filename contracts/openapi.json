@@ -10330,6 +10330,100 @@
                 }
             }
         },
+        "/api/v1/lms/connections/{connection_id}/jobs/{job_id}/": {
+            "get": {
+                "operationId": "lms_connections_jobs_retrieve",
+                "description": "Connection job detail including per-item errors (owner only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "connection_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "job_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "lms"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JobDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/lms/connections/{connection_id}/sync/": {
             "post": {
                 "operationId": "lms_connections_sync_create",

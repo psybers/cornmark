@@ -27,7 +27,19 @@ const USER = {
   last_name: "Instructor",
 };
 
-function stubApi(connections: unknown[] = [CONNECTION]) {
+const FINISHED_JOB = {
+  id: "j1",
+  kind: "lms.connection_metadata",
+  status: "succeeded",
+  total_items: 1,
+  completed_items: 1,
+  error: "",
+  created_at: "2026-01-01T00:00:00Z",
+  started_at: "2026-01-01T00:00:01Z",
+  finished_at: "2026-01-01T00:00:02Z",
+};
+
+function stubApi(connections: unknown[] = [CONNECTION], jobs: unknown[] = []) {
   const calls: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -59,7 +71,32 @@ function stubApi(connections: unknown[] = [CONNECTION]) {
     }
     if (url === "/api/v1/lms/connections/7/jobs/") {
       return Promise.resolve(
-        jsonResponse({ count: 0, next: null, previous: null, results: [] }),
+        jsonResponse({ count: jobs.length, next: null, previous: null, results: jobs }),
+      );
+    }
+    if (url === "/api/v1/lms/connections/7/jobs/j1/") {
+      return Promise.resolve(
+        jsonResponse({
+          id: "j1",
+          kind: "lms.connection_metadata",
+          status: "succeeded",
+          total_items: 1,
+          completed_items: 1,
+          error: "",
+          created_at: "2026-01-01T00:00:00Z",
+          started_at: "2026-01-01T00:00:01Z",
+          finished_at: "2026-01-01T00:00:02Z",
+          items: [
+            {
+              id: "i1",
+              key: "course-1",
+              position: 0,
+              status: "failed",
+              attempts: 1,
+              error: "LMSAmbiguousError: Canvas error 500 on /courses/1/enrollments.",
+            },
+          ],
+        }),
       );
     }
     if (url === "/api/v1/lms/connections/7/sync/" && method === "POST") {
@@ -168,6 +205,16 @@ describe("SettingsPage", () => {
         calls.some((c) => c.method === "DELETE" && c.url === "/api/v1/lms/connections/7/"),
       ).toBe(true),
     );
+  });
+
+  it("surfaces per-item errors from a finished sync job", async () => {
+    stubApi([CONNECTION], [FINISHED_JOB]);
+    renderSettings();
+    await screen.findByText("Canvas connection");
+    expect(await screen.findByText(/Last sync job: succeeded/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Canvas error 500 on \/courses\/1\/enrollments/),
+    ).toBeInTheDocument();
   });
 
   it("reconnect PATCHes a new token for the connection", async () => {

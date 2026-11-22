@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
   ApiError,
   createConnection,
   deleteConnection,
+  getConnectionJob,
   listConnectionJobs,
   listConnections,
   syncConnectionMetadata,
@@ -42,6 +43,10 @@ export function SettingsPage() {
   const [connections, setConnections] = useState<Connection[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [connJobs, setConnJobs] = useState<Record<string, Job>>({});
+  const [jobErrors, setJobErrors] = useState<
+    Record<string, { jobId: string; errors: string[] }>
+  >({});
+  const fetchedJobDetails = useRef<Set<string>>(new Set());
 
   const [provider, setProvider] = useState<"canvas" | "fake">("canvas");
   const [baseUrl, setBaseUrl] = useState("");
@@ -61,8 +66,9 @@ export function SettingsPage() {
       conns.map(async (conn) => {
         try {
           const res = await listConnectionJobs(conn.id);
-          const active = res.results.find(isActive);
-          return [conn.id, active] as const;
+          // results are newest-first; keep the latest job so finished
+          // failures stay visible until the next sync.
+          return [conn.id, res.results[0]] as const;
         } catch {
           return [conn.id, undefined] as const;
         }
@@ -100,6 +106,34 @@ export function SettingsPage() {
     }, 3000);
     return () => clearInterval(timer);
   }, [connJobs, refreshJobs]);
+
+  // Fetch job detail once per terminal job to surface per-item errors.
+  useEffect(() => {
+    const pending = Object.entries(connJobs).filter(
+      ([connId, job]) =>
+        !isActive(job) &&
+        !fetchedJobDetails.current.has(`${connId}/${job.id}`),
+    );
+    if (pending.length === 0) return;
+    for (const [connId, job] of pending) {
+      fetchedJobDetails.current.add(`${connId}/${job.id}`);
+      getConnectionJob(connId, job.id)
+        .then((detail) => {
+          const errors = detail.items
+            .map((item) => item.error)
+            .filter((error): error is string => Boolean(error));
+          if (errors.length > 0) {
+            setJobErrors((current) => ({
+              ...current,
+              [connId]: { jobId: job.id, errors },
+            }));
+          }
+        })
+        .catch(() => {
+          fetchedJobDetails.current.delete(`${connId}/${job.id}`);
+        });
+    }
+  }, [connJobs]);
 
   async function handleCreate(event: FormEvent) {
     event.preventDefault();
@@ -193,6 +227,11 @@ export function SettingsPage() {
             {connections.map((conn) => {
               const job = connJobs[conn.id];
               const jobActive = job !== undefined && isActive(job);
+              const jobErrorEntry = jobErrors[conn.id];
+              const errors =
+                job && jobErrorEntry && jobErrorEntry.jobId === job.id
+                  ? jobErrorEntry.errors
+                  : [];
               return (
                 <li
                   key={conn.id}
@@ -209,6 +248,22 @@ export function SettingsPage() {
                         {conn.status}
                         {jobActive ? " · syncing courses…" : ""}
                       </p>
+                      {job && !jobActive ? (
+                        <p className="text-sm text-slate-500">
+                          Last sync job: {job.status}
+                          {job.error ? ` — ${job.error}` : ""}
+                        </p>
+                      ) : null}
+                      {errors.length > 0 ? (
+                        <ul
+                          aria-label="Sync errors"
+                          className="mt-1 list-disc pl-5 text-sm text-red-700"
+                        >
+                          {errors.map((error, index) => (
+                            <li key={index}>{error}</li>
+                          ))}
+                        </ul>
+                      ) : null}
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <button
