@@ -272,7 +272,7 @@ jobs:
       - name: Start Celery worker (all queues)
         working-directory: backend
         run: |
-          uv run celery -A config worker -Q sync,celery,heavy --loglevel=warning > /tmp/celery-worker.log 2>&1 &
+          uv run celery -A config worker -Q sync,celery,heavy --loglevel=info > /tmp/celery-worker.log 2>&1 &
           for i in $(seq 1 60); do
             grep -q "ready" /tmp/celery-worker.log && exit 0
             sleep 1
