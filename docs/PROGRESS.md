@@ -1003,3 +1003,28 @@ Audit of safeguards implemented across earlier phases against PLAN.md §4/§6 Ph
 **Blockers:** none for this issue. Live Canvas verification remains the standing release blocker from P09-06.
 
 **Next task:** remaining P10 items per PLAN.md §6 (deployment/ops docs, workload measurement, golden paths).
+
+### P10-03 — production deployment and operational ownership (#59)
+
+Documentation-only task: a reproducible release/runbook for the shipped Docker Compose topology, written against `docker-compose.yml`, `backend/Dockerfile`, `config/settings.py`, and ADRs 0008/0009/0013/0017 as actually implemented. New file `docs/operations.md`; DEVELOPMENT.md links to it.
+
+**Covered:**
+
+- **Topology:** six services (`web` gunicorn+WhiteNoise same-origin, `worker` sync+celery queues concurrency 2, `heavy-worker` heavy queue concurrency 1, `beat` dispatch sweeper, `db` postgres:17 internal, `rabbitmq` internal with management UI on `127.0.0.1:15672`), published ports, named volumes `pgdata`/`rabbitmq-data`/`private-files`, and the shared `x-backend-env` configuration — verified line-by-line against the Compose file.
+- **Secrets/config:** inventory of required `.env` values with generation/rotation pointers; secure defaults when `DJANGO_DEBUG=0`; demo-mode prohibition; the plain-HTTP overrides that must be removed behind TLS.
+- **TLS/reverse proxy:** explicit production requirement — the reference stack terminates no TLS (ADR 0008 leaves proxy choice open); documents `SECURE_PROXY_SSL_HEADER`, `ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS`, and the `check --deploy` step (W005/W021 remain operator decisions per P10-02).
+- **Deploy/upgrade/rollback:** web-first upgrade ordering (`up -d web` → `migrate` → `up -d` for workers/beat, so new-code workers never meet the old schema); expand/contract migration guidance; rollback = previous image + database restore (no automatic down-migration).
+- **Backup/restore:** `pgdata` + `private-files` are the recovery set (`rabbitmq-data` optional — `dispatch_pending` + beat sweeper is the recovery source per ADR 0017); example `pg_dump`/volume-snapshot and restore commands; mandatory post-restore verification checklist.
+- **Broker persistence/graceful recovery:** durable persistent delivery, late acks + reject-on-worker-lost, prefetch 1, `dispatch_pending` sweeper, warm-shutdown stop order, broker/worker/host-loss recovery procedures.
+- **Secrets rotation:** `DJANGO_SECRET_KEY`, DB/broker passwords, and the `GRADELY_LMS_TOKEN_KEY` rotation procedure (cross-references DEVELOPMENT.md and the conditional-update guarantee from P10-02).
+- **Retention/deletion/audit:** per-data-class table mapping each data class to its assigned owner role and recorded policy posture — append-only grading audit, immutable versions/crops/OCR, job history, sessions, private files, LMS connections.
+
+**Ownership deliverable resolved:** backup schedule, RPO/RTO, restore-test cadence, and retention/deletion/audit policy owners are now **recorded policy** in operations.md §6/§9 — **daily** coordinated `pg_dump` + `private-files` snapshots with **every pair shipped off-host** (the off-host copy is the disaster-recovery point; local pairs are a convenience cache), **RPO 24 h** matching the backup interval, **RTO 1 h**, quarterly restore drills, and role-level owners (academic data owner, course instructor, deployment operator). Named individuals and the off-host encrypted backup location remain deployment-designation tasks, recorded as such rather than invented. Procedures are documented against the code as shipped but have not been rehearsed on a production host — stated at the top of the document.
+
+**Commands run:** documentation-only change — no code, schema, or contract changes. Verified the runbook's factual claims by inspection: `docker-compose.yml` service/volume/port definitions, `backend/Dockerfile` CMD, `config/settings.py` Celery/queue/security settings, `config/celery.py`, `apps/jobs` dispatch-pending sweeper, `.env.example` variables. No test suite run required; CI lint unaffected (Markdown only).
+
+**Unrun checks:** backup/restore drill, worker/broker restart drill, and TLS-terminated deployment rehearsal — all require a deployment host and are recorded as pre-production checklist items, not claimed as verified.
+
+**Blockers:** none for this issue's documentation scope. Production go-live remains blocked on naming individuals / designating off-host backup storage, the unrun restore and restart drills, workload measurements (P10-05), and the standing live-Canvas verification blocker (P09-06).
+
+**Next task:** P10-04 backup/restore + interrupted-job verification (#60), P10-05 workload measurement (#61), P10-06 release workflows (#62), P10-GATE (#63).
