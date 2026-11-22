@@ -118,16 +118,25 @@ Upgrade:
 ```sh
 git pull --ff-only            # or checkout the release tag
 docker compose build
-docker compose up -d          # recreates changed services; volumes persist
+# Recreate ONLY web on the new image; workers/beat keep running the
+# previous image until migrations have run.
+docker compose up -d web
 docker compose exec web python manage.py migrate
-docker compose restart worker heavy-worker beat   # pick up new code
+# Now roll workers and beat onto the new image.
+docker compose up -d
 ```
 
-Order matters: build first, migrate once the new `web` is up, then
-restart workers so in-flight tasks finish under the old image before the
-new code claims redelivered work. Celery's late-ack/reject-on-lost policy
-means a killed worker's unacked tasks are redelivered — this is the
-designed recovery path, not data loss (§7).
+Order matters: `docker compose up -d` recreates **every** service whose
+image changed, so running it before `migrate` would put new-code workers
+on the old schema. Bringing up `web` alone first keeps the old workers
+alive while the new schema lands; the final `up -d` then recreates
+`worker`, `heavy-worker`, and `beat` together. This requires migrations
+to be compatible with the previous release in both directions during the
+window — old workers must tolerate the new schema, which is the same
+expand/contract rule as §5 (add columns/tables first, contract later).
+Celery's late-ack/reject-on-lost policy means a killed worker's unacked
+tasks are redelivered — this is the designed recovery path, not data
+loss (§7).
 
 Rollback: there is no automatic down-migration. Restore the pre-upgrade
 database backup (§6) and redeploy the previous image tag/commit together;
