@@ -215,6 +215,15 @@ cd "$(dirname "$0")"   # run from the directory holding .env
 # held before the dump starts. If the host dies the container dies
 # with it and the lock releases — the backup is dead too, so there is
 # no stale-lock failure mode.
+# Clear a STOPPED leftover from a crashed run so the fixed name does
+# not block this backup; a RUNNING container means another backup is
+# in flight — leave it and let docker run fail loudly below rather
+# than breaking that backup's exclusion.
+if docker container inspect gradely-backup-lock >/dev/null 2>&1 \
+   && [ "$(docker container inspect -f '{{.State.Running}}' \
+        gradely-backup-lock)" = "false" ]; then
+  docker rm gradely-backup-lock >/dev/null
+fi
 docker run -d --name gradely-backup-lock \
   -v gradely_private-files:/data alpine \
   sh -c 'rm -f /data/.backup.lock.held && exec 9>/data/.backup.lock \
@@ -230,7 +239,14 @@ for _ in $(seq 1 60); do
 done
 if [ "$lock_held" != 1 ]; then
   echo "backup lock not acquired within 60s; aborting" >&2
-  exit 1   # lock never held → nothing to release
+  # Stop the waiting container so it cannot acquire the lock later
+  # (it would hold it indefinitely and block future backups via the
+  # name conflict), and remove any readiness marker it may have
+  # touched in the gap between the last poll and the kill.
+  docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
+  docker run --rm -v gradely_private-files:/data alpine \
+    rm -f /data/.backup.lock.held
+  exit 1
 fi
 
 backup_ok=0
