@@ -118,15 +118,66 @@ const PREVIEW = {
 
 const COURSE = { id: "c1", name: "Bio 101", role: "instructor" };
 
+const EXPORT_BATCH = {
+  id: 3,
+  assignment_id: 7,
+  status: "succeeded",
+  grading_revision: 3,
+  destination: {
+    provider: "fake",
+    base_url: "fake://t",
+    external_assignment_id: "ext-1",
+    name: "Exam 1",
+  },
+  requested_by_email: "instructor@example.com",
+  created_at: "2026-01-02T00:00:00Z",
+  outcome_counts: { accepted: 2, failed: 0, uncertain: 0, not_sent: 0, pending: 0, sent: 0 },
+};
+
+const EXPORT_DETAIL = {
+  ...EXPORT_BATCH,
+  job_status: "succeeded",
+  approval_id: 9,
+  items: [
+    {
+      id: 31,
+      submission_id: 5,
+      student_name: "Amy First",
+      provider_user_id: "u-amy",
+      intended_total: "14.00",
+      status: "accepted",
+      attempts: 1,
+      error: null,
+    },
+    {
+      id: 32,
+      submission_id: 6,
+      student_name: "Bob Second",
+      provider_user_id: "u-bob",
+      intended_total: "12.00",
+      status: "failed",
+      attempts: 1,
+      error: "LMSProviderError: Canvas error 400",
+    },
+  ],
+};
+
 function stubApi(
   review: unknown = REVIEW,
   approval: unknown = APPROVAL_STATE,
   preview: unknown = PREVIEW,
   course: unknown = COURSE,
+  exports: unknown[] = [],
+  opts: { exportListFails?: boolean; exportDetailFails?: boolean } = {},
 ) {
   let approved = false;
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
+  let exportListCalls = 0;
+  let exportDetailCalls = 0;
+  const serverError = (detail: string) =>
+    jsonResponse({ detail, code: "server_error", request_id: "t" }, 500);
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    const method = init?.method ?? "GET";
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "t" }));
     }
@@ -162,6 +213,23 @@ function stubApi(
     }
     if (url.endsWith("/grading/review/export-preview/")) {
       return Promise.resolve(jsonResponse(preview));
+    }
+    if (/\/grading\/export\/\d+\/$/.test(url)) {
+      exportDetailCalls += 1;
+      if (opts.exportDetailFails && exportDetailCalls === 1) {
+        return Promise.resolve(serverError("outcomes unavailable"));
+      }
+      return Promise.resolve(jsonResponse(EXPORT_DETAIL));
+    }
+    if (url.endsWith("/grading/export/")) {
+      if (method === "POST") {
+        return Promise.resolve(jsonResponse(EXPORT_BATCH, 202));
+      }
+      exportListCalls += 1;
+      if (opts.exportListFails && exportListCalls === 1) {
+        return Promise.resolve(serverError("history unavailable"));
+      }
+      return Promise.resolve(jsonResponse(exports));
     }
     if (url.endsWith("/grading/review/")) {
       return Promise.resolve(jsonResponse(review));
@@ -345,5 +413,117 @@ describe("ReviewPage", () => {
     expect(
       await screen.findByText("Could not load review totals"),
     ).toBeInTheDocument();
+  });
+
+  const CURRENT_APPROVAL = {
+    grading_revision: 3,
+    approval: {
+      id: 9,
+      approved_by_email: "instructor@example.com",
+      grading_revision: 3,
+      created_at: "2026-01-01T00:00:00Z",
+      snapshot: {},
+    },
+    approval_current: true,
+    blockers: [],
+  };
+
+  it("lets an instructor start an export against a current approval", async () => {
+    const fetchMock = stubApi(
+      REVIEW,
+      CURRENT_APPROVAL,
+      PREVIEW,
+      COURSE,
+      [EXPORT_BATCH],
+    );
+    renderApp();
+
+    const button = await screen.findByRole("button", {
+      name: "Export approved totals",
+    });
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input, init]) =>
+            String(input).endsWith("/grading/export/") &&
+            (init as RequestInit | undefined)?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    // The persisted batch appears with its outcome summary.
+    expect(await screen.findByText("Succeeded")).toBeInTheDocument();
+    expect(screen.getByText(/2 accepted/)).toBeInTheDocument();
+  });
+
+  it("hides the export action from TAs but still shows outcomes", async () => {
+    stubApi(
+      REVIEW,
+      CURRENT_APPROVAL,
+      PREVIEW,
+      { ...COURSE, role: "ta" },
+      [EXPORT_BATCH],
+    );
+    renderApp();
+
+    expect(await screen.findByText("Succeeded")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Export approved totals" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("expands a batch to show per-student outcomes", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, COURSE, [EXPORT_BATCH]);
+    renderApp();
+
+    const toggle = await screen.findByRole("button", {
+      name: "Show outcomes",
+    });
+    fireEvent.click(toggle);
+
+    // Per-student outcomes: accepted total, failed outcome + error.
+    expect(
+      await screen.findByText("LMSProviderError: Canvas error 400"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Hide outcomes" }),
+    ).toBeInTheDocument();
+  });
+
+  it("surfaces export-history load failures and retries", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, COURSE, [EXPORT_BATCH], {
+      exportListFails: true,
+    });
+    renderApp();
+
+    // A failed history fetch must not masquerade as an empty list.
+    expect(await screen.findByText("history unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Succeeded")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Succeeded")).toBeInTheDocument();
+    expect(screen.queryByText("history unavailable")).not.toBeInTheDocument();
+  });
+
+  it("surfaces outcome-detail load failures and retries", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, COURSE, [EXPORT_BATCH], {
+      exportDetailFails: true,
+    });
+    renderApp();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Show outcomes" }),
+    );
+
+    // A failed detail fetch must not look like a stalled load.
+    expect(await screen.findByText("outcomes unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Loading outcomes…")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByText("LMSProviderError: Canvas error 400"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("outcomes unavailable")).not.toBeInTheDocument();
   });
 });

@@ -1119,3 +1119,82 @@ class ExportPreviewView(APIView):
         _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
         preview = services.export_preview(assignment=assignment)
         return Response(ExportPreviewSerializer(preview).data)
+
+
+# --- controlled grade export (P09-04) ---------------------------------------
+
+
+class ExportItemSerializer(serializers.Serializer[Any]):
+    id = serializers.IntegerField(read_only=True)
+    submission_id = serializers.IntegerField(read_only=True, allow_null=True)
+    student_name = serializers.CharField(read_only=True)
+    provider_user_id = serializers.CharField(read_only=True)
+    intended_total = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    attempts = serializers.IntegerField(read_only=True)
+    error = serializers.CharField(read_only=True, allow_null=True)
+
+
+class ExportBatchSerializer(serializers.Serializer[Any]):
+    """Export batch summary with derived status and outcome counts."""
+
+    id = serializers.IntegerField(read_only=True)
+    assignment_id = serializers.IntegerField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    grading_revision = serializers.IntegerField(read_only=True)
+    destination = ExportDestinationSerializer(read_only=True)
+    requested_by_email = serializers.CharField(read_only=True, allow_null=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    outcome_counts = serializers.DictField(read_only=True)
+
+
+class ExportBatchDetailSerializer(ExportBatchSerializer):
+    job_status = serializers.CharField(read_only=True, allow_null=True)
+    approval_id = serializers.IntegerField(read_only=True, allow_null=True)
+    items = ExportItemSerializer(many=True, read_only=True)
+
+
+class GradeExportListCreateView(APIView):
+    """GET export batches / POST start an approved export (P09-04).
+
+    Members read batch history; only instructors may start an export,
+    and only against a current review approval with no blockers. The
+    batch binds revision, destination, and immutable per-student
+    targets; the Celery worker re-verifies all of it before each
+    remote write.
+    """
+
+    serializer_class = ExportBatchSerializer
+
+    @extend_schema(responses={200: ExportBatchSerializer(many=True)})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        batches = services.export_batches(assignment=assignment)
+        return Response(ExportBatchSerializer(batches, many=True).data)
+
+    @extend_schema(
+        request=None,
+        responses={202: ExportBatchSerializer, 409: ErrorEnvelopeSerializer},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        _instructor_only(membership)
+        batch = services.start_export(assignment=assignment, actor=cast(User, request.user))
+        payload = next(
+            b for b in services.export_batches(assignment=assignment) if b["id"] == batch.pk
+        )
+        return Response(ExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
+
+
+class GradeExportDetailView(APIView):
+    """GET one export batch with per-student outcomes (members read)."""
+
+    serializer_class = ExportBatchDetailSerializer
+
+    @extend_schema(responses={200: ExportBatchDetailSerializer, 404: ErrorEnvelopeSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int, batch_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        detail = services.export_batch_detail(assignment=assignment, batch_id=batch_id)
+        if detail is None:
+            raise Http404
+        return Response(ExportBatchDetailSerializer(detail).data)

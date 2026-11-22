@@ -27,6 +27,8 @@ from apps.assignments.models import OutlinePublication, Question, RubricEntry
 from apps.assignments.services import MAX_POINTS, POINT_QUANTUM
 from apps.exams.models import BatchStatus, ExamPacket, PacketStatus, ScanBatch
 from apps.grading.models import (
+    ExportBatch,
+    ExportItem,
     GradingResult,
     GradingResultEntry,
     GradingResultItem,
@@ -1545,6 +1547,415 @@ def export_preview(*, assignment: Assignment) -> dict[str, Any]:
                 if s["state"] == "complete"
             ],
         }
+
+
+# --- controlled grade export (P09-04) ----------------------------------------
+#
+# Policies: ADR 0035 (per-student outcomes, uncertain reconciliation,
+# corrective repair) and ADR 0036 (per-write rechecks, stop-on-
+# invalidation, no rollback of accepted writes). Export is always an
+# explicit instructor action bound to a *current* review approval;
+# nothing exports automatically, missing/incomplete work is never
+# zeroed, and no comments are sent (PLAN.md §3/Phase 9).
+
+
+KIND_EXPORT = "grading.export"
+
+
+def _export_item_keys(course: Any, lms_connection: Any) -> list[str]:
+    """One job item per pending export item in the course.
+
+    Course-scoped like the other sync kinds: ``create_job`` dedups on
+    kind+course, so concurrent exports for different assignments share
+    one active job whose items are keyed by ``ExportItem`` pk.
+    """
+    if course is None:
+        return []
+    return [
+        str(pk)
+        for pk in ExportItem.objects.filter(
+            batch__assignment__course=course, status=ExportItem.Status.PENDING
+        ).values_list("pk", flat=True)
+    ]
+
+
+def _ensure_export_items(job: Any, batch: ExportBatch) -> None:
+    """Append JobItems for ``batch``'s pending items missing from ``job``.
+
+    Mirrors ``exams.services._ensure_keyed_item``: the resolver only
+    returns currently-pending units, so items created after the job
+    resolved (or belonging to a batch enqueued into an already-active
+    job) need explicit items; ``total_items`` stays consistent.
+    """
+    from apps.jobs.models import Job, JobItem
+
+    existing = set(JobItem.objects.filter(job=job).values_list("key", flat=True))
+    max_pos = (
+        JobItem.objects.filter(job=job)
+        .order_by("-position")
+        .values_list("position", flat=True)
+        .first()
+    )
+    position = (max_pos or 0) + 1
+    added = 0
+    for export_item in batch.items.filter(status=ExportItem.Status.PENDING).order_by(
+        "position", "id"
+    ):
+        key = str(export_item.pk)
+        if key in existing:
+            continue
+        JobItem.objects.create(job=job, key=key, position=position)
+        position += 1
+        added += 1
+    if added:
+        Job.objects.filter(pk=job.pk).update(total_items=F("total_items") + added)
+
+
+def _enqueue_export(batch: ExportBatch, *, actor: User) -> Any:
+    """Attach ``batch`` to the course's active export job (or a new one).
+
+    Same dedup/ensure pattern as ``enqueue_batch_split``: one active
+    ``grading.export`` job per course; each attempt runs in one
+    transaction so items and the post-commit dispatch publish commit
+    atomically.
+    """
+    from apps.jobs.models import Job
+    from apps.jobs.services import create_job
+
+    course = batch.assignment.course
+    for _attempt in range(2):
+        with transaction.atomic():
+            job, _created = create_job(kind=KIND_EXPORT, actor=actor, course=course)
+            locked = Job.objects.select_for_update().get(pk=job.pk)
+            if locked.status in Job.ACTIVE_STATUSES:
+                _ensure_export_items(locked, batch)
+                ExportBatch.objects.filter(pk=batch.pk).update(job=locked)
+                batch.job = locked
+                return locked
+    ExportBatch.objects.filter(pk=batch.pk).update(job=job)
+    batch.job = job
+    return job
+
+
+def start_export(*, assignment: Assignment, actor: User) -> ExportBatch:
+    """Create an export batch bound to the current approval (P09-04).
+
+    Runs under the assignment row lock shared with every
+    grading-relevant mutation: the approval currency check, blocker
+    check, destination binding, and immutable per-student targets are
+    all captured atomically, so the batch can never bind a state the
+    instructor did not approve. Only fully graded eligible students
+    from the approval snapshot become items — incomplete, missing,
+    and excluded work produces no item and is never zeroed.
+    """
+    with transaction.atomic():
+        locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
+        state = review_approval_state(assignment=locked)
+        approval = state["approval"]
+        if approval is None or not state["approval_current"]:
+            raise ConflictError(
+                "Review approval is missing or stale; "
+                "approve the current review state before exporting."
+            )
+        if state["blockers"]:
+            raise ConflictError(
+                "Export is blocked by unresolved exam matches.",
+                payload={"blockers": state["blockers"]},
+            )
+        destination = _export_destination(locked)
+        course = locked.course
+        if destination is None or not course.external_course_id:
+            raise ConflictError("This assignment is not linked to an LMS course.")
+
+        targets = [
+            s
+            for s in (approval.snapshot or {}).get("students", [])
+            if s.get("state") == "complete" and s.get("total") is not None
+        ]
+        submissions = {
+            s.pk: s
+            for s in Submission.objects.filter(
+                pk__in=[t["submission_id"] for t in targets]
+            ).select_related("enrollment__student")
+        }
+        batch = ExportBatch.objects.create(
+            assignment=locked,
+            approval=approval,
+            requested_by=actor,
+            grading_revision=locked.grading_revision,
+            destination=destination,
+        )
+        for position, target in enumerate(targets):
+            submission = submissions.get(target["submission_id"])
+            if submission is None:
+                continue
+            student = submission.enrollment.student
+            ExportItem.objects.create(
+                batch=batch,
+                submission=submission,
+                position=position,
+                student_name=student.name,
+                provider_user_id=student.provider_user_id,
+                intended_total=Decimal(str(target["total"])),
+            )
+        _enqueue_export(batch, actor=actor)
+        return batch
+
+
+def _export_item_recheck(export_item: ExportItem) -> str | None:
+    """Return a reason the item's write must not proceed, else None.
+
+    ADR 0036: before EVERY remote write, re-verify from fresh state —
+    bound revision, approval currency, destination, empty blockers —
+    plus that the submission still resolves to the approved provider
+    target. ``grading_revision`` equality subsumes every grading,
+    attempt, and identity mutation because each bumps it atomically.
+    """
+    batch = export_item.batch
+    assignment = (
+        Assignment.objects.select_related("course__lms_connection")
+        .filter(pk=batch.assignment_id)
+        .first()
+    )
+    if assignment is None:
+        return "assignment_removed"
+    course = assignment.course
+    connection = course.lms_connection
+    if connection is None or not course.external_course_id:
+        return "destination_removed"
+    if _export_destination(assignment) != batch.destination:
+        return "destination_changed"
+    if assignment.grading_revision != batch.grading_revision:
+        return "revision_changed"
+    if identity_blockers(assignment=assignment):
+        return "blockers_present"
+    state = review_approval_state(assignment=assignment)
+    if state["approval"] is None or not state["approval_current"]:
+        return "approval_stale"
+    # The item's stored target is mutable row data — verify it still
+    # equals the total the bound approval actually approved, so a
+    # tampered or drifted item can never send an unapproved score.
+    approval = batch.approval
+    if approval is None:
+        return "approval_missing"
+    approved_total = None
+    for s in (approval.snapshot or {}).get("students", []):
+        if s.get("submission_id") == export_item.submission_id:
+            approved_total = s.get("total")
+            break
+    if approved_total is None or Decimal(str(approved_total)) != export_item.intended_total:
+        return "snapshot_mismatch"
+    # The approved provider target must still be the submission's
+    # student — a roster/identity drift that escaped the revision
+    # guard must never redirect a write.
+    submission = export_item.submission
+    if submission is not None:
+        current = submission.enrollment.student.provider_user_id
+        if current != export_item.provider_user_id:
+            return "target_changed"
+    return None
+
+
+def _finish_export_item(export_item: ExportItem, status: str, *, error: str = "") -> None:
+    ExportItem.objects.filter(pk=export_item.pk).update(
+        status=status,
+        error=error[:2000],
+        finished_at=timezone.now(),
+        updated_at=timezone.now(),
+    )
+
+
+def export_grade_item(item: Any, _job: Any) -> None:
+    """JobItem handler: one approved student total → one remote write.
+
+    Rechecks eligibility immediately before the write (ADR 0036),
+    records ``SENT`` before dispatch so a worker lost mid-request
+    leaves an auditable ambiguous state, then persists the outcome:
+    ``ACCEPTED`` on success, ``UNCERTAIN`` on ambiguous provider
+    failure (never auto-retried — ADR 0035), ``FAILED`` on definite
+    rejection, ``NOT_SENT`` when invalidated. Unexpected errors are
+    recorded then re-raised so the JobItem fails honestly.
+    """
+    from apps.jobs.services import sanitize_error
+    from apps.lms.adapter import LMSAmbiguousError, LMSError
+    from apps.lms.registry import adapter_for_connection
+
+    try:
+        export_item = (
+            ExportItem.objects.select_related(
+                "batch__assignment__course__lms_connection", "submission__enrollment__student"
+            )
+            .filter(pk=int(item.key))
+            .first()
+        )
+    except (TypeError, ValueError):
+        export_item = None
+    if export_item is None:
+        return
+    if export_item.status == ExportItem.Status.SENT:
+        # A previous delivery dispatched the write but never recorded
+        # the outcome (worker loss). The remote state is unknowable —
+        # mark uncertain for reconciliation, never blindly rewrite.
+        _finish_export_item(
+            export_item,
+            ExportItem.Status.UNCERTAIN,
+            error="Worker lost after dispatch; remote outcome unknown.",
+        )
+        return
+    if export_item.status != ExportItem.Status.PENDING:
+        return
+
+    reason = _export_item_recheck(export_item)
+    if reason is not None:
+        _finish_export_item(
+            export_item, ExportItem.Status.NOT_SENT, error=f"Export invalidated: {reason}."
+        )
+        return
+
+    batch = export_item.batch
+    assignment = batch.assignment
+    course = assignment.course
+    connection = course.lms_connection
+    assert connection is not None  # recheck guarantees it
+    assert course.external_course_id  # recheck guarantees it
+
+    ExportItem.objects.filter(pk=export_item.pk).update(
+        status=ExportItem.Status.SENT,
+        attempts=F("attempts") + 1,
+        sent_at=timezone.now(),
+        updated_at=timezone.now(),
+    )
+    try:
+        adapter = adapter_for_connection(connection)
+        # Total-only passback: no comment is ever sent (PLAN.md §3).
+        adapter.update_grade(
+            course.external_course_id,
+            assignment.external_assignment_id,
+            export_item.provider_user_id,
+            export_item.intended_total,
+        )
+    except LMSAmbiguousError as exc:
+        _finish_export_item(export_item, ExportItem.Status.UNCERTAIN, error=sanitize_error(exc))
+    except LMSError as exc:
+        _finish_export_item(export_item, ExportItem.Status.FAILED, error=sanitize_error(exc))
+    except Exception as exc:
+        _finish_export_item(export_item, ExportItem.Status.FAILED, error=sanitize_error(exc))
+        raise
+    else:
+        _finish_export_item(export_item, ExportItem.Status.ACCEPTED)
+
+
+def _batch_outcome_counts(batch: ExportBatch) -> dict[str, int]:
+    counts = {status: 0 for status, _label in ExportItem.Status.choices}
+    for row in ExportItem.objects.filter(batch=batch).values("status").annotate(n=Count("id")):
+        counts[row["status"]] = row["n"]
+    return counts
+
+
+def export_batch_status(batch: ExportBatch) -> str:
+    """Derived batch status: job state while active, else item outcomes."""
+    job = batch.job
+    if job is not None and job.status in Job.ACTIVE_STATUSES:
+        return job.status
+    if job is not None and job.status == Job.Status.CANCELLED:
+        return "cancelled"
+    counts = _batch_outcome_counts(batch)
+    total = sum(counts.values())
+    accepted = counts[ExportItem.Status.ACCEPTED]
+    if total == 0 or accepted == total:
+        return "succeeded"
+    if accepted == 0:
+        return "failed"
+    return "partial"
+
+
+def _export_items_abandoned(job: Any, keys: Any, reason: str) -> None:
+    """Mark pending ExportItems terminal when their JobItems are skipped.
+
+    Job cancellation or requester revocation abandons items without
+    running the handler; without this hook the ExportItems would stay
+    ``pending`` and a later export job's resolver could pick them up —
+    sending writes the instructor never re-authorized (ADR 0036).
+    """
+    pks = [int(k) for k in keys if str(k).isdigit()]
+    if not pks:
+        return
+    ExportItem.objects.filter(pk__in=pks, status=ExportItem.Status.PENDING).update(
+        status=ExportItem.Status.NOT_SENT,
+        error=f"Export {reason} before this item ran.",
+        finished_at=timezone.now(),
+        updated_at=timezone.now(),
+    )
+
+
+def export_batches(*, assignment: Assignment) -> list[dict[str, Any]]:
+    """Export batch summaries newest-first for the review UI."""
+    batches = (
+        ExportBatch.objects.filter(assignment=assignment)
+        .select_related("job", "approval", "requested_by", "assignment")
+        .order_by("-created_at", "-pk")[:20]
+    )
+    return [
+        {
+            "id": b.pk,
+            "assignment_id": b.assignment_id,
+            "status": export_batch_status(b),
+            "grading_revision": b.grading_revision,
+            "destination": {**b.destination, "name": b.assignment.name},
+            "requested_by_email": b.requested_by.email if b.requested_by else None,
+            "created_at": b.created_at,
+            "outcome_counts": _batch_outcome_counts(b),
+        }
+        for b in batches
+    ]
+
+
+def export_batch_detail(*, assignment: Assignment, batch_id: int) -> dict[str, Any] | None:
+    """One batch with its per-student outcomes, or None when absent."""
+    batch = (
+        ExportBatch.objects.filter(pk=batch_id, assignment=assignment)
+        .select_related("job", "approval", "requested_by")
+        .first()
+    )
+    if batch is None:
+        return None
+    items = [
+        {
+            "id": i.pk,
+            "submission_id": i.submission_id,
+            "student_name": i.student_name,
+            "provider_user_id": i.provider_user_id,
+            "intended_total": str(i.intended_total),
+            "status": i.status,
+            "attempts": i.attempts,
+            "error": i.error or None,
+        }
+        for i in batch.items.all()
+    ]
+    return {
+        "id": batch.pk,
+        "assignment_id": batch.assignment_id,
+        "status": export_batch_status(batch),
+        "job_status": batch.job.status if batch.job else None,
+        "grading_revision": batch.grading_revision,
+        "destination": {**batch.destination, "name": batch.assignment.name},
+        "approval_id": batch.approval_id,
+        "requested_by_email": batch.requested_by.email if batch.requested_by else None,
+        "created_at": batch.created_at,
+        "outcome_counts": _batch_outcome_counts(batch),
+        "items": items,
+    }
+
+
+from apps.jobs.models import Job  # noqa: E402
+from apps.jobs.registry import register_job_kind  # noqa: E402
+
+register_job_kind(
+    KIND_EXPORT,
+    export_grade_item,
+    item_keys=_export_item_keys,
+    on_abandoned=_export_items_abandoned,
+)
 
 
 # --- viewer state / rotation (P07-01) --------------------------------------

@@ -854,6 +854,22 @@ Phase 8 implementation tasks all merged: P08-01 matrix/advisory navigation (#46,
 - Unrun checks: n/a (no executable changes).
 - Next task: #53 / P09-04 export execution per PLAN.md §6.
 
+### P09-04 — instructor-approved Canvas total-score export (#53)
+
+- `ExportBatch`/`ExportItem` models (migration `0005`): a batch binds assignment, approval, `grading_revision`, destination, and immutable per-student targets (`provider_user_id`, `intended_total`) captured under the assignment row lock at explicit instructor POST; items carry `pending/sent/accepted/failed/uncertain/not_sent` outcomes, attempts, sanitized errors, timestamps.
+- `POST/GET .../grading/export/` + `GET .../grading/export/<id>/`: instructor-only create (members read history); 409 with blockers when approval is missing/stale or exam matches unresolved; destination required.
+- Celery job kind `grading.export` (course-scoped, sync queue, dedup+ensure pattern like batch split): one JobItem per `ExportItem`; worker re-verifies authorization (job framework instructor check), bound revision, approval currency, destination, empty blockers, and provider-target match before EVERY write (ADR 0036); any invalidation → remaining items `not_sent`, accepted writes never rolled back.
+- Outcomes (ADR 0035): `SENT` recorded before dispatch; success → `accepted`; new `LMSAmbiguousError` (5xx/transport failures in Canvas adapter, `uncertain` fault kind in fake) → `uncertain`, never auto-retried; definite `LMSError` → `failed`; worker loss after dispatch reconciles `sent` → `uncertain` on redelivery. Total-only passback — `update_grade` called with no comment.
+- Frontend: ReviewPage "Grade export" panel — instructor export button gated on current approval + no blockers + destination; batch list with derived status/outcome counts; expandable per-student outcome table; 2.5s polling while batches are active; TA read-only.
+- Follow-up fixes on #53: `ExportItem.intended_total` is now compared against the bound approval snapshot before every write (stored item rows are mutable and don't bump `grading_revision`); shared-worker abandonment now makes revocation/cancellation terminal for export items — the job registry accepts an optional `on_abandoned` hook (`apps/jobs/registry.py`), `_skip_remaining` in `apps/jobs/tasks.py` invokes it for pending JobItem keys with reason `revoked`/`cancelled`, and grading's `_export_items_abandoned` marks the corresponding pending `ExportItem`s `not_sent` with a sanitized reason — pending items can no longer be resurrected by a later export job's resolver (ADR 0036).
+- Verification:
+  - `cd backend && .venv/bin/python -m pytest` → **595 passed, 1 skipped** (export tests cover: authz, approval/blocker gating, approved-targets-only, mid-export revision/blocker invalidation, approved-snapshot total drift, revoked-requester terminal `not_sent` history, uncertain/failed/not-sent outcomes, sent→uncertain recovery, no-LMS-link 409, job dedup).
+  - ruff check/format, `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev mypy .` (138 files), `manage.py check`, `makemigrations --check --dry-run` → clean.
+  - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**117 passed**, 3 new) / `pnpm build` → clean; contract regenerated (`--format openapi-json`), drift check run post-commit.
+- Deferred: uncertain-write read-back reconciliation, failed/uncertain retry UI, stale-target repair (#54/#55 per ADR 0035); live Canvas passback remains release verification (fake adapter records payloads only).
+- Unrun checks: live browser pass + screen-reader — no AT tooling; broker-integration path for export kind not separately exercised (shares the generic run_job pipeline covered by jobs tests).
+- Next task: #54 / P09-05 retry + reconciliation per PLAN.md §6.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).

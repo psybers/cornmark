@@ -227,3 +227,77 @@ class ReviewApproval(models.Model):
 
     class Meta:
         ordering = ("-created_at", "-pk")
+
+
+class ExportBatch(models.Model):
+    """One explicit instructor-approved grade export run (P09-04).
+
+    Created only by instructor action against a *current* review
+    approval; binds the ``grading_revision``, LMS destination, and
+    per-student targets at creation so the worker can re-verify them
+    before every remote write (ADR 0036). ``job`` links the persisted
+    Celery execution; per-student outcomes live on ``ExportItem``.
+    """
+
+    assignment = models.ForeignKey(
+        "lms.Assignment", on_delete=models.CASCADE, related_name="export_batches"
+    )
+    approval = models.ForeignKey(
+        ReviewApproval, on_delete=models.SET_NULL, null=True, related_name="export_batches"
+    )
+    job = models.ForeignKey(
+        "jobs.Job", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    requested_by = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    grading_revision = models.PositiveIntegerField()
+    destination = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+
+class ExportItem(models.Model):
+    """One approved student/score target and its remote outcome.
+
+    ``provider_user_id``/``intended_total`` are the immutable approved
+    targets captured at batch creation — the worker never recomputes
+    them, it only verifies current state still matches (ADR 0035/0036).
+    ``SENT`` records that the remote request was dispatched; a worker
+    lost between send and response leaves the item ``SENT``, which a
+    later delivery reconciles to ``UNCERTAIN`` rather than rewriting.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        SENT = "sent", _("Sent")
+        ACCEPTED = "accepted", _("Accepted")
+        FAILED = "failed", _("Failed")
+        UNCERTAIN = "uncertain", _("Uncertain")
+        NOT_SENT = "not_sent", _("Not sent")
+
+    batch = models.ForeignKey(ExportBatch, on_delete=models.CASCADE, related_name="items")
+    submission = models.ForeignKey(
+        "lms.Submission", on_delete=models.SET_NULL, null=True, related_name="export_items"
+    )
+    position = models.PositiveIntegerField(default=0)
+    student_name = models.CharField(max_length=255)
+    provider_user_id = models.CharField(max_length=255)
+    intended_total = models.DecimalField(max_digits=8, decimal_places=2)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True, default="")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("batch", "position"), name="unique_export_item_position"
+            ),
+        )
