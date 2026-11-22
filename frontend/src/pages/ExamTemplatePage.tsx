@@ -27,6 +27,48 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
 type RegionDraft = ExamRegion & { id: number };
+type Rect = [number, number, number, number];
+type Point = { x: number; y: number };
+type Edge = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
+type Gesture =
+  | { mode: "draw"; start: Point }
+  | { mode: "resize"; id: number; edge: Edge; start: Point; orig: Rect };
+
+const MIN_REGION = 0.005;
+
+function clamp01(v: number): number {
+  return Math.min(1, Math.max(0, v));
+}
+
+/** Resize ``orig`` by dragging ``edge``; ``dx``/``dy`` are normalized deltas. */
+function applyResize(orig: Rect, edge: Edge, dx: number, dy: number): Rect {
+  const [x, y, w, h] = orig;
+  const x2 = x + w;
+  const y2 = y + h;
+  let nx = x;
+  let ny = y;
+  let nw = w;
+  let nh = h;
+  if (edge.includes("w")) {
+    nx = clamp01(orig[0] + dx);
+    nx = Math.min(nx, x2 - MIN_REGION);
+    nw = x2 - nx;
+  }
+  if (edge.includes("e")) {
+    const ex = clamp01(x2 + dx);
+    nw = Math.max(MIN_REGION, Math.min(ex, 1) - x);
+  }
+  if (edge.includes("n")) {
+    ny = clamp01(orig[1] + dy);
+    ny = Math.min(ny, y2 - MIN_REGION);
+    nh = y2 - ny;
+  }
+  if (edge.includes("s")) {
+    const sy = clamp01(y2 + dy);
+    nh = Math.max(MIN_REGION, Math.min(sy, 1) - y);
+  }
+  return [nx, ny, nw, nh];
+}
 
 export function ExamTemplatePage() {
   usePageTitle("Exam template");
@@ -230,42 +272,96 @@ function TemplateEditor({
   );
   const [kind, setKind] = useState<"name" | "id">("name");
   const [rotation, setRotation] = useState(revSettings.rotation_degrees ?? 0);
-  const [nextId, setNextId] = useState(regions.length);
+  const nextIdRef = useRef(regions.length);
   const [newPdf, setNewPdf] = useState<File | null>(null);
   const [scanFile, setScanFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<CropPreviewResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
-  const dragStart = useRef<{ x: number; y: number } | null>(null);
+  const gestureRef = useRef<Gesture | null>(null);
+  const [draftRect, setDraftRect] = useState<Rect | null>(null);
 
   const imageUrl = examTemplatePageImageUrl(courseId, aid, rev.id, page);
 
-  function toNorm(e: React.MouseEvent): { x: number; y: number } {
+  function toNormPoint(clientX: number, clientY: number): Point {
     const img = imgRef.current!;
     const r = img.getBoundingClientRect();
     return {
-      x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)),
-      y: Math.min(1, Math.max(0, (e.clientY - r.top) / r.height)),
+      x: clamp01((clientX - r.left) / r.width),
+      y: clamp01((clientY - r.top) / r.height),
     };
   }
 
-  function onMouseDown(e: React.MouseEvent) {
-    if (!canEdit) return;
-    dragStart.current = toNorm(e);
+  function onGestureMove(e: MouseEvent) {
+    const g = gestureRef.current;
+    if (!g || !imgRef.current) return;
+    const cur = toNormPoint(e.clientX, e.clientY);
+    if (g.mode === "draw") {
+      const x = Math.min(g.start.x, cur.x);
+      const y = Math.min(g.start.y, cur.y);
+      setDraftRect([x, y, Math.abs(cur.x - g.start.x), Math.abs(cur.y - g.start.y)]);
+    } else {
+      const dx = cur.x - g.start.x;
+      const dy = cur.y - g.start.y;
+      const id = g.id;
+      const orig = g.orig;
+      const edge = g.edge;
+      setRegions((rs) =>
+        rs.map((r) =>
+          r.id === id ? { ...r, rect: applyResize(orig, edge, dx, dy) } : r,
+        ),
+      );
+    }
   }
 
-  function onMouseUp(e: React.MouseEvent) {
-    if (!canEdit || !dragStart.current) return;
-    const end = toNorm(e);
-    const x = Math.min(dragStart.current.x, end.x);
-    const y = Math.min(dragStart.current.y, end.y);
-    const w = Math.abs(end.x - dragStart.current.x);
-    const h = Math.abs(end.y - dragStart.current.y);
-    dragStart.current = null;
-    if (w < 0.005 || h < 0.005) return;
-    setRegions((rs) => [...rs, { id: nextId, kind, page, rect: [x, y, w, h] }]);
-    setNextId((n) => n + 1);
+  function onGestureUp(e: MouseEvent) {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    window.removeEventListener("mousemove", onGestureMove);
+    window.removeEventListener("mouseup", onGestureUp);
+    document.body.style.userSelect = "";
+    if (!g || g.mode !== "draw" || !imgRef.current) {
+      setDraftRect(null);
+      return;
+    }
+    const cur = toNormPoint(e.clientX, e.clientY);
+    const x = Math.min(g.start.x, cur.x);
+    const y = Math.min(g.start.y, cur.y);
+    const w = Math.abs(cur.x - g.start.x);
+    const h = Math.abs(cur.y - g.start.y);
+    setDraftRect(null);
+    if (w < MIN_REGION || h < MIN_REGION) return;
+    const id = nextIdRef.current;
+    nextIdRef.current += 1;
+    setRegions((rs) => [...rs, { id, kind, page, rect: [x, y, w, h] }]);
+  }
+
+  function beginGesture(g: Gesture, e: React.MouseEvent) {
+    if (!canEdit || gestureRef.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    gestureRef.current = g;
+    document.body.style.userSelect = "none";
+    window.addEventListener("mousemove", onGestureMove);
+    window.addEventListener("mouseup", onGestureUp);
+  }
+
+  function onImageMouseDown(e: React.MouseEvent) {
+    beginGesture({ mode: "draw", start: toNormPoint(e.clientX, e.clientY) }, e);
+  }
+
+  function onRegionResizeStart(region: RegionDraft, edge: Edge, e: React.MouseEvent) {
+    beginGesture(
+      {
+        mode: "resize",
+        id: region.id,
+        edge,
+        start: toNormPoint(e.clientX, e.clientY),
+        orig: region.rect,
+      },
+      e,
+    );
   }
 
   async function save() {
@@ -369,10 +465,20 @@ function TemplateEditor({
           src={imageUrl}
           alt={`Template page ${page + 1}`}
           draggable={false}
-          onMouseDown={onMouseDown}
-          onMouseUp={onMouseUp}
+          onMouseDown={onImageMouseDown}
           className={canEdit ? "block max-w-full cursor-crosshair select-none" : "block max-w-full"}
         />
+        {draftRect ? (
+          <div
+            className="pointer-events-none absolute border-2 border-dashed border-sky-400 bg-sky-100/30"
+            style={{
+              left: `${draftRect[0] * 100}%`,
+              top: `${draftRect[1] * 100}%`,
+              width: `${draftRect[2] * 100}%`,
+              height: `${draftRect[3] * 100}%`,
+            }}
+          />
+        ) : null}
         {regions
           .filter((r) => r.page === page)
           .map((r) => (
@@ -383,13 +489,15 @@ function TemplateEditor({
               onRemove={() =>
                 setRegions((rs) => rs.filter((x) => x.id !== r.id))
               }
+              onResizeStart={onRegionResizeStart}
             />
           ))}
       </div>
       {canEdit ? (
         <p className="text-xs text-slate-500">
-          Drag on the page to mark a {kind} region. Regions are stored in
-          normalized coordinates and saved as a new revision.
+          Drag on the page to mark a {kind} region; drag a region's edges or
+          corners to resize it. Regions are stored in normalized coordinates
+          and saved as a new revision.
         </p>
       ) : null}
 
@@ -490,14 +598,27 @@ function TemplateEditor({
   );
 }
 
+const EDGE_HANDLES: { edge: Edge; style: React.CSSProperties }[] = [
+  { edge: "nw", style: { left: "-5px", top: "-5px", cursor: "nwse-resize" } },
+  { edge: "n", style: { left: "50%", top: "-5px", transform: "translateX(-50%)", cursor: "ns-resize" } },
+  { edge: "ne", style: { right: "-5px", top: "-5px", cursor: "nesw-resize" } },
+  { edge: "e", style: { right: "-5px", top: "50%", transform: "translateY(-50%)", cursor: "ew-resize" } },
+  { edge: "se", style: { right: "-5px", bottom: "-5px", cursor: "nwse-resize" } },
+  { edge: "s", style: { left: "50%", bottom: "-5px", transform: "translateX(-50%)", cursor: "ns-resize" } },
+  { edge: "sw", style: { left: "-5px", bottom: "-5px", cursor: "nesw-resize" } },
+  { edge: "w", style: { left: "-5px", top: "50%", transform: "translateY(-50%)", cursor: "ew-resize" } },
+];
+
 function RegionBox({
   region,
   canEdit,
   onRemove,
+  onResizeStart,
 }: {
   region: RegionDraft;
   canEdit: boolean;
   onRemove: () => void;
+  onResizeStart: (region: RegionDraft, edge: Edge, e: React.MouseEvent) => void;
 }) {
   const [x, y, w, h] = region.rect;
   return (
@@ -511,14 +632,24 @@ function RegionBox({
       }}
     >
       {canEdit ? (
-        <button
-          type="button"
-          onClick={onRemove}
-          className="pointer-events-auto absolute -right-2 -top-2 rounded-full bg-red-600 px-1.5 text-xs text-white"
-          aria-label={`Remove ${region.kind} region`}
-        >
-          ×
-        </button>
+        <>
+          <button
+            type="button"
+            onClick={onRemove}
+            className="pointer-events-auto absolute -right-6 -top-6 rounded-full bg-red-600 px-1.5 text-xs text-white"
+            aria-label={`Remove ${region.kind} region`}
+          >
+            ×
+          </button>
+          {EDGE_HANDLES.map(({ edge, style }) => (
+            <div
+              key={edge}
+              onMouseDown={(e) => onResizeStart(region, edge, e)}
+              className="pointer-events-auto absolute h-3 w-3 border border-sky-600 bg-white"
+              style={style}
+            />
+          ))}
+        </>
       ) : null}
     </div>
   );
