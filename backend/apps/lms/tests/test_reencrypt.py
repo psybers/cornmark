@@ -47,6 +47,38 @@ def test_reencrypt_rotates_ciphertext_to_newest_key(owner: User) -> None:
 
 
 @pytest.mark.django_db
+def test_reencrypt_preserves_concurrent_credential_update(
+    owner: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A token PATCH landing mid-rotation must not be overwritten."""
+    old_key = Fernet.generate_key().decode()
+    new_key = Fernet.generate_key().decode()
+    with override_settings(LMS_TOKEN_KEY=old_key):
+        connection = _connection(owner, "old-token")
+
+    real_decrypt = crypto.decrypt_token
+
+    def racing_decrypt(ciphertext: str) -> str:
+        # Simulate the owner update committing after our row read but
+        # before our conditional write.
+        LmsConnection.objects.filter(pk=connection.pk).update(credentials_encrypted=concurrent_ct)
+        return real_decrypt(ciphertext)
+
+    monkeypatch.setattr(
+        "apps.lms.management.commands.reencrypt_lms_tokens.crypto.decrypt_token",
+        racing_decrypt,
+    )
+    with override_settings(LMS_TOKEN_KEY=f"{new_key},{old_key}"):
+        # The "concurrent" ciphertext an owner PATCH would have written.
+        concurrent_ct = crypto.encrypt_token("newer-token")
+        call_command("reencrypt_lms_tokens")
+
+    connection.refresh_from_db()
+    assert connection.credentials_encrypted == concurrent_ct
+    assert connection.key_version == 1
+
+
+@pytest.mark.django_db
 def test_reencrypt_leaves_undecryptable_rows_and_fails(owner: User) -> None:
     other_key = Fernet.generate_key().decode()
     with override_settings(LMS_TOKEN_KEY=other_key):
