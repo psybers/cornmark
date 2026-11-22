@@ -182,8 +182,10 @@ repository cannot choose these; the deployment owner must record:
 **Backup procedure (example, adjust to the assigned schedule):**
 
 ```sh
-# Consistent-enough snapshot while the stack runs:
-docker compose exec db pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+# Consistent-enough snapshot while the stack runs. The sh -c wrapper
+# lets the db container expand its own POSTGRES_* env vars — the host
+# shell does not have them (Compose reads .env, it does not export it).
+docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   | gzip > gradely-db-$(date +%F).sql.gz
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
   tar czf /backup/gradely-files-$(date +%F).tar.gz -C /data .
@@ -197,9 +199,9 @@ restart — schedule during low use.
 
 ```sh
 docker compose stop web worker heavy-worker beat
-# Database:
+# Database (same sh -c wrapper so the container expands POSTGRES_*):
 gunzip -c gradely-db-YYYY-MM-DD.sql.gz | \
-  docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"
+  docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
 # Private files (into a fresh or emptied volume):
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
   sh -c 'rm -rf /data/* && tar xzf /backup/gradely-files-YYYY-MM-DD.tar.gz -C /data'
