@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,6 +51,22 @@ describe("AppShell", () => {
       screen.getByRole("heading", { name: "Page not found" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to home" })).toBeInTheDocument();
+  });
+
+  it("sets a descriptive document title per page", () => {
+    renderAt("/login");
+    expect(document.title).toBe("Gradely — Log in");
+  });
+
+  it("moves focus to the main landmark on route changes", () => {
+    renderAt("/login");
+    const main = screen.getByRole("main");
+    fireEvent.click(screen.getByRole("link", { name: "Home" }));
+    expect(
+      screen.getByRole("heading", { name: "Welcome to Gradely" }),
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(main);
+    expect(document.title).toBe("Gradely — Courses");
   });
 });
 

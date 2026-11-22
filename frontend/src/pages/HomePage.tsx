@@ -1,6 +1,8 @@
 import { CoursesPage } from "./CoursesPage";
+import { usePageTitle } from "../lib/usePageTitle";
 
 export function HomePage() {
+  usePageTitle("Courses");
   return (
     <div className="space-y-8">
       <section aria-labelledby="welcome-heading">
