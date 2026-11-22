@@ -530,6 +530,54 @@ def test_new_blocker_mid_export_stops_writes(
     assert "blockers_present" in batch.items.get(status=ExportItem.Status.NOT_SENT).error
 
 
+@pytest.mark.django_db
+def test_revoked_requester_marks_items_not_sent_terminally(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    """Losing instructor access revokes the job AND its ExportItems.
+
+    ADR 0036: abandoned items must reach a terminal state — pending
+    ExportItems would otherwise be resurrected by a later export job.
+    """
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    assert batch.items.filter(status=ExportItem.Status.PENDING).count() == 1
+
+    # Instructor loses course access before the worker runs.
+    CourseMember.objects.filter(course=course, user=instructor).delete()
+
+    _run_batch(batch)
+
+    batch.refresh_from_db()
+    assert batch.job is not None
+    assert batch.job.status == Job.Status.FAILED
+    item = batch.items.get()
+    assert item.status == ExportItem.Status.NOT_SENT
+    assert "revoked" in item.error
+    assert recorder.calls == []
+
+    # A later export job must not resurrect the abandoned item.
+    from apps.jobs.services import create_job
+
+    job2, _ = create_job(kind=services.KIND_EXPORT, actor=instructor, course=course)
+    assert not JobItem.objects.filter(job=job2, key=str(item.pk)).exists()
+
+    detail = client.get(_detail_url(course, assignment, batch.pk))
+    # Instructor no longer has access -> 404 for reads too.
+    assert detail.status_code == 404
+
+
 # --- provider outcomes (ADR 0035) ----------------------------------------------
 
 

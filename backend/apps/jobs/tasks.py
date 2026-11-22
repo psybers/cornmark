@@ -22,7 +22,7 @@ from django.utils import timezone
 
 from apps.courses.models import CourseMember
 from apps.jobs.models import Job, JobItem
-from apps.jobs.registry import get_handler, queue_for_kind
+from apps.jobs.registry import get_abandoned_hook, get_handler, queue_for_kind
 from apps.jobs.services import sanitize_error
 
 logger = logging.getLogger(__name__)
@@ -142,7 +142,7 @@ def _revoke(job: Job) -> None:
         error="Requester is no longer authorized for this course.",
         finished_at=timezone.now(),
     )
-    _skip_remaining(job)
+    _skip_remaining(job, reason="revoked")
     job.refresh_from_db()
 
 
@@ -153,10 +153,26 @@ def _finish(job: Job, status: str) -> None:
     job.refresh_from_db()
 
 
-def _skip_remaining(job: Job) -> None:
+def _skip_remaining(job: Job, *, reason: str) -> None:
+    """Mark pending items skipped and notify the kind's abandonment hook.
+
+    Domain records behind skipped items (e.g. export outcomes) must
+    reach a terminal state — otherwise a later job's item resolver
+    could resurrect work the instructor never re-authorized.
+    """
+    keys = list(
+        JobItem.objects.filter(job=job, status=JobItem.Status.PENDING).values_list("key", flat=True)
+    )
     JobItem.objects.filter(job=job, status=JobItem.Status.PENDING).update(
         status=JobItem.Status.SKIPPED, updated_at=timezone.now()
     )
+    if keys:
+        hook = get_abandoned_hook(job.kind)
+        if hook is not None:
+            try:
+                hook(job, keys, reason)
+            except Exception:
+                logger.exception("Abandoned-items hook failed for job %s (%s)", job.pk, job.kind)
 
 
 def _run_job_body(job_id: int) -> bool:
@@ -188,7 +204,7 @@ def _run_job_body(job_id: int) -> bool:
     for item in items:
         job.refresh_from_db(fields=["status"])
         if job.status == Job.Status.CANCELLED:
-            _skip_remaining(job)
+            _skip_remaining(job, reason="cancelled")
             return True
         if not _still_authorized(job):
             _revoke(job)
@@ -227,7 +243,7 @@ def _run_job_body(job_id: int) -> bool:
 
     job.refresh_from_db(fields=["status"])
     if job.status == Job.Status.CANCELLED:
-        _skip_remaining(job)
+        _skip_remaining(job, reason="cancelled")
         return True
     # Do not finish while items are still claimed by another live worker;
     # report unfinished work so the caller reschedules. Once the claim
