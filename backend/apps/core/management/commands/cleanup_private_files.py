@@ -16,14 +16,11 @@ Safety rules:
 - Files referenced by any row are never touched, which inherently
   protects retained submission versions, packets, crops, OCR evidence,
   templates, and imported submission PDFs.
-- The command refuses to run while a backup is in progress: the
-  backup procedure creates the ``.backup-in-progress`` sentinel inside
-  ``PRIVATE_FILE_ROOT`` for the dump→archive window (operations.md §6).
-  Without it, a row deletion landing between the database dump and the
-  file archive could let this sweep remove a key the dumped database
-  still references — the restored database would point at a missing
-  file. A stale sentinel after a crashed backup blocks cleanup until
-  an operator removes it; that fail-safe is intentional.
+- The whole sweep runs under the store's ``backup_lock`` — the same
+  ``flock(2)`` on ``.backup.lock`` the backup procedure holds for the
+  dump→archive window (operations.md §6). A contended lock defers the
+  sweep, so no deletion can land inside a backup window and a backup
+  waits for an in-flight sweep to finish first.
 - Dry-run by default; pass ``--commit`` to delete. Object keys are
   opaque server-generated paths, safe to print.
 """
@@ -36,9 +33,7 @@ from django.core.management.base import BaseCommand
 from apps.exams.models import ExamPacket, IdentityRead, ScanBatch, TemplateRevision
 from apps.jobs.models import Job
 from apps.lms.models import SubmissionFile
-from apps.storage import default_store
-
-BACKUP_SENTINEL_KEY = ".backup-in-progress"
+from apps.storage import BackupInProgressError, default_store
 
 
 def _referenced_object_keys() -> set[str]:
@@ -76,12 +71,16 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        if default_store.exists(BACKUP_SENTINEL_KEY):
+        try:
+            with default_store.backup_lock():
+                self._sweep(options)
+        except BackupInProgressError:
             self.stderr.write(
-                "Backup in progress (.backup-in-progress sentinel present); "
-                "cleanup refused to protect dump/archive consistency."
+                "Backup in progress (private-file backup lock held); "
+                "cleanup deferred to protect dump/archive consistency."
             )
-            return
+
+    def _sweep(self, options: dict[str, Any]) -> None:
         min_age_seconds = options["min_age_hours"] * 3600
         cutoff = time.time() - min_age_seconds
         referenced = _referenced_object_keys()

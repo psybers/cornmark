@@ -1,5 +1,6 @@
 """Orphan private-file cleanup command (apps/core)."""
 
+import fcntl
 import os
 import time
 from collections.abc import Iterator
@@ -67,17 +68,55 @@ def test_cleanup_deletes_only_old_unreferenced_files(private_root: Path) -> None
     assert (private_root / "orphans").exists()
 
 
+def _backup_lock_free() -> bool:
+    """True if no flock holder exists on the store's backup lockfile."""
+    fd = os.open(Path(settings.PRIVATE_FILE_ROOT) / ".backup.lock", os.O_RDWR)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    finally:
+        os.close(fd)
+    return True
+
+
 @pytest.mark.django_db
-def test_cleanup_refuses_while_backup_in_progress(private_root: Path) -> None:
+def test_cleanup_defers_while_backup_holds_lock(private_root: Path) -> None:
     _put("oldorphans/old.pdf")
     _age("oldorphans/old.pdf", 2 * 3600)
-    _put(".backup-in-progress", b"")
 
+    # Backup holds the shared flock for its dump→archive window.
+    with default_store.backup_lock():
+        assert not _backup_lock_free()
+        call_command("cleanup_private_files", min_age_hours=1, commit=True)
+        # Contended lock → sweep deferred, nothing deleted.
+        assert default_store.exists("oldorphans/old.pdf")
+
+    # Lock released → the next sweep proceeds normally.
+    call_command("cleanup_private_files", min_age_hours=1, commit=True)
+    assert not default_store.exists("oldorphans/old.pdf")
+
+
+@pytest.mark.django_db
+def test_cleanup_holds_lock_through_deletion(
+    private_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A backup starting mid-sweep must wait: the lock is held while
+    delete() runs, not just checked once at entry."""
+    _put("oldorphans/old.pdf")
+    _age("oldorphans/old.pdf", 2 * 3600)
+
+    lock_free_during_delete: list[bool] = []
+    real_delete = default_store.delete
+
+    def spy_delete(key: str) -> None:
+        lock_free_during_delete.append(_backup_lock_free())
+        real_delete(key)
+
+    monkeypatch.setattr(default_store, "delete", spy_delete)
     call_command("cleanup_private_files", min_age_hours=1, commit=True)
 
-    # Sentinel present → nothing deleted, even with --commit.
-    assert default_store.exists("oldorphans/old.pdf")
-
-    default_store.delete(".backup-in-progress")
-    call_command("cleanup_private_files", min_age_hours=1, commit=True)
+    assert lock_free_during_delete  # delete actually ran
+    assert not any(lock_free_during_delete)  # lock held throughout
+    assert _backup_lock_free()  # released after the sweep
     assert not default_store.exists("oldorphans/old.pdf")
