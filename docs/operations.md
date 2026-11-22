@@ -279,7 +279,14 @@ idempotent (the volume is emptied first).
 log in as an instructor, open a course with submissions, load a private
 PDF page and an identity crop endpoint (proves DB↔file integrity), check
 `Job`/`JobItem` rows render in review, and confirm a grading result
-loads with its append-only audit entries.
+loads with its append-only audit entries. Before declaring the drill
+passed, also verify the *archived* files satisfy the restored rows —
+e.g. query every `object_key`/`crop_object_key` column
+(`exams_scanbatch`, `exams_exampacket`, `exams_identityread.crop_object_key`,
+`exams_templaterevision`, `lms_submissionfile`) from the restored
+database and assert each resolves under the restored
+`private-files` volume — so coherence is proven against the recovery
+point, not whatever happens to remain on the live host.
 
 ## 7. Broker persistence and graceful recovery
 
