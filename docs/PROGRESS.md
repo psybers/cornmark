@@ -1140,3 +1140,30 @@ Measured the PLAN.md Phase 10 workload (100 students × 10 leaf questions, multi
 **Blockers:** none for this issue. Live Canvas verification (P09-06) remains open; budgets above are dev-host measurements pending production re-validation.
 
 **Next task:** P10-06 release workflows (#62), P10-GATE (#63).
+
+### P10-06 — release workflows and developer handoff (#62)
+
+**Scope:** verify the release workflows and handoff surface end to end — CI coverage, fresh-checkout demo path, live browser golden paths, command/ADR/progress documentation — and record the live-Canvas blocker honestly.
+
+**What was verified:**
+
+- **CI workflow** (`.github/workflows/ci.yml`) covers backend (ruff/format/mypy/pytest on a PostgreSQL service + `manage.py check`), frontend (tsc/ESLint/Vitest/build), API contract drift (`scripts/check-api-drift.sh`), a real RabbitMQ broker smoke (`core.smoke` through a live worker), and Playwright browser smoke. Live `GRADELY_E2E_LIVE=1` specs are manual evidence, not CI — they require a seeded demo backend and mutate shared state.
+- **Fresh-checkout demo path** re-verified this issue: `uv sync --frozen` on a clean clone, scratch-database `migrate` + `seed_demo` + `manage.py check` clean, frontend `pnpm install --frozen-lockfile` + typecheck + build clean, `check-api-drift.sh` reports artifacts up to date.
+- **Live browser golden paths** — every `GRADELY_E2E_LIVE=1` spec file run against `runserver` + Vite + `reset_demo`-seeded DB, `--workers=1`, 2026-11-22: demo-login 3/3, smoke 3/3, narrow-viewport 1/1, outline-workflow 2/2, rubric-workflow 2/2, exam-workflow 2/2 (real `exams.batch_split` job via dev worker), grading-workflow 5/5, conflict-resolution 5/5, review-export 1/1 — **24 passed, 0 failed** across the nine spec files.
+
+**Defect found and fixed:** `outline-workflow.spec.ts` still expected a bare outline to publish, but the Phase 7 readiness guard (ADR 0029) requires every additive leaf to carry a rubric item or manual scoring. The spec now seeds one rubric item per leaf through the real API before the publish step (rubric editing itself remains covered by `rubric-workflow.spec.ts`). Without the fix the publish click surfaced the blocker alert and the lock assertions never ran — the spec was silently not covering publish/lock/unpublish.
+
+**Documentation updated:** `DEVELOPMENT.md` test prerequisites now state the live-e2e run discipline explicitly — `reset_demo` before each spec file and `--workers=1`, because specs mutate shared demo state non-idempotently and parallel logins exceed the `10/min` login throttle. `README.md` status line updated from "Phase 0 complete" to the through-Phase-10 state with the live-Canvas blocker named.
+
+**Honest limitations:**
+
+- The live specs are verified **per file** against fresh demo state, matching their documented usage. A single `playwright test` invocation across all live spec files is not a supported golden-path run: earlier files consume the unpublished/empty outline and grading state later files need, and concurrent logins trip the throttle. This is a test-isolation property of the shared demo dataset, recorded rather than silently worked around.
+- `pnpm test:e2e` in CI runs only the non-live smoke specs (3 passed); live specs skip without `GRADELY_E2E_LIVE`, as designed.
+- Earlier full-suite attempts also surfaced environment issues now understood: a stale unrelated server on the API port, login throttling under parallel workers, and leftover demo state — none are product defects.
+- Live Canvas read/passback verification (P09-06) remains an explicit live-deployment blocker — no authorized test course/token; fake-adapter evidence does not establish live compatibility.
+
+**Commands run:** per-file `GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/<spec>.spec.ts --workers=1` after `DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo` (backend/) for each of the nine live spec files; fresh-clone `uv sync`/`migrate`/`seed_demo`/`check`; frontend `pnpm typecheck`/`lint`/`build`; `scripts/check-api-drift.sh`.
+
+**Blockers:** none for this issue. Live Canvas verification remains the standing pre-production blocker.
+
+**Next task:** P10-GATE (#63) — final phase-10 gate review.
