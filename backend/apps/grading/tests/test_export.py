@@ -1295,3 +1295,50 @@ def test_reconcile_refuses_changed_destination(
     assert "destination" in item.error
     # No read-back was attempted against the wrong LMS.
     assert rec.reads == []
+
+
+@pytest.mark.django_db
+def test_export_cancelled_before_run_marks_items_not_sent(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    """Cancelling a pending export job terminates its ExportItems.
+
+    ``request_cancel`` can land before the first worker delivery; the
+    worker must still skip pending items so they reach ``not_sent``
+    instead of lingering pending for a later export job to resurrect.
+    """
+    from apps.jobs.services import create_job, request_cancel
+
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    _grade(v2, leaf, instructor, "7.00")
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    assert batch.items.filter(status=ExportItem.Status.PENDING).count() == 2
+
+    batch.refresh_from_db()
+    assert batch.job is not None
+    request_cancel(batch.job)
+    _run_batch(batch)
+    assert batch.job.status == Job.Status.CANCELLED
+    assert JobItem.objects.filter(job=batch.job, status=JobItem.Status.PENDING).count() == 0
+    for item in batch.items.all():
+        assert item.status == ExportItem.Status.NOT_SENT
+        assert "cancelled" in item.error
+    assert recorder.calls == []
+
+    # A later export job must not resurrect the cancelled items.
+    job2, _ = create_job(kind=services.KIND_EXPORT, actor=instructor, course=course)
+    for item in batch.items.all():
+        assert not JobItem.objects.filter(job=job2, key=str(item.pk)).exists()

@@ -885,6 +885,19 @@ Phase 8 implementation tasks all merged: P08-01 matrix/advisory navigation (#46,
 - Unrun checks: live browser pass + screen-reader — no AT tooling; broker-integration path for retry/reconcile shares the generic job pipeline.
 - Next task: #55 / P09-06 review/export integrity evidence per PLAN.md §6.
 
+### P09-06 — review/export integrity evidence (#55)
+
+- Coverage audit against the issue deliverables: independent statistics, formula escaping (incl. formula-leading titles in CSV headers), stale approval snapshots, identity transfer/collisions, match blockers, partial failure, and safe retries were already evidenced by `test_review.py`, `test_review_approval.py`, exams identity tests, and `test_export.py`.
+- **Bug found and fixed:** `request_cancel` on a still-pending job left its JobItems pending forever — `_run_job_body` returned early on the terminal `CANCELLED` status before `_skip_remaining` ran, so pending `ExportItem`s stayed eligible for a later export job's resolver. `_run_job_body` now skips remaining items (hook included) when it first observes `CANCELLED`; new tests at both layers: `test_run_job_cancelled_before_first_delivery_skips_pending` (jobs) and `test_export_cancelled_before_run_marks_items_not_sent` (export history shows `not_sent` + "cancelled", no provider calls, no resurrection).
+- Deterministic fake-adapter payload checks already asserted exact recorded payloads (`test_update_grade_records_payload_never_writes`, export target tests); added `test_fake_adapter_never_touches_the_network` — socket connect/create_connection are monkeypatched to raise while every adapter method (incl. `update_grade` + read-back overlay) runs, proving demo mode cannot contact a live LMS.
+- [docs/live-lms-verification.md](../live-lms-verification.md) documents the authorized test-course read/passback procedure (connect → roster sync → bind → grade/approve → export → Canvas read-back → uncertain reconciliation → cleanup) and the evidence to record.
+- **Live verification status: NOT EXECUTED — recorded as a live-deployment blocker** per the Phase 9 gate ("live passback remains a release verification item until tested against an instructor-authorized test assignment"). Fake-adapter evidence does not establish live Canvas compatibility.
+- Verification:
+  - `cd backend && .venv/bin/python -m pytest` → **607 passed, 1 skipped** (2 new: jobs cancel-before-run, export cancel history; 1 new fake-adapter no-network test).
+  - ruff check/format, `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev mypy`, `manage.py check`, `makemigrations --check --dry-run` → clean.
+- Unrun checks: live Canvas read/passback (no authorized test course/token — documented blocker); live browser pass + screen-reader — no AT tooling.
+- Next task: Phase 9 gate review / Phase 10 per PLAN.md §6.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).
