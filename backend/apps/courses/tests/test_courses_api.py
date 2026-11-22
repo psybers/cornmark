@@ -342,3 +342,37 @@ def test_member_mutations_require_csrf(csrf_client: Client, course: Course) -> N
     )
     assert response.status_code == 403
     assert _json(response)["code"] == "csrf_failed"
+
+
+@pytest.mark.django_db
+def test_roster_endpoint_paginates_large_enrollments(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    """P10-05: the roster endpoint must page large rosters, never return
+    every enrollment in one response."""
+    from apps.lms.models import Enrollment, LmsConnection, Student
+
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://roster-paging.fake.invalid",
+    )
+    for i in range(60):
+        student = Student.objects.create(
+            connection=connection,
+            provider_user_id=f"pager-student-{i:03d}",
+            name=f"Pager Student {i:03d}",
+        )
+        Enrollment.objects.create(course=course, student=student)
+
+    _login(csrf_client, "instructor@example.com")
+    url = f"{COURSES_URL}{course.pk}/roster/"
+
+    first = _json(csrf_client.get(url))
+    assert first["count"] == 60
+    assert len(first["results"]) == 50
+    assert first["next"] is not None
+
+    second = _json(csrf_client.get(f"{url}?page=2"))
+    assert len(second["results"]) == 10
+    assert second["next"] is None
