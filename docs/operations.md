@@ -189,10 +189,19 @@ older than 24 h. If a tighter RPO is ever required, shorten the
 snapshot *and* off-host shipping interval together — a local-only
 hourly copy does not improve disaster recovery.
 
-**Backup procedure (run daily per the recorded schedule; a cron entry
-or systemd timer on the host invokes the same two commands):**
+**Backup procedure (run daily per the recorded schedule; save it as a
+script — `pipefail` requires bash, which a pasted interactive snippet
+does not guarantee):**
 
 ```sh
+#!/bin/bash
+# Fail-closed backup: any failed step aborts BEFORE the lock is
+# released, leaving .backup.lock held so cleanup_private_files keeps
+# deferring until an operator investigates. A successful run is the
+# ONLY path that releases the lock.
+set -euo pipefail
+cd "$(dirname "$0")"   # run from the directory holding .env
+
 # COORDINATION — hold the shared backup lock for the whole
 # dump→archive window. cleanup_private_files takes the same flock(2)
 # on .backup.lock inside the private-files volume and defers while it
@@ -221,35 +230,74 @@ for _ in $(seq 1 60); do
 done
 if [ "$lock_held" != 1 ]; then
   echo "backup lock not acquired within 60s; aborting" >&2
-  docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
-  exit 1
+  exit 1   # lock never held → nothing to release
 fi
-cleanup_lock() {
-  docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
+
+backup_ok=0
+DB_ARCHIVE=""
+FILES_ARCHIVE=""
+release_lock() {
+  if [ "$backup_ok" = 1 ]; then
+    docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
+    docker run --rm -v gradely_private-files:/data alpine \
+      rm -f /data/.backup.lock.held
+  else
+    # FAIL CLOSED: leave the lock held so cleanup keeps deferring.
+    # Remove the partial archives so nobody restores a truncated pair.
+    [ -z "$DB_ARCHIVE" ] || rm -f "$DB_ARCHIVE"
+    [ -z "$FILES_ARCHIVE" ] || rm -f "$FILES_ARCHIVE"
+    cat >&2 <<'MSG'
+BACKUP FAILED — .backup.lock is intentionally still held, so
+cleanup_private_files keeps deferring. Investigate the error above,
+fix the cause, then release manually:
+  docker rm -f gradely-backup-lock
   docker run --rm -v gradely_private-files:/data alpine \
     rm -f /data/.backup.lock.held
+MSG
+  fi
 }
-trap cleanup_lock EXIT
+trap release_lock EXIT
+
+STAMP=$(date +%F)
+DB_ARCHIVE="gradely-db-${STAMP}.sql.gz"
+FILES_ARCHIVE="gradely-files-${STAMP}.tar.gz"
+
 # ORDER MATTERS — database dump FIRST, file archive SECOND. Private
 # files are write-once and never deleted, so every file a dumped row
 # can reference already existed when the dump ran and is captured by
 # the later tar; files created in the gap are harmless unreferenced
 # extras. Reversing the order could leave DB rows pointing at files
 # missing from the archive.
-# The sh -c wrapper lets the db container expand its own POSTGRES_*
-# env vars — the host shell does not have them (Compose reads .env,
-# it does not export it).
-STAMP=$(date +%F)
+# pipefail (set above) makes a pg_dump failure fail the pipeline even
+# though gzip exits 0; the sh -c wrapper lets the db container expand
+# its own POSTGRES_* env vars — the host shell does not have them.
 docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
-  | gzip > "gradely-db-${STAMP}.sql.gz"
+  | gzip > "$DB_ARCHIVE"
+# Archive validity: gzip -t verifies the stream is intact, not merely
+# that gzip exited 0 on partial input.
+gzip -t "$DB_ARCHIVE"
+
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
-  tar czf "/backup/gradely-files-${STAMP}.tar.gz" \
-  --exclude='.backup.lock*' -C /data .
+  tar czf "/backup/$FILES_ARCHIVE" --exclude='.backup.lock*' -C /data .
+# Archive validity: tar must be able to list the whole stream.
+docker run --rm -v "$PWD":/backup alpine tar tzf "/backup/$FILES_ARCHIVE" \
+  >/dev/null
+
 # REQUIRED: ship BOTH archives off-host (operator's chosen
 # transfer/encryption) — only the off-host copy survives host loss.
-# The EXIT trap stops the lock container (releasing the flock) and
-# removes the readiness marker, including on failure.
+# Wire this into the same script (e.g. rclone/aws s3 cp) so a failed
+# upload also fails the backup; it is deliberately not automated here.
+backup_ok=1
+echo "Backup pair verified: $DB_ARCHIVE + $FILES_ARCHIVE"
 ```
+
+Every step is checked: `set -euo pipefail` aborts on the first failure
+(including a `pg_dump` error masked by a successful `gzip`), `gzip -t`
+and `tar tzf` verify both archives are actually readable, and only a
+fully verified run releases `.backup.lock`. On any failure the partial
+archives are deleted and the lock stays held — cleanup keeps deferring
+(fail closed) until an operator fixes the cause and releases it
+manually. A backup that cannot be verified is treated as no backup.
 
 The lock files are excluded from the archive so a restored volume
 carries no stale lock state (flock is not preserved by tar anyway —
