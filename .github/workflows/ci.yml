@@ -243,6 +243,9 @@ jobs:
       DJANGO_DEBUG: "1"
       DJANGO_SECRET_KEY: ci-only-secret-key
       GRADELY_DEMO_MODE: "1"
+      # Specs perform many sequential logins from one IP; the throttle is
+      # covered by backend tests, not these workflows.
+      DJANGO_LOGIN_THROTTLE_RATE: "1000/min"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.3
