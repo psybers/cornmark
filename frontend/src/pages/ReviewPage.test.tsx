@@ -168,8 +168,13 @@ function stubApi(
   preview: unknown = PREVIEW,
   course: unknown = COURSE,
   exports: unknown[] = [],
+  opts: { exportListFails?: boolean; exportDetailFails?: boolean } = {},
 ) {
   let approved = false;
+  let exportListCalls = 0;
+  let exportDetailCalls = 0;
+  const serverError = (detail: string) =>
+    jsonResponse({ detail, code: "server_error", request_id: "t" }, 500);
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -210,11 +215,19 @@ function stubApi(
       return Promise.resolve(jsonResponse(preview));
     }
     if (/\/grading\/export\/\d+\/$/.test(url)) {
+      exportDetailCalls += 1;
+      if (opts.exportDetailFails && exportDetailCalls === 1) {
+        return Promise.resolve(serverError("outcomes unavailable"));
+      }
       return Promise.resolve(jsonResponse(EXPORT_DETAIL));
     }
     if (url.endsWith("/grading/export/")) {
       if (method === "POST") {
         return Promise.resolve(jsonResponse(EXPORT_BATCH, 202));
+      }
+      exportListCalls += 1;
+      if (opts.exportListFails && exportListCalls === 1) {
+        return Promise.resolve(serverError("history unavailable"));
       }
       return Promise.resolve(jsonResponse(exports));
     }
@@ -476,5 +489,41 @@ describe("ReviewPage", () => {
     expect(
       screen.getByRole("button", { name: "Hide outcomes" }),
     ).toBeInTheDocument();
+  });
+
+  it("surfaces export-history load failures and retries", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, COURSE, [EXPORT_BATCH], {
+      exportListFails: true,
+    });
+    renderApp();
+
+    // A failed history fetch must not masquerade as an empty list.
+    expect(await screen.findByText("history unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Succeeded")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Succeeded")).toBeInTheDocument();
+    expect(screen.queryByText("history unavailable")).not.toBeInTheDocument();
+  });
+
+  it("surfaces outcome-detail load failures and retries", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, COURSE, [EXPORT_BATCH], {
+      exportDetailFails: true,
+    });
+    renderApp();
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Show outcomes" }),
+    );
+
+    // A failed detail fetch must not look like a stalled load.
+    expect(await screen.findByText("outcomes unavailable")).toBeInTheDocument();
+    expect(screen.queryByText("Loading outcomes…")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(
+      await screen.findByText("LMSProviderError: Canvas error 400"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("outcomes unavailable")).not.toBeInTheDocument();
   });
 });

@@ -93,8 +93,12 @@ export function ReviewPage() {
   const [approveBusy, setApproveBusy] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
   const [exports, setExports] = useState<GradeExportBatch[]>([]);
+  const [exportsError, setExportsError] = useState<string | null>(null);
   const [exportDetails, setExportDetails] = useState<
     Record<number, GradeExportBatchDetail>
+  >({});
+  const [exportDetailErrors, setExportDetailErrors] = useState<
+    Record<number, string>
   >({});
   const [expandedExport, setExpandedExport] = useState<number | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
@@ -115,15 +119,32 @@ export function ReviewPage() {
   const refreshExports = () => {
     if (!courseId || !aid) return Promise.resolve();
     return getGradeExports(courseId, aid)
-      .then(setExports)
-      .catch(() => setExports([]));
+      .then((b) => {
+        setExports(b);
+        setExportsError(null);
+      })
+      .catch((e) => {
+        setExportsError(errorMessage(e, "Could not load export history."));
+      });
   };
 
   const refreshExportDetail = (batchId: number) => {
     if (!courseId || !aid) return;
     getGradeExport(courseId, aid, batchId)
-      .then((d) => setExportDetails((prev) => ({ ...prev, [batchId]: d })))
-      .catch(() => undefined);
+      .then((d) => {
+        setExportDetails((prev) => ({ ...prev, [batchId]: d }));
+        setExportDetailErrors((prev) => {
+          const next = { ...prev };
+          delete next[batchId];
+          return next;
+        });
+      })
+      .catch((e) => {
+        setExportDetailErrors((prev) => ({
+          ...prev,
+          [batchId]: errorMessage(e, "Could not load export outcomes."),
+        }));
+      });
   };
 
   useEffect(() => {
@@ -151,9 +172,14 @@ export function ReviewPage() {
       });
     getGradeExports(courseId, aid)
       .then((b) => {
-        if (!cancelled) setExports(b);
+        if (cancelled) return;
+        setExports(b);
+        setExportsError(null);
       })
-      .catch(() => undefined);
+      .catch((e) => {
+        if (!cancelled)
+          setExportsError(errorMessage(e, "Could not load export history."));
+      });
     return () => {
       cancelled = true;
     };
@@ -414,6 +440,21 @@ export function ReviewPage() {
                 {exportError}
               </p>
             )}
+            {exportsError && (
+              <div
+                role="alert"
+                className="mt-3 flex flex-wrap items-center gap-2 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800"
+              >
+                <span>{exportsError}</span>
+                <button
+                  type="button"
+                  onClick={() => void refreshExports()}
+                  className="rounded border border-red-400 px-2 py-0.5 text-xs text-red-800 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
             {exports.length > 0 && (
               <ul className="mt-3 space-y-2">
                 {exports.map((b) => {
@@ -450,7 +491,28 @@ export function ReviewPage() {
                       </div>
                       {expanded && (
                         <div className="mt-2">
-                          {!detail ? (
+                          {exportDetailErrors[b.id] ? (
+                            <p
+                              role="alert"
+                              className="flex flex-wrap items-center gap-2 text-xs text-red-700"
+                            >
+                              <span>{exportDetailErrors[b.id]}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExportDetailErrors((prev) => {
+                                    const next = { ...prev };
+                                    delete next[b.id];
+                                    return next;
+                                  });
+                                  refreshExportDetail(b.id);
+                                }}
+                                className="rounded border border-red-300 px-2 py-0.5 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                              >
+                                Retry
+                              </button>
+                            </p>
+                          ) : !detail ? (
                             <p className="text-xs text-slate-500">
                               Loading outcomes…
                             </p>
