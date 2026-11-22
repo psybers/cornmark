@@ -1989,7 +1989,27 @@ def _reconcile_uncertain_items(batch: ExportBatch) -> None:
     )
     course = assignment.course if assignment is not None else None
     connection = course.lms_connection if course is not None else None
-    if course is None or connection is None or not course.external_course_id:
+    # The read-back must hit the SAME LMS the write went to: if the
+    # connection/provider/base URL or assignment target changed since
+    # the batch was bound, reconciling against the current destination
+    # could misstate the original write's outcome. Leave items
+    # uncertain and explain — retry already refuses stale bindings.
+    destination = _export_destination(assignment) if assignment is not None else None
+    if (
+        course is None
+        or connection is None
+        or not course.external_course_id
+        or destination != batch.destination
+    ):
+        for item in uncertain:
+            ExportItem.objects.filter(pk=item.pk).update(
+                error=(
+                    f"{item.error} Reconciliation skipped: the LMS "
+                    "destination no longer matches this export's bound "
+                    "target; the original write cannot be verified."
+                ).strip()[:2000],
+                updated_at=timezone.now(),
+            )
         return
     try:
         adapter = adapter_for_connection(connection)

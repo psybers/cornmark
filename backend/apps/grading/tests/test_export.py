@@ -201,6 +201,7 @@ class _Recorder:
         remote: dict[str, Decimal | None] | None = None,
     ) -> None:
         self.calls: list[dict[str, Any]] = []
+        self.reads: list[tuple[str, str]] = []
         self.behavior = behavior
         self.remote = remote or {}
 
@@ -231,6 +232,7 @@ class _Recorder:
         page: int = 1,
         per_page: int = 50,
     ) -> ProviderPage[ProviderSubmission]:
+        self.reads.append((course_id, assignment_id))
         items = [
             ProviderSubmission(
                 provider_submission_id=f"remote-{user_id}",
@@ -1242,3 +1244,54 @@ def test_fake_adapter_read_back_sees_recorded_writes() -> None:
     # Untouched users keep their fixture scores.
     other = next(s for s in subs if s.user_id == "fake-student-004")
     assert other.score == Decimal("0.0")
+
+
+@pytest.mark.django_db
+def test_reconcile_refuses_changed_destination(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reconciliation must read the SAME LMS the write went to.
+
+    If the connection changes after an uncertain write, reading the
+    current destination could misstate the original outcome — items
+    stay ``uncertain`` with an explanation and no provider read occurs.
+    """
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    amy_id = _s1.enrollment.student.provider_user_id
+
+    class _Ambiguous(_Recorder):
+        def update_grade(self, *args: Any, **kwargs: Any) -> None:
+            raise LMSAmbiguousError("timeout after send")
+
+    rec = _Ambiguous(remote={amy_id: Decimal("8.00")})
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+    item = batch.items.get()
+    assert item.status == ExportItem.Status.UNCERTAIN
+
+    # The course reconnects to a different LMS base URL after the write.
+    connection = course.lms_connection
+    assert connection is not None
+    connection.base_url = "fake://different"
+    connection.save(update_fields=["base_url"])
+
+    resp = client.post(_reconcile_url(course, assignment, batch.pk))
+    assert resp.status_code == 200, resp.content
+    item.refresh_from_db()
+    assert item.status == ExportItem.Status.UNCERTAIN
+    assert "destination" in item.error
+    # No read-back was attempted against the wrong LMS.
+    assert rec.reads == []
