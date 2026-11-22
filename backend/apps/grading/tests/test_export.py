@@ -433,6 +433,41 @@ def test_mid_export_invalidation_blocks_remaining_writes(
 
 
 @pytest.mark.django_db
+def test_item_total_drift_from_approved_snapshot_blocks_write(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    """ADR 0036: the worker compares intended_total to the approved
+    snapshot — a mutated item row must never send an unapproved score."""
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    item = batch.items.get()
+    assert item.intended_total == Decimal("8.00")
+
+    # Tamper with the stored target — no grading_revision bump, so the
+    # revision/approval checks alone would still pass.
+    item.intended_total = Decimal("10.00")
+    item.save(update_fields=["intended_total"])
+
+    _run_batch(batch)
+
+    item.refresh_from_db()
+    assert item.status == ExportItem.Status.NOT_SENT
+    assert "snapshot_mismatch" in item.error
+    assert recorder.calls == []
+
+
+@pytest.mark.django_db
 def test_new_blocker_mid_export_stops_writes(
     client: Client,
     course: Course,
