@@ -1947,6 +1947,148 @@ def export_batch_detail(*, assignment: Assignment, batch_id: int) -> dict[str, A
     }
 
 
+def _remote_submissions_by_user(
+    adapter: Any, *, course_id: str, assignment_id: str
+) -> dict[str, Any]:
+    """Provider submissions for the export target, keyed by user id.
+
+    Pages through ``list_submissions``; the highest-attempt record per
+    user wins so read-back resolves the current remote state.
+    """
+    submissions: dict[str, Any] = {}
+    page = 1
+    while True:
+        chunk = adapter.list_submissions(course_id, assignment_id, page=page, per_page=100)
+        for submission in chunk.items:
+            current = submissions.get(submission.user_id)
+            if current is None or submission.attempt > current.attempt:
+                submissions[submission.user_id] = submission
+        if chunk.next_page is None:
+            return submissions
+        page = chunk.next_page
+
+
+def _reconcile_uncertain_items(batch: ExportBatch) -> None:
+    """Read-back reconcile a batch's UNCERTAIN items (ADR 0035).
+
+    Remote score equal to the approved total → ``ACCEPTED``; definite
+    absence or a different remote value → ``FAILED`` (retryable); a
+    failed read-back leaves the item ``UNCERTAIN`` — it is never
+    blindly rewritten.
+    """
+    from apps.jobs.services import sanitize_error
+    from apps.lms.registry import adapter_for_connection
+
+    uncertain = list(batch.items.filter(status=ExportItem.Status.UNCERTAIN))
+    if not uncertain:
+        return
+    assignment = (
+        Assignment.objects.select_related("course__lms_connection")
+        .filter(pk=batch.assignment_id)
+        .first()
+    )
+    course = assignment.course if assignment is not None else None
+    connection = course.lms_connection if course is not None else None
+    if course is None or connection is None or not course.external_course_id:
+        return
+    try:
+        adapter = adapter_for_connection(connection)
+        remote = _remote_submissions_by_user(
+            adapter,
+            course_id=course.external_course_id,
+            assignment_id=str(batch.destination.get("external_assignment_id", "")),
+        )
+    except Exception as exc:
+        detail = sanitize_error(exc)
+        for item in uncertain:
+            ExportItem.objects.filter(pk=item.pk).update(
+                error=(f"{item.error} Reconciliation failed: {detail}".strip())[:2000],
+                updated_at=timezone.now(),
+            )
+        return
+    for item in uncertain:
+        submission = remote.get(item.provider_user_id)
+        if submission is None:
+            _finish_export_item(
+                item,
+                ExportItem.Status.FAILED,
+                error="Reconciled: no remote submission found; the write did not land.",
+            )
+        elif submission.score is not None and submission.score == item.intended_total:
+            _finish_export_item(
+                item,
+                ExportItem.Status.ACCEPTED,
+                error="Reconciled: remote score matches the approved total.",
+            )
+        else:
+            _finish_export_item(
+                item,
+                ExportItem.Status.FAILED,
+                error=(
+                    f"Reconciled: remote score {submission.score} differs from "
+                    f"approved {item.intended_total}."
+                ),
+            )
+
+
+def reconcile_export(*, assignment: Assignment, batch_id: int) -> ExportBatch | None:
+    """Reconcile a batch's UNCERTAIN items via provider read-back (P09-05).
+
+    Read-only against the provider — safe to run while other export
+    work is in flight, and it never triggers a remote write.
+    """
+    batch = ExportBatch.objects.filter(pk=batch_id, assignment=assignment).first()
+    if batch is None:
+        return None
+    _reconcile_uncertain_items(batch)
+    return batch
+
+
+def retry_export(*, assignment: Assignment, batch_id: int, actor: User) -> ExportBatch | None:
+    """Re-enqueue a batch's FAILED items for another write attempt (P09-05).
+
+    Only definite failures retry, and only while the batch's bound
+    approval, revision, and destination are still current — anything
+    else requires a new approved export (ADR 0035/0036). ``UNCERTAIN``
+    items are never retried directly; they must be reconciled first.
+    """
+    with transaction.atomic():
+        locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
+        batch = (
+            ExportBatch.objects.select_for_update().filter(pk=batch_id, assignment=locked).first()
+        )
+        if batch is None:
+            return None
+        job = batch.job
+        if job is not None and job.status in Job.ACTIVE_STATUSES:
+            raise ConflictError("This export is still running; wait for it to finish.")
+        state = review_approval_state(assignment=locked)
+        if (
+            state["approval"] is None
+            or not state["approval_current"]
+            or state["blockers"]
+            or locked.grading_revision != batch.grading_revision
+            or _export_destination(locked) != batch.destination
+        ):
+            raise ConflictError(
+                "The approved state this export was bound to is no longer "
+                "current; approve the review again and start a new export."
+            )
+        failed = batch.items.filter(status=ExportItem.Status.FAILED)
+        if not failed.exists():
+            raise ConflictError("This export has no failed items to retry.")
+        ExportItem.objects.filter(
+            pk__in=failed.values("pk"), status=ExportItem.Status.FAILED
+        ).update(
+            status=ExportItem.Status.PENDING,
+            error="",
+            finished_at=None,
+            updated_at=timezone.now(),
+        )
+        _enqueue_export(batch, actor=actor)
+        return batch
+
+
 from apps.jobs.models import Job  # noqa: E402
 from apps.jobs.registry import register_job_kind  # noqa: E402
 

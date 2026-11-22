@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.assignments import services as outline_services
@@ -20,7 +21,15 @@ from apps.grading import services
 from apps.grading.models import ExportBatch, ExportItem, GradingResult
 from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import _run_job_body
-from apps.lms.adapter import LMSAmbiguousError, LMSNotFoundError, LMSProviderError
+from apps.lms import fixtures as lms_fixtures
+from apps.lms.adapter import (
+    LMSAmbiguousError,
+    LMSNotFoundError,
+    LMSProviderError,
+    ProviderPage,
+    ProviderSubmission,
+)
+from apps.lms.fake import reset_grade_store
 from apps.lms.models import (
     Assignment,
     Enrollment,
@@ -29,9 +38,17 @@ from apps.lms.models import (
     Submission,
     SubmissionVersion,
 )
+from apps.lms.pdf_fixtures import PdfPage, build_pdf
 
 EXPORT_URL = "/api/v1/courses/{course}/assignments/{assignment}/grading/export/"
 EXPORT_DETAIL_URL = EXPORT_URL + "{batch}/"
+EXPORT_RETRY_URL = EXPORT_URL + "{batch}/retry/"
+EXPORT_RECONCILE_URL = EXPORT_URL + "{batch}/reconcile/"
+
+
+@pytest.fixture(autouse=True)
+def _reset_fake_grade_store() -> None:
+    reset_grade_store()
 
 
 @pytest.fixture
@@ -161,14 +178,31 @@ def _detail_url(course: Course, assignment: Assignment, batch: int) -> str:
     return EXPORT_DETAIL_URL.format(course=course.pk, assignment=assignment.pk, batch=batch)
 
 
+def _retry_url(course: Course, assignment: Assignment, batch: int) -> str:
+    return EXPORT_RETRY_URL.format(course=course.pk, assignment=assignment.pk, batch=batch)
+
+
+def _reconcile_url(course: Course, assignment: Assignment, batch: int) -> str:
+    return EXPORT_RECONCILE_URL.format(course=course.pk, assignment=assignment.pk, batch=batch)
+
+
 class _Recorder:
-    """Recording adapter stub; ``behavior`` may mutate state per call."""
+    """Recording adapter stub; ``behavior`` may mutate state per call.
+
+    ``remote`` maps provider user id → remote score for read-back
+    (``list_submissions``) during uncertain-write reconciliation.
+    """
 
     provider = "fake"
 
-    def __init__(self, behavior: Any = None) -> None:
+    def __init__(
+        self,
+        behavior: Any = None,
+        remote: dict[str, Decimal | None] | None = None,
+    ) -> None:
         self.calls: list[dict[str, Any]] = []
         self.behavior = behavior
+        self.remote = remote or {}
 
     def update_grade(
         self,
@@ -189,6 +223,28 @@ class _Recorder:
         )
         if self.behavior is not None:
             self.behavior(user_id)
+
+    def list_submissions(
+        self,
+        course_id: str,
+        assignment_id: str,
+        page: int = 1,
+        per_page: int = 50,
+    ) -> ProviderPage[ProviderSubmission]:
+        items = [
+            ProviderSubmission(
+                provider_submission_id=f"remote-{user_id}",
+                course_id=course_id,
+                assignment_id=assignment_id,
+                user_id=user_id,
+                attempt=1,
+                workflow_state="graded",
+                submitted_at=None,
+                score=score,
+            )
+            for user_id, score in self.remote.items()
+        ]
+        return ProviderPage(items=items, next_page=None)
 
 
 @pytest.fixture
@@ -748,3 +804,441 @@ def test_export_blocked_without_lms_course_link(
     resp = client.post(f"/api/v1/courses/{course2.pk}/assignments/{assignment2.pk}/grading/export/")
     assert resp.status_code == 409
     assert ExportBatch.objects.count() == 0
+
+
+# --- retry + reconciliation (P09-05, ADR 0035) ---------------------------------
+
+
+@pytest.mark.django_db
+def test_retry_resends_only_failed_items(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Retry re-enqueues definite failures only — accepted writes are
+    never repeated (PLAN.md Phase 9 / ADR 0035)."""
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    _grade(v2, leaf, instructor, "7.00")
+    _s3, v3 = _submission(assignment, course, instructor, name="Cid")
+    _grade(v3, leaf, instructor, "6.00")
+    bob_id = _s2.enrollment.student.provider_user_id
+
+    class _FlakyOnce(_Recorder):
+        def __init__(self) -> None:
+            super().__init__()
+            self.failed: set[str] = set()
+
+        def update_grade(self, *args: Any, **kwargs: Any) -> None:
+            user_id = args[2] if len(args) > 2 else kwargs.get("user_id")
+            if user_id == bob_id and user_id not in self.failed:
+                self.failed.add(user_id)
+                raise LMSProviderError("transient rejection")
+            super().update_grade(*args, **kwargs)
+
+    rec = _FlakyOnce()
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+
+    bob = batch.items.get(student_name="Bob")
+    assert bob.status == ExportItem.Status.FAILED
+    assert batch.items.filter(status=ExportItem.Status.ACCEPTED).count() == 2
+    calls_after_first = len(rec.calls)
+    assert bob.attempts == 1
+
+    resp = client.post(_retry_url(course, assignment, batch.pk))
+    assert resp.status_code == 202, resp.content
+
+    bob.refresh_from_db()
+    assert bob.status == ExportItem.Status.PENDING
+
+    _run_batch(batch)
+
+    bob.refresh_from_db()
+    assert bob.status == ExportItem.Status.ACCEPTED
+    assert bob.attempts == 2
+    # Only Bob was written again — the two accepted items were not repeated.
+    retried = rec.calls[calls_after_first:]
+    assert [c["user_id"] for c in retried] == [bob_id]
+    detail = client.get(_detail_url(course, assignment, batch.pk)).json()
+    assert detail["outcome_counts"]["accepted"] == 3
+    assert detail["status"] == "succeeded"
+
+
+@pytest.mark.django_db
+def test_retry_rejects_ta_and_stale_state(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Retry is instructor-only and requires the bound approval state."""
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+
+    class _Reject(_Recorder):
+        def update_grade(self, *args: Any, **kwargs: Any) -> None:
+            raise LMSProviderError("nope")
+
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: _Reject())
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+    item = batch.items.get()
+    assert item.status == ExportItem.Status.FAILED
+
+    client.force_login(ta)
+    assert client.post(_retry_url(course, assignment, batch.pk)).status_code == 403
+    assert client.post(_reconcile_url(course, assignment, batch.pk)).status_code == 403
+
+    # A grading change stales the bound approval -> retry refused.
+    client.force_login(instructor)
+    _grade(v1, leaf, instructor, "9.00")
+    resp = client.post(_retry_url(course, assignment, batch.pk))
+    assert resp.status_code == 409
+    item.refresh_from_db()
+    assert item.status == ExportItem.Status.FAILED  # untouched
+
+    # Nothing retryable on a fresh successful batch -> 409.
+    ok = _Recorder()
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: ok)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch2 = ExportBatch.objects.order_by("-pk").first()
+    assert batch2 is not None and batch2.pk != batch.pk
+    _run_batch(batch2)
+    resp = client.post(_retry_url(course, assignment, batch2.pk))
+    assert resp.status_code == 409
+
+    assert client.post(_retry_url(course, assignment, 999999)).status_code == 404
+
+
+@pytest.mark.django_db
+def test_reconcile_matching_remote_score_marks_accepted(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ADR 0035: read-back match → accepted, with no second remote write."""
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    amy_id = _s1.enrollment.student.provider_user_id
+
+    class _Ambiguous(_Recorder):
+        def update_grade(self, *args: Any, **kwargs: Any) -> None:
+            raise LMSAmbiguousError("timeout after send")
+
+    rec = _Ambiguous()
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+    item = batch.items.get()
+    assert item.status == ExportItem.Status.UNCERTAIN
+
+    # The write actually landed remotely — read-back proves it.
+    rec.remote = {amy_id: Decimal("8.00")}
+    resp = client.post(_reconcile_url(course, assignment, batch.pk))
+    assert resp.status_code == 200, resp.content
+    item.refresh_from_db()
+    assert item.status == ExportItem.Status.ACCEPTED
+    assert "matches the approved total" in item.error
+    # Reconciliation never writes: still exactly one (failed) dispatch.
+    assert len(rec.calls) == 0
+
+
+@pytest.mark.django_db
+def test_reconcile_mismatch_marks_failed_then_retry(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ADR 0035: definite remote mismatch → failed → eligible for retry."""
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    amy_id = _s1.enrollment.student.provider_user_id
+
+    writes = {"ambiguous": True}
+
+    class _Once(_Recorder):
+        def update_grade(self, *args: Any, **kwargs: Any) -> None:
+            if writes["ambiguous"]:
+                writes["ambiguous"] = False
+                raise LMSAmbiguousError("timeout after send")
+            super().update_grade(*args, **kwargs)
+
+    rec = _Once(remote={amy_id: Decimal("5.00")})
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+    item = batch.items.get()
+    assert item.status == ExportItem.Status.UNCERTAIN
+
+    resp = client.post(_reconcile_url(course, assignment, batch.pk))
+    assert resp.status_code == 200
+    item.refresh_from_db()
+    assert item.status == ExportItem.Status.FAILED
+    assert "differs from approved" in item.error
+
+    # Now eligible for retry: the write goes through and is accepted.
+    resp = client.post(_retry_url(course, assignment, batch.pk))
+    assert resp.status_code == 202, resp.content
+    _run_batch(batch)
+    item.refresh_from_db()
+    assert item.status == ExportItem.Status.ACCEPTED
+    assert len(rec.calls) == 1  # only the retry wrote
+
+
+@pytest.mark.django_db
+def test_reconcile_absent_submission_and_read_failure(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Absent remote submission → failed; unreadable provider → stays uncertain."""
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    _grade(v2, leaf, instructor, "7.00")
+
+    class _Ambiguous(_Recorder):
+        def update_grade(self, *args: Any, **kwargs: Any) -> None:
+            raise LMSAmbiguousError("timeout")
+
+    rec = _Ambiguous()  # remote={} → both users absent
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+    assert batch.items.filter(status=ExportItem.Status.UNCERTAIN).count() == 2
+
+    resp = client.post(_reconcile_url(course, assignment, batch.pk))
+    assert resp.status_code == 200
+    # Definite absence → failed (retryable), never assumed written.
+    assert batch.items.filter(status=ExportItem.Status.FAILED).count() == 2
+    assert "no remote submission" in batch.items.first().error  # type: ignore[union-attr]
+
+    # A failed read-back leaves items uncertain rather than guessing.
+    batch.items.update(status=ExportItem.Status.UNCERTAIN, error="")
+
+    class _Unreadable(_Recorder):
+        def list_submissions(self, *args: Any, **kwargs: Any) -> Any:
+            raise LMSProviderError("provider down")
+
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: _Unreadable())
+    resp = client.post(_reconcile_url(course, assignment, batch.pk))
+    assert resp.status_code == 200
+    assert batch.items.filter(status=ExportItem.Status.UNCERTAIN).count() == 2
+    assert "Reconciliation failed" in batch.items.first().error  # type: ignore[union-attr]
+
+
+# --- invalidation + provider-target proofs (P09-05 gate) ------------------------
+
+
+@pytest.mark.django_db
+def test_new_scan_batch_blocks_remaining_export_writes(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Any,
+    settings: Any,
+) -> None:
+    """A new scan batch mid-export invalidates remaining writes (Phase 9 gate)."""
+    from apps.exams import services as exam_services
+
+    settings.PRIVATE_FILE_ROOT = tmp_path / "private"
+    Course.objects.filter(pk=course.pk).update(last_roster_sync_at=timezone.now())
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    _s2, v2 = _submission(assignment, course, instructor, name="Bob")
+    _grade(v2, leaf, instructor, "7.00")
+
+    tpl = exam_services.create_template(
+        assignment=assignment, actor=instructor, pdf_bytes=lms_fixtures.EXAM_PDF_3PAGE
+    )
+    exam_services.create_revision(
+        template=tpl,
+        actor=instructor,
+        regions=[{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}],
+    )
+    tpl.refresh_from_db()
+    scan = build_pdf([PdfPage(f"Scan p{i}") for i in range(3)])
+
+    def upload_batch(_user_id: str) -> None:
+        exam_services.create_scan_batch(
+            template=tpl, actor=instructor, pdf_bytes=scan, filename="new.pdf"
+        )
+
+    calls = {"n": 0}
+
+    def behavior(user_id: str) -> None:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            upload_batch(user_id)
+
+    rec = _Recorder(behavior=behavior)
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+
+    _run_batch(batch)
+
+    assert len(rec.calls) == 1
+    statuses = list(batch.items.order_by("position").values_list("status", flat=True))
+    assert statuses == [ExportItem.Status.ACCEPTED, ExportItem.Status.NOT_SENT]
+    blocked = batch.items.get(status=ExportItem.Status.NOT_SENT)
+    assert "revision_changed" in blocked.error
+    # The completed outcome is preserved, not rolled back.
+    assert batch.items.get(status=ExportItem.Status.ACCEPTED).attempts == 1
+
+
+@pytest.mark.django_db
+def test_export_targets_canvas_ids_for_imported_and_uploaded_submissions(
+    client: Client,
+    course: Course,
+    connection: LmsConnection,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+    tmp_path: Any,
+    settings: Any,
+) -> None:
+    """Payload targets are the provider user + assignment IDs regardless
+    of whether the submission came from Canvas import or an uploaded
+    exam packet (Phase 9 gate: prove Canvas targets for both)."""
+    from apps.exams import matching
+    from apps.exams import services as exam_services
+    from apps.exams.models import ExamPacket
+
+    settings.PRIVATE_FILE_ROOT = tmp_path / "private"
+    assignment.ingestion_mode = "uploaded_scans"
+    assignment.save(update_fields=["ingestion_mode"])
+    Course.objects.filter(pk=course.pk).update(last_roster_sync_at=timezone.now())
+
+    # Imported submission (Canvas source type).
+    sub_imported, v_imported = _submission(assignment, course, instructor, name="Imported")
+    _grade(v_imported, leaf, instructor, "8.00")
+
+    # Uploaded-exam submission via the real packet → confirm path.
+    student = Student.objects.create(
+        connection=connection, provider_user_id="u-scan", name="Scanned"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    tpl = exam_services.create_template(
+        assignment=assignment, actor=instructor, pdf_bytes=lms_fixtures.EXAM_PDF_3PAGE
+    )
+    exam_services.create_revision(
+        template=tpl,
+        actor=instructor,
+        regions=[{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}],
+    )
+    tpl.refresh_from_db()
+    scan = build_pdf([PdfPage(f"Scan p{i}") for i in range(3)])
+    scan_batch, _ = exam_services.create_scan_batch(
+        template=tpl, actor=instructor, pdf_bytes=scan, filename="scan.pdf"
+    )
+    from apps.jobs.services import create_job
+
+    job, _ = create_job(kind=exam_services.KIND_BATCH_SPLIT, actor=None, course=course)
+    item = JobItem.objects.get(job=job, key=str(scan_batch.pk))
+    exam_services.split_scan_batch(item, job)
+    packet = ExamPacket.objects.get(batch=scan_batch)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    packet.refresh_from_db()
+    version = packet.submission_versions.get(superseded=False)
+    _grade(version, leaf, instructor, "9.00")
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    assert batch.items.count() == 2
+
+    _run_batch(batch)
+
+    targets = {c["user_id"]: c for c in recorder.calls}
+    assert targets[sub_imported.enrollment.student.provider_user_id]["grade"] == Decimal("8.00")
+    assert targets["u-scan"]["grade"] == Decimal("9.00")
+    for call in recorder.calls:
+        assert call["course_id"] == "c-ap"
+        assert call["assignment_id"] == "ext-ap1"
+        assert call["comment"] is None
+    assert batch.items.filter(status=ExportItem.Status.ACCEPTED).count() == 2
+
+
+@pytest.mark.django_db
+def test_fake_adapter_read_back_sees_recorded_writes() -> None:
+    """The fake adapter persists grade payloads across instances so
+    read-back reconciliation works like a real LMS (ADR 0035)."""
+    from apps.lms.fake import FakeLMSAdapter
+
+    writer = FakeLMSAdapter(connection_id="conn-x")
+    writer.update_grade(
+        lms_fixtures.COURSE_ID,
+        lms_fixtures.ASSIGNMENT_ID,
+        "fake-student-001",
+        Decimal("87.5"),
+    )
+    # A fresh instance (as adapter_for_connection builds) still sees it.
+    reader = FakeLMSAdapter(connection_id="conn-x")
+    subs = reader.list_submissions(lms_fixtures.COURSE_ID, lms_fixtures.ASSIGNMENT_ID).items
+    amy = next(s for s in subs if s.user_id == "fake-student-001")
+    assert amy.score == Decimal("87.5")
+    # Untouched users keep their fixture scores.
+    other = next(s for s in subs if s.user_id == "fake-student-004")
+    assert other.score == Decimal("0.0")

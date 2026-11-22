@@ -1198,3 +1198,62 @@ class GradeExportDetailView(APIView):
         if detail is None:
             raise Http404
         return Response(ExportBatchDetailSerializer(detail).data)
+
+
+class GradeExportReconcileView(APIView):
+    """POST reconcile a batch's uncertain items via provider read-back.
+
+    Instructor-only. Reads the remote score back for each ``uncertain``
+    item and reclassifies it ``accepted``/``failed``; it never triggers
+    a remote write, so it is safe while other export work runs (ADR
+    0035 — reconciliation before any retry of an uncertain write).
+    """
+
+    serializer_class = ExportBatchDetailSerializer
+
+    @extend_schema(
+        request=None,
+        responses={200: ExportBatchDetailSerializer, 404: ErrorEnvelopeSerializer},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int, batch_id: int) -> Response:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        _instructor_only(membership)
+        batch = services.reconcile_export(assignment=assignment, batch_id=batch_id)
+        if batch is None:
+            raise Http404
+        detail = services.export_batch_detail(assignment=assignment, batch_id=batch.pk)
+        assert detail is not None
+        return Response(ExportBatchDetailSerializer(detail).data)
+
+
+class GradeExportRetryView(APIView):
+    """POST retry a batch's definite-failure items (P09-05).
+
+    Instructor-only. Resets ``failed`` items to pending and re-enqueues
+    them on the course export job — accepted/sent outcomes are never
+    repeated. ``uncertain`` items must be reconciled first; a stale
+    approval, revision, destination, or active job returns 409.
+    """
+
+    serializer_class = ExportBatchSerializer
+
+    @extend_schema(
+        request=None,
+        responses={
+            202: ExportBatchSerializer,
+            404: ErrorEnvelopeSerializer,
+            409: ErrorEnvelopeSerializer,
+        },
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int, batch_id: int) -> Response:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        _instructor_only(membership)
+        batch = services.retry_export(
+            assignment=assignment, batch_id=batch_id, actor=cast(User, request.user)
+        )
+        if batch is None:
+            raise Http404
+        payload = next(
+            b for b in services.export_batches(assignment=assignment) if b["id"] == batch.pk
+        )
+        return Response(ExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
