@@ -389,7 +389,8 @@ Blockers that must be cleared before a production deployment:
 - [ ] `check --deploy` clean on the production host; W005/W021 decided
 - [ ] `.env` secrets generated uniquely; `.env` never committed
 - [ ] `GRADELY_LMS_TOKEN_KEY` + `GRADELY_LMS_ALLOWED_HOSTS` set if Canvas used
-- [x] Backup schedule, RPO/RTO, and restore-test cadence **recorded** (§6 — daily snapshots shipped off-host for RPO 24 h; off-host storage location still to be designated by the operator)
+- [x] Backup schedule, RPO/RTO, and restore-test cadence **recorded** (§6 — daily snapshots shipped off-host for RPO 24 h)
+- [ ] Off-host backup destination **designated** — location plus encryption-at-rest and access controls confirmed (§6; backups contain student PDFs and must be encrypted and access-restricted)
 - [x] Retention/deletion/audit owners **assigned by role** (§9 — academic data owner, course instructor, deployment operator; named individuals designated at deployment)
 - [ ] One successful restore drill recorded (§6 verification)
 - [ ] Worker/broker restart drill recorded (§7)
