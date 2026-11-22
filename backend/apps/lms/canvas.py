@@ -22,6 +22,7 @@ import httpx
 from django.conf import settings
 
 from apps.lms.adapter import (
+    LMSAmbiguousError,
     LMSAuthError,
     LMSFileTooLargeError,
     LMSNotFoundError,
@@ -190,7 +191,9 @@ def _bound_request(
             )
         except httpx.HTTPError as exc:
             last_exc = exc
-    raise LMSProviderError(f"Canvas request failed: {last_exc}") from last_exc
+    # Transport-level failure: the request may have reached Canvas, so
+    # the outcome is ambiguous (ADR 0035) — never assume it failed.
+    raise LMSAmbiguousError(f"Canvas request failed: {last_exc}") from last_exc
 
 
 def _bound_stream_request(
@@ -219,7 +222,7 @@ def _bound_stream_request(
             return client.send(request, stream=True, follow_redirects=False)
         except httpx.HTTPError as exc:
             last_exc = exc
-    raise LMSProviderError(f"Canvas request failed: {last_exc}") from last_exc
+    raise LMSAmbiguousError(f"Canvas request failed: {last_exc}") from last_exc
 
 
 def _read_bounded(response: httpx.Response, max_bytes: int | None) -> bytes:
@@ -308,6 +311,9 @@ class CanvasAdapter:
             raise LMSNotFoundError(f"Canvas resource not found: {path}")
         if response.status_code == 429:
             raise LMSRateLimitError("Canvas rate limit exceeded.")
+        if response.status_code >= 500:
+            # The write may have been applied before the failure.
+            raise LMSAmbiguousError(f"Canvas error {response.status_code} on {path}.")
         if response.status_code >= 400:
             raise LMSProviderError(f"Canvas error {response.status_code} on {path}.")
         return response

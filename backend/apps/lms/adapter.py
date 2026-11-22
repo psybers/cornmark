@@ -36,6 +36,17 @@ class LMSProviderError(LMSError):
     """Unclassified provider failure."""
 
 
+class LMSAmbiguousError(LMSProviderError):
+    """Provider outcome cannot be determined (ADR 0035).
+
+    Raised when a request may have been applied but the response was
+    lost — timeouts, connection resets, and 5xx replies. Subclasses
+    ``LMSProviderError`` so existing handlers still catch it; export
+    code must treat it as ``uncertain`` and reconcile before any
+    retry rather than assuming failure.
+    """
+
+
 # Persisted point fields are DecimalField(max_digits=8, decimal_places=2)
 # (ADR 0014). Provider values with more fractional precision must be
 # rejected at import with a per-item error, never silently rounded

@@ -37,6 +37,7 @@ from typing import Any
 
 from apps.lms import fixtures
 from apps.lms.adapter import (
+    LMSAmbiguousError,
     LMSAuthError,
     LMSFileTooLargeError,
     LMSNotFoundError,
@@ -55,6 +56,7 @@ _FAULT_KINDS: dict[str, type[Exception]] = {
     "rate_limit": LMSRateLimitError,
     "provider": LMSProviderError,
     "not_found": LMSNotFoundError,
+    "uncertain": LMSAmbiguousError,
     "too_large": LMSFileTooLargeError,
 }
 

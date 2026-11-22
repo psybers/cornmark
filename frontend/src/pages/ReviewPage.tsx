@@ -15,10 +15,15 @@ import {
   approveReview,
   getCourse,
   getExportPreview,
+  getGradeExport,
+  getGradeExports,
   getReviewApprovalState,
   getReviewTotals,
   reviewExportUrl,
+  startGradeExport,
   type ExportPreview,
+  type GradeExportBatch,
+  type GradeExportBatchDetail,
   type ReviewApprovalState,
   type ReviewTotals,
 } from "../api/client";
@@ -38,6 +43,43 @@ function Stat({ label, value }: { label: string; value: string | null }) {
   );
 }
 
+const EXPORT_STATUS_LABEL: Record<string, string> = {
+  pending: "Queued",
+  running: "Running",
+  succeeded: "Succeeded",
+  partial: "Partially exported",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
+const ITEM_STATUS_LABEL: Record<string, string> = {
+  pending: "Pending",
+  sent: "Sent",
+  accepted: "Accepted",
+  failed: "Failed",
+  uncertain: "Uncertain",
+  not_sent: "Not sent",
+};
+
+function exportStatusClass(status: string): string {
+  if (status === "succeeded")
+    return "border-emerald-300 bg-emerald-50 text-emerald-800";
+  if (status === "partial")
+    return "border-amber-300 bg-amber-50 text-amber-800";
+  if (status === "failed" || status === "cancelled")
+    return "border-red-300 bg-red-50 text-red-800";
+  return "border-sky-300 bg-sky-50 text-sky-800";
+}
+
+function outcomeSummary(counts: Record<string, unknown>): string {
+  const parts: string[] = [];
+  for (const key of ["accepted", "failed", "uncertain", "not_sent", "pending", "sent"]) {
+    const n = Number(counts[key] ?? 0);
+    if (n > 0) parts.push(`${n} ${ITEM_STATUS_LABEL[key]?.toLowerCase() ?? key}`);
+  }
+  return parts.join(" · ") || "no items";
+}
+
 export function ReviewPage() {
   const { courseId, assignmentId } = useParams<{
     courseId: string;
@@ -50,6 +92,17 @@ export function ReviewPage() {
   const [isInstructor, setIsInstructor] = useState(false);
   const [approveBusy, setApproveBusy] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
+  const [exports, setExports] = useState<GradeExportBatch[]>([]);
+  const [exportsError, setExportsError] = useState<string | null>(null);
+  const [exportDetails, setExportDetails] = useState<
+    Record<number, GradeExportBatchDetail>
+  >({});
+  const [exportDetailErrors, setExportDetailErrors] = useState<
+    Record<number, string>
+  >({});
+  const [expandedExport, setExpandedExport] = useState<number | null>(null);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -61,6 +114,37 @@ export function ReviewPage() {
     getExportPreview(courseId, aid)
       .then(setPreview)
       .catch(() => setPreview(null));
+  };
+
+  const refreshExports = () => {
+    if (!courseId || !aid) return Promise.resolve();
+    return getGradeExports(courseId, aid)
+      .then((b) => {
+        setExports(b);
+        setExportsError(null);
+      })
+      .catch((e) => {
+        setExportsError(errorMessage(e, "Could not load export history."));
+      });
+  };
+
+  const refreshExportDetail = (batchId: number) => {
+    if (!courseId || !aid) return;
+    getGradeExport(courseId, aid, batchId)
+      .then((d) => {
+        setExportDetails((prev) => ({ ...prev, [batchId]: d }));
+        setExportDetailErrors((prev) => {
+          const next = { ...prev };
+          delete next[batchId];
+          return next;
+        });
+      })
+      .catch((e) => {
+        setExportDetailErrors((prev) => ({
+          ...prev,
+          [batchId]: errorMessage(e, "Could not load export outcomes."),
+        }));
+      });
   };
 
   useEffect(() => {
@@ -86,10 +170,37 @@ export function ReviewPage() {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
+    getGradeExports(courseId, aid)
+      .then((b) => {
+        if (cancelled) return;
+        setExports(b);
+        setExportsError(null);
+      })
+      .catch((e) => {
+        if (!cancelled)
+          setExportsError(errorMessage(e, "Could not load export history."));
+      });
     return () => {
       cancelled = true;
     };
   }, [courseId, aid]);
+
+  // Poll while any export batch is still queued/running so per-student
+  // outcomes appear without a manual reload; failures keep the last
+  // snapshot rather than breaking the page.
+  const hasActiveExport = exports.some(
+    (b) => b.status === "pending" || b.status === "running",
+  );
+  useEffect(() => {
+    if (!hasActiveExport || !courseId || !aid) return;
+    const timer = window.setInterval(() => {
+      void refreshExports().then(() => {
+        if (expandedExport !== null) refreshExportDetail(expandedExport);
+      });
+    }, 2500);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasActiveExport, courseId, aid, expandedExport]);
 
   const onApprove = async () => {
     if (!courseId || !aid || approveBusy) return;
@@ -104,6 +215,29 @@ export function ReviewPage() {
     } finally {
       setApproveBusy(false);
     }
+  };
+
+  const onExport = async () => {
+    if (!courseId || !aid || exportBusy) return;
+    setExportBusy(true);
+    setExportError(null);
+    try {
+      await startGradeExport(courseId, aid);
+      await refreshExports();
+    } catch (e) {
+      setExportError(errorMessage(e, "Export could not be started."));
+      await refreshExports();
+    } finally {
+      setExportBusy(false);
+    }
+  };
+
+  const toggleExportDetail = (batchId: number) => {
+    setExpandedExport((prev) => {
+      const next = prev === batchId ? null : batchId;
+      if (next !== null && !exportDetails[next]) refreshExportDetail(next);
+      return next;
+    });
   };
 
   if (loading) return <LoadingState label="Loading review totals…" />;
@@ -268,6 +402,168 @@ export function ReviewPage() {
               )}
             </div>
           )}
+
+          {/* Controlled grade export (P09-04): explicit instructor
+              action bound to the current approval; per-student
+              outcomes are persisted and polled while running. */}
+          <div className="border-t border-slate-100 pt-3">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Grade export
+            </h3>
+            <p className="text-sm text-slate-700">
+              Sends approved total scores only — no comments — to{" "}
+              {preview?.destination ? (
+                <strong>{preview.destination.name}</strong>
+              ) : (
+                "the LMS"
+              )}
+              . Requires a current approval; missing and incomplete work
+              is never exported.
+            </p>
+            {isInstructor &&
+              approval.approval_current &&
+              approval.blockers.length === 0 &&
+              preview?.destination && (
+                <button
+                  type="button"
+                  onClick={() => void onExport()}
+                  disabled={exportBusy}
+                  className="mt-2 rounded border border-sky-600 bg-sky-600 px-3 py-1 text-sm text-white hover:bg-sky-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  {exportBusy
+                    ? "Starting export…"
+                    : "Export approved totals"}
+                </button>
+              )}
+            {exportError && (
+              <p role="alert" className="mt-2 text-sm text-red-700">
+                {exportError}
+              </p>
+            )}
+            {exportsError && (
+              <div
+                role="alert"
+                className="mt-3 flex flex-wrap items-center gap-2 rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800"
+              >
+                <span>{exportsError}</span>
+                <button
+                  type="button"
+                  onClick={() => void refreshExports()}
+                  className="rounded border border-red-400 px-2 py-0.5 text-xs text-red-800 hover:bg-red-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+            {exports.length > 0 && (
+              <ul className="mt-3 space-y-2">
+                {exports.map((b) => {
+                  const detail = exportDetails[b.id];
+                  const expanded = expandedExport === b.id;
+                  return (
+                    <li
+                      key={b.id}
+                      className="rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-xs ${exportStatusClass(b.status)}`}
+                        >
+                          {EXPORT_STATUS_LABEL[b.status] ?? b.status}
+                        </span>
+                        <span className="text-slate-600">
+                          {outcomeSummary(b.outcome_counts)}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          {new Date(b.created_at).toLocaleString()}
+                          {b.requested_by_email
+                            ? ` · ${b.requested_by_email}`
+                            : ""}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => toggleExportDetail(b.id)}
+                          aria-expanded={expanded}
+                          className="ml-auto text-xs text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+                        >
+                          {expanded ? "Hide outcomes" : "Show outcomes"}
+                        </button>
+                      </div>
+                      {expanded && (
+                        <div className="mt-2">
+                          {exportDetailErrors[b.id] ? (
+                            <p
+                              role="alert"
+                              className="flex flex-wrap items-center gap-2 text-xs text-red-700"
+                            >
+                              <span>{exportDetailErrors[b.id]}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExportDetailErrors((prev) => {
+                                    const next = { ...prev };
+                                    delete next[b.id];
+                                    return next;
+                                  });
+                                  refreshExportDetail(b.id);
+                                }}
+                                className="rounded border border-red-300 px-2 py-0.5 text-red-700 hover:bg-red-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                              >
+                                Retry
+                              </button>
+                            </p>
+                          ) : !detail ? (
+                            <p className="text-xs text-slate-500">
+                              Loading outcomes…
+                            </p>
+                          ) : detail.items.length === 0 ? (
+                            <p className="text-xs text-slate-500">
+                              No students were eligible for this export.
+                            </p>
+                          ) : (
+                            <table className="w-full text-xs">
+                              <thead className="text-left uppercase tracking-wide text-slate-500">
+                                <tr>
+                                  <th className="py-1 pr-2">Student</th>
+                                  <th className="py-1 pr-2 text-right">
+                                    Total
+                                  </th>
+                                  <th className="py-1 pr-2">Outcome</th>
+                                  <th className="py-1">Detail</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {detail.items.map((item) => (
+                                  <tr
+                                    key={item.id}
+                                    className="border-t border-slate-200"
+                                  >
+                                    <td className="py-1 pr-2">
+                                      {item.student_name}
+                                    </td>
+                                    <td className="py-1 pr-2 text-right font-medium">
+                                      {item.intended_total}
+                                    </td>
+                                    <td className="py-1 pr-2">
+                                      {ITEM_STATUS_LABEL[item.status] ??
+                                        item.status}
+                                    </td>
+                                    <td className="py-1 text-slate-500">
+                                      {item.error ?? ""}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </section>
       )}
 

@@ -25,8 +25,15 @@ if TYPE_CHECKING:
 JobItemHandler = Callable[["JobItem", "Job"], None]
 # (course, lms_connection) -> item keys; exactly one scope arg is set.
 ItemKeyResolver = Callable[["Course | None", "LmsConnection | None"], Sequence[str]]
+# (job, abandoned item keys, reason) -> None; invoked for pending items
+# skipped without running — job cancellation or requester revocation —
+# so domain records behind those items can reach a terminal state
+# instead of being resurrected by a later job's resolver.
+AbandonedItemsHook = Callable[["Job", Sequence[str], str], None]
 
-_JOB_HANDLERS: dict[str, tuple[JobItemHandler, ItemKeyResolver | None, str]] = {}
+_JOB_HANDLERS: dict[
+    str, tuple[JobItemHandler, ItemKeyResolver | None, str, AbandonedItemsHook | None]
+] = {}
 
 
 def register_job_kind(
@@ -35,14 +42,17 @@ def register_job_kind(
     *,
     item_keys: ItemKeyResolver | None = None,
     queue: str = "sync",
+    on_abandoned: AbandonedItemsHook | None = None,
 ) -> None:
     """Register (or replace, for tests) a job kind handler.
 
     ``queue`` selects the Celery queue the job's ``run_job`` delivery is
     published to (``sync`` default; CPU-bound work like OCR uses
     ``heavy`` so it cannot starve routine sync, ADR 0017/0019).
+    ``on_abandoned`` runs once per skipped-without-running item batch
+    with reason ``"cancelled"`` or ``"revoked"``.
     """
-    _JOB_HANDLERS[kind] = (handler, item_keys, queue)
+    _JOB_HANDLERS[kind] = (handler, item_keys, queue, on_abandoned)
 
 
 def unregister_job_kind(kind: str) -> None:
@@ -62,6 +72,11 @@ def queue_for_kind(kind: str) -> str:
 def get_handler(kind: str) -> JobItemHandler | None:
     entry = _JOB_HANDLERS.get(kind)
     return entry[0] if entry is not None else None
+
+
+def get_abandoned_hook(kind: str) -> AbandonedItemsHook | None:
+    entry = _JOB_HANDLERS.get(kind)
+    return entry[3] if entry is not None else None
 
 
 def resolve_item_keys(
