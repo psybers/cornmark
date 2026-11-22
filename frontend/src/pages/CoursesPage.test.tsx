@@ -36,7 +36,12 @@ const JOB = {
 
 function stubApi(overrides: Record<string, unknown> = {}) {
   const routes: Record<string, unknown> = {
-    "/api/v1/auth/me/": { detail: "unauthenticated", code: "unauthenticated", request_id: "t" },
+    "/api/v1/auth/me/": {
+      id: 1,
+      email: "instructor@example.edu",
+      first_name: "Ada",
+      last_name: "Instructor",
+    },
     "/api/v1/courses/": { count: 1, next: null, previous: null, results: [COURSE] },
     "/api/v1/lms/connections/": { count: 0, next: null, previous: null, results: [] },
     "/api/v1/courses/c1/jobs/": { count: 0, next: null, previous: null, results: [] },
