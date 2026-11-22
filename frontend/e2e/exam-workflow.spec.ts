@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 /**
  * Phase 3 uploaded-exam walkthrough against a live seeded demo backend
@@ -18,6 +18,12 @@ import { expect, test } from "@playwright/test";
  * running against the same dev database/broker:
  *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker --pool=solo -Q sync,celery
  *
+ * A third test continues the verified uploaded-exam state through
+ * outline/rubric publication, grading of the packet-sourced version,
+ * instructor review approval, and controlled export — the uploaded-exam
+ * half of the Phase 10 golden path. It depends on the second test's
+ * verified state, so run the whole file.
+ *
  * Run:
  *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
@@ -30,6 +36,22 @@ const INSTRUCTOR = {
   email: "instructor@demo.gradely.test",
   password: "gradely-demo",
 };
+
+async function csrf(page: Page): Promise<string> {
+  const res = await page.request.get("/api/v1/auth/csrf/");
+  return ((await res.json()) as { csrf_token: string }).csrf_token;
+}
+
+async function apiPost(
+  page: Page,
+  url: string,
+  data: Record<string, unknown>,
+) {
+  return page.request.post(url, {
+    data,
+    headers: { "X-CSRFToken": await csrf(page) },
+  });
+}
 
 test.describe("uploaded-exam verify-matches workflow", () => {
   test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
@@ -334,5 +356,225 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     await expect(
       page.getByText(/Verification complete — 1 confirmed, 1 excluded/),
     ).toBeVisible();
+  });
+
+  // Requires the template/batch test above (or equivalent verified
+  // state): Biology 202 / "Midterm - Written" must have completed match
+  // verification with at least one confirmed packet.
+  test("confirmed packets flow through grading, review, and export", async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    await page.goto("/login");
+    await page.getByLabel("Email address").fill(INSTRUCTOR.email);
+    await page.getByLabel("Password").fill(INSTRUCTOR.password);
+    await page.getByRole("button", { name: "Log in" }).click();
+    await expect(page).toHaveURL("/");
+
+    const coursesRes = await page.request.get("/api/v1/courses/");
+    const courses = (await coursesRes.json()).results as {
+      id: number;
+      name: string;
+    }[];
+    const course = courses.find((c) => c.name.includes("Biology 202"));
+    expect(course, "seeded Biology 202 course").toBeTruthy();
+    const courseId = course!.id;
+
+    const assignmentsRes = await page.request.get(
+      `/api/v1/courses/${courseId}/assignments/`,
+    );
+    const assignments = (await assignmentsRes.json()).results as {
+      id: number;
+      name: string;
+    }[];
+    const assignment = assignments.find((a) => a.name === "Midterm - Written");
+    expect(assignment, "seeded Midterm - Written assignment").toBeTruthy();
+    const assignmentId = assignment!.id;
+    const b = (p: string) =>
+      `/api/v1/courses/${courseId}/assignments/${assignmentId}${p}`;
+
+    // Match verification must be complete with a confirmed packet —
+    // the state the template/batch test leaves behind.
+    const verificationRes = await page.request.get(`${b("/exam-verification/")}`);
+    expect(verificationRes.status()).toBe(200);
+    const verification = (await verificationRes.json()) as {
+      complete: boolean;
+      confirmed: number;
+    };
+    expect(
+      verification.complete && verification.confirmed >= 1,
+      "uploaded-exam verification complete with a confirmed packet",
+    ).toBe(true);
+
+    // --- Outline + rubric + publish: two 60-point leaves (LMS maximum
+    // 120.00), one 45.00 additive item each → approved total 90.00. ---
+    const outlineRes = await page.request.get(`${b("/outline/")}`);
+    const outline = (await outlineRes.json()) as {
+      questions: {
+        id: number;
+        parent_id: number | null;
+        descendant_count: number;
+      }[];
+      published_at: string | null;
+    };
+    if (!outline.published_at) {
+      for (const q of outline.questions.filter((x) => x.parent_id === null)) {
+        await page.request.delete(
+          `${b(`/outline/questions/${q.id}/`)}?confirm_subtree=true`,
+          { headers: { "X-CSRFToken": await csrf(page) } },
+        );
+      }
+      for (const title of ["Packet Leaf A", "Packet Leaf B"]) {
+        const res = await apiPost(page, `${b("/outline/questions/")}`, {
+          title,
+          points: "60.00",
+        });
+        expect(res.status(), `create ${title}`).toBe(201);
+      }
+      const preLeaves = (await (
+        await page.request.get(`${b("/outline/")}`)
+      ).json()) as { questions: { id: number; descendant_count: number }[] };
+      for (const q of preLeaves.questions.filter(
+        (x) => x.descendant_count === 0,
+      )) {
+        const res = await apiPost(
+          page,
+          `${b(`/outline/questions/${q.id}/rubric/entries/`)}`,
+          { kind: "item", title: "Core answer", points: "45.00" },
+        );
+        expect(res.status(), `rubric item for leaf ${q.id}`).toBe(201);
+      }
+      const pub = await apiPost(page, `${b("/outline/publish/")}`, {});
+      expect(pub.status(), "publish grading setup").toBe(200);
+    }
+
+    const fresh = (await (
+      await page.request.get(`${b("/outline/")}`)
+    ).json()) as {
+      questions: { id: number; descendant_count: number }[];
+    };
+    const leafIds = fresh.questions
+      .filter((q) => q.descendant_count === 0)
+      .map((q) => q.id);
+    expect(leafIds.length).toBeGreaterThan(0);
+
+    const itemIds: number[] = [];
+    for (const qid of leafIds) {
+      const rubricRes = await page.request.get(
+        `${b(`/outline/questions/${qid}/rubric/`)}`,
+      );
+      const rubric = (await rubricRes.json()) as {
+        entries: { id: number; kind: string; points: string | null }[];
+      };
+      const item = rubric.entries.find(
+        (e) => e.kind === "item" && e.points === "45.00",
+      );
+      expect(item, `45.00 rubric item for leaf ${qid}`).toBeTruthy();
+      itemIds.push(item!.id);
+    }
+
+    // --- The gradable work must be the confirmed packet's version, not
+    // the earlier LMS attempt. ---
+    const queueRes = await page.request.get(`${b("/grading/queue/")}`);
+    expect(queueRes.status()).toBe(200);
+    const versions = (
+      (await queueRes.json()) as {
+        versions: { version_id: number; student_name: string }[];
+      }
+    ).versions;
+    expect(versions.length, "gradable versions").toBeGreaterThan(0);
+    for (const v of versions) {
+      const wsRes = await page.request.get(
+        `${b(`/grading/versions/${v.version_id}/workspace/`)}`,
+      );
+      const ws = (await wsRes.json()) as {
+        version: { source_type: string };
+      };
+      expect(
+        ws.version.source_type,
+        `version ${v.version_id} (${v.student_name}) is packet-sourced`,
+      ).toBe("uploaded_exam");
+    }
+
+    // --- Grade every gradable version on every leaf. ---
+    for (const v of versions) {
+      for (const [i, qid] of leafIds.entries()) {
+        const lookup = await page.request.get(
+          `${b(`/grading/versions/${v.version_id}/results/`)}?question_id=${qid}`,
+        );
+        if (lookup.status() === 200) {
+          const doc = (await lookup.json()) as {
+            id: number;
+            revision: number;
+            selected_item_ids?: number[];
+          };
+          const already =
+            Array.isArray(doc.selected_item_ids) &&
+            doc.selected_item_ids.includes(itemIds[i]);
+          const res = await page.request.patch(
+            `${b(`/grading/results/${doc.id}/`)}`,
+            {
+              headers: { "X-CSRFToken": await csrf(page) },
+              data: {
+                expected_revision: doc.revision,
+                ...(already ? {} : { selected_item_ids: [itemIds[i]] }),
+                status: "graded",
+              },
+            },
+          );
+          expect(res.status(), `grade ${v.student_name}/${qid}`).toBe(200);
+        } else {
+          expect(lookup.status()).toBe(404);
+          const res = await apiPost(page, `${b("/grading/results/")}`, {
+            expected_revision: 0,
+            submission_version_id: v.version_id,
+            question_id: qid,
+            selected_item_ids: [itemIds[i]],
+            status: "graded",
+          });
+          expect(res.status(), `create grade ${v.student_name}/${qid}`).toBe(201);
+        }
+      }
+    }
+
+    // --- Instructor review approval + controlled export through the UI. ---
+    await page.goto(
+      `/courses/${courseId}/assignments/${assignmentId}/review`,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Review totals" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "90.00" }).first(),
+    ).toBeVisible();
+
+    const approveButton = page.getByRole("button", {
+      name: "Approve current review",
+    });
+    if (await approveButton.isVisible()) {
+      await approveButton.click();
+    }
+    await expect(page.getByText(/Approved at revision \d+/)).toBeVisible();
+
+    const exportSection = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: "Grade export" }) })
+      .last();
+    const priorBatchCount = await exportSection.locator("li").count();
+    await page
+      .getByRole("button", { name: "Export approved totals" })
+      .click();
+    await expect(exportSection.locator("li")).toHaveCount(priorBatchCount + 1);
+    const newestBatch = exportSection.locator("li").first();
+    await expect(newestBatch.getByText("Succeeded")).toBeVisible({
+      timeout: 90_000,
+    });
+    await expect(newestBatch.getByText("1 accepted")).toBeVisible();
+    await newestBatch
+      .getByRole("button", { name: "Show outcomes" })
+      .click();
+    const outcomes = newestBatch.getByRole("table");
+    await expect(outcomes.getByRole("cell", { name: "Accepted" })).toBeVisible();
+    await expect(outcomes.getByRole("cell", { name: "90.00" })).toBeVisible();
   });
 });
