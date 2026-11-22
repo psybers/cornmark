@@ -942,3 +942,30 @@ Phase 9 implementation tasks all merged: P09-01 review totals/statistics/CSV (#5
 - Phase 8 gate: **passed via #49** — all PLAN.md §6 criteria evidenced by the 5-test live two-session spec + full suites (mapping above).
 - Phase 9 gate: **passed via #56** — all PLAN.md §6 criteria evidenced by backend suites + the live review/export spec; live Canvas passback deferred to release verification per PLAN.md (blocker recorded).
 - Phase 10: release verification and operations per PLAN.md §6.
+
+### P10-01 — core-flow accessibility and failure-state review (#57)
+
+Manual review of the two primary workflows (LMS-import grading path and uploaded-exam verify/grade path) against TESTING.md's browser/accessibility checklist: keyboard/focus/dialog/move alternatives, labels, non-color states, announcements, responsive views, loading/empty/permission/expired-session/offline/partial-failure states.
+
+**Already covered (verified, not changed):** skip link + landmarks (`AppShell`), `role=status`/`role=alert` state components, `aria-live` regions for save/progress/OCR announcements, focus trap + restore in the grading help dialog, unsaved-changes navigation guard dialog, outline drag-and-drop with `KeyboardSensor` + explicit move up/down buttons, labeled inputs across login/grading/matrix/verify flows, session-expired messaging in `GradingControls` and `AccountMenu` 401 handling, non-color status text on badges/suggestion states.
+
+**Gaps found and fixed:**
+
+- **Unlabeled file inputs** (`ExamTemplatePage`): blank-template upload, scan-preview upload, and scan-batch upload inputs had no accessible name (WCAG 4.1.2/1.3.1) — added `aria-label`s.
+- **No per-page document title** (WCAG 2.4.2): every route shared `<title>Gradely</title>` — new `usePageTitle` hook (`src/lib/usePageTitle.ts`) applied to all 11 pages ("Gradely — Review totals", etc.), restoring the prior title on unmount.
+- **No route-change focus/scroll management** (WCAG 2.4.3): SPA navigations left focus on the old control and kept the previous scroll offset — `AppShell` now focuses the `<main>` landmark (`tabIndex={-1}`, outline suppressed) on each `location.key` change, landing keyboard/screen-reader users at the start of the new page and restoring top-of-content scroll.
+- **Missing focus-visible style** on the Verify Matches "Match history" `<summary>` — added the standard `focus-visible:outline` treatment used elsewhere.
+
+**Tests:** `App.test.tsx` +4 — document title per page; focus moves to `main` on route change; offline banner on `offline`/`online` events; offline banner on initial load with `navigator.onLine === false`. `pnpm vitest run` → **125 passed**; `tsc --noEmit` / `eslint src/` / `pnpm build` clean; live regression `GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/review-export.spec.ts` → **1 passed** (dev server + worker still running from the P09-GATE session).
+
+**Offline state (PLAN.md §4 requirement):** added `useOnlineStatus` (`navigator.onLine` + window `online`/`offline` events) and a global `role="status"` banner in `AppShell` — "You are offline — page data may be stale and changes can't be saved until the connection returns." — shown on every route while offline, cleared on reconnect. Offline fetch failures additionally keep their existing per-page error/retry states and preserved-input behavior (e.g. `GradingControls` keeps unsaved edits). Tests: `App.test.tsx` +2 — banner appears/disappears on `offline`/`online` events and on initial load with `navigator.onLine === false`.
+
+**Failure-state exercise:** loading/empty/error/permission states are covered by per-page `ErrorState`/`EmptyState`/`LoadingState` usage and their Vitest suites; expired-session paths are covered by `GradingControls` 401 messaging, `AccountMenu` 401 → Log in, and `LoginPage` error display; the offline banner plus preserved-input save failures cover PLAN.md §4's offline/partial-failure requirements; partial-failure export/retry states have dedicated UI + tests from P09-04/05.
+
+**Narrow-viewport check (TESTING.md):** new live spec `frontend/e2e/narrow-viewport.spec.ts` logs in as the demo instructor at 375×800 and walks all nine primary routes — including the grading/PDF view (`/grading/:versionId`, resolved from the live grading queue) — plus `/login`, asserting each page's `<main>` and h1 render and `document.documentElement.scrollWidth <= innerWidth` (no document-level horizontal overflow; wide tables scroll inside their own containers). `GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/narrow-viewport.spec.ts` → **1 passed**. This verifies layout/usability at the narrow viewport; it is not a substitute for the screen-reader pass below.
+
+**Unrun checks:** screen-reader pass — no AT tooling in this environment; manual keyboard-only walkthrough of every control not exhaustively repeated (unit tests + existing live specs cover the documented keyboard paths); WCAG 2.2 AA conformance is targeted, not formally audited.
+
+**Blockers:** none.
+
+**Next task:** remaining P10 items per PLAN.md §6 (security/throttling verification, deployment/ops docs, workload measurement, golden paths).

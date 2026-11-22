@@ -10,6 +10,7 @@ import {
   type RosterEnrollment,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 const ROSTER_KIND = "lms.roster_sync";
@@ -22,6 +23,7 @@ function missingIds(e: RosterEnrollment): string[] {
 }
 
 export function RosterPage() {
+  usePageTitle("Course roster");
   const { courseId } = useParams<{ courseId: string }>();
   const [rows, setRows] = useState<RosterEnrollment[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);

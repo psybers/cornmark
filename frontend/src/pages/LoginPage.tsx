@@ -3,8 +3,10 @@ import type { FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import { ApiError, login } from "../api/client";
+import { usePageTitle } from "../lib/usePageTitle";
 
 export function LoginPage() {
+  usePageTitle("Log in");
   const navigate = useNavigate();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? "/";

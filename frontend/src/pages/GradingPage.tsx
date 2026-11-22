@@ -38,6 +38,7 @@ import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { GradingControls } from "../components/GradingControls";
 import { PdfPane } from "../components/PdfPane";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -55,6 +56,7 @@ const fileUrl = (courseId: string, fileId: number) =>
   `/api/v1/courses/${courseId}/submission-files/${fileId}/`;
 
 export function GradingPage() {
+  usePageTitle("Grading");
   const { courseId, assignmentId, versionId } = useParams<{
     courseId: string;
     assignmentId: string;
