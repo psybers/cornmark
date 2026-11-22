@@ -10,6 +10,7 @@ surface without touching callers.
 
 import os
 import uuid
+from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 
@@ -76,6 +77,33 @@ class LocalPrivateFileStore:
             return self._resolve(object_key).is_file()
         except UnsafeObjectKeyError:
             return False
+
+    def iter_files(self) -> Iterator[tuple[str, float]]:
+        """Yield ``(object_key, mtime)`` for every stored file.
+
+        Dotfiles and in-flight ``.name.<uuid>.tmp`` write temporaries are
+        skipped — they are never valid object keys.
+        """
+        root = self._root
+        if not root.is_dir():
+            return
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or path.name.startswith("."):
+                continue
+            yield path.relative_to(root).as_posix(), path.stat().st_mtime
+
+    def delete(self, object_key: str) -> None:
+        """Remove a stored object and prune emptied parent directories."""
+        target = self._resolve(object_key)
+        target.unlink(missing_ok=True)
+        root = self._root
+        parent = target.parent
+        while parent != root:
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+            parent = parent.parent
 
 
 default_store = LocalPrivateFileStore()

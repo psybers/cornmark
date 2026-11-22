@@ -1028,3 +1028,40 @@ Documentation-only task: a reproducible release/runbook for the shipped Docker C
 **Blockers:** none for this issue's documentation scope. Production go-live remains blocked on naming individuals / designating off-host backup storage, the unrun restore and restart drills, workload measurements (P10-05), and the standing live-Canvas verification blocker (P09-06).
 
 **Next task:** P10-04 backup/restore + interrupted-job verification (#60), P10-05 workload measurement (#61), P10-06 release workflows (#62), P10-GATE (#63).
+
+### P10-04 — backup restoration, safe cleanup, and interrupted jobs (#60)
+
+Verification plus two new maintenance commands. Recovery evidence was produced by exercising the documented procedures, not just citing tests.
+
+**Restore drill (executed, dev database `gradely-pg` / postgres:17):**
+
+- `docker exec gradely-pg pg_dump -U gradely -d gradely | gzip > /tmp/gradely-drill-2026-11-22.sql.gz` → 20 KB dump of the seeded dev database.
+- Fresh-database restore per operations.md §6: `DROP DATABASE IF EXISTS gradely_restore_drill; CREATE DATABASE gradely_restore_drill;` then `gzip -dc … | docker exec -i gradely-pg psql -U gradely -d gradely_restore_drill -v ON_ERROR_STOP=1` → **clean, zero errors** (first attempt with macOS `zcat` silently loaded nothing — caught and redone with `gzip -dc`; this is exactly the failure mode `ON_ERROR_STOP` + `pipefail` guards in the runbook).
+- Coherence verified: row counts identical source vs restored for `exams_templaterevision` (1), `exams_scanbatch` (2), `exams_exampacket` (4), `exams_identityread` (6), `lms_submissionfile` (7), `jobs_job` (5), `jobs_jobitem` (6), `grading_exportbatch` (6) — covering templates, source batches, derived packets, identity crops/OCR reads, imported submission files, and job/export history.
+- File↔DB integrity: all **14** distinct `object_key`/`crop_object_key` values referenced by the restored rows resolve to real files under `backend/private-files/` (0 missing). Scratch DB dropped afterwards.
+
+**Interrupted-job / broker-persistence evidence:** `apps/jobs/tests/test_broker_integration.py` re-run against real RabbitMQ (`gradely-broker-test` container) → **13 passed, 1 skipped** — covers post-commit dispatch, missed-publication sweeper recovery, duplicate-delivery idempotency, worker kill mid-download recovery, broker restart recovery of queued dispatch, and OCR heavy-worker kill recovery. Same environmental note as P09-GATE: the dev Celery worker must be stopped first or it holds the broker pidbox lock (worker restarted afterwards).
+
+**New maintenance commands (dry-run by default, `--commit` to apply):**
+
+- `cleanup_private_files` (`apps/core`) — sweeps `PRIVATE_FILE_ROOT` for files no DB row references. Referenced keys are collected from `TemplateRevision`, `ScanBatch`, `ExamPacket`, `IdentityRead.crop_object_key`, and `SubmissionFile` — so retained versions and all provenance are protected by construction. `--min-age-hours` (default 24) grace covers the write-then-commit window of in-flight jobs; temp `.tmp` files and dotfiles are never iterated; emptied directories are pruned. Real orphan source confirmed: `IdentityRead` rows are deleted wholesale on OCR re-runs (`apps/exams/services.py`), orphaning the previous run's crop PNGs.
+- `purge_terminal_jobs --older-than-days N` (`apps/jobs`) — deletes `Job`/`JobItem` rows only in terminal status *and* `finished_at` before the cutoff, so active jobs are structurally ineligible (test proves a RUNNING job with an old `finished_at` survives). `JobItem`s cascade; `ScanBatch.job`/`ExportBatch.job` are `SET_NULL`. Append-only `GradingResultEntry` audit is untouched. The retention window is the operator-set value documented in operations.md §9.
+- `LocalPrivateFileStore` gained `iter_files()` (key + mtime, skips temps/dotfiles) and `delete()` (unlink + empty-dir prune) to support the sweep.
+
+**Tests:** `apps/core/tests/test_cleanup_private_files.py` (seeded demo files: old orphan deleted, recent orphan kept, referenced file kept even when artificially aged, temp file untouched, dir pruning, dry-run safety) and `apps/jobs/tests/test_purge_terminal_jobs.py` (terminal+age eligibility, active-status immunity, cutoff boundary, dry-run safety, item cascade) — **3 passed**. ruff/format/mypy clean on touched files.
+
+**Docs:** operations.md §9 documents both commands, their safety invariants, and suggested scheduling; DEVELOPMENT.md lists them; the restore procedure's fresh-database/`ON_ERROR_STOP` steps were exercised by the drill above.
+
+**Commands run (repo root unless noted):**
+
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key .venv/bin/python -m pytest apps/core/tests/test_cleanup_private_files.py apps/jobs/tests/test_purge_terminal_jobs.py -q` → 3 passed
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key .venv/bin/python -m pytest apps/jobs/tests/test_broker_integration.py -q` → 13 passed, 1 skipped
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key .venv/bin/python -m pytest -q` → 606 passed + the 13 broker-integration tests errored at setup because the dev worker had been restarted mid-run and re-took the pidbox lock; the module was verified separately (13 passed) — same known environmental collision recorded in P09-GATE/P10-02
+- `cd backend && .venv/bin/python -m ruff check apps/core apps/jobs apps/storage` / `ruff format` → clean; `mypy apps/core apps/jobs apps/storage` → no issues in 25 files
+- Drill commands as listed above (docker exec pg_dump/psql against `gradely-pg`)
+
+**Unrun checks / limitations:** the drill ran against the dev database, not a Compose `pgdata` volume or off-host backup pair — the runbook procedure was followed but a full Compose-stack restore rehearsal remains a pre-production checklist item; purge window value is operator policy (90-day example only); no academic-record purge exists by design.
+
+**Blockers:** none for this issue. Live Canvas verification (P09-06) and workload measurements (P10-05) remain open.
+
+**Next task:** P10-05 workload measurement (#61), P10-06 release workflows (#62), P10-GATE (#63).
