@@ -176,37 +176,39 @@ named individuals are designated by the institution at deployment):
 
 | Item | Recorded value | Owner (role) |
 |---|---|---|
-| Backup schedule | Hourly coordinated snapshot — `pg_dump` + `private-files` tar taken together so the database and files stay consistent — plus a daily copy shipped off-host | Deployment operator |
-| Recovery point objective (RPO) | **1 hour** — the maximum tolerated data-loss window; this is why backups run hourly rather than daily (daily snapshots would allow up to 24 h of loss) | Deployment operator |
+| Backup schedule | Daily coordinated snapshot — `pg_dump` + `private-files` tar taken together so the database and files stay consistent — **every snapshot shipped off-host** (the off-host copy is the disaster-recovery point if the host is lost) | Deployment operator |
+| Recovery point objective (RPO) | **24 hours** — matches the daily backup interval; the newest off-host pair is at most one day old | Deployment operator |
 | Recovery time objective (RTO) | **1 hour** — target for a full restore to verified working service | Deployment operator |
 | Backup storage location / encryption at rest | Off-host location and at-rest encryption are designated by the deployment operator; backups contain student PDFs and must be encrypted and access-restricted accordingly | Deployment operator |
 | Restore-test cadence | Quarterly minimum; each drill must pass the §6 verification checklist | Deployment operator |
 | Retention/deletion/audit policy | Per-data-class ownership in §9 | Academic data owner (institution) |
 
-If the operator cannot sustain hourly snapshots at the expected data
-volume, the honest alternative is daily backups with **RPO 24 h** —
-record whichever pair is actually operated; do not claim an RPO the
-schedule cannot meet.
+The RPO equals the backup interval: because every snapshot is shipped
+off-host, losing the host entirely still leaves a recovery point no
+older than 24 h. If a tighter RPO is ever required, shorten the
+snapshot *and* off-host shipping interval together — a local-only
+hourly copy does not improve disaster recovery.
 
-**Backup procedure (run hourly per the recorded schedule; a cron entry
+**Backup procedure (run daily per the recorded schedule; a cron entry
 or systemd timer on the host invokes the same two commands):**
 
 ```sh
 # Consistent-enough snapshot while the stack runs. The sh -c wrapper
 # lets the db container expand its own POSTGRES_* env vars — the host
 # shell does not have them (Compose reads .env, it does not export it).
-# Stamp includes the hour so hourly runs keep distinct archives.
-STAMP=$(date +%F-%H)
+STAMP=$(date +%F)
 docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   | gzip > "gradely-db-${STAMP}.sql.gz"
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
   tar czf "/backup/gradely-files-${STAMP}.tar.gz" -C /data .
-# Ship the pair off-host (operator's chosen transfer/encryption).
+# REQUIRED: ship BOTH archives off-host (operator's chosen
+# transfer/encryption) — only the off-host copy survives host loss.
 ```
 
-Retain hourly pairs for at least 24 h plus the daily off-host copy per
-the recorded RPO; prune older local archives once the off-host copy is
-verified.
+Retain local pairs for at least 7 days as a convenience cache, but the
+off-host copy is the authoritative recovery point; prune off-host
+archives per the retention policy only after newer verified copies
+exist.
 
 For a fully consistent point-in-time backup, quiesce writes first
 (`docker compose stop web worker heavy-worker beat`), snapshot, then
@@ -231,12 +233,12 @@ docker compose exec -T db sh -c \
 # error (same sh -c wrapper so the container expands POSTGRES_*;
 # use the timestamped pair matching your chosen recovery point):
 set -o pipefail   # bash/zsh: so a failed psql/gunzip fails the pipeline
-gunzip -c gradely-db-YYYY-MM-DD-HH.sql.gz | \
+gunzip -c gradely-db-YYYY-MM-DD.sql.gz | \
   docker compose exec -T db sh -c \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
 # Private files (into a fresh or emptied volume):
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
-  sh -c 'rm -rf /data/* && tar xzf /backup/gradely-files-YYYY-MM-DD-HH.tar.gz -C /data'
+  sh -c 'rm -rf /data/* && tar xzf /backup/gradely-files-YYYY-MM-DD.tar.gz -C /data'
 docker compose up -d
 ```
 
@@ -378,7 +380,7 @@ Blockers that must be cleared before a production deployment:
 - [ ] `check --deploy` clean on the production host; W005/W021 decided
 - [ ] `.env` secrets generated uniquely; `.env` never committed
 - [ ] `GRADELY_LMS_TOKEN_KEY` + `GRADELY_LMS_ALLOWED_HOSTS` set if Canvas used
-- [x] Backup schedule, RPO/RTO, and restore-test cadence **recorded** (§6 — hourly snapshots for RPO 1 h; off-host storage location still to be designated by the operator)
+- [x] Backup schedule, RPO/RTO, and restore-test cadence **recorded** (§6 — daily snapshots shipped off-host for RPO 24 h; off-host storage location still to be designated by the operator)
 - [x] Retention/deletion/audit owners **assigned by role** (§9 — academic data owner, course instructor, deployment operator; named individuals designated at deployment)
 - [ ] One successful restore drill recorded (§6 verification)
 - [ ] Worker/broker restart drill recorded (§7)
