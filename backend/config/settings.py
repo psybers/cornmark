@@ -366,3 +366,9 @@ DEMO_MODE = _env_flag("GRADELY_DEMO_MODE")
 SECURE_SSL_REDIRECT = _env_flag("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG)
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# HSTS is safe to default on outside debug because TLS termination and the
+# SSL redirect are already enforced; operators may tune or disable it
+# (e.g. 0) via DJANGO_SECURE_HSTS_SECONDS for non-standard proxy setups.
+SECURE_HSTS_SECONDS = _env_int(
+    "DJANGO_SECURE_HSTS_SECONDS", default=0 if DEBUG else 60 * 60 * 24 * 365
+)

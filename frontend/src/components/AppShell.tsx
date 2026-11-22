@@ -12,13 +12,19 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 export function AppShell() {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
+  const previousKey = useRef(location.key);
   const online = useOnlineStatus();
 
   // SPA navigations otherwise leave focus on the old control and keep
   // the previous scroll offset. Moving focus to the main landmark on
   // each route change lands keyboard/screen-reader users at the start
   // of the new page and restores the top-of-content scroll position.
+  // The initial location is exempt (and StrictMode re-runs the effect
+  // with the same key): autofocusing <main> on load would move focus
+  // past the skip link, making it unreachable by keyboard.
   useEffect(() => {
+    if (previousKey.current === location.key) return;
+    previousKey.current = location.key;
     mainRef.current?.focus();
   }, [location.key]);
 

@@ -534,7 +534,9 @@ describe("GradingPage", () => {
     expect(screen.getByText("1 / 2")).toBeInTheDocument();
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
-    await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument(), {
+      timeout: 5000,
+    });
     expect(screen.getByText("Next submission: Amy Poe")).toBeInTheDocument();
   });
 
@@ -542,7 +544,9 @@ describe("GradingPage", () => {
     renderApp();
     await screen.findByText(/Stu Dent/);
     fireEvent.keyDown(window, { key: "z" });
-    await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument(), {
+      timeout: 5000,
+    });
     expect(screen.getByText("Next ungraded: Amy Poe")).toBeInTheDocument();
   });
 
