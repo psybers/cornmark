@@ -75,7 +75,14 @@ def test_reencrypt_preserves_concurrent_credential_update(
 
     connection.refresh_from_db()
     assert connection.credentials_encrypted == concurrent_ct
+    # key_version counts rotation-command rewrites only; the preserved
+    # row was not rewritten, so it stays at its initial value even
+    # though the concurrent write used the new first key.
     assert connection.key_version == 1
+    # The concurrent token survives intact and decrypts under the new
+    # key alone; the stale "old-token" was not restored.
+    with override_settings(LMS_TOKEN_KEY=new_key):
+        assert crypto.decrypt_token(connection.credentials_encrypted) == "newer-token"
 
 
 @pytest.mark.django_db

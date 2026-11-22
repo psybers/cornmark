@@ -2,9 +2,10 @@
 
 Tokens are encrypted with Fernet (AES-128-CBC + HMAC) before they touch
 the database and are never serialized by the API. The key comes from
-``settings.LMS_TOKEN_KEY`` (``GRADELY_LMS_TOKEN_KEY``); ``key_version``
-on the connection records which key generation produced a ciphertext so
-rotation can re-encrypt lazily.
+``settings.LMS_TOKEN_KEY`` (``GRADELY_LMS_TOKEN_KEY``). ``key_version``
+on the connection is incremented by the ``reencrypt_lms_tokens``
+rotation command as an operational rewrite counter; decryption always
+tries every configured key, so the field is not a decryption input.
 
 ``GRADELY_LMS_TOKEN_KEY`` accepts a comma-separated list of Fernet keys:
 the first key encrypts new ciphertexts and every listed key can decrypt,
@@ -35,7 +36,7 @@ def _fernet() -> MultiFernet:
         raise LMSCredentialError("GRADELY_LMS_TOKEN_KEY is not a valid Fernet key.") from exc
 
 
-def encrypt_token(plaintext: str, *, key_version: int = 1) -> str:
+def encrypt_token(plaintext: str) -> str:
     """Encrypt a provider token for storage. Returns the ciphertext."""
     return _fernet().encrypt(plaintext.encode()).decode()
 
