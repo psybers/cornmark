@@ -11,7 +11,10 @@ import { expect, test, type Page } from "@playwright/test";
  * specs take as given: connection metadata sync, per-course assignment
  * metadata sync, roster sync, and submission import — then verifies the
  * imported roster, submissions, and cached private PDFs through the API
- * and the roster/matrix UI.
+ * and the roster/matrix UI. A second test continues an imported
+ * assignment through outline/rubric publication, TA grading, instructor
+ * review approval, and controlled export — the complete offline
+ * Canvas-import golden path from TESTING.md.
  *
  * Run:
  *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
@@ -25,6 +28,7 @@ const INSTRUCTOR = {
   email: "instructor@demo.gradely.test",
   password: "gradely-demo",
 };
+const TA = { email: "ta@demo.gradely.test", password: "gradely-demo" };
 
 type Job = {
   id: number;
@@ -54,6 +58,17 @@ async function apiPost(
   data: Record<string, unknown>,
 ) {
   return page.request.post(url, {
+    data,
+    headers: { "X-CSRFToken": await csrf(page) },
+  });
+}
+
+async function apiPatch(
+  page: Page,
+  url: string,
+  data: Record<string, unknown>,
+) {
+  return page.request.patch(url, {
     data,
     headers: { "X-CSRFToken": await csrf(page) },
   });
@@ -235,5 +250,223 @@ test.describe("LMS import golden path", () => {
       `/courses/${courseId}/assignments/${assignmentId}/grading-matrix`,
     );
     await expect(page.getByText("Blake Student").first()).toBeVisible();
+  });
+
+  test("imported submissions flow through outline, TA grading, review, and export", async ({
+    page,
+    browser,
+  }) => {
+    // Login throttle retries, four worker jobs, API grading, the export
+    // job poll, and the review UI all share this budget.
+    test.setTimeout(300_000);
+    await login(page, INSTRUCTOR);
+
+    // Biology 202 / "Midterm - Written" is the second LMS-imported
+    // assignment with one gradable fixture submission. Its provider
+    // roster lists staff only — enrollments come from referenced
+    // submissions — so roster sync is deliberately not re-run here (it
+    // would reconcile that enrollment inactive); the import job is the
+    // step this path needs, and roster sync is already evidenced on
+    // Biology 101 above.
+    const coursesRes = await page.request.get("/api/v1/courses/");
+    expect(coursesRes.status()).toBe(200);
+    const courses = (await coursesRes.json()).results as {
+      id: number;
+      name: string;
+    }[];
+    const course = courses.find((c) => c.name.includes("Biology 202"));
+    expect(course, "seeded Biology 202 course").toBeTruthy();
+    const courseId = course!.id;
+
+    const assignmentsRes = await page.request.get(
+      `/api/v1/courses/${courseId}/assignments/`,
+    );
+    const assignments = (await assignmentsRes.json()).results as {
+      id: number;
+      name: string;
+    }[];
+    const assignment = assignments.find((a) => a.name === "Midterm - Written");
+    expect(assignment, "seeded Midterm - Written assignment").toBeTruthy();
+    const assignmentId = assignment!.id;
+    const b = (p: string) =>
+      `/api/v1/courses/${courseId}/assignments/${assignmentId}${p}`;
+
+    const importJob = await runCourseJob(
+      page,
+      courseId,
+      "lms.submission_import",
+    );
+    expect(importJob.status).toBe("succeeded");
+
+    // --- Outline + rubric + publish (API setup; rubric editing itself is
+    // covered by rubric-workflow). Two 60-point leaves reach the LMS
+    // maximum of 120.00; one 45.00 additive item per leaf yields the
+    // deterministic approved total 90.00. ---
+    const outlineRes = await page.request.get(`${b("/outline/")}`);
+    expect(outlineRes.status()).toBe(200);
+    const outline = (await outlineRes.json()) as {
+      questions: {
+        id: number;
+        parent_id: number | null;
+        descendant_count: number;
+      }[];
+      published_at: string | null;
+    };
+    if (!outline.published_at) {
+      for (const q of outline.questions.filter((x) => x.parent_id === null)) {
+        await page.request.delete(
+          `${b(`/outline/questions/${q.id}/`)}?confirm_subtree=true`,
+          { headers: { "X-CSRFToken": await csrf(page) } },
+        );
+      }
+      for (const title of ["Gate Leaf A", "Gate Leaf B"]) {
+        const res = await apiPost(page, `${b("/outline/questions/")}`, {
+          title,
+          points: "60.00",
+        });
+        expect(res.status(), `create ${title}`).toBe(201);
+      }
+      const preLeaves = (await (
+        await page.request.get(`${b("/outline/")}`)
+      ).json()) as { questions: { id: number; descendant_count: number }[] };
+      for (const q of preLeaves.questions.filter(
+        (x) => x.descendant_count === 0,
+      )) {
+        const res = await apiPost(
+          page,
+          `${b(`/outline/questions/${q.id}/rubric/entries/`)}`,
+          { kind: "item", title: "Core answer", points: "45.00" },
+        );
+        expect(res.status(), `rubric item for leaf ${q.id}`).toBe(201);
+      }
+      const pub = await apiPost(page, `${b("/outline/publish/")}`, {});
+      expect(pub.status(), "publish grading setup").toBe(200);
+    }
+
+    const fresh = (await (
+      await page.request.get(`${b("/outline/")}`)
+    ).json()) as {
+      questions: { id: number; descendant_count: number }[];
+    };
+    const leafIds = fresh.questions
+      .filter((q) => q.descendant_count === 0)
+      .map((q) => q.id);
+    expect(leafIds.length).toBeGreaterThan(0);
+
+    const itemIds: number[] = [];
+    for (const qid of leafIds) {
+      const rubricRes = await page.request.get(
+        `${b(`/outline/questions/${qid}/rubric/`)}`,
+      );
+      const rubric = (await rubricRes.json()) as {
+        entries: { id: number; kind: string; points: string | null }[];
+      };
+      const item = rubric.entries.find(
+        (e) => e.kind === "item" && e.points === "45.00",
+      );
+      expect(item, `45.00 rubric item for leaf ${qid}`).toBeTruthy();
+      itemIds.push(item!.id);
+    }
+
+    // --- TA grading: a second session grades every gradable version on
+    // every leaf through the real results API. ---
+    const queueRes = await page.request.get(`${b("/grading/queue/")}`);
+    expect(queueRes.status()).toBe(200);
+    const versions = (
+      (await queueRes.json()) as {
+        versions: { version_id: number; student_name: string }[];
+      }
+    ).versions;
+    expect(versions.length, "gradable imported submissions").toBeGreaterThan(0);
+
+    const taContext = await browser.newContext({
+      baseURL: test.info().project.use.baseURL,
+    });
+    const taPage = await taContext.newPage();
+    try {
+      await login(taPage, TA);
+      for (const v of versions) {
+        for (const [i, qid] of leafIds.entries()) {
+          const itemId = itemIds[i];
+          const lookup = await taPage.request.get(
+            `${b(`/grading/versions/${v.version_id}/results/`)}?question_id=${qid}`,
+          );
+          if (lookup.status() === 200) {
+            const doc = (await lookup.json()) as {
+              id: number;
+              revision: number;
+              selected_item_ids?: number[];
+            };
+            const already =
+              Array.isArray(doc.selected_item_ids) &&
+              doc.selected_item_ids.includes(itemId);
+            const res = await apiPatch(
+              taPage,
+              `${b(`/grading/results/${doc.id}/`)}`,
+              {
+                expected_revision: doc.revision,
+                ...(already ? {} : { selected_item_ids: [itemId] }),
+                status: "graded",
+              },
+            );
+            expect(res.status(), `TA grade ${v.student_name}/${qid}`).toBe(200);
+          } else {
+            expect(lookup.status()).toBe(404);
+            const res = await apiPost(taPage, `${b("/grading/results/")}`, {
+              expected_revision: 0,
+              submission_version_id: v.version_id,
+              question_id: qid,
+              selected_item_ids: [itemId],
+              status: "graded",
+            });
+            expect(res.status(), `TA create grade ${v.student_name}/${qid}`).toBe(
+              201,
+            );
+          }
+        }
+      }
+    } finally {
+      await taContext.close();
+    }
+
+    // --- Instructor review + controlled export through the UI. ---
+    await page.goto(
+      `/courses/${courseId}/assignments/${assignmentId}/review`,
+    );
+    await expect(
+      page.getByRole("heading", { name: "Review totals" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "90.00" }).first(),
+    ).toBeVisible();
+
+    const approveButton = page.getByRole("button", {
+      name: "Approve current review",
+    });
+    if (await approveButton.isVisible()) {
+      await approveButton.click();
+    }
+    await expect(page.getByText(/Approved at revision \d+/)).toBeVisible();
+
+    const exportSection = page
+      .locator("div")
+      .filter({ has: page.getByRole("heading", { name: "Grade export" }) })
+      .last();
+    const priorBatchCount = await exportSection.locator("li").count();
+    await page
+      .getByRole("button", { name: "Export approved totals" })
+      .click();
+    await expect(exportSection.locator("li")).toHaveCount(priorBatchCount + 1);
+    const newestBatch = exportSection.locator("li").first();
+    await expect(newestBatch.getByText("Succeeded")).toBeVisible({
+      timeout: 90_000,
+    });
+    await expect(newestBatch.getByText("1 accepted")).toBeVisible();
+    await newestBatch
+      .getByRole("button", { name: "Show outcomes" })
+      .click();
+    const outcomes = newestBatch.getByRole("table");
+    await expect(outcomes.getByRole("cell", { name: "Accepted" })).toBeVisible();
+    await expect(outcomes.getByRole("cell", { name: "90.00" })).toBeVisible();
   });
 });
