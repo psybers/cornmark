@@ -962,7 +962,9 @@ Manual review of the two primary workflows (LMS-import grading path and uploaded
 
 **Failure-state exercise:** loading/empty/error/permission states are covered by per-page `ErrorState`/`EmptyState`/`LoadingState` usage and their Vitest suites; expired-session paths are covered by `GradingControls` 401 messaging, `AccountMenu` 401 → Log in, and `LoginPage` error display; the offline banner plus preserved-input save failures cover PLAN.md §4's offline/partial-failure requirements; partial-failure export/retry states have dedicated UI + tests from P09-04/05.
 
-**Unrun checks:** screen-reader pass — no AT tooling in this environment; manual keyboard-only walkthrough of every control not exhaustively repeated (unit tests + existing live specs cover the documented keyboard paths); narrow-screen manual review — layouts use responsive `flex-wrap`/`max-w` containers but no dedicated mobile viewport pass was run; WCAG 2.2 AA conformance is targeted, not formally audited.
+**Narrow-viewport check (TESTING.md):** new live spec `frontend/e2e/narrow-viewport.spec.ts` logs in as the demo instructor at 375×800 and walks all eight primary routes plus `/login`, asserting each page's `<main>` and h1 render and `document.documentElement.scrollWidth <= innerWidth` (no document-level horizontal overflow; wide tables scroll inside their own containers). `GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/narrow-viewport.spec.ts` → **1 passed**. This verifies layout/usability at the narrow viewport; it is not a substitute for the screen-reader pass below.
+
+**Unrun checks:** screen-reader pass — no AT tooling in this environment; manual keyboard-only walkthrough of every control not exhaustively repeated (unit tests + existing live specs cover the documented keyboard paths); WCAG 2.2 AA conformance is targeted, not formally audited.
 
 **Blockers:** none.
 
