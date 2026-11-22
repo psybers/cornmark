@@ -901,9 +901,44 @@ Phase 8 implementation tasks all merged: P08-01 matrix/advisory navigation (#46,
 - Unrun checks: live Canvas read/passback (no authorized test course/token — documented blocker); live browser pass + screen-reader — no AT tooling.
 - Next task: Phase 9 gate review / Phase 10 per PLAN.md §6.
 
+### P09-GATE — Phase 9 acceptance gate (#56)
+
+Phase 9 implementation tasks all merged: P09-01 review totals/statistics/CSV (#50, PR #113), P09-02 approval + export preview bound to eligibility (#51, PR #114), P09-03 ADRs for reconciliation/race policy (#52, PR #115), P09-04 export execution + per-student outcomes (#53, PR #116), P09-05 retry/reconciliation (#54, PR #117), P09-06 integrity evidence (#55, PR #118). This gate adds `frontend/e2e/review-export.spec.ts` — the first live browser evidence for the review→approve→export workflow — and maps every PLAN.md §6 Phase 9 criterion to recorded evidence.
+
+**Gate criteria → evidence:**
+
+- *Fixture aggregates match independently calculated expectations; incomplete work is not treated as zero* — `apps/grading/tests/test_review.py`: mean/median/population-stddev/min/max/histogram/per-question stats verified against independent hand calculations over a mixed fixture (2 complete, 1 incomplete, 1 missing, 1 excluded); incomplete eligible work gets `state:"incomplete"`/`total:null`; CSV↔JSON totals agree; formula escaping covered. Live: the e2e review page rendered the fully graded total (90.00) while missing/incomplete counts stayed labeled, never zeroed.
+- *A grade change or identity correction invalidates review/preview* — `test_review_approval.py`: grade change bumps `grading_revision` → approval stale (record retained) → re-approval binds the new revision; destination (provider/base_url/external id) changes also stale approval independently of revision. Identity corrections bump `grading_revision` via the same assignment lock (`apps/exams/services.py` + `test_identity_correction.py`).
+- *An unresolved or unverified exam packet blocks assignment-wide review approval/export* — `test_review_approval.py`: CANDIDATE packet → approve 409 with blocker payload → exclusion clears → 201; queued/failed/partial `ScanBatch` blockers covered. `test_export.py::test_blockers_prevent_export` proves export creation 409s on the same blockers.
+- *A new batch blocks remaining queued export writes* — `test_export.py::test_new_scan_batch_blocks_remaining_export_writes` (real `create_scan_batch` mid-export via the Celery path), `test_mid_export_invalidation_blocks_remaining_writes`, `test_new_blocker_mid_export_stops_writes`: per ADR 0036 the worker re-verifies before every write; invalidation marks remaining items `not_sent`, accepted writes preserved.
+- *Identity correction preserves packet scores and rejects unresolved student collisions* — `apps/exams/tests/test_identity_correction.py` (scores follow the corrected packet, append-only supersede history, collision rejection) plus export-side target proofs in `test_export.py`.
+- *Fake-adapter proofs: correct Canvas user/assignment targets for LMS imports and uploaded exams, unconfirmed-identity rejection, no TA export, partial-success reporting, safe retries* — `test_export_targets_canvas_ids_for_imported_and_uploaded_submissions` (provider user IDs + external assignment ID asserted for both ingestion modes), `test_ta_cannot_export_outsider_gets_404`, `test_export_requires_current_approval`, `test_uncertain_and_failed_outcomes_are_recorded`, `test_retry_resends_only_failed_items`, `test_reconcile_*` (match→accepted, mismatch/absent→failed, read failure stays uncertain, changed destination refuses read-back), `test_export_cancelled_before_run_marks_items_not_sent`.
+- *Demo export records payloads and cannot contact a live LMS* — `test_update_grade_records_payload_never_writes` (exact recorded payload), `test_fake_adapter_read_back_sees_recorded_writes`, `test_fake_adapter_never_touches_the_network` (socket connect/create_connection raise while every adapter method runs). Live: the e2e export executed through a real Celery worker against the fake adapter — DB confirms `ExportItem` `accepted` at `intended_total` 90.00.
+- *Live passback remains a release verification item until tested against an instructor-authorized test assignment* — unchanged: `docs/live-lms-verification.md` documents the procedure; **live Canvas verification NOT EXECUTED — recorded as a live-deployment blocker**, not a Phase 9 gate failure (PLAN.md defers it to release verification).
+
+**Live browser evidence (new):** `frontend/e2e/review-export.spec.ts` — Biology 202 "Midterm - Written" (LMS-import path, no packet blockers): API-built published outline (2 leaves × 60.00, one 45.00 additive rubric item each), every grading-queue version graded via the results API (selected item → deterministic 90.00 total), then UI: review page stats/eligibility labels → "Approve current review" → "Export approved totals" → batch polled to "Succeeded" with "1 accepted" → expanded outcomes table shows the student row `Accepted` at `90.00`. Post-run DB check: two `ExportBatch`es both `succeeded` via the real worker, `ExportItem` `accepted` 90.00.
+
+**Environment note:** the dev database predated the P09-04/05 migrations (`grading_exportitem` missing) — `manage.py migrate` was run before `reset_demo`; the stale `runserver --noreload` on :8000 predated current `main` and was restarted (same caveat as the P08 gate). A first full-suite run recorded 13 broker-integration *setup errors* because the manually started dev Celery worker held the broker's exclusive `celery@…pidbox` lock; with the dev worker stopped the suite is green (below).
+
+**Verification:**
+
+- `cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/review-export.spec.ts` → **1 passed** (runserver :8000 + Vite :5173 + `celery -A config worker -Q sync,celery --pool=solo` against `gradely-pg`/`gradely-broker-test`).
+- `cd backend && set -a; . ../.env; set +a && DJANGO_DEBUG=1 .venv/bin/python -m pytest -q` → **606 passed, 1 skipped, 1 failed** — the failure is `test_exam_ocr_job_recovers_after_heavy_worker_kill`, a timing-sensitive broker test where SIGKILL landed after OCR finished (all item attempts stayed 1); **isolated rerun → 1 passed in 14.45s**, and the module-only run → 13 passed, 1 skipped. Net: every test passes; the flake is recorded, not hidden. (An earlier full run also showed 13 broker-*setup* errors caused by the dev Celery worker holding the broker's exclusive pidbox lock — environmental, resolved by stopping the dev worker.)
+- `cd backend && .venv/bin/python -m ruff check .` / `ruff format --check .` → clean (138 files); `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev .venv/bin/python -m mypy .` → no issues (138 files); `manage.py check` → no issues; `makemigrations --check --dry-run` → no changes.
+- `cd frontend && pnpm exec tsc --noEmit` / `pnpm exec eslint e2e/review-export.spec.ts` / `pnpm vitest run` (**121 passed**) / `pnpm build` → clean; `scripts/check-api-drift.sh` → "API contract artifacts are up to date" (no API changes in this gate).
+
+**Demo steps:** `set -a; . .env; set +a` → `cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 .venv/bin/python manage.py reset_demo` → `runserver 8000` + `celery -A config worker -Q sync,celery --pool=solo` + `cd frontend && pnpm dev` → log in as `instructor@demo.gradely.test` / `gradely-demo` → Biology 202 → Midterm - Written → Review: approve, export, expand outcomes.
+
+**Unrun checks:** live Canvas read/passback — no authorized test course/token (**release blocker**, procedure in `docs/live-lms-verification.md`); broker-restart recovery case — needs `GRADELY_BROKER_CONTAINER` (covered in CI broker job); screen-reader pass — no AT tooling; the uploaded-exam export path is covered by backend target tests, the live spec exercises the LMS-import path only.
+
+**Blockers:** none for the Phase 9 gate. Live Canvas passback remains a **release/deployment blocker** per PLAN.md.
+
+**Next task:** Phase 10 — release verification and operations per PLAN.md §6.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).
 - Phase 7 gate: **passed via #45** — all PLAN.md §6 criteria evidenced by live browser tests + unit/integration suites (mapping above).
 - Phase 8 gate: **passed via #49** — all PLAN.md §6 criteria evidenced by the 5-test live two-session spec + full suites (mapping above).
-- Phase 9: review acknowledgment bound to `Assignment.grading_revision`; export eligibility rechecks.
+- Phase 9 gate: **passed via #56** — all PLAN.md §6 criteria evidenced by backend suites + the live review/export spec; live Canvas passback deferred to release verification per PLAN.md (blocker recorded).
+- Phase 10: release verification and operations per PLAN.md §6.
