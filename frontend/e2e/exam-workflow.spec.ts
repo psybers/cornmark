@@ -268,6 +268,17 @@ test.describe("uploaded-exam verify-matches workflow", () => {
 
     // Mark name and ID regions by dragging on the rendered page.
     const pageImg = page.getByRole("img", { name: "Template page 1" });
+    // The render endpoint can be slow on CI; dragging before the image
+    // finishes loading lands coordinates on the wrong box.
+    await pageImg.evaluate((img: HTMLImageElement) =>
+      img.complete && img.naturalWidth > 0
+        ? true
+        : new Promise((resolve) => {
+            img.addEventListener("load", () => resolve(true), {
+              once: true,
+            });
+          }),
+    );
     const box = (await pageImg.boundingBox())!;
     const drag = async (fx0: number, fy0: number, fx1: number, fy1: number) => {
       await page.mouse.move(box.x + fx0 * box.width, box.y + fy0 * box.height);
