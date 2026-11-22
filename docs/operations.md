@@ -253,10 +253,43 @@ their `JobItem`s before resuming grading work.
 
 - `DJANGO_SECRET_KEY`: rotating invalidates all sessions — schedule
   during low use; users re-login.
-- `POSTGRES_PASSWORD` / `RABBITMQ_DEFAULT_PASS`: update `.env`,
-  `docker compose up -d` to recreate services; broker password changes
-  require the RabbitMQ user to be updated (management UI or
-  `rabbitmqctl change_password`) — coordinate both.
+- `POSTGRES_PASSWORD`: changing the Compose variable alone does **not**
+  rotate the password — `POSTGRES_PASSWORD` only seeds the role at
+  first volume init, and the persisted `pgdata` volume keeps the old
+  password. Coordinate both sides (expect a brief connection outage;
+  run during low use):
+
+  ```sh
+  # 1. Put the new password in .env (and DATABASE_URL if you set one
+  #    explicitly for host-run tools).
+  # 2. Recreate services so app containers pick up the new env. DB
+  #    connections fail from this point until step 3.
+  docker compose up -d
+  # 3. Change the live role password inside the db container. Local
+  #    (unix-socket) connections inside the container are trusted, so
+  #    no password is needed here; \password prompts twice.
+  docker compose exec -it db sh -c \
+    'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+  #    then at the psql prompt:  \password
+  #    (prompts for the connected user, i.e. $POSTGRES_USER, twice;
+  #    or non-interactively: ALTER ROLE "user" WITH PASSWORD 'new';)
+  # 4. Verify: app health endpoint, worker logs reconnection, and
+  #    `docker compose exec web python manage.py check`.
+  ```
+
+  Alternatively run steps 2–3 in the opposite order (ALTER ROLE first,
+  then `up -d`) — the outage window is identical; pick whichever is
+  operationally simpler. Never leave the role and `.env` out of sync.
+- `RABBITMQ_DEFAULT_PASS`: same persisted-volume caveat — the default
+  user/password are only seeded at first `rabbitmq-data` init. Prefer
+  the management UI (`http://127.0.0.1:15672` → Admin → Users) or
+  `docker compose exec rabbitmq rabbitmqctl -p \
+  "$RABBITMQ_DEFAULT_VHOST" change_password \
+  "$RABBITMQ_DEFAULT_USER" '<new-password>'` (the password appears in
+  shell history — clear it afterwards). Then update `.env` and
+  `docker compose up -d` so workers reconnect with the new credential.
+  Change the live user and the app env together or workers lose the
+  broker.
 - `GRADELY_LMS_TOKEN_KEY` (LMS token encryption): prepend the new key
   (`<new>,<old>`), deploy, run
   `docker compose exec web python manage.py reencrypt_lms_tokens`,
