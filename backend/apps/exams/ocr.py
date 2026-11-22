@@ -27,6 +27,8 @@ from typing import Any
 
 from django.conf import settings
 
+from apps.core.proc import child_rss_bytes
+
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 _RSS_POLL_SECONDS = 0.2
 
@@ -41,14 +43,6 @@ OCR_CONFIDENCE_FLOOR = 0.5
 
 class OcrError(ValueError):
     """OCR could not be completed within its resource bounds."""
-
-
-def _child_rss_bytes(pid: int) -> int | None:
-    try:
-        out = subprocess.check_output(["ps", "-o", "rss=", "-p", str(pid)], text=True, timeout=5)
-        return int(out.strip()) * 1024
-    except (subprocess.SubprocessError, ValueError):
-        return None
 
 
 def _run_in_sandbox(payload: dict[str, Any]) -> dict[str, Any]:
@@ -82,7 +76,7 @@ def _run_in_sandbox(payload: dict[str, Any]) -> dict[str, Any]:
                 proc.kill()
                 proc.wait()
                 raise OcrError(f"OCR exceeded the {timeout}-second limit.")
-            rss = _child_rss_bytes(proc.pid)
+            rss = child_rss_bytes(proc.pid)
             if rss is not None and rss > max_memory:
                 proc.kill()
                 proc.wait()
