@@ -212,19 +212,38 @@ For a fully consistent point-in-time backup, quiesce writes first
 (`docker compose stop web worker heavy-worker beat`), snapshot, then
 restart — schedule during low use.
 
-**Restore procedure:**
+**Restore procedure:** always restore into a **fresh, empty database** —
+replaying a plain SQL dump over an existing database produces
+"already exists" errors and, without error-stop, a silently partial
+restore. With the app services stopped (above), drop and recreate the
+database, then load the dump with `ON_ERROR_STOP` so the first SQL
+error aborts the restore instead of continuing:
 
 ```sh
 docker compose stop web worker heavy-worker beat
-# Database (same sh -c wrapper so the container expands POSTGRES_*;
+# Recreate an empty database (connect to the postgres maintenance DB;
+# FORCE terminates any lingering connections — services are stopped).
+docker compose exec -T db sh -c \
+  'psql -U "$POSTGRES_USER" -d postgres -v ON_ERROR_STOP=1 \
+   -c "DROP DATABASE IF EXISTS \"$POSTGRES_DB\" WITH (FORCE);" \
+   -c "CREATE DATABASE \"$POSTGRES_DB\";"'
+# Database — ON_ERROR_STOP makes psql exit non-zero on the first SQL
+# error (same sh -c wrapper so the container expands POSTGRES_*;
 # use the timestamped pair matching your chosen recovery point):
+set -o pipefail   # bash/zsh: so a failed psql/gunzip fails the pipeline
 gunzip -c gradely-db-YYYY-MM-DD-HH.sql.gz | \
-  docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+  docker compose exec -T db sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
 # Private files (into a fresh or emptied volume):
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
   sh -c 'rm -rf /data/* && tar xzf /backup/gradely-files-YYYY-MM-DD-HH.tar.gz -C /data'
 docker compose up -d
 ```
+
+If the `psql` load fails partway, the database is left partially
+restored — drop and recreate it again and rerun from the same dump pair
+rather than trying to continue. The private-files step is already
+idempotent (the volume is emptied first).
 
 **Verification (required after every restore drill):** `manage.py check`,
 log in as an instructor, open a course with submissions, load a private
