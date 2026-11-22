@@ -892,9 +892,12 @@ Phase 8 implementation tasks all merged: P08-01 matrix/advisory navigation (#46,
 - Deterministic fake-adapter payload checks already asserted exact recorded payloads (`test_update_grade_records_payload_never_writes`, export target tests); added `test_fake_adapter_never_touches_the_network` — socket connect/create_connection are monkeypatched to raise while every adapter method (incl. `update_grade` + read-back overlay) runs, proving demo mode cannot contact a live LMS.
 - [docs/live-lms-verification.md](../live-lms-verification.md) documents the authorized test-course read/passback procedure (connect → roster sync → bind → grade/approve → export → Canvas read-back → uncertain reconciliation → cleanup) and the evidence to record.
 - **Live verification status: NOT EXECUTED — recorded as a live-deployment blocker** per the Phase 9 gate ("live passback remains a release verification item until tested against an instructor-authorized test assignment"). Fake-adapter evidence does not establish live Canvas compatibility.
-- Verification:
-  - `cd backend && .venv/bin/python -m pytest` → **607 passed, 1 skipped** (2 new: jobs cancel-before-run, export cancel history; 1 new fake-adapter no-network test).
-  - ruff check/format, `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev mypy`, `manage.py check`, `makemigrations --check --dry-run` → clean.
+- Verification (all from repo root; `cd backend` first):
+  - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev .venv/bin/python -m pytest -q` → **607 passed, 1 skipped** (~3m13s; 3 new tests: jobs cancel-before-run, export cancel history, fake-adapter no-network).
+  - `cd backend && .venv/bin/python -m ruff check apps/` → "All checks passed!"; `.venv/bin/python -m ruff format --check apps/` → "120 files already formatted".
+  - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev .venv/bin/python -m mypy apps/jobs apps/lms apps/grading` → "Success: no issues found in 61 source files" (env vars required: django-stubs plugin imports settings).
+  - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev .venv/bin/python manage.py check` → "System check identified no issues".
+  - `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev .venv/bin/python manage.py makemigrations --check --dry-run` → "No changes detected".
 - Unrun checks: live Canvas read/passback (no authorized test course/token — documented blocker); live browser pass + screen-reader — no AT tooling.
 - Next task: Phase 9 gate review / Phase 10 per PLAN.md §6.
 
