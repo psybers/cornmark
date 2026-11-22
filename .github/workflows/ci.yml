@@ -6,9 +6,42 @@ on:
   pull_request:
 
 jobs:
-  backend:
-    name: Backend (ruff, mypy, pytest/PostgreSQL)
+  backend-static:
+    name: Backend (ruff, mypy, Django check)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: ci-only-secret-key
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy .
+      - run: uv run python manage.py check
+
+  backend:
+    name: Backend pytest (${{ matrix.group }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: lms
+            paths: apps/lms/tests
+          - group: grading
+            paths: apps/grading/tests apps/assignments/tests
+          - group: exams
+            paths: apps/exams/tests apps/core/tests
+          - group: jobs
+            paths: apps/jobs/tests apps/accounts/tests apps/courses/tests tests
     defaults:
       run:
         working-directory: backend
@@ -47,11 +80,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --frozen
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy .
-      - run: uv run pytest -q -n auto --dist loadfile
-      - run: uv run python manage.py check
+      - run: uv run pytest -q -n auto --dist loadfile ${{ matrix.paths }}
 
   frontend:
     name: Frontend (tsc, ESLint, Vitest, build)
