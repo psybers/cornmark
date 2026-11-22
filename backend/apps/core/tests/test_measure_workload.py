@@ -87,3 +87,43 @@ def test_measure_workload_smoke(tmp_path: Path, restored_fixtures: None) -> None
     assert not User.objects.filter(email="__measure__@example.invalid").exists()
     assert not LmsConnection.objects.filter(base_url__contains="measure.fake").exists()
     assert not Student.objects.filter(provider_user_id__startswith="__measure__").exists()
+
+
+@pytest.mark.django_db
+def test_measure_workload_teardown_is_connection_scoped(
+    tmp_path: Path, restored_fixtures: None
+) -> None:
+    """Provider IDs are unique only per connection: rows on another
+    connection that happen to share the measure IDs must survive."""
+    other_instructor = User.objects.create_user(email="other-instructor@example.com", password="pw")
+    other_connection = LmsConnection.objects.create(
+        owner=other_instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://other.fake.invalid",
+    )
+    other_course = Course.objects.create(
+        name="Other course",
+        lms_connection=other_connection,
+        external_course_id="measure-course-1",
+    )
+    other_student = Student.objects.create(
+        connection=other_connection,
+        provider_user_id="__measure__-student-999",
+        name="Decoy Student",
+    )
+
+    report_path = tmp_path / "report.json"
+    call_command(
+        "measure_workload",
+        students=2,
+        questions=1,
+        exam_packets=1,
+        json_file=str(report_path),
+        stdout=StringIO(),
+    )
+
+    # refresh_from_db raises DoesNotExist if teardown removed them.
+    other_course.refresh_from_db()
+    other_student.refresh_from_db()
+    assert other_course.name == "Other course"
+    assert other_student.name == "Decoy Student"

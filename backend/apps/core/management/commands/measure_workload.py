@@ -655,20 +655,38 @@ class Command(BaseCommand):
         ).count()
 
     def _purge_measure_rows(self) -> None:
-        """Delete any leftover measurement rows (idempotent teardown)."""
+        """Delete any leftover measurement rows (idempotent teardown).
+
+        Course and student provider IDs are only unique within a
+        connection, so every lookup is scoped to the measurement
+        connection itself — never matched globally.
+        """
         from apps.exams.models import ExamTemplate
 
-        course = Course.objects.filter(external_course_id=MEASURE_COURSE_ID).first()
-        if course is not None:
-            # ExamTemplate.current_revision PROTECTs TemplateRevision while
-            # revisions cascade from the template — a delete cycle the
-            # collector cannot order. Clearing the pointer first lets the
-            # course cascade proceed.
-            ExamTemplate.objects.filter(assignment__course=course).update(current_revision=None)
-            course.delete()
-        Student.objects.filter(provider_user_id__startswith=MEASURE_TAG).delete()
-        LmsConnection.objects.filter(base_url=MEASURE_CONNECTION_URL).delete()
-        get_user_model().objects.filter(email=f"{MEASURE_TAG}@example.invalid").delete()
+        instructor = get_user_model().objects.filter(email=f"{MEASURE_TAG}@example.invalid").first()
+        if instructor is None:
+            return
+        connection = LmsConnection.objects.filter(
+            owner=instructor,
+            provider=LmsConnection.Provider.FAKE,
+            base_url=MEASURE_CONNECTION_URL,
+        ).first()
+        if connection is not None:
+            course = Course.objects.filter(
+                lms_connection=connection, external_course_id=MEASURE_COURSE_ID
+            ).first()
+            if course is not None:
+                # ExamTemplate.current_revision PROTECTs TemplateRevision
+                # while revisions cascade from the template — a delete
+                # cycle the collector cannot order. Clearing the pointer
+                # first lets the course cascade proceed.
+                ExamTemplate.objects.filter(assignment__course=course).update(current_revision=None)
+                course.delete()
+            Student.objects.filter(
+                connection=connection, provider_user_id__startswith=MEASURE_TAG
+            ).delete()
+            connection.delete()
+        instructor.delete()
 
     def _teardown(self) -> None:
         """Remove everything the measurement created."""
