@@ -941,7 +941,8 @@ Phase 9 implementation tasks all merged: P09-01 review totals/statistics/CSV (#5
 - Phase 7 gate: **passed via #45** — all PLAN.md §6 criteria evidenced by live browser tests + unit/integration suites (mapping above).
 - Phase 8 gate: **passed via #49** — all PLAN.md §6 criteria evidenced by the 5-test live two-session spec + full suites (mapping above).
 - Phase 9 gate: **passed via #56** — all PLAN.md §6 criteria evidenced by backend suites + the live review/export spec; live Canvas passback deferred to release verification per PLAN.md (blocker recorded).
-- Phase 10: release verification and operations per PLAN.md §6.
+- Phase 10 gate: **passed via #63** — full acceptance workflow re-run on merged main; live Canvas passback remains a release blocker per PLAN.md.
+- All phases complete through their gates; go-live awaits the live-Canvas verification and operational-designation items recorded in the P10-GATE entry.
 
 ### P10-01 — core-flow accessibility and failure-state review (#57)
 
@@ -1168,3 +1169,50 @@ Measured the PLAN.md Phase 10 workload (100 students × 10 leaf questions, multi
 **Blockers:** none for this issue. Live Canvas verification remains the standing pre-production blocker.
 
 **Next task:** P10-GATE (#63) — final phase-10 gate review.
+
+### P10-GATE — Phase 10 acceptance gate (#63)
+
+All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #120), P10-02 security/deployment audit (#58, PR #121), P10-03 deployment/ops docs (#59, PR #122), P10-04 backup/cleanup/interrupted-job verification (#60, PR #123), P10-05 workload measurement (#61, PR #124), P10-06 release workflows/handoff (#62, PR #125). This gate re-ran the complete PLAN.md §6 Phase 10 acceptance workflow against merged `main` and maps every criterion to recorded evidence.
+
+**Gate criteria → evidence:**
+
+- *CI passes Python/frontend lint and typechecks* — `ruff check`/`ruff format --check` clean (152 files), `mypy` no issues (152 files), `tsc --noEmit`/`eslint` clean.
+- *pytest domain/PostgreSQL integration tests* — full suite `pytest -q` → **625 passed, 1 skipped** in 207s, including the real-broker `test_broker_integration.py` module (post-commit dispatch, missed-publication recovery, duplicate delivery, worker/broker kill recovery, OCR heavy-worker kill recovery) with the dev worker stopped to avoid the known pidbox-lock collision.
+- *Vitest component tests* — **126 passed** (12 files).
+- *OpenAPI/type drift checks* — `scripts/check-api-drift.sh` → "API contract artifacts are up to date".
+- *Playwright workflows* — non-live `pnpm test:e2e` → 3 passed, 24 skipped (live specs gated as designed). Live golden paths: all ten `GRADELY_E2E_LIVE=1` spec files run per-file after `reset_demo` with `--workers=1` → **27 tests passed** (demo-login 3, smoke 3, narrow-viewport 1, outline 2, rubric 2, lms-import 2, exam-workflow 3, grading 5, conflict-resolution 5, review-export 1). One flake recorded honestly: `conflict-resolution` "next-ungraded reports exhaustion" failed once in the sequential sweep (3.3m, timeout-path) and **passed 5/5 on isolated rerun** — timing-sensitive, not a product defect.
+- *Real Celery/RabbitMQ integration checks* — `scripts/celery-broker-smoke.sh` → PASS (`core.smoke` traversed RabbitMQ and completed in the worker); broker integration module green inside the 625-test suite.
+- *Django deployment checks with production configuration* — `manage.py check --deploy` with debug off, external secret, `ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS` set → 0 errors; only informational W005/W021 HSTS warnings (subdomain/preload are operator decisions, unchanged from P10-02). `manage.py check` and `makemigrations --check --dry-run` clean.
+- *Frontend build* — `pnpm build` clean.
+- *A fresh developer can launch the documented demo* — verified in P10-06 on a clean clone (`uv sync --frozen` → migrate → `seed_demo` → `check`; frontend install/typecheck/build) and re-exercised here: `reset_demo` ran before every live spec file, and the e2e suite itself is the documented demo path (runserver + Vite + Celery worker + seeded demo logins).
+- *Backup restoration succeeds* — executed evidence in P10-04 stands: paired dump+archive drill (all 14 referenced keys resolve in the restored archive, `missing=0`) and the Compose-volume rehearsal (`gradely_pgdata`/`gradely_private-files`, documented fail-closed backup script, restored counts + coherence identical). `cleanup_private_files`/`purge_terminal_jobs` dry-runs re-verified clean on current `main`.
+- *Interrupted-job recovery succeeds* — `test_broker_integration.py` green in this run (worker kill mid-download, broker restart recovery of queued dispatch, OCR heavy-worker kill recovery) plus the Compose `beat` republish path documented in operations.md.
+- *Both offline golden paths recorded* — Canvas-import chain (connect→sync→import→outline/rubric→TA grading→review→export) in `lms-import-workflow.spec.ts`; uploaded-exam chain (template/batch→split→match verification→grading→review→export) in `exam-workflow.spec.ts`; both reach export batches at Succeeded/Accepted.
+- *Representative workloads measured* — P10-05 `measure_workload` 100 students × 10 leaves × 20 packets with per-stage timings, CPU/RSS, provisional budgets recorded.
+- *Live integration verification reported honestly* — live Canvas read/passback **NOT EXECUTED** (no authorized test course/token): recorded as a **release blocker for live LMS deployment** in `docs/live-lms-verification.md`, not hidden by fake-adapter/mock evidence.
+
+**Verification (this gate, merged `main` @ `5e40e94` + gate branch):**
+
+- `cd backend && uv run ruff check .` / `ruff format --check .` → clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` → no issues (152 files)
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key DATABASE_URL=postgres://… uv run python -m pytest -q` → **625 passed, 1 skipped** (207s)
+- `cd backend && DJANGO_DEBUG=1 uv run python manage.py check` → 0 issues; `makemigrations --check --dry-run` → no changes
+- `cd backend && env -u DJANGO_DEBUG DJANGO_SECRET_KEY=<long-random> DJANGO_ALLOWED_HOSTS=… DJANGO_CSRF_TRUSTED_ORIGINS=… DATABASE_URL=… uv run python manage.py check --deploy` → 0 errors, W005/W021 warnings only
+- `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm test` (**126 passed**) / `pnpm build` → clean; `pnpm test:e2e` → 3 passed, 24 skipped
+- `./scripts/check-api-drift.sh` → up to date; `./scripts/celery-broker-smoke.sh` → PASS
+- Live e2e: per-file `GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/<spec>.spec.ts --workers=1` after `reset_demo` for all ten spec files → 27 passed (conflict-resolution flake passed on rerun, above)
+- `manage.py cleanup_private_files` / `purge_terminal_jobs --older-than-days 90` (dry-run) → clean
+
+**Demo steps:** `set -a; . .env; set +a` → `cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo` → `uv run python manage.py runserver 8000` + `uv run celery -A config worker -Q sync,celery --pool=solo` → `cd frontend && pnpm dev` → log in `instructor@demo.gradely.test` / `ta@demo.gradely.test` (`gradely-demo`) → either golden path: Biology 101 (LMS import) or Biology 202 (uploaded exam) → outline → grade → review → export.
+
+**Unrun checks / remaining risks:**
+
+- **Live Canvas read/passback — release blocker** for live LMS deployment; procedure documented, no authorized test environment exists.
+- Off-host backup copy leg, TLS-terminated deployment rehearsal, and `web` port-8000 host binding — recorded in P10-03/P10-04 as deployment-designation/operator tasks, not stack defects.
+- Screen-reader pass — no AT tooling available; accessibility evidence is automated checks + manual review (P10-01).
+- `conflict-resolution` next-ungraded test flaked once under the sequential sweep (passed on rerun) — timing sensitivity recorded, worth watching.
+- Provisional performance budgets are dev-host measurements pending production re-validation (P10-05).
+- Operational ownership items (named individuals, retention policy, off-host destination) remain pre-production assignments per operations.md.
+
+**Blockers:** none for the Phase 10 gate itself. Live Canvas verification remains a **release/deployment blocker** per PLAN.md — the application is verified through its gates with that single explicit exception.
+
+**Next task:** none — all phases complete through their gates. Release go-live remains gated on the live-Canvas verification and operational-designation items above.
