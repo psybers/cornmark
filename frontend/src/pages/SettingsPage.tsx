@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import {
+  ApiError,
   createConnection,
   deleteConnection,
   listConnectionJobs,
@@ -21,6 +22,12 @@ function isActive(job: Job): boolean {
 }
 
 function errorDetail(err: unknown): string {
+  if (err instanceof ApiError) {
+    const fieldMessages = Object.values(err.fieldErrors ?? {})
+      .flat()
+      .join(" ");
+    return fieldMessages || err.message;
+  }
   return err instanceof Error ? err.message : "Something went wrong.";
 }
 
