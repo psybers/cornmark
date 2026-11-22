@@ -1,6 +1,6 @@
 # Gradely — Product and Implementation Plan
 
-**Status:** Planning; implementation has not started.
+**Status:** Implemented; all phases verified through their acceptance gates — see [docs/PROGRESS.md](docs/PROGRESS.md) for recorded evidence. Live Canvas read/passback verification remains an explicit release blocker pending an authorized test environment; this plan's acceptance criteria are unchanged.
 
 Gradely is a web application for instructors and teaching assistants to grade PDF submissions, including scanned handwritten work, with question-based rubrics. It imports Canvas course rosters and submissions, processes uploaded exam scans into student-matched submissions, supports coordinated grading, and exports reviewed totals.
 
