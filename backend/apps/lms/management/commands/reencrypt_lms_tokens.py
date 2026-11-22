@@ -10,10 +10,17 @@ Key rotation procedure (see apps/lms/crypto.py and DEVELOPMENT.md):
 3. Once the command reports no remaining old-key rows, set
    ``GRADELY_LMS_TOKEN_KEY`` to ``<new-key>`` alone and deploy again.
 
+The application stays live during rotation, so each rewrite is a
+conditional update: it only lands if the stored ciphertext is still the
+one that was decrypted. A credential update committed concurrently is
+preserved (reported as "changed"), never overwritten with stale key
+material.
+
 Tokens are never printed; the command reports counts only.
 """
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db.models import F
 
 from apps.lms import crypto
 from apps.lms.crypto import LMSCredentialError
@@ -30,6 +37,7 @@ class Command(BaseCommand):
             raise CommandError(str(exc)) from exc
 
         rewritten = 0
+        changed = 0
         failed = 0
         for connection in LmsConnection.objects.exclude(credentials_encrypted=""):
             try:
@@ -41,13 +49,29 @@ class Command(BaseCommand):
                     "decrypted with the configured keys; left unchanged."
                 )
                 continue
-            connection.credentials_encrypted = crypto.encrypt_token(plaintext)
-            connection.key_version += 1
-            connection.save(update_fields=["credentials_encrypted", "key_version"])
+            new_ciphertext = crypto.encrypt_token(plaintext)
+            # Conditional update: only rewrite if the row still holds the
+            # ciphertext we decrypted — a concurrent credential update
+            # (owner reconnect/PATCH) must win over the rotation.
+            updated = LmsConnection.objects.filter(
+                pk=connection.pk,
+                credentials_encrypted=connection.credentials_encrypted,
+            ).update(
+                credentials_encrypted=new_ciphertext,
+                key_version=F("key_version") + 1,
+            )
+            if updated == 0:
+                changed += 1
+                self.stderr.write(
+                    f"LmsConnection {connection.pk}: credential changed during "
+                    "rotation; concurrent update preserved."
+                )
+                continue
             rewritten += 1
 
         self.stdout.write(
             f"Re-encrypted {rewritten} LMS connection token(s); "
+            f"{changed} changed concurrently and were preserved; "
             f"{failed} could not be decrypted and were left unchanged."
         )
         if failed:
