@@ -6,7 +6,8 @@ Key rotation procedure (see apps/lms/crypto.py and DEVELOPMENT.md):
    ``<new-key>,<old-key>`` (new key first) and deploy.
 2. Run ``manage.py reencrypt_lms_tokens`` — every connection whose
    ciphertext decrypts under any configured key is rewritten under the
-   newest key and its ``key_version`` is incremented.
+   newest key and its ``key_version`` rewrite counter is incremented
+   (the field is operational metadata, not a decryption input).
 3. Once the command reports no remaining old-key rows, set
    ``GRADELY_LMS_TOKEN_KEY`` to ``<new-key>`` alone and deploy again.
 

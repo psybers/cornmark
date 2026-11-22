@@ -19,9 +19,13 @@ class LmsConnection(models.Model):
 
     Provider tokens are stored Fernet-encrypted in
     ``credentials_encrypted`` and are never serialized by the API;
-    ``key_version`` records the encryption generation for rotation
-    (apps/lms/crypto.py). ``status`` carries the reconnect state:
-    ``revoked``/``error`` mean the owner must reconnect before sync.
+    ``key_version`` counts rewrites performed by the
+    ``reencrypt_lms_tokens`` rotation command — operational metadata
+    only. It is never consulted for decryption (MultiFernet tries every
+    configured key) and API credential writes do not bump it, so it must
+    not be read as "which key encrypted the current ciphertext".
+    ``status`` carries the reconnect state: ``revoked``/``error`` mean
+    the owner must reconnect before sync.
     """
 
     class Provider(models.TextChoices):
