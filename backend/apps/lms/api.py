@@ -24,7 +24,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course
 from apps.jobs import services as job_services
-from apps.jobs.api import JobSerializer
+from apps.jobs.api import JobDetailSerializer, JobSerializer
 from apps.jobs.models import Job
 from apps.lms import services
 from apps.lms.models import LmsConnection, SubmissionFile
@@ -129,6 +129,16 @@ class ConnectionJobListView(ListAPIView[Job]):
     def get_queryset(self) -> QuerySet[Job]:
         connection = _owned_connection(self.request, int(self.kwargs["connection_id"]))
         return Job.objects.filter(lms_connection=connection)
+
+
+class ConnectionJobDetailView(APIView):
+    """Connection job detail including per-item errors (owner only)."""
+
+    @extend_schema(responses=JobDetailSerializer)
+    def get(self, request: Request, connection_id: int, job_id: int) -> Response:
+        connection = _owned_connection(request, connection_id)
+        job = get_object_or_404(Job, pk=job_id, lms_connection=connection)
+        return Response(JobDetailSerializer(job, context={"request": request}).data)
 
 
 class SubmissionFileDownloadView(APIView):

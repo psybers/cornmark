@@ -4,6 +4,7 @@ from django.urls import path
 
 from apps.lms.api import (
     ConnectionDetailView,
+    ConnectionJobDetailView,
     ConnectionJobListView,
     ConnectionListCreateView,
     ConnectionSyncView,
@@ -26,6 +27,11 @@ urlpatterns = [
         "lms/connections/<int:connection_id>/jobs/",
         ConnectionJobListView.as_view(),
         name="lms-connection-jobs",
+    ),
+    path(
+        "lms/connections/<int:connection_id>/jobs/<int:job_id>/",
+        ConnectionJobDetailView.as_view(),
+        name="lms-connection-job-detail",
     ),
     path(
         "courses/<str:course_id>/submission-files/<int:file_id>/",

@@ -319,6 +319,41 @@ def test_connection_sync_api_owner_only(
 
 
 @pytest.mark.django_db
+def test_connection_job_detail_exposes_item_errors(
+    csrf_client: Client, connection: LmsConnection, owner: User, db: None
+) -> None:
+    User.objects.create_user(email="other@example.com", password="pw")
+    _login(csrf_client, "owner@example.com")
+    response = _send(csrf_client, "POST", f"/api/v1/lms/connections/{connection.pk}/sync/")
+    job_id = _json(response)["id"]
+    JobItem.objects.create(
+        job=Job.objects.get(pk=int(job_id)),
+        key="course-1",
+        position=0,
+        error="LMSAmbiguousError: Canvas error 500",
+    )
+
+    detail = _json(csrf_client.get(f"/api/v1/lms/connections/{connection.pk}/jobs/{job_id}/"))
+    assert detail["kind"] == "lms.connection_metadata"
+    assert any(item["error"] == "LMSAmbiguousError: Canvas error 500" for item in detail["items"])
+
+    # Scoped to the connection: other users and foreign jobs get 404.
+    _login(csrf_client, "other@example.com")
+    assert (
+        csrf_client.get(f"/api/v1/lms/connections/{connection.pk}/jobs/{job_id}/").status_code
+        == 404
+    )
+    other = LmsConnection.objects.create(
+        owner=User.objects.get(email="other@example.com"),
+        provider="fake",
+        base_url="fake://other",
+        status="active",
+    )
+    _login(csrf_client, "owner@example.com")
+    assert csrf_client.get(f"/api/v1/lms/connections/{other.pk}/jobs/{job_id}/").status_code == 404
+
+
+@pytest.mark.django_db
 def test_course_assignments_api_and_sync_fields(
     csrf_client: Client, linked_course: Course, owner: User, db: None
 ) -> None:
