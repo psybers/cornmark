@@ -34,6 +34,22 @@ async function login(page: Page, user: { email: string; password: string }) {
   await expect(page).toHaveURL("/");
 }
 
+async function csrf(page: Page): Promise<string> {
+  const res = await page.request.get("/api/v1/auth/csrf/");
+  return ((await res.json()) as { csrf_token: string }).csrf_token;
+}
+
+async function apiPost(
+  page: Page,
+  url: string,
+  data: Record<string, unknown>,
+): Promise<{ status: () => number; json: () => Promise<unknown> }> {
+  return page.request.post(url, {
+    data,
+    headers: { "X-CSRFToken": await csrf(page) },
+  });
+}
+
 async function demoCourseAndAssignment(page: Page) {
   const coursesRes = await page.request.get("/api/v1/courses/");
   expect(coursesRes.status()).toBe(200);
@@ -190,6 +206,28 @@ test.describe("outline editor workflow", () => {
     await page.getByLabel("Points for Question 2").fill("60");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(banner(page)).toContainText("Outline complete");
+
+    // Phase 7 readiness guard: additive leaves need at least one rubric
+    // item before grading setup can publish. Seed one item per leaf via
+    // the API (rubric editing itself is covered by rubric-workflow).
+    const outlineRes = await page.request.get(
+      `/api/v1/courses/${courseId}/assignments/${assignmentId}/outline/`,
+    );
+    expect(outlineRes.status()).toBe(200);
+    const outline = (await outlineRes.json()) as {
+      questions: { id: number; parent_id: number | null }[];
+    };
+    const parentIds = new Set(
+      outline.questions.map((q) => q.parent_id).filter((id) => id !== null),
+    );
+    for (const leaf of outline.questions.filter((q) => !parentIds.has(q.id))) {
+      const res = await apiPost(
+        page,
+        `/api/v1/courses/${courseId}/assignments/${assignmentId}/outline/questions/${leaf.id}/rubric/entries/`,
+        { kind: "item", title: "Core answer", points: "10.00" },
+      );
+      expect(res.status(), `rubric item for question ${leaf.id}`).toBe(201);
+    }
 
     // Publishing a valid outline locks the draft until unpublish.
     await page
