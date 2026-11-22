@@ -12,7 +12,7 @@ from io import StringIO
 from pathlib import Path
 
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 
 from apps.accounts.models import User
 from apps.courses.models import Course
@@ -127,3 +127,30 @@ def test_measure_workload_teardown_is_connection_scoped(
     other_student.refresh_from_db()
     assert other_course.name == "Other course"
     assert other_student.name == "Decoy Student"
+
+
+@pytest.mark.django_db
+def test_measure_workload_fails_when_ocr_job_fails(
+    tmp_path: Path, restored_fixtures: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A failed OCR job must exit the command unsuccessfully so
+    automation cannot treat an incomplete run as a pass."""
+    from apps.exams import ocr as ocr_module
+
+    def _boom(_pngs: list[bytes]) -> list[dict[str, object]]:
+        raise RuntimeError("simulated OCR failure")
+
+    monkeypatch.setattr(ocr_module, "recognize_crops", _boom)
+
+    with pytest.raises(CommandError, match=r"exams\.ocr_match"):
+        call_command(
+            "measure_workload",
+            students=2,
+            questions=1,
+            exam_packets=1,
+            json_file=str(tmp_path / "report.json"),
+            stdout=StringIO(),
+        )
+
+    # Teardown still ran despite the failure.
+    assert not Course.objects.filter(external_course_id="measure-course-1").exists()
