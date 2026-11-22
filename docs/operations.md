@@ -224,6 +224,14 @@ if docker container inspect gradely-backup-lock >/dev/null 2>&1 \
         gradely-backup-lock)" = "false" ]; then
   docker rm gradely-backup-lock >/dev/null
 fi
+# Remove any stale readiness marker SYNCHRONOUSLY before launch. The
+# lock container also removes it, but asynchronously — a poll could
+# otherwise observe a marker left by a crashed run and start the
+# backup while the lock is not held. After this point the only writer
+# of the marker is this run's container, so its presence proves THIS
+# run holds the flock.
+docker run --rm -v gradely_private-files:/data alpine \
+  rm -f /data/.backup.lock.held
 docker run -d --name gradely-backup-lock \
   -v gradely_private-files:/data alpine \
   sh -c 'rm -f /data/.backup.lock.held && exec 9>/data/.backup.lock \
