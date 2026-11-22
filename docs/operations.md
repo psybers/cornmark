@@ -215,13 +215,18 @@ cd "$(dirname "$0")"   # run from the directory holding .env
 # held before the dump starts. If the host dies the container dies
 # with it and the lock releases — the backup is dead too, so there is
 # no stale-lock failure mode.
-# Clear a STOPPED leftover from a crashed run so the fixed name does
-# not block this backup; a RUNNING container means another backup is
-# in flight — leave it and let docker run fail loudly below rather
-# than breaking that backup's exclusion.
-if docker container inspect gradely-backup-lock >/dev/null 2>&1 \
-   && [ "$(docker container inspect -f '{{.State.Running}}' \
-        gradely-backup-lock)" = "false" ]; then
+# Refuse to start if another backup's lock container is RUNNING —
+# checked BEFORE touching the readiness marker, because removing the
+# marker under a live backup could make that run miss its readiness
+# signal, time out, and kill its own lock container mid-backup.
+if docker container inspect gradely-backup-lock >/dev/null 2>&1; then
+  if [ "$(docker container inspect -f '{{.State.Running}}' \
+       gradely-backup-lock)" = "true" ]; then
+    echo "another backup holds gradely-backup-lock; refusing to start" >&2
+    exit 1
+  fi
+  # Stopped leftover from a crashed run — clear it so the fixed name
+  # does not block this backup.
   docker rm gradely-backup-lock >/dev/null
 fi
 # Remove any stale readiness marker SYNCHRONOUSLY before launch. The
