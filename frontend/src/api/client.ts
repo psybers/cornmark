@@ -1244,6 +1244,28 @@ export function getGradeExport(
   );
 }
 
+export function reconcileGradeExport(
+  courseId: string,
+  assignmentId: number,
+  batchId: number,
+): Promise<GradeExportBatchDetail> {
+  return apiFetch<GradeExportBatchDetail>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/export/${batchId}/reconcile/`,
+    { method: "POST" },
+  );
+}
+
+export function retryGradeExport(
+  courseId: string,
+  assignmentId: number,
+  batchId: number,
+): Promise<GradeExportBatch> {
+  return apiFetch<GradeExportBatch>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/export/${batchId}/retry/`,
+    { method: "POST" },
+  );
+}
+
 export function getQuestionComments(
   courseId: string,
   assignmentId: number,
