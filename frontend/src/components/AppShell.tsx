@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 
 import { AccountMenu } from "./AccountMenu";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded px-3 py-2 text-sm font-medium ${
@@ -11,6 +12,7 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 export function AppShell() {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
+  const online = useOnlineStatus();
 
   // SPA navigations otherwise leave focus on the old control and keep
   // the previous scroll offset. Moving focus to the main landmark on
@@ -41,6 +43,15 @@ export function AppShell() {
           </div>
         </div>
       </header>
+      {!online && (
+        <div
+          role="status"
+          className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-medium text-amber-900"
+        >
+          You are offline — page data may be stale and changes can&apos;t be
+          saved until the connection returns.
+        </div>
+      )}
       <main
         id="main-content"
         ref={mainRef}
