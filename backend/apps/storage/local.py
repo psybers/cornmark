@@ -8,16 +8,25 @@ A future object-store backend can implement the same ``put``/``open``
 surface without touching callers.
 """
 
+import contextlib
+import fcntl
 import os
 import uuid
+from collections.abc import Iterator
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 
 from django.conf import settings
 
+BACKUP_LOCK_NAME = ".backup.lock"
+
 
 class UnsafeObjectKeyError(ValueError):
     """Object key is absolute, escaping, or otherwise not a safe relative path."""
+
+
+class BackupInProgressError(RuntimeError):
+    """The private-file backup lock is held by another operation."""
 
 
 def _validate_object_key(object_key: str) -> PurePosixPath:
@@ -76,6 +85,65 @@ class LocalPrivateFileStore:
             return self._resolve(object_key).is_file()
         except UnsafeObjectKeyError:
             return False
+
+    def iter_files(self) -> Iterator[tuple[str, float]]:
+        """Yield ``(object_key, mtime)`` for every stored file.
+
+        Dotfiles and in-flight ``.name.<uuid>.tmp`` write temporaries are
+        skipped — they are never valid object keys.
+        """
+        root = self._root
+        if not root.is_dir():
+            return
+        for path in sorted(root.rglob("*")):
+            if not path.is_file() or path.name.startswith("."):
+                continue
+            yield path.relative_to(root).as_posix(), path.stat().st_mtime
+
+    @contextlib.contextmanager
+    def backup_lock(self, *, blocking: bool = False) -> Iterator[None]:
+        """Hold the exclusive backup lock for the private-file volume.
+
+        Both ``cleanup_private_files`` and the documented backup
+        procedure (operations.md §6) take ``flock(2)`` on
+        ``.backup.lock`` inside the store root, giving real mutual
+        exclusion across processes and containers sharing the volume:
+        a sweep can never delete files inside the dump→archive window,
+        and a backup waits for an in-flight sweep to finish. With
+        ``blocking=False`` a contended lock raises
+        ``BackupInProgressError`` immediately instead of waiting.
+        """
+        root = self._root
+        root.mkdir(parents=True, exist_ok=True)
+        fd = os.open(root / BACKUP_LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+        flags = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
+        try:
+            fcntl.flock(fd, flags)
+        except BlockingIOError:
+            os.close(fd)
+            raise BackupInProgressError(
+                "Private-file backup lock is held by another operation."
+            ) from None
+        except BaseException:
+            os.close(fd)
+            raise
+        try:
+            yield
+        finally:
+            os.close(fd)  # closing the fd releases the flock
+
+    def delete(self, object_key: str) -> None:
+        """Remove a stored object and prune emptied parent directories."""
+        target = self._resolve(object_key)
+        target.unlink(missing_ok=True)
+        root = self._root
+        parent = target.parent
+        while parent != root:
+            try:
+                parent.rmdir()
+            except OSError:
+                break
+            parent = parent.parent
 
 
 default_store = LocalPrivateFileStore()
