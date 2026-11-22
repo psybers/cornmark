@@ -193,6 +193,17 @@ hourly copy does not improve disaster recovery.
 or systemd timer on the host invokes the same two commands):**
 
 ```sh
+# COORDINATION — create the .backup-in-progress sentinel inside the
+# private-files volume BEFORE the dump and remove it AFTER the tar.
+# cleanup_private_files refuses to run while it exists, so no sweep can
+# delete a key the dumped database still references (a row deletion —
+# e.g. an OCR re-run replacing IdentityRead rows — landing between the
+# dump and the archive would otherwise orphan-then-delete a referenced
+# file). If the backup aborts mid-run the sentinel stays and blocks
+# cleanup until an operator removes it — that fail-safe is intentional.
+docker run --rm -v gradely_private-files:/data alpine \
+  touch /data/.backup-in-progress
+trap 'docker run --rm -v gradely_private-files:/data alpine rm -f /data/.backup-in-progress' EXIT
 # ORDER MATTERS — database dump FIRST, file archive SECOND. Private
 # files are write-once and never deleted, so every file a dumped row
 # can reference already existed when the dump ran and is captured by
@@ -206,10 +217,18 @@ STAMP=$(date +%F)
 docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   | gzip > "gradely-db-${STAMP}.sql.gz"
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
-  tar czf "/backup/gradely-files-${STAMP}.tar.gz" -C /data .
+  tar czf "/backup/gradely-files-${STAMP}.tar.gz" \
+  --exclude='.backup-in-progress' -C /data .
 # REQUIRED: ship BOTH archives off-host (operator's chosen
 # transfer/encryption) — only the off-host copy survives host loss.
 ```
+
+The sentinel is excluded from the archive so a restored volume never
+contains a stale `.backup-in-progress` that would block cleanup; the
+`trap` removes it from the live volume when the script exits (including
+on failure — if the trap itself cannot run, e.g. host loss, cleanup
+stays blocked until an operator removes the file, which is the intended
+fail-safe).
 
 This ordering gives a consistent pair **as long as private files are
 never modified in place** — true today (uploads, crops, and renders are
@@ -389,7 +408,12 @@ implement the safe-cleanup half of this policy:
   protects files an in-flight job has written but not yet referenced;
   every key referenced by a template revision, scan batch, packet,
   identity read, or submission file is always protected, so retained
-  versions and active jobs are respected by construction.
+  versions are respected by construction. The command **refuses to run
+  while `.backup-in-progress` exists in the volume** — the backup
+  procedure sets that sentinel for the dump→archive window (§6) so a
+  sweep cannot delete a key the dumped database still references; do
+  not remove the sentinel manually while a backup runs, and remove a
+  stale one only after confirming no backup is in flight.
 - `docker compose exec web python manage.py purge_terminal_jobs
   --older-than-days N` (dry-run; `--commit` to delete) removes `Job`/
   `JobItem` rows in a terminal status finished before the cutoff —
