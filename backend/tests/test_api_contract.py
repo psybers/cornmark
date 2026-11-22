@@ -57,6 +57,14 @@ def test_validation_error_envelope_has_field_errors() -> None:
     assert body["request_id"] == "test-request-id"
 
 
+def test_validation_error_list_detail_is_joined() -> None:
+    exc = exceptions.ValidationError("Nothing to update.")
+    body = _handle(exc)
+    assert body["code"] == "validation_error"
+    assert body["detail"] == "Nothing to update."
+    assert "field_errors" not in body
+
+
 def test_csrf_permission_denied_maps_to_csrf_failed() -> None:
     exc = exceptions.PermissionDenied("CSRF Failed: CSRF token missing.")
     body = _handle(exc)

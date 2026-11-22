@@ -55,8 +55,10 @@ def _error_code(exc: exceptions.APIException) -> str:
 
 def _error_detail(exc: exceptions.APIException) -> str:
     detail = exc.detail
-    if isinstance(detail, (list, dict)):
+    if isinstance(detail, dict):
         return "Request failed."
+    if isinstance(detail, list):
+        return "; ".join(str(item) for item in detail) or "Request failed."
     return str(detail)
 
 
