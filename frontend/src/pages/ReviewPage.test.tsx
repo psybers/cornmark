@@ -214,6 +214,12 @@ function stubApi(
     if (url.endsWith("/grading/review/export-preview/")) {
       return Promise.resolve(jsonResponse(preview));
     }
+    if (/\/grading\/export\/\d+\/reconcile\/$/.test(url)) {
+      return Promise.resolve(jsonResponse(EXPORT_DETAIL));
+    }
+    if (/\/grading\/export\/\d+\/retry\/$/.test(url)) {
+      return Promise.resolve(jsonResponse(EXPORT_BATCH, 202));
+    }
     if (/\/grading\/export\/\d+\/$/.test(url)) {
       exportDetailCalls += 1;
       if (opts.exportDetailFails && exportDetailCalls === 1) {
@@ -525,5 +531,71 @@ describe("ReviewPage", () => {
       await screen.findByText("LMSProviderError: Canvas error 400"),
     ).toBeInTheDocument();
     expect(screen.queryByText("outcomes unavailable")).not.toBeInTheDocument();
+  });
+
+  const RETRYABLE_BATCH = {
+    ...EXPORT_BATCH,
+    status: "partial",
+    outcome_counts: {
+      accepted: 1,
+      failed: 1,
+      uncertain: 1,
+      not_sent: 0,
+      pending: 0,
+      sent: 0,
+    },
+  };
+
+  it("lets an instructor reconcile uncertain and retry failed items", async () => {
+    const fetchMock = stubApi(
+      REVIEW,
+      CURRENT_APPROVAL,
+      PREVIEW,
+      COURSE,
+      [RETRYABLE_BATCH],
+    );
+    renderApp();
+
+    const reconcile = await screen.findByRole("button", {
+      name: "Reconcile uncertain",
+    });
+    const retry = screen.getByRole("button", { name: "Retry failed" });
+
+    fireEvent.click(reconcile);
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input, init]) =>
+            /\/grading\/export\/\d+\/reconcile\/$/.test(String(input)) &&
+            (init as RequestInit | undefined)?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+
+    fireEvent.click(retry);
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input, init]) =>
+            /\/grading\/export\/\d+\/retry\/$/.test(String(input)) &&
+            (init as RequestInit | undefined)?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("hides reconcile/retry controls from TAs", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, { ...COURSE, role: "ta" }, [
+      RETRYABLE_BATCH,
+    ]);
+    renderApp();
+
+    expect(await screen.findByText("Partially exported")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reconcile uncertain" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry failed" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -870,6 +870,21 @@ Phase 8 implementation tasks all merged: P08-01 matrix/advisory navigation (#46,
 - Unrun checks: live browser pass + screen-reader — no AT tooling; broker-integration path for export kind not separately exercised (shares the generic run_job pipeline covered by jobs tests).
 - Next task: #54 / P09-05 retry + reconciliation per PLAN.md §6.
 
+### P09-05 — export failure reconciliation and safe retry (#54)
+
+- `POST .../grading/export/<batch>/reconcile/` (instructor-only): read-back reconciles each `uncertain` item via `list_submissions` — remote score equal to the approved total → `accepted`; definite absence or mismatch → `failed` (retryable); a failed read-back leaves the item `uncertain` with the error appended. Never triggers a remote write (ADR 0035). Reconciliation first validates the batch's bound destination (provider + base URL + external assignment id) against the current connection — a changed/missing destination leaves items `uncertain` with an explanation and performs no provider read, so history cannot misstate the original write.
+- `POST .../grading/export/<batch>/retry/` (instructor-only): resets `failed` items to `pending` and re-enqueues them on the course export job — accepted/sent outcomes are never repeated. 409 while the batch job is active or the bound approval/revision/destination is no longer current (a stale binding requires a new approved export); 409 when nothing failed. `uncertain` items are never retried directly — reconcile first.
+- Fake adapter now persists recorded grade writes per connection (`_GRADE_STORE`) and overlays them in `list_submissions`, so read-back sees posted scores across adapter instances like a real LMS; `reset_grade_store()` isolates tests.
+- Frontend: ReviewPage shows instructor-only "Reconcile uncertain" / "Retry failed" actions per batch (TA read-only). "Retry failed" is hidden while the batch job is pending/running; "Reconcile uncertain" stays available since it is provider read-back only and never touches in-flight items. Both refresh history and the expanded detail afterward.
+- Tests (8 new in `test_export.py` + 2 frontend): failed-only retry without repeating accepted writes; TA/stale/no-op/404 retry guards; reconcile match→accepted, mismatch→failed→retry→accepted, absent→failed, read-failure→stays uncertain; real `create_scan_batch` mid-export blocking remaining writes (`revision_changed`, accepted preserved); Canvas-target proof for both Canvas-imported and uploaded-exam (packet→confirm) submissions; fake-adapter read-back persistence.
+- Verification:
+  - `cd backend && .venv/bin/python -m pytest` → **603 passed, 1 skipped**; `apps/lms` + `apps/jobs` suites green after the fake-adapter store change.
+  - ruff check/format, `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev mypy` (50 files), `manage.py check`, `makemigrations --check --dry-run` → clean.
+  - `cd frontend && pnpm exec tsc --noEmit` / `pnpm lint` / `pnpm vitest run` (**121 passed**, 2 new) / `pnpm build` → clean; contract + `schema.d.ts` regenerated, drift check run post-commit.
+- Deferred: `stale_target` detection/repair UI and grade-clear capability (#55 per ADR 0035); live Canvas read-back/passback remains release verification (fake adapter only).
+- Unrun checks: live browser pass + screen-reader — no AT tooling; broker-integration path for retry/reconcile shares the generic job pipeline.
+- Next task: #55 / P09-06 review/export integrity evidence per PLAN.md §6.
+
 ### Not yet done / next
 
 - Phase 6 gate: **passed via #40** — all PLAN.md §6 criteria have recorded evidence (mapping above).

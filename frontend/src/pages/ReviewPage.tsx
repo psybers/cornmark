@@ -19,6 +19,8 @@ import {
   getGradeExports,
   getReviewApprovalState,
   getReviewTotals,
+  reconcileGradeExport,
+  retryGradeExport,
   reviewExportUrl,
   startGradeExport,
   type ExportPreview,
@@ -102,6 +104,7 @@ export function ReviewPage() {
   >({});
   const [expandedExport, setExpandedExport] = useState<number | null>(null);
   const [exportBusy, setExportBusy] = useState(false);
+  const [exportActionBusy, setExportActionBusy] = useState<number | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -229,6 +232,36 @@ export function ReviewPage() {
       await refreshExports();
     } finally {
       setExportBusy(false);
+    }
+  };
+
+  const onReconcileExport = async (batchId: number) => {
+    if (!courseId || !aid || exportActionBusy !== null) return;
+    setExportActionBusy(batchId);
+    setExportError(null);
+    try {
+      await reconcileGradeExport(courseId, aid, batchId);
+      await refreshExports();
+      if (expandedExport === batchId) refreshExportDetail(batchId);
+    } catch (e) {
+      setExportError(errorMessage(e, "Reconciliation failed."));
+    } finally {
+      setExportActionBusy(null);
+    }
+  };
+
+  const onRetryExport = async (batchId: number) => {
+    if (!courseId || !aid || exportActionBusy !== null) return;
+    setExportActionBusy(batchId);
+    setExportError(null);
+    try {
+      await retryGradeExport(courseId, aid, batchId);
+      await refreshExports();
+      if (expandedExport === batchId) refreshExportDetail(batchId);
+    } catch (e) {
+      setExportError(errorMessage(e, "Retry failed."));
+    } finally {
+      setExportActionBusy(null);
     }
   };
 
@@ -480,6 +513,34 @@ export function ReviewPage() {
                             ? ` · ${b.requested_by_email}`
                             : ""}
                         </span>
+                        {isInstructor &&
+                          Number(b.outcome_counts?.uncertain ?? 0) > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => void onReconcileExport(b.id)}
+                              disabled={exportActionBusy === b.id}
+                              className="text-xs text-sky-700 hover:underline disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                            >
+                              {exportActionBusy === b.id
+                                ? "Reconciling…"
+                                : "Reconcile uncertain"}
+                            </button>
+                          )}
+                        {isInstructor &&
+                          Number(b.outcome_counts?.failed ?? 0) > 0 &&
+                          b.status !== "pending" &&
+                          b.status !== "running" && (
+                            <button
+                              type="button"
+                              onClick={() => void onRetryExport(b.id)}
+                              disabled={exportActionBusy === b.id}
+                              className="text-xs text-sky-700 hover:underline disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                            >
+                              {exportActionBusy === b.id
+                                ? "Retrying…"
+                                : "Retry failed"}
+                            </button>
+                          )}
                         <button
                           type="button"
                           onClick={() => toggleExportDetail(b.id)}
