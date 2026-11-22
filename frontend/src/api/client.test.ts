@@ -112,3 +112,34 @@ describe("CSRF handling", () => {
     expect(fetchMock.mock.calls[3][1].headers).toMatchObject({ "X-CSRFToken": "fresh" });
   });
 });
+
+describe("paginated list helpers", () => {
+  function jsonResponse(body: unknown): Response {
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  it("listAllRoster follows next links until exhausted", async () => {
+    const { listAllRoster } = await import("./client");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          count: 2,
+          next: "http://localhost/api/v1/courses/7/roster/?page=2",
+          results: [{ id: 1 }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ count: 2, next: null, results: [{ id: 2 }] }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const rows = await listAllRoster("7");
+    expect(rows).toEqual([{ id: 1 }, { id: 2 }]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/courses/7/roster/?page=2");
+  });
+});

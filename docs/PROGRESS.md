@@ -1085,3 +1085,58 @@ Verification plus two new maintenance commands. Recovery evidence was produced b
 **Blockers:** none for this issue. Live Canvas verification (P09-06) and workload measurements (P10-05) remain open.
 
 **Next task:** P10-05 workload measurement (#61), P10-06 release workflows (#62), P10-GATE (#63).
+
+### P10-05 — representative workload measurement (#61)
+
+Measured the PLAN.md Phase 10 workload (100 students × 10 leaf questions, multi-page PDFs, batch PDF/OCR) end-to-end on the dev host with a new management command, `measure_workload` (`apps/core`). It builds the workload through the real path — fake-LMS provider fixtures extended in-process (never persisted), `lms.*`/`exams.*` jobs executed by `_run_job_body` (the same executor Celery workers call), grading results saved via `create_result`, and read endpoints timed through `APIRequestFactory`. All rows are `__measure__`-tagged and removed on exit (`--keep` retains them); `--json-file` writes the machine-readable report.
+
+**Environment:** macOS 26.7 arm64, Python 3.13.18, 14 cores, 48 GB RAM, Django `DEBUG=True` dev configuration, PostgreSQL `gradely-pg` (postgres:17 container), synthetic `build_pdf` pages (4-page submissions, 3-page answer sheets, 60-page scan batch), fake LMS provider (no network latency). Single dev host — figures are application-level evidence, not production SLAs.
+
+**Measured results (100 students × 10 leaves = 1,000 grading results; 20 packets):**
+
+| Stage | Wall | Notes |
+|---|---|---|
+| `lms.course_metadata` job | 0.05 s | 2 assignments resolved |
+| `lms.roster_sync` job (100 students) | 0.26 s | 1 job item |
+| `lms.submission_import` job | 0.45 s | 100 versions + 100 four-page PDFs stored |
+| Outline build + publish (10 leaves) | 0.09 s | manual-mode rubric config per leaf |
+| `grading:save_all_results` | 5.07 s | 1,000 `create_result` calls ≈ 5 ms/result |
+| `read:grading_matrix` (page_size=200) | 0.09–0.11 s | service and API probe agree |
+| `read:grading_queue` / `grading_progress` | 0.05–0.06 s | |
+| `read:review_dataset` / `review_csv` / `export_preview` | 0.07–0.08 s | CSV string build is trivial once dataset exists |
+| `read:version_workspace` | 0.004 s | per-version, single submission |
+| API probes (roster, jobs, matrix, queue, progress, review, review CSV, export preview, workspace) | 0.003–0.11 s | all HTTP 200 |
+| `exam:template_setup` (3-page template + regions) | 0.44 s | includes pypdfium2 page-geometry render |
+| `exam:batch_upload_and_enqueue` (60-page PDF) | 0.45 s | validate + store + enqueue |
+| `job:exams.batch_split` | 0.29 s | 20 packets derived |
+| `job:exams.ocr_match` | 22.0 s | 20 packet items ≈ 1.1 s/packet; 40 `IdentityRead` rows (name+ID crops × 20) |
+
+**Resource usage:** parent process peak RSS stayed ≈ 202 MB throughout (grading writes added ~5 MB). The OCR sandbox subprocess peaked at **≈ 889 MB RSS** (`RUSAGE_CHILDREN`) — the binding constraint for heavy-worker capacity, not the web/worker processes. Job progress is durable per `JobItem` (20/20 succeeded, statuses recorded); the `api:jobs` probe exercises the progress surface instructors poll.
+
+**Pagination / browser-memory audit:**
+
+- Backend: `grading/matrix` paginates submissions (default 50, max 200, `page_size=500` rejected — covered by `test_matrix.py`); roster/jobs/courses/assignments are DRF `ListAPIView` at `PAGE_SIZE=50`. Added `test_roster_endpoint_paginates_large_enrollments` proving a 60-enrollment roster returns `count=60`, 50+10 rows across two pages.
+- Frontend: `listAllCourses`/`listAllAssignments`/`listAllRoster` follow `next` links but carry only small metadata rows — never PDFs or grading results. Grading results reach the browser only through the paginated matrix, per-version results, and per-question comments. `PdfPane` receives a single-file URL (`/submission-files/{id}/`) and renders one page at a time — no bulk PDF fetch exists. Review CSV downloads via `<a href>` (browser streams; not held in JS memory). Export preview is bounded per-student rows. Added a `client.test.ts` case proving `listAllRoster` follows `next` links.
+
+**Release budgets and capacity decisions (derived from the measurements above; provisional until re-measured on production hardware):**
+
+- Read endpoints (matrix page, queue, progress, review totals, export preview): budget **< 1 s** at 100 students × 10 leaves — measured ≤ 0.11 s, ~9× headroom.
+- Interactive result save: budget **< 250 ms** per result — measured ≈ 5 ms.
+- Sync/import jobs: budget **< 30 s** per 100-submission import — measured 0.45 s without provider latency; real Canvas latency dominates and is untested here.
+- OCR throughput: ≈ **1.1 s per 3-page packet** on this host; capacity planning should assume ~1 GB RSS per concurrent OCR item (sandbox peak 889 MB) — one heavy worker with default concurrency is the safe reference configuration; scale by adding heavy workers, not concurrency, until memory is measured on the target host.
+- These budgets are recorded here as the Phase 10 release baselines; they are measured on dev hardware and must be re-validated against the production host before being treated as SLAs.
+
+**Limitations:** synthetic PDFs are simple vector text — real scanned handwriting/dense pages will be slower for OCR and larger for storage; `DEBUG=True` dev-server timings exclude production WSGI/worker overhead; the fake provider adds no network latency; OCR ran in-process via `_run_job_body` rather than through RabbitMQ (broker dispatch is separately covered by `test_broker_integration.py`). Measurement rows and their private files are removed on exit; orphaned private files are handled by `cleanup_private_files` after the 24 h grace.
+
+**Tests added:** `apps/core/tests/test_measure_workload.py` (end-to-end smoke at 55 students × 1 question × 1 packet — sized to force roster pagination — asserting report counts, all API probes 200, OCR job success, and complete teardown) and `test_roster_endpoint_paginates_large_enrollments` in `apps/courses/tests/test_courses_api.py`; `client.test.ts` pagination-following case.
+
+**Commands run:**
+
+- `cd backend && DJANGO_DEBUG=1 uv run python manage.py measure_workload --students 100 --questions 10 --exam-packets 20 --json-file /tmp/measure-100x10.json` → exit 0, all jobs `succeeded`, all API probes 200 (report retained at `/tmp/measure-100x10.json` on the dev host)
+- `cd backend && DJANGO_DEBUG=1 uv run pytest apps/core/tests/test_measure_workload.py apps/courses/tests/test_courses_api.py -q` → passed
+- `cd frontend && pnpm vitest run src/api/client.test.ts` → 6 passed
+- `cd backend && uv run ruff check` / `ruff format` / `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy` on touched files → clean
+
+**Blockers:** none for this issue. Live Canvas verification (P09-06) remains open; budgets above are dev-host measurements pending production re-validation.
+
+**Next task:** P10-06 release workflows (#62), P10-GATE (#63).
