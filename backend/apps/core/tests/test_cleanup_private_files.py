@@ -65,3 +65,19 @@ def test_cleanup_deletes_only_old_unreferenced_files(private_root: Path) -> None
     # recent file correctly remains.
     assert not (private_root / "oldorphans").exists()
     assert (private_root / "orphans").exists()
+
+
+@pytest.mark.django_db
+def test_cleanup_refuses_while_backup_in_progress(private_root: Path) -> None:
+    _put("oldorphans/old.pdf")
+    _age("oldorphans/old.pdf", 2 * 3600)
+    _put(".backup-in-progress", b"")
+
+    call_command("cleanup_private_files", min_age_hours=1, commit=True)
+
+    # Sentinel present → nothing deleted, even with --commit.
+    assert default_store.exists("oldorphans/old.pdf")
+
+    default_store.delete(".backup-in-progress")
+    call_command("cleanup_private_files", min_age_hours=1, commit=True)
+    assert not default_store.exists("oldorphans/old.pdf")
