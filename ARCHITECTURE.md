@@ -2,7 +2,7 @@
 
 ## Purpose and authority
 
-This document explains system boundaries, data flows, integrity controls, and unresolved design choices. [PLAN.md](PLAN.md) is authoritative for functionality, phases, milestones, and acceptance gates. This document describes the intended architecture; implementation is in progress (Phase 0 foundation exists in `backend/` and `frontend/`; most modules below are still planned). [DEVELOPMENT.md](DEVELOPMENT.md) covers setup/change procedures; [TESTING.md](TESTING.md) covers verification; [AGENTS.md](AGENTS.md) defines agent working instructions.
+This document explains system boundaries, data flows, integrity controls, and unresolved design choices. [PLAN.md](PLAN.md) is authoritative for functionality, phases, milestones, and acceptance gates. All phases (0–10) are implemented and verified through their acceptance gates — see [docs/PROGRESS.md](docs/PROGRESS.md) for recorded evidence; live Canvas read/passback verification remains an open release blocker. [DEVELOPMENT.md](DEVELOPMENT.md) covers setup/change procedures; [TESTING.md](TESTING.md) covers verification; [AGENTS.md](AGENTS.md) defines agent working instructions.
 
 ## System shape
 
@@ -28,7 +28,7 @@ Django may perform connection validation; bulk sync, downloads, exam processing,
 
 ## Ownership and boundaries
 
-The directory layout below mixes existing modules (`config/`, `apps/accounts/`, `apps/courses/`, `apps/core/`, `apps/lms/` adapter seam + fake adapter/fixtures, `frontend/src/`) with planned modules; check `docs/PROGRESS.md` for implementation status.
+All modules below are implemented; check `docs/PROGRESS.md` for verification status per phase.
 
 | Module | Responsibility |
 |---|---|
@@ -42,7 +42,7 @@ The directory layout below mixes existing modules (`config/`, `apps/accounts/`, 
 | `backend/apps/exams/` | Templates, batches, pages, candidates, OCR, identity review |
 | `backend/apps/grading/` | Decimal scoring, transactional saves/audit, review and export services |
 | `frontend/src/` | React routes/components, centralized API client, generated types |
-| `tests/e2e/` | Browser workflows with real API/database and fake LMS |
+| `frontend/e2e/` | Browser workflows with real API/database and fake LMS |
 
 DRF serializers validate transport input. Permission policies and scoped querysets enforce access. Services enforce business rules and transaction boundaries. Database constraints enforce uniqueness and relationships. React renders server results and retains editable input; it does not own authoritative score math, permissions, or Canvas credentials.
 
@@ -122,16 +122,13 @@ Preserve templates, source batches, derived PDFs, identity crops, and their data
 
 ## Open decisions and plan gaps
 
-These are not new defaults. Resolve them when the affected implementation begins; record approved decisions as ADRs and update the plan when its defaults, requirements, or gates change.
+All architecture decisions needed for implementation were resolved during the phases and recorded as ADRs; the items below are the only ones still open. They are operational/deployment questions, not unresolved design choices — resolve them before go-live; record approved decisions as ADRs and update the plan when its defaults, requirements, or gates change.
 
-| Topic | Unresolved detail / needed by |
+| Topic | Remaining detail / needed by |
 |---|---|
-| Runtime and dependencies | Compatible versions, formatter, web server and reverse-proxy implementations; Phase 0 or first affected phase. Python PDF library resolved by [ADR 0018](docs/decisions/0018-pdf-validation-and-private-file-import.md) (pypdf) |
-| Task execution settings | Celery/RabbitMQ versions, acknowledgment/redelivery and retry settings, queue routing/capacity, and recoverable dispatch mechanism; Phase 0 setup / Phase 2 reliability gate |
-| Local OCR | Resolved: RapidOCR/PP-OCRv4 engine, alignment/normalization/confidence approach by [ADR 0019](docs/decisions/0019-local-ocr-engine-and-match-evidence.md); real-scan re-evaluation evidence due in P03-05/P03-07 |
-| Numeric storage | Resolved: field capacity by [ADR 0014](docs/decisions/0014-decimal-point-capacity.md) and upstream >2-decimal provider values rejected per-item by [ADR 0015](docs/decisions/0015-upstream-point-precision.md) |
-| Export reconciliation | Resolved: per-student outcomes, read-back reconciliation of uncertain writes, retry of definite failures only, corrective re-export for wrong-student repair (ineligible stale targets require explicit retract (provider grade-clear, never a posted 0)/leave), Gradely-approved totals authoritative over remote edits — by [ADR 0035](docs/decisions/0035-export-reconciliation-and-repair.md); implementation in P09-04/05 |
-| Export races | Resolved: sequential per-item writes with per-write recheck of revision/approval/destination/blockers/item total, stop-on-invalidation, no rollback of accepted writes — by [ADR 0036](docs/decisions/0036-export-in-flight-race-policy.md); implementation in P09-04/05 |
-| Deployment policy | Actual resource/upload limits, session lifetime/throttle settings, TLS/proxy arrangement, retention/deletion/audit periods, backup ownership/schedule and recovery targets; before production |
+| Deployment policy | Off-host backup destination, named operational owners, retention/deletion/audit periods, and a TLS-terminated deployment rehearsal; before production (procedures in [docs/operations.md](docs/operations.md), P10-03) |
+| Live Canvas verification | Authorized test course/token for live read/passback verification; release blocker per PLAN.md — fake-adapter evidence does not establish live compatibility |
+
+Resolved during implementation (kept for traceability): runtime/dependency versions ([ADR 0010](docs/decisions/0010-backend-toolchain-versions.md), [0011](docs/decisions/0011-frontend-toolchain-versions.md)), web server/routing ([0013](docs/decisions/0013-reference-deployment-and-routing.md)), recoverable dispatch via the Celery beat sweeper ([0017](docs/decisions/0017-job-dispatch-and-recovery.md)), PDF library ([0018](docs/decisions/0018-pdf-validation-and-private-file-import.md)), OCR engine ([0019](docs/decisions/0019-local-ocr-engine-and-match-evidence.md)), decimal capacity ([0014](docs/decisions/0014-decimal-point-capacity.md)) and upstream precision ([0015](docs/decisions/0015-upstream-point-precision.md)), export reconciliation ([0035](docs/decisions/0035-export-reconciliation-and-repair.md)) and in-flight race policy ([0036](docs/decisions/0036-export-in-flight-race-policy.md)).
 
 The plan's single gating sequence puts Phase 3 before the grading engine (Phase 6), although Phase 3 includes post-grading correction integrity. Implement/test candidate matching integrity in Phase 3; record the dependency and complete real grading/export integration evidence in Phases 6/9. Do not claim an earlier mock proves the later integration. This interpretation was confirmed with the user on 2026-11-16 (P03-01): the Phase 3 gate is unchanged and no plan modification is required.

@@ -8,21 +8,21 @@ The backend (`backend/`, Django/DRF), frontend (`frontend/`, Vite/React), API co
 
 ## Toolchain and setup requirements
 
-Use the plan's tools: Python with uv, Node with pnpm for frontend work, PostgreSQL, Celery with RabbitMQ, and Docker Compose. Select compatible runtime/dependency versions in Phase 0, record them, and commit Python/frontend lockfiles. The production application is Django plus Celery workers, RabbitMQ, and built frontend assets, not a Node application server.
+Use the plan's tools: Python with uv, Node with pnpm for frontend work, PostgreSQL, Celery with RabbitMQ, and Docker Compose. Compatible runtime/dependency versions were selected in Phase 0 and are recorded in [docs/decisions/0010](docs/decisions/0010-backend-toolchain-versions.md) and [0011](docs/decisions/0011-frontend-toolchain-versions.md); Python and frontend lockfiles are committed. The production application is Django plus Celery workers, RabbitMQ, and built frontend assets, not a Node application server.
 
-The reproducible setup sequence established during Phase 0:
+The reproducible setup sequence:
 
 1. Install the recorded runtimes/package managers and Docker Compose.
 2. Install backend/frontend dependencies from committed lockfiles.
 3. Copy documented environment examples into ignored local configuration and create development secrets. Never copy production credentials or student records into local development.
 4. Start PostgreSQL and RabbitMQ and configure private file storage/broker persistence. Record actual Compose service names, volumes, and permissions.
 5. Create the custom user model before initial migrations, run Django migrations, and document the first-superadmin bootstrap.
-6. Start Django and Vite with same-origin API proxying. Document the Celery application/worker invocation and queue routing once implemented; verify a real broker/worker smoke task.
-7. Run current smoke checks and document expected URLs/results. Add demo seed/reset instructions in Phase 1.
+6. Start Django and Vite with same-origin API proxying. Celery worker/beat invocations and queue routing are documented in the command register below; verify a real broker/worker smoke task.
+7. Run current smoke checks and document expected URLs/results. Demo seed/reset instructions are in the demo section below.
 
 Backend and frontend commands are documented in the register below; the Compose reference stack landed with P00-04 (ADR 0013).
 
-### Command register to fill during implementation
+### Command register
 
 | Operation | Plan-selected mechanism | Documented invocation |
 |---|---|---|
@@ -37,13 +37,13 @@ Backend and frontend commands are documented in the register below; the Compose 
 | Auth endpoints | `GET /api/v1/auth/csrf/` (bootstrap token+cookie), `POST /api/v1/auth/login/`, `POST /api/v1/auth/logout/`, `GET /api/v1/auth/me/` | Phase 1 |
 | Lint/format/typechecks | Ruff, mypy/django-stubs, ESLint, TypeScript, selected formatter | Backend: `cd backend && uv run ruff check . && uv run ruff format .` and `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` |
 | Backend/frontend tests | pytest/pytest-django, Vitest/React Testing Library | Backend: `cd backend && uv run pytest` |
-| Browser tests | Playwright (`frontend/playwright.config.ts`, `frontend/e2e/`, `pnpm test:e2e`) | Phase 0 shell smoke; expand with features. Requires `cd frontend && pnpm exec playwright install chromium` once |
+| Browser tests | Playwright (`frontend/playwright.config.ts`, `frontend/e2e/`, `pnpm test:e2e`) | Live specs need `reset_demo` + `--workers=1` (see test prerequisites). Requires `cd frontend && pnpm exec playwright install chromium` once |
 | CI | GitHub Actions `.github/workflows/ci.yml` | Jobs: backend (ruff/mypy/pytest on PostgreSQL service + `manage.py check`), frontend (tsc/ESLint/Vitest/build), API drift, Celery/RabbitMQ broker smoke on a real service, Playwright e2e |
 | API artifacts | drf-spectacular → `contracts/openapi.json` (JSON); openapi-typescript → `frontend/src/api/schema.d.ts`; error envelope `ErrorEnvelope` component + standard error responses on all operations; drift check `scripts/check-api-drift.sh` | Regenerate: `cd backend && DJANGO_DEBUG=1 uv run python manage.py spectacular --file ../contracts/openapi.json --format openapi-json --validate` then `cd frontend && pnpm api:types` |
 | Job workers | Celery app `config` (`config/celery.py`); worker commands `celery -A config worker -Q sync,celery` (routine jobs) and `celery -A config worker -Q heavy --concurrency=1` (CPU-bound PDF/OCR kinds such as `exams.ocr_match`, ADR 0023); beat `celery -A config beat` (dispatch sweeper, ADR 0017); broker via `CELERY_BROKER_URL`; `CELERY_TASK_ALWAYS_EAGER=1` for tests only | Real broker smoke: `./scripts/celery-broker-smoke.sh` (requires Compose stack); job dispatch/recovery verified per docs/PROGRESS.md |
 | Demo seed/reset | Guarded idempotent Django management commands | `DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py seed_demo` / `reset_demo` (from `backend/`); `--password` overrides the documented demo password |
 | Workload measurement | `measure_workload` management command (P10-05): synthetic students × questions through the real job/service path, timed stages + resource usage as JSON; `__measure__` rows are removed on exit | `DJANGO_DEBUG=1 uv run python manage.py measure_workload --students 100 --questions 10 --exam-packets 20 --json-file report.json` (from `backend/`); `--skip-exam` omits the OCR path, `--keep` retains rows |
-| Production checks/deployment | Django checks + frontend build + Docker Compose | Establish in Phase 0; verify fully in Phase 10 |
+| Production checks/deployment | Django checks + frontend build + Docker Compose | Verified in Phase 10; operational go-live items in [docs/operations.md](docs/operations.md) |
 
 Read configured project files and CI before running a command. Do not invent a package script or report success for a command that has not been created.
 
@@ -66,7 +66,7 @@ Read configured project files and CI before running a command. Do not invent a p
 
 ## Configuration and secrets
 
-`.env.example` documents actual variable names, required/optional status, and safe defaults (see the file for the full list). `.env` is not loaded automatically by host-run commands: export it with `set -a; . .env; set +a` before `manage.py`/`uv run`/`pnpm` commands, or rely on the documented defaults (`DJANGO_DEBUG=1` supplies a dev-only secret key; `DATABASE_URL` defaults to the local dev database). Docker Compose loads `.env` itself for interpolation. The plan additionally requires later-phase configuration for worker routing/concurrency/time limits and demo mode; LMS token encryption (`GRADELY_LMS_TOKEN_KEY`), approved LMS hosts (`GRADELY_LMS_ALLOWED_HOSTS`), and imported-PDF byte/page limits (`GRADELY_LMS_MAX_FILE_BYTES` default 50 MiB, `GRADELY_LMS_MAX_FILE_PAGES` default 200 — ADR 0018) are configured for Phase 2 (see below). Session lifetime (`DJANGO_SESSION_COOKIE_AGE`, default 8 hours) and login throttling (`DJANGO_LOGIN_THROTTLE_RATE`, default `10/min` per IP, applied to authenticated requests too) are already configured.
+`.env.example` documents actual variable names, required/optional status, and safe defaults (see the file for the full list). `.env` is not loaded automatically by host-run commands: export it with `set -a; . .env; set +a` before `manage.py`/`uv run`/`pnpm` commands, or rely on the documented defaults (`DJANGO_DEBUG=1` supplies a dev-only secret key; `DATABASE_URL` defaults to the local dev database). Docker Compose loads `.env` itself for interpolation. Worker routing/concurrency/time limits, demo mode (`GRADELY_DEMO_MODE`), LMS token encryption (`GRADELY_LMS_TOKEN_KEY`), approved LMS hosts (`GRADELY_LMS_ALLOWED_HOSTS`), and imported-PDF byte/page limits (`GRADELY_LMS_MAX_FILE_BYTES` default 50 MiB, `GRADELY_LMS_MAX_FILE_PAGES` default 200 — ADR 0018) are all configured (see `.env.example`). Session lifetime (`DJANGO_SESSION_COOKIE_AGE`, default 8 hours) and login throttling (`DJANGO_LOGIN_THROTTLE_RATE`, default `10/min` per IP, applied to authenticated requests too) are configured.
 
 Keep local environment files ignored. Do not put secrets into frontend-prefixed/public variables, generated schema examples, test output, CI artifacts, or logs. Session identifiers, LMS tokens, credential-bearing URLs, identity OCR, PDFs, and comments must not leak through diagnostic output. Document encryption-key rotation and credential reconnect procedures before release.
 
@@ -133,7 +133,7 @@ Generate the OpenAPI schema and TypeScript types when API contracts change, revi
 
 Docker Compose must preserve PostgreSQL, RabbitMQ broker data, and private file volumes across ordinary restarts. The reverse proxy serves built frontend assets and forwards API/private files to Django; configure fallback so API errors remain API errors. Confirm allowed hosts, TLS/proxy trust, secure cookies, CSRF origins, and disabled debug mode for production.
 
-Bulk work executes in Celery via RabbitMQ, with authoritative PostgreSQL job records (`apps/jobs`, ADR 0017). Publish after commit via `transaction.on_commit`, keep `dispatch_pending` as the recoverable intent, and let the `jobs.sweep_dispatch` beat task (30s) republish stale pending dispatches (60s grace). Job tasks are ID-only, `acks_late` + `reject_on_worker_lost`; routine kinds publish to the `sync` queue and CPU-bound PDF/OCR kinds (e.g. `exams.ocr_match`, ADR 0023) to the `heavy` queue via `jobs.run_job_heavy` — consumed by the dedicated `heavy-worker` service so inference cannot starve routine work. Worker prefetch is 1. Course-scoped status/cancel endpoints live under `/api/v1/courses/<id>/jobs/`. Keep broker credentials private and broker access restricted; use record IDs in messages. Do not hold a database transaction open during Canvas network requests. Upload/PDF/OCR limits apply at the proxy, application, and processing boundaries. Proxy, web-server, PDF/OCR implementations, and resource limits remain open in ARCHITECTURE.md.
+Bulk work executes in Celery via RabbitMQ, with authoritative PostgreSQL job records (`apps/jobs`, ADR 0017). Publish after commit via `transaction.on_commit`, keep `dispatch_pending` as the recoverable intent, and let the `jobs.sweep_dispatch` beat task (30s) republish stale pending dispatches (60s grace). Job tasks are ID-only, `acks_late` + `reject_on_worker_lost`; routine kinds publish to the `sync` queue and CPU-bound PDF/OCR kinds (e.g. `exams.ocr_match`, ADR 0023) to the `heavy` queue via `jobs.run_job_heavy` — consumed by the dedicated `heavy-worker` service so inference cannot starve routine work. Worker prefetch is 1. Course-scoped status/cancel endpoints live under `/api/v1/courses/<id>/jobs/`. Keep broker credentials private and broker access restricted; use record IDs in messages. Do not hold a database transaction open during Canvas network requests. Upload/PDF/OCR limits apply at the proxy, application, and processing boundaries. Web-server, PDF/OCR implementations, and resource limits are decided — see ARCHITECTURE.md and ADRs 0013/0018/0020/0023.
 
 Before production, document and verify coordinated database/file backup and restore, migration/rollback strategy, token-key rotation, job recovery, data retention/deletion, and storage cleanup. Assign operational owners and recovery targets. Protect templates, original batches, derived files, crops, and audit metadata together. Do not claim a database-only backup restores complete submissions.
 
@@ -146,8 +146,8 @@ Before production, document and verify coordinated database/file backup and rest
 | TESTING.md | Test layers, critical behavior coverage, verification evidence requirements |
 | DEVELOPMENT.md | Setup, executable command register, change workflow, operational preparation |
 | AGENTS.md | Concise agent instructions and completion/reporting rules |
-| README.md (Phase 0) | Quick entry point and verified path from checkout to demo |
-| docs/PROGRESS.md (Phase 0) | Actual phase/task state, commands/results, blockers, demo steps, next work |
+| README.md | Quick entry point and verified path from checkout to demo |
+| docs/PROGRESS.md | Actual phase/task state, commands/results, blockers, demo steps, next work |
 | [docs/decisions/](docs/decisions/README.md) | Numbered ADRs, statuses, rationale/tradeoffs, supersession history, and index |
 
 Update affected documents in the same change as behavior, API, schema, or command changes. Link to the owning document instead of copying large requirements/checklists. Keep this guide's command register accurate as tooling appears. Flag any conflict with PLAN.md instead of treating supporting prose as a scope override.
