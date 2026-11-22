@@ -30,6 +30,7 @@ import {
   type ReviewTotals,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
 
 function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) return e.message;
@@ -83,6 +84,7 @@ function outcomeSummary(counts: Record<string, unknown>): string {
 }
 
 export function ReviewPage() {
+  usePageTitle("Review totals");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;

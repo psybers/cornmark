@@ -24,6 +24,7 @@ import {
   type RosterEnrollment,
 } from "../api/client";
 import { EmptyState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
 
 const STATUS_FILTERS = [
   { value: "", label: "All" },
@@ -41,6 +42,7 @@ const SUGGESTION_FILTERS = [
 ] as const;
 
 export function VerifyMatchesPage() {
+  usePageTitle("Verify matches");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;
@@ -784,7 +786,7 @@ function PacketCard({
 
       {packet.match_history.length > 0 ? (
         <details className="mt-1 text-xs text-slate-500">
-          <summary className="cursor-pointer">
+          <summary className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-sky-600">
             Match history ({packet.match_history.length})
           </summary>
           <ul className="mt-1 space-y-0.5">

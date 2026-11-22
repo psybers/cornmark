@@ -10,10 +10,12 @@ import {
   type Job,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 
 export function CourseDetailPage() {
+  usePageTitle("Course");
   const { courseId } = useParams<{ courseId: string }>();
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
