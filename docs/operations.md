@@ -193,17 +193,43 @@ hourly copy does not improve disaster recovery.
 or systemd timer on the host invokes the same two commands):**
 
 ```sh
-# COORDINATION — create the .backup-in-progress sentinel inside the
-# private-files volume BEFORE the dump and remove it AFTER the tar.
-# cleanup_private_files refuses to run while it exists, so no sweep can
-# delete a key the dumped database still references (a row deletion —
-# e.g. an OCR re-run replacing IdentityRead rows — landing between the
-# dump and the archive would otherwise orphan-then-delete a referenced
-# file). If the backup aborts mid-run the sentinel stays and blocks
-# cleanup until an operator removes it — that fail-safe is intentional.
-docker run --rm -v gradely_private-files:/data alpine \
-  touch /data/.backup-in-progress
-trap 'docker run --rm -v gradely_private-files:/data alpine rm -f /data/.backup-in-progress' EXIT
+# COORDINATION — hold the shared backup lock for the whole
+# dump→archive window. cleanup_private_files takes the same flock(2)
+# on .backup.lock inside the private-files volume and defers while it
+# is held, so no sweep can delete a key the dumped database still
+# references (a row deletion — e.g. an OCR re-run replacing
+# IdentityRead rows — landing between the dump and the archive would
+# otherwise orphan-then-delete a referenced file). The lock container
+# removes any stale readiness marker, blocks on flock until the lock
+# is free (waiting out an in-flight sweep), then touches
+# .backup.lock.held — the wait loop below confirms the lock is REALLY
+# held before the dump starts. If the host dies the container dies
+# with it and the lock releases — the backup is dead too, so there is
+# no stale-lock failure mode.
+docker run -d --name gradely-backup-lock \
+  -v gradely_private-files:/data alpine \
+  sh -c 'rm -f /data/.backup.lock.held && exec 9>/data/.backup.lock \
+    && flock -x 9 && touch /data/.backup.lock.held \
+    && while :; do sleep 86400; done'
+# Wait (bounded) until the lock is actually held — docker run -d
+# returns before flock is acquired, so do not skip this.
+lock_held=0
+for _ in $(seq 1 60); do
+  if docker run --rm -v gradely_private-files:/data alpine \
+      test -f /data/.backup.lock.held; then lock_held=1; break; fi
+  sleep 1
+done
+if [ "$lock_held" != 1 ]; then
+  echo "backup lock not acquired within 60s; aborting" >&2
+  docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
+  exit 1
+fi
+cleanup_lock() {
+  docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
+  docker run --rm -v gradely_private-files:/data alpine \
+    rm -f /data/.backup.lock.held
+}
+trap cleanup_lock EXIT
 # ORDER MATTERS — database dump FIRST, file archive SECOND. Private
 # files are write-once and never deleted, so every file a dumped row
 # can reference already existed when the dump ran and is captured by
@@ -218,17 +244,16 @@ docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
   | gzip > "gradely-db-${STAMP}.sql.gz"
 docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
   tar czf "/backup/gradely-files-${STAMP}.tar.gz" \
-  --exclude='.backup-in-progress' -C /data .
+  --exclude='.backup.lock*' -C /data .
 # REQUIRED: ship BOTH archives off-host (operator's chosen
 # transfer/encryption) — only the off-host copy survives host loss.
+# The EXIT trap stops the lock container (releasing the flock) and
+# removes the readiness marker, including on failure.
 ```
 
-The sentinel is excluded from the archive so a restored volume never
-contains a stale `.backup-in-progress` that would block cleanup; the
-`trap` removes it from the live volume when the script exits (including
-on failure — if the trap itself cannot run, e.g. host loss, cleanup
-stays blocked until an operator removes the file, which is the intended
-fail-safe).
+The lock files are excluded from the archive so a restored volume
+carries no stale lock state (flock is not preserved by tar anyway —
+the file itself is just an inode the next locker reuses).
 
 This ordering gives a consistent pair **as long as private files are
 never modified in place** — true today (uploads, crops, and renders are
@@ -415,12 +440,11 @@ implement the safe-cleanup half of this policy:
   protects files an in-flight job has written but not yet referenced;
   every key referenced by a template revision, scan batch, packet,
   identity read, or submission file is always protected, so retained
-  versions are respected by construction. The command **refuses to run
-  while `.backup-in-progress` exists in the volume** — the backup
-  procedure sets that sentinel for the dump→archive window (§6) so a
-  sweep cannot delete a key the dumped database still references; do
-  not remove the sentinel manually while a backup runs, and remove a
-  stale one only after confirming no backup is in flight.
+  versions are respected by construction. The sweep runs under the
+  store's `backup_lock` — the same `flock(2)` on `.backup.lock` the
+  backup procedure holds for the dump→archive window (§6) — so a sweep
+  defers while a backup runs and a backup waits for an in-flight
+  sweep; no deletion can land inside a backup window.
 - `docker compose exec web python manage.py purge_terminal_jobs
   --older-than-days N` (dry-run; `--commit` to delete) removes `Job`/
   `JobItem` rows in a terminal status finished before the cutoff —
