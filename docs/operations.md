@@ -377,9 +377,32 @@ they are not inventable here and remain the owner's decision):
 
 Deletion of any retained version, audit row, or private file requires an
 explicit instructor/admin procedure — none exists today beyond the
-demo-only `reset_demo` (debug+local-DB guarded). Implementing retention
-enforcement is out of scope for this runbook; the academic data owner
-decides whether a cleanup job is needed before go-live.
+demo-only `reset_demo` (debug+local-DB guarded). Two maintenance commands
+implement the safe-cleanup half of this policy:
+
+- `docker compose exec web python manage.py cleanup_private_files`
+  (dry-run; add `--commit` to delete, `--min-age-hours` to tune the
+  grace period, default 24 h) removes files under `PRIVATE_FILE_ROOT`
+  that **no database row references** — e.g. crop PNGs orphaned when
+  `IdentityRead` rows are replaced on OCR re-runs, or files left by
+  jobs that crashed between `put()` and the row commit. The age grace
+  protects files an in-flight job has written but not yet referenced;
+  every key referenced by a template revision, scan batch, packet,
+  identity read, or submission file is always protected, so retained
+  versions and active jobs are respected by construction.
+- `docker compose exec web python manage.py purge_terminal_jobs
+  --older-than-days N` (dry-run; `--commit` to delete) removes `Job`/
+  `JobItem` rows in a terminal status finished before the cutoff —
+  the operator-set retention window for operational history. Active
+  jobs are structurally ineligible, and `ScanBatch.job`/`ExportBatch.job`
+  references are `SET_NULL` so pointers clear rather than dangle.
+  Academic audit (`GradingResultEntry`) is append-only and untouched.
+
+Schedule both from cron/systemd on the host (e.g. daily
+`cleanup_private_files --commit` and a quarterly
+`purge_terminal_jobs --older-than-days 90 --commit` once the operator
+sets the window); the academic data owner decides whether academic
+records themselves ever need a purge job — none exists today.
 
 ## 10. Production readiness checklist
 
