@@ -79,6 +79,17 @@ test.describe("narrow viewport (375px) core flows", () => {
     const assignmentId = assignment!.id;
 
     const base = `/courses/${courseId}/assignments/${assignmentId}`;
+
+    // The grading/PDF view needs a real submission version id.
+    const apiBase = `/api/v1/courses/${courseId}/assignments/${assignmentId}`;
+    const queueRes = await page.request.get(`${apiBase}/grading/queue/`);
+    expect(queueRes.status()).toBe(200);
+    const versions = ((await queueRes.json()) as {
+      versions: { version_id: number }[];
+    }).versions;
+    expect(versions.length, "seeded grading queue").toBeGreaterThan(0);
+    const versionId = versions[0].version_id;
+
     const routes = [
       "/",
       `/courses/${courseId}`,
@@ -88,6 +99,7 @@ test.describe("narrow viewport (375px) core flows", () => {
       `${base}/grading-matrix`,
       `${base}/review`,
       `${base}/exam-template`,
+      `${base}/grading/${versionId}`,
     ];
 
     for (const route of routes) {
