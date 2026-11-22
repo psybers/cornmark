@@ -1,0 +1,374 @@
+import { useCallback, useEffect, useState } from "react";
+import type { FormEvent } from "react";
+
+import {
+  createConnection,
+  deleteConnection,
+  listConnectionJobs,
+  listConnections,
+  syncConnectionMetadata,
+  updateConnection,
+  type Connection,
+  type Job,
+} from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
+
+const ACTIVE_STATUSES = new Set(["pending", "running"]);
+
+function isActive(job: Job): boolean {
+  return ACTIVE_STATUSES.has(job.status);
+}
+
+function errorDetail(err: unknown): string {
+  return err instanceof Error ? err.message : "Something went wrong.";
+}
+
+const STATUS_CLASS: Record<Connection["status"], string> = {
+  active: "text-emerald-700",
+  revoked: "text-red-700",
+  error: "text-amber-700",
+};
+
+export function SettingsPage() {
+  usePageTitle("Settings");
+  const [connections, setConnections] = useState<Connection[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [connJobs, setConnJobs] = useState<Record<string, Job>>({});
+
+  const [provider, setProvider] = useState<"canvas" | "fake">("canvas");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [token, setToken] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const [syncing, setSyncing] = useState<string | null>(null);
+  const [reconnectId, setReconnectId] = useState<string | null>(null);
+  const [reconnectToken, setReconnectToken] = useState("");
+  const [reconnectBaseUrl, setReconnectBaseUrl] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const refreshJobs = useCallback(async (conns: Connection[]) => {
+    const entries = await Promise.all(
+      conns.map(async (conn) => {
+        try {
+          const res = await listConnectionJobs(conn.id);
+          const active = res.results.find(isActive);
+          return [conn.id, active] as const;
+        } catch {
+          return [conn.id, undefined] as const;
+        }
+      }),
+    );
+    const next: Record<string, Job> = {};
+    for (const [id, job] of entries) {
+      if (job) next[id] = job;
+    }
+    setConnJobs(next);
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await listConnections();
+      setConnections(res.results);
+      setLoadError(null);
+      void refreshJobs(res.results);
+    } catch (err) {
+      setLoadError(errorDetail(err));
+    }
+  }, [refreshJobs]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  useEffect(() => {
+    if (!Object.values(connJobs).some(isActive)) return;
+    const timer = setInterval(() => {
+      setConnections((current) => {
+        if (current) void refreshJobs(current);
+        return current;
+      });
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [connJobs, refreshJobs]);
+
+  async function handleCreate(event: FormEvent) {
+    event.preventDefault();
+    setFormError(null);
+    if (provider === "canvas" && !token.trim()) {
+      setFormError("A Canvas API token is required.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await createConnection({
+        provider,
+        base_url: provider === "fake" && !baseUrl.trim() ? "fake://offline" : baseUrl.trim(),
+        ...(token.trim() ? { token: token.trim() } : {}),
+      });
+      setToken("");
+      setBaseUrl("");
+      await load();
+    } catch (err) {
+      setFormError(errorDetail(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSync(conn: Connection) {
+    setSyncing(conn.id);
+    setActionError(null);
+    try {
+      await syncConnectionMetadata(conn.id);
+      if (connections) void refreshJobs(connections);
+    } catch (err) {
+      setActionError(errorDetail(err));
+    } finally {
+      setSyncing(null);
+    }
+  }
+
+  async function handleReconnect(conn: Connection) {
+    setActionError(null);
+    try {
+      await updateConnection(conn.id, {
+        ...(reconnectToken.trim() ? { token: reconnectToken.trim() } : {}),
+        ...(reconnectBaseUrl.trim() ? { base_url: reconnectBaseUrl.trim() } : {}),
+      });
+      setReconnectId(null);
+      setReconnectToken("");
+      setReconnectBaseUrl("");
+      await load();
+    } catch (err) {
+      setActionError(errorDetail(err));
+    }
+  }
+
+  async function handleDelete(conn: Connection) {
+    setActionError(null);
+    try {
+      await deleteConnection(conn.id);
+      setConfirmDeleteId(null);
+      await load();
+    } catch (err) {
+      setActionError(errorDetail(err));
+    }
+  }
+
+  if (loadError) {
+    return <ErrorState title="Could not load settings" detail={loadError} onRetry={() => void load()} />;
+  }
+  if (connections === null) {
+    return <LoadingState label="Loading settings" />;
+  }
+
+  return (
+    <div className="space-y-8">
+      <section aria-labelledby="connections-heading" className="space-y-4">
+        <h1 id="connections-heading" className="text-2xl font-bold">
+          LMS connections
+        </h1>
+        <p className="text-slate-600">
+          Connect a learning management system to import course rosters and
+          submissions. Tokens are stored encrypted and never shown again.
+        </p>
+
+        {connections.length === 0 ? (
+          <EmptyState
+            title="No LMS connections"
+            description="Add a Canvas connection below, or use the offline fake provider for demos."
+          />
+        ) : (
+          <ul className="space-y-3" aria-label="LMS connections">
+            {connections.map((conn) => {
+              const job = connJobs[conn.id];
+              const jobActive = job !== undefined && isActive(job);
+              return (
+                <li
+                  key={conn.id}
+                  className="rounded-lg border border-slate-200 bg-white p-4"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-semibold">
+                        {conn.provider === "canvas" ? "Canvas" : "Fake (offline)"}{" "}
+                        connection
+                      </h2>
+                      <p className="text-sm text-slate-500">{conn.base_url}</p>
+                      <p className={`text-sm font-medium ${STATUS_CLASS[conn.status]}`}>
+                        {conn.status}
+                        {jobActive ? " · syncing courses…" : ""}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={syncing === conn.id || jobActive}
+                        onClick={() => void handleSync(conn)}
+                        className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                      >
+                        {jobActive ? "Syncing…" : "Sync courses"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReconnectId(reconnectId === conn.id ? null : conn.id);
+                          setReconnectToken("");
+                          setReconnectBaseUrl("");
+                        }}
+                        className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        Reconnect
+                      </button>
+                      {confirmDeleteId === conn.id ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(conn)}
+                            className="rounded bg-red-700 px-3 py-2 text-sm font-medium text-white hover:bg-red-800"
+                          >
+                            Confirm delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(conn.id)}
+                          className="rounded px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {reconnectId === conn.id ? (
+                    <form
+                      className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-4"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void handleReconnect(conn);
+                      }}
+                    >
+                      <label className="text-sm">
+                        <span className="mb-1 block text-slate-600">
+                          New API token (optional)
+                        </span>
+                        <input
+                          type="password"
+                          autoComplete="off"
+                          value={reconnectToken}
+                          onChange={(e) => setReconnectToken(e.target.value)}
+                          className="w-64 rounded border border-slate-300 px-3 py-2"
+                        />
+                      </label>
+                      <label className="text-sm">
+                        <span className="mb-1 block text-slate-600">
+                          New base URL (optional)
+                        </span>
+                        <input
+                          type="url"
+                          value={reconnectBaseUrl}
+                          onChange={(e) => setReconnectBaseUrl(e.target.value)}
+                          placeholder={conn.base_url}
+                          className="w-64 rounded border border-slate-300 px-3 py-2"
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+                      >
+                        Save
+                      </button>
+                    </form>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {actionError ? (
+          <p role="alert" className="text-sm font-medium text-red-700">
+            {actionError}
+          </p>
+        ) : null}
+      </section>
+
+      <section aria-labelledby="add-connection-heading" className="space-y-4">
+        <h2 id="add-connection-heading" className="text-xl font-semibold">
+          Add a connection
+        </h2>
+        <form
+          className="flex max-w-2xl flex-wrap items-end gap-3"
+          onSubmit={(event) => void handleCreate(event)}
+        >
+          <label className="text-sm">
+            <span className="mb-1 block text-slate-600">Provider</span>
+            <select
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as "canvas" | "fake")}
+              className="rounded border border-slate-300 px-3 py-2"
+            >
+              <option value="canvas">Canvas</option>
+              <option value="fake">Fake (offline demo)</option>
+            </select>
+          </label>
+          <label className="grow text-sm">
+            <span className="mb-1 block text-slate-600">Base URL</span>
+            <input
+              type="url"
+              required={provider === "canvas"}
+              value={baseUrl}
+              onChange={(e) => setBaseUrl(e.target.value)}
+              placeholder={
+                provider === "canvas"
+                  ? "https://yourschool.instructure.com"
+                  : "fake://offline"
+              }
+              className="w-full rounded border border-slate-300 px-3 py-2"
+            />
+          </label>
+          <label className="grow text-sm">
+            <span className="mb-1 block text-slate-600">
+              API token{provider === "canvas" ? "" : " (optional)"}
+            </span>
+            <input
+              type="password"
+              autoComplete="off"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              className="w-full rounded border border-slate-300 px-3 py-2"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+          >
+            {saving ? "Connecting…" : "Connect"}
+          </button>
+        </form>
+        {formError ? (
+          <p role="alert" className="text-sm font-medium text-red-700">
+            {formError}
+          </p>
+        ) : null}
+        <p className="text-sm text-slate-500">
+          In Canvas, create a token under Account → Settings → New Access Token.
+          The token is verified against Canvas when you connect.
+        </p>
+      </section>
+    </div>
+  );
+}

@@ -13,6 +13,7 @@ import { RosterPage } from "./pages/RosterPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { SettingsPage } from "./pages/SettingsPage";
 
 export const appRoutes = (
   <Route element={<AppShell />}>
@@ -43,6 +44,7 @@ export const appRoutes = (
       path="courses/:courseId/assignments/:assignmentId/grading/:versionId"
       element={<GradingPage />}
     />
+    <Route path="settings" element={<SettingsPage />} />
     <Route path="login" element={<LoginPage />} />
     <Route path="*" element={<NotFoundPage />} />
   </Route>

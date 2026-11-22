@@ -43,6 +43,9 @@ export function AppShell() {
             <NavLink to="/" end className={navLinkClass}>
               Home
             </NavLink>
+            <NavLink to="/settings" className={navLinkClass}>
+              Settings
+            </NavLink>
           </nav>
           <div className="ml-auto">
             <AccountMenu />
