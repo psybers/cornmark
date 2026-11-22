@@ -184,6 +184,13 @@ def _run_job_body(job_id: int) -> bool:
             job = Job.objects.select_for_update().get(pk=job_id)
         except Job.DoesNotExist:
             return True
+        if job.status == Job.Status.CANCELLED:
+            # Cancelled before this delivery ran (request_cancel lands
+            # while the job is still pending): pending items must still
+            # be skipped terminally or domain records behind them are
+            # resurrected by a later job's resolver.
+            _skip_remaining(job, reason="cancelled")
+            return True
         if job.status in Job.TERMINAL_STATUSES:
             return True
         job.dispatch_pending = False
