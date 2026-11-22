@@ -37,7 +37,7 @@ urlpatterns = [
     ),
     path(
         "schema/swagger/",
-        SpectacularSwaggerView.as_view(url_name="schema"),
+        SpectacularSwaggerView.as_view(url_name="schema", permission_classes=[IsAuthenticated]),
         name="swagger",
     ),
 ]

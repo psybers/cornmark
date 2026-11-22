@@ -39,3 +39,20 @@ def test_wrong_key_cannot_decrypt(fernet_key: str) -> None:
         ciphertext = crypto.encrypt_token("secret")
     with override_settings(LMS_TOKEN_KEY=other), pytest.raises(LMSCredentialError):
         crypto.decrypt_token(ciphertext)
+
+
+def test_comma_separated_keys_decrypt_but_first_encrypts() -> None:
+    """Rotation support: new key first encrypts; old keys still decrypt."""
+    old_key = Fernet.generate_key().decode()
+    new_key = Fernet.generate_key().decode()
+    with override_settings(LMS_TOKEN_KEY=old_key):
+        old_ciphertext = crypto.encrypt_token("legacy-token")
+    with override_settings(LMS_TOKEN_KEY=f"{new_key}, {old_key}"):
+        # Old ciphertext still decrypts via the second key.
+        assert crypto.decrypt_token(old_ciphertext) == "legacy-token"
+        # New ciphertexts are produced under the first (newest) key.
+        new_ciphertext = crypto.encrypt_token("new-token")
+    with override_settings(LMS_TOKEN_KEY=new_key):
+        assert crypto.decrypt_token(new_ciphertext) == "new-token"
+        with pytest.raises(LMSCredentialError):
+            crypto.decrypt_token(old_ciphertext)

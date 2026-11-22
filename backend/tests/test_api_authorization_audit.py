@@ -1,0 +1,315 @@
+"""Authorization audit: every API route must reject unauthorized callers.
+
+Walks ``config.api_urls.urlpatterns`` against a fully seeded demo
+dataset, so every path parameter resolves to a *real* record — a missing
+membership/ownership check would return data or a validation error
+instead of 404. Three layers:
+
+1. Unauthenticated requests must get 401 on every non-public route.
+2. An authenticated user with no memberships must get 404 on every
+   supported method of every course/connection-scoped route — GETs and
+   writes alike (only methods the view actually implements are
+   exercised, so 405s cannot mask missing authorization).
+3. Member/owner-scoped list endpoints may return an empty page; account
+   and schema endpoints legitimately respond to any authenticated user.
+
+Role-level enforcement (instructor vs TA) is covered by the per-app
+authorization tests in ``apps/*/tests/``.
+"""
+
+import re
+import uuid
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+from urllib.parse import urljoin
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import Client, override_settings
+from django.urls import get_resolver
+from django.urls.resolvers import RoutePattern
+
+from apps.assignments.models import Question, RubricEntry
+from apps.courses.models import Course, CourseMember
+from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
+from apps.grading.models import ExportBatch, GradingResult
+from apps.jobs.models import Job
+from apps.lms.models import (
+    Assignment,
+    LmsConnection,
+    Submission,
+    SubmissionFile,
+    SubmissionVersion,
+)
+
+API_PREFIX = "/api/v1/"
+
+# Intentionally unauthenticated endpoints (PLAN.md §4 / ADR 0003):
+# - health: liveness probe, returns only {"status": "ok"}
+# - auth/csrf: CSRF bootstrap required before login
+# - auth/login: the login endpoint itself (throttled + CSRF-checked)
+PUBLIC_PATHS = {
+    "/api/v1/health/",
+    "/api/v1/auth/csrf/",
+    "/api/v1/auth/login/",
+}
+
+# Authenticated users without memberships: account endpoints respond to
+# any logged-in user; member/owner-scoped *list* endpoints return an
+# empty page (they never leak other users' rows); the schema is visible
+# to any authenticated user per PLAN.md's authenticated-by-default API.
+NON_MEMBER_OK_PATHS = {
+    "/api/v1/auth/me/",
+    "/api/v1/auth/logout/",
+    "/api/v1/courses/",
+    "/api/v1/lms/connections/",
+    "/api/v1/schema/",
+    "/api/v1/schema/swagger/",
+}
+
+_PARAM_RE = re.compile(r"<(?:(?P<converter>[^:>]+):)?(?P<name>[^>]+)>")
+_UNSAFE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
+
+RouteInfo = tuple[str, tuple[str, ...], type]
+SeededParams = dict[str, dict[str, str]]
+
+# Routes whose records belong to the uploaded-exam assignment (template,
+# scan batches, packets); everything else uses the LMS-imported
+# assignment that owns submissions/versions/grading rows.
+_EXAM_ROUTE_TOKENS = (
+    "exam-template",
+    "exam-batches",
+    "exam-packets",
+    "exam-match",
+    "exam-verification",
+    "exam-ocr",
+)
+
+
+def _route_info() -> list[RouteInfo]:
+    """(route, param names, view class) per API route."""
+    resolver = get_resolver("config.api_urls")
+    routes: list[RouteInfo] = []
+
+    def walk(patterns: Any, prefix: str) -> None:
+        for pattern in patterns:
+            if isinstance(pattern.pattern, RoutePattern):
+                route = prefix + str(pattern.pattern)
+                callback = getattr(pattern, "callback", None)
+                view_class = getattr(callback, "view_class", None)
+                if view_class is not None:
+                    names = tuple(m.group("name") for m in _PARAM_RE.finditer(route))
+                    routes.append((route, names, view_class))
+            url_patterns = getattr(pattern, "url_patterns", None)
+            if url_patterns is not None:
+                walk(list(url_patterns), prefix + str(pattern.pattern))
+
+    walk(list(resolver.url_patterns), "")
+    return sorted(set(routes))
+
+
+@pytest.fixture(scope="module")
+def api_routes() -> list[RouteInfo]:
+    return _route_info()
+
+
+@pytest.fixture
+def seeded(tmp_path: Path) -> Iterator[SeededParams]:
+    """Seed the demo dataset and map every URL parameter to a real record.
+
+    Returns two substitution maps — ``exam`` for the uploaded-exam
+    assignment (template/batches/packets) and ``lms`` for the
+    LMS-imported assignment (submissions/versions/grading) — so detail
+    lookups resolve to records that actually exist.
+    """
+    # The override stays active for the whole test so private-file
+    # endpoints resolve the same PRIVATE_FILE_ROOT the seed wrote to.
+    with override_settings(DEMO_MODE=True, DEBUG=True, PRIVATE_FILE_ROOT=tmp_path / "private"):
+        call_command("seed_demo")
+
+        exam_template = ExamTemplate.objects.select_related("assignment").first()
+        assert exam_template is not None, "demo seed produced no exam template"
+        exam_assignment = exam_template.assignment
+
+        version = (
+            SubmissionVersion.objects.select_related("submission__assignment__course")
+            .order_by("pk")
+            .first()
+        )
+        assert version is not None, "demo seed produced no submission versions"
+        lms_assignment = version.submission.assignment
+        lms_course = lms_assignment.course
+
+        question = Question.objects.create(
+            assignment=lms_assignment, title="Audit question", points=1
+        )
+        entry = RubricEntry.objects.create(
+            question=question, kind=RubricEntry.Kind.ITEM, title="Audit entry", points=1
+        )
+        result = GradingResult.objects.create(version=version, question=question, score=0)
+
+        scan_batch = ScanBatch.objects.filter(template=exam_template).first()
+        assert scan_batch is not None
+        packet = ExamPacket.objects.filter(batch=scan_batch).first()
+        assert packet is not None
+        revision = TemplateRevision.objects.filter(template=exam_template).first()
+        assert revision is not None
+        connection = LmsConnection.objects.order_by("pk").first()
+        assert connection is not None
+
+        submission = Submission.objects.filter(assignment=lms_assignment).first()
+        assert submission is not None
+        file_row = SubmissionFile.objects.filter(version__submission=submission).first()
+        assert file_row is not None
+
+        # Lightweight rows so the export-detail and job routes resolve real
+        # records rather than falling through to a missing-object 404.
+        export_batch = ExportBatch.objects.create(
+            assignment=lms_assignment, grading_revision=0, destination={}
+        )
+        job = Job.objects.create(
+            course=lms_course,
+            kind="audit",
+            dedup_key=f"audit-job-{uuid.uuid4().hex[:12]}",
+            dispatch_pending=False,
+        )
+
+        def params(course: Course, assignment: Assignment) -> dict[str, str]:
+            member = CourseMember.objects.filter(course=course).order_by("pk").first()
+            assert member is not None
+            return {
+                "course_id": str(course.pk),
+                "assignment_id": str(assignment.pk),
+                "member_id": str(member.pk),
+                "question_id": str(question.pk),
+                "entry_id": str(entry.pk),
+                "result_id": str(result.pk),
+                "version_id": str(version.pk),
+                "file_id": str(file_row.pk),
+                "submission_id": str(submission.pk),
+                "connection_id": str(connection.pk),
+                "revision_id": str(revision.pk),
+                "page": "1",
+                "packet_id": str(packet.pk),
+                "scan_batch_id": str(scan_batch.pk),
+                "export_batch_id": str(export_batch.pk),
+                "job_id": str(job.pk),
+            }
+
+        yield {
+            "exam": params(exam_assignment.course, exam_assignment),
+            "lms": params(lms_course, lms_assignment),
+        }
+
+
+def _is_exam_route(route: str) -> bool:
+    return any(token in route for token in _EXAM_ROUTE_TOKENS)
+
+
+def _concrete(route: str, params: dict[str, str]) -> str:
+    def repl(match: re.Match[str]) -> str:
+        name = match.group("name")
+        # ``batch_id`` is ambiguous: scan-batch routes want the
+        # ScanBatch pk, export routes want the ExportBatch pk.
+        if name == "batch_id":
+            key = "scan_batch_id" if "exam-batches" in route else "export_batch_id"
+            return params[key]
+        return params[name]
+
+    return _PARAM_RE.sub(repl, route)
+
+
+def _supported_methods(view_class: type) -> list[str]:
+    verbs = [m for m in ("get", "post", "put", "patch", "delete") if hasattr(view_class, m)]
+    return [m.upper() for m in verbs] or ["GET"]
+
+
+def _request(client: Client, method: str, path: str) -> Any:
+    if method in _UNSAFE_METHODS:
+        return client.generic(method, path, data="{}", content_type="application/json")
+    return client.get(path)
+
+
+def test_urlconf_audit_covers_expected_surface(api_routes: list[RouteInfo]) -> None:
+    """Guard against the audit silently matching nothing."""
+    assert len(api_routes) > 60, f"audit found suspiciously few routes: {api_routes}"
+
+
+@pytest.mark.django_db
+def test_every_api_route_rejects_unauthenticated_requests(
+    api_routes: list[RouteInfo], client: Client, seeded: SeededParams
+) -> None:
+    failures: list[str] = []
+    for route, _names, view_class in api_routes:
+        params = seeded["exam" if _is_exam_route(route) else "lms"]
+        path = urljoin(API_PREFIX, _concrete(route, params))
+        if path in PUBLIC_PATHS:
+            continue
+        for method in _supported_methods(view_class):
+            response = _request(client, method, path)
+            if response.status_code != 401:
+                failures.append(f"{method} {path} -> {response.status_code}")
+    assert not failures, "unauthenticated requests not rejected with 401:\n" + "\n".join(failures)
+
+
+@pytest.mark.django_db
+def test_every_api_route_hides_data_from_non_members(
+    api_routes: list[RouteInfo], client: Client, seeded: SeededParams
+) -> None:
+    user = get_user_model().objects.create_user(
+        email="audit-nonmember@example.com", password="x" * 12
+    )
+    client.force_login(user)
+    failures: list[str] = []
+    for route, _names, view_class in api_routes:
+        params = seeded["exam" if _is_exam_route(route) else "lms"]
+        path = urljoin(API_PREFIX, _concrete(route, params))
+        if path in PUBLIC_PATHS or path in NON_MEMBER_OK_PATHS:
+            continue
+        for method in _supported_methods(view_class):
+            response = _request(client, method, path)
+            if response.status_code != 404:
+                failures.append(f"{method} {path} -> {response.status_code}")
+    assert not failures, "non-member requests did not return 404:\n" + "\n".join(failures)
+
+
+@pytest.mark.django_db
+def test_seeded_records_resolve_for_members(
+    api_routes: list[RouteInfo], client: Client, seeded: SeededParams
+) -> None:
+    """Positive control: the substituted IDs must resolve to real records.
+
+    Without this, a wrong parameter (e.g. a user id where a member pk is
+    expected) would still 404 for non-members and the audit would be
+    vacuous. The demo instructor gets course membership from the seed.
+    """
+    instructor = get_user_model().objects.get(email="instructor@demo.gradely.test")
+    client.force_login(instructor)
+
+    p = seeded["lms"]
+    e = seeded["exam"]
+    detail_gets = [
+        f"courses/{p['course_id']}/",
+        f"courses/{p['course_id']}/assignments/",
+        f"courses/{p['course_id']}/roster/",
+        f"courses/{p['course_id']}/members/",
+        f"courses/{p['course_id']}/members/{p['member_id']}/",
+        f"courses/{p['course_id']}/jobs/{p['job_id']}/",
+        f"courses/{p['course_id']}/submission-files/{p['file_id']}/",
+        f"courses/{p['course_id']}/assignments/{p['assignment_id']}/outline/",
+        f"courses/{p['course_id']}/assignments/{p['assignment_id']}/grading/queue/",
+        f"courses/{p['course_id']}/assignments/{p['assignment_id']}/grading/versions/{p['version_id']}/results/",
+        f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-template/",
+        f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-batches/{e['scan_batch_id']}/",
+        f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-packets/{e['packet_id']}/file/",
+        f"lms/connections/{p['connection_id']}/",
+        f"lms/connections/{p['connection_id']}/jobs/",
+    ]
+    failures = []
+    for suffix in detail_gets:
+        response = client.get(urljoin(API_PREFIX, suffix))
+        if response.status_code == 404:
+            failures.append(f"GET /api/v1/{suffix} -> 404 for seeded instructor")
+    assert not failures, "seeded records did not resolve:\n" + "\n".join(failures)
