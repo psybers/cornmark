@@ -45,6 +45,15 @@ describe("AppShell", () => {
     expect(screen.getByRole("main")).toBeInTheDocument();
   });
 
+  it("shows a static overview instead of course errors when logged out", async () => {
+    renderAt("/");
+    expect(
+      await screen.findByRole("heading", { name: "How Gradely works" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Log in" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("renders the not-found page for unknown deep links", () => {
     renderAt("/no-such-page");
     expect(
