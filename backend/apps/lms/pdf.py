@@ -15,14 +15,16 @@ workers are daemonic (no ``multiprocessing`` children), so a fresh
 """
 
 import json
-import subprocess
 import sys
-import time
 from pathlib import Path
 
 from django.conf import settings
 
-from apps.core.proc import child_rss_bytes
+from apps.core.proc import (
+    SandboxMemoryError,
+    SandboxTimeoutError,
+    run_sandboxed,
+)
 
 # The PDF header may be preceded by up to 1024 bytes of junk per the spec.
 _PDF_HEADER_WINDOW = 1024
@@ -30,10 +32,6 @@ _PDF_SIGNATURE = b"%PDF-"
 # ``python -m apps.lms.pdf_sandbox`` resolves ``apps`` from the backend
 # root regardless of the worker's cwd.
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
-# How often the parent samples the sandbox child's RSS. Combined with the
-# child's own RLIMIT_AS/RLIMIT_DATA this bounds peak memory on platforms
-# (e.g. macOS) where those rlimits are not enforced.
-_RSS_POLL_SECONDS = 0.2
 
 
 class PdfValidationError(ValueError):
@@ -72,40 +70,18 @@ def _parse_in_sandbox(data: bytes) -> int:
         str(max_memory),
         str(timeout),
     ]
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        cwd=_BACKEND_ROOT,
-    )
     try:
-        try:
-            assert proc.stdin is not None
-            proc.stdin.write(data)
-            proc.stdin.close()
-        except BrokenPipeError:
-            pass  # child died before reading; the exit status decides below
-        deadline = time.monotonic() + timeout
-        while proc.poll() is None:
-            if time.monotonic() >= deadline:
-                proc.kill()
-                proc.wait()
-                raise PdfValidationError(f"PDF processing exceeded the {timeout}-second limit.")
-            rss = child_rss_bytes(proc.pid)
-            if rss is not None and rss > max_memory:
-                proc.kill()
-                proc.wait()
-                raise PdfValidationError("PDF processing exceeded the memory limit.")
-            time.sleep(_RSS_POLL_SECONDS)
-        stdout = proc.stdout.read() if proc.stdout is not None else b""
-        if proc.stderr is not None:
-            proc.stderr.read()
-        proc.wait()
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait()
+        stdout, _stderr, returncode = run_sandboxed(
+            cmd,
+            data,
+            timeout=timeout,
+            max_rss_bytes=max_memory,
+            cwd=_BACKEND_ROOT,
+        )
+    except SandboxTimeoutError:
+        raise PdfValidationError(f"PDF processing exceeded the {timeout}-second limit.") from None
+    except SandboxMemoryError:
+        raise PdfValidationError("PDF processing exceeded the memory limit.") from None
     result: object = None
     lines = [line for line in stdout.decode(errors="replace").splitlines() if line.strip()]
     if lines:
@@ -113,7 +89,7 @@ def _parse_in_sandbox(data: bytes) -> int:
             result = json.loads(lines[-1])
         except ValueError:
             result = None
-    if proc.returncode != 0 or not isinstance(result, dict):
+    if returncode != 0 or not isinstance(result, dict):
         raise PdfValidationError("PDF is corrupt or unreadable.")
     if not result.get("ok"):
         raise PdfValidationError(str(result.get("error") or "PDF is corrupt or unreadable."))

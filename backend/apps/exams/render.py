@@ -16,23 +16,22 @@ cropping so instructor-marked normalized regions stay valid.
 
 import base64
 import json
-import subprocess
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from django.conf import settings
 
-from apps.core.proc import child_rss_bytes
+from apps.core.proc import (
+    SandboxMemoryError,
+    SandboxTimeoutError,
+    run_sandboxed,
+)
 
 # ``python -m apps.exams.render_sandbox`` resolves ``apps`` from the
 # backend root regardless of the worker's cwd.
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
-# How often the parent samples the sandbox child's RSS.
-_RSS_POLL_SECONDS = 0.2
-
 # Backwards-compatible public constants; the authoritative caps live in
 # render_core inside the sandbox.
 DEFAULT_DPI = 150.0
@@ -60,40 +59,18 @@ def _run_in_sandbox(payload: dict[str, Any]) -> dict[str, Any]:
         str(max_memory),
         str(timeout),
     ]
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        cwd=_BACKEND_ROOT,
-    )
     try:
-        try:
-            assert proc.stdin is not None
-            proc.stdin.write(json.dumps(payload).encode())
-            proc.stdin.close()
-        except BrokenPipeError:
-            pass  # child died before reading; the exit status decides below
-        deadline = time.monotonic() + timeout
-        while proc.poll() is None:
-            if time.monotonic() >= deadline:
-                proc.kill()
-                proc.wait()
-                raise RenderError(f"PDF rendering exceeded the {timeout}-second limit.")
-            rss = child_rss_bytes(proc.pid)
-            if rss is not None and rss > max_memory:
-                proc.kill()
-                proc.wait()
-                raise RenderError("PDF rendering exceeded the memory limit.")
-            time.sleep(_RSS_POLL_SECONDS)
-        stdout = proc.stdout.read() if proc.stdout is not None else b""
-        if proc.stderr is not None:
-            proc.stderr.read()
-        proc.wait()
-    finally:
-        if proc.poll() is None:
-            proc.kill()
-            proc.wait()
+        stdout, _stderr, returncode = run_sandboxed(
+            cmd,
+            json.dumps(payload).encode(),
+            timeout=timeout,
+            max_rss_bytes=max_memory,
+            cwd=_BACKEND_ROOT,
+        )
+    except SandboxTimeoutError:
+        raise RenderError(f"PDF rendering exceeded the {timeout}-second limit.") from None
+    except SandboxMemoryError:
+        raise RenderError("PDF rendering exceeded the memory limit.") from None
     lines = [line for line in stdout.decode(errors="replace").splitlines() if line.strip()]
     result: object = None
     if lines:
@@ -101,7 +78,7 @@ def _run_in_sandbox(payload: dict[str, Any]) -> dict[str, Any]:
             result = json.loads(lines[-1])
         except ValueError:
             result = None
-    if proc.returncode != 0 or not isinstance(result, dict):
+    if returncode != 0 or not isinstance(result, dict):
         raise RenderError("PDF could not be rendered.")
     if not result.get("ok"):
         raise RenderError(str(result.get("error") or "PDF could not be rendered."))
