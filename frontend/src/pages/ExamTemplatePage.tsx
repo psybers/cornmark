@@ -315,8 +315,7 @@ function TemplateEditor({
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
-        Revision {rev.revision} · {rev.page_count} pages · processing{" "}
-        {rev.processing_version}
+        Revision {rev.revision} · {rev.page_count} pages
       </p>
 
       <div className="flex flex-wrap items-center gap-3 text-sm">
