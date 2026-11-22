@@ -337,6 +337,19 @@ class TestAssignmentsAndRoster:
         assert student.role == "student"
         assert teacher.role == "teacher"
 
+    def test_list_roster_sends_repeated_type_params(self) -> None:
+        seen: dict[str, Any] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen["query"] = request.url.params
+            return httpx.Response(200, json=[])
+
+        make_adapter(handler).list_roster("course-1")
+        types = seen["query"].get_list("type[]")
+        assert types == ["StudentEnrollment", "TeacherEnrollment", "TaEnrollment"]
+        assert "type[]0" not in seen["query"]
+        assert seen["query"].get("state[]") == "active"
+
 
 class TestSubmissionsAndFiles:
     def _submission_payload(self) -> list[dict[str, Any]]:

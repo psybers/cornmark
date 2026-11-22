@@ -331,10 +331,17 @@ class CanvasAdapter:
         path: str,
         page: int,
         per_page: int,
-        params: dict[str, Any],
+        params: dict[str, Any] | list[tuple[str, str]],
         map_items: Callable[[list[dict[str, Any]]], list[T]],
     ) -> ProviderPage[T]:
-        response = self._request("GET", path, params={"page": page, "per_page": per_page, **params})
+        # List params preserve repeated keys (e.g. ``type[]=A&type[]=B``);
+        # some Canvas instances reject indexed ``type[]0=`` forms with a 500.
+        query: dict[str, Any] | list[tuple[str, Any]] = (
+            {"page": page, "per_page": per_page, **params}
+            if isinstance(params, dict)
+            else [("page", page), ("per_page", per_page), *params]
+        )
+        response = self._request("GET", path, params=query)
         raw_items = response.json()
         items = map_items(raw_items)
         next_page = _next_page_from_link(response.headers.get("Link"))
@@ -389,10 +396,10 @@ class CanvasAdapter:
     def list_roster(
         self, course_id: str, page: int = 1, per_page: int = 50
     ) -> ProviderPage[ProviderUser]:
-        params = {
-            "state[]": "active",
-            **{f"type[]{i}": t for i, t in enumerate(_ENROLLMENT_TYPES)},
-        }
+        params: list[tuple[str, str]] = [
+            ("state[]", "active"),
+            *(("type[]", t) for t in _ENROLLMENT_TYPES),
+        ]
 
         def map_items(raws: list[dict[str, Any]]) -> list[ProviderUser]:
             users: list[ProviderUser] = []
