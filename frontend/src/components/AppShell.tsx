@@ -1,6 +1,8 @@
-import { NavLink, Outlet } from "react-router";
+import { useEffect, useRef } from "react";
+import { NavLink, Outlet, useLocation } from "react-router";
 
 import { AccountMenu } from "./AccountMenu";
+import { useOnlineStatus } from "../lib/useOnlineStatus";
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded px-3 py-2 text-sm font-medium ${
@@ -8,6 +10,18 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 export function AppShell() {
+  const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  const online = useOnlineStatus();
+
+  // SPA navigations otherwise leave focus on the old control and keep
+  // the previous scroll offset. Moving focus to the main landmark on
+  // each route change lands keyboard/screen-reader users at the start
+  // of the new page and restores the top-of-content scroll position.
+  useEffect(() => {
+    mainRef.current?.focus();
+  }, [location.key]);
+
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <a
@@ -29,7 +43,21 @@ export function AppShell() {
           </div>
         </div>
       </header>
-      <main id="main-content" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+      {!online && (
+        <div
+          role="status"
+          className="border-b border-amber-300 bg-amber-50 px-4 py-2 text-center text-sm font-medium text-amber-900"
+        >
+          You are offline — page data may be stale and changes can&apos;t be
+          saved until the connection returns.
+        </div>
+      )}
+      <main
+        id="main-content"
+        ref={mainRef}
+        tabIndex={-1}
+        className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 focus:outline-none"
+      >
         <Outlet />
       </main>
       <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-sm text-slate-500">

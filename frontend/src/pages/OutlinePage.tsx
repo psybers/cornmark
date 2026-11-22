@@ -32,6 +32,7 @@ import {
 } from "../api/client";
 import { RubricPanel } from "../components/RubricPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
 
 interface TreeNode {
   q: OutlineQuestion;
@@ -440,6 +441,7 @@ function TreeView({
 }
 
 export function OutlinePage() {
+  usePageTitle("Outline");
   const { courseId, assignmentId } = useParams<{ courseId: string; assignmentId: string }>();
   const aid = Number(assignmentId);
 

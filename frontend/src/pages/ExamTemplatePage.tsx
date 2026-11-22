@@ -24,10 +24,12 @@ import {
   type ScanBatchDetail,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
 
 type RegionDraft = ExamRegion & { id: number };
 
 export function ExamTemplatePage() {
+  usePageTitle("Exam template");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;
@@ -180,6 +182,7 @@ function UploadPanel({
             accept="application/pdf,.pdf"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             className="block text-sm"
+            aria-label="Blank template PDF"
           />
           <button
             type="button"
@@ -454,6 +457,7 @@ function TemplateEditor({
           accept="application/pdf,.pdf"
           onChange={(e) => setScanFile(e.target.files?.[0] ?? null)}
           className="block text-sm"
+          aria-label="Sample scan PDF for crop preview"
         />
         <button
           type="button"
@@ -598,6 +602,7 @@ function ScanBatchesPanel({
             type="file"
             accept="application/pdf"
             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            aria-label="Scanned exam batch PDF"
           />
           <button
             type="button"

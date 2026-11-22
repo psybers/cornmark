@@ -16,6 +16,7 @@ import {
   type NextUngraded,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
 
 function errorMessage(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -55,6 +56,7 @@ function gradingHref(
 }
 
 export function GradingMatrixPage() {
+  usePageTitle("Grading matrix");
   const { courseId, assignmentId } = useParams<{
     courseId: string;
     assignmentId: string;

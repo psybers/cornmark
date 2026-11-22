@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -51,6 +51,56 @@ describe("AppShell", () => {
       screen.getByRole("heading", { name: "Page not found" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to home" })).toBeInTheDocument();
+  });
+
+  it("sets a descriptive document title per page", () => {
+    renderAt("/login");
+    expect(document.title).toBe("Gradely — Log in");
+  });
+
+  it("moves focus to the main landmark on route changes", () => {
+    renderAt("/login");
+    const main = screen.getByRole("main");
+    fireEvent.click(screen.getByRole("link", { name: "Home" }));
+    expect(
+      screen.getByRole("heading", { name: "Welcome to Gradely" }),
+    ).toBeInTheDocument();
+    expect(document.activeElement).toBe(main);
+    expect(document.title).toBe("Gradely — Courses");
+  });
+
+  it("shows a recognizable offline banner on offline/online events", () => {
+    renderAt("/");
+    expect(screen.queryByText(/You are offline/)).not.toBeInTheDocument();
+
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    const banner = screen.getByText(/You are offline/);
+    expect(banner).toBeInTheDocument();
+    expect(banner.closest('[role="status"]')).not.toBeNull();
+
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(screen.queryByText(/You are offline/)).not.toBeInTheDocument();
+  });
+
+  it("shows the offline banner when the browser loads offline", () => {
+    const original = navigator.onLine;
+    Object.defineProperty(navigator, "onLine", {
+      value: false,
+      configurable: true,
+    });
+    try {
+      renderAt("/");
+      expect(screen.getByText(/You are offline/)).toBeInTheDocument();
+    } finally {
+      Object.defineProperty(navigator, "onLine", {
+        value: original,
+        configurable: true,
+      });
+    }
   });
 });
 
