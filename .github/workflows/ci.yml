@@ -191,29 +191,19 @@ jobs:
           tail -50 worker.log >&2
           exit 1
 
-  e2e:
-    name: Browser smoke (Playwright)
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-        with:
-          package_json_file: frontend/package.json
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
-
   e2e-live:
-    name: Browser live workflows (Playwright + seeded backend)
+    name: Browser live workflows (${{ matrix.group }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: a
+            specs: e2e/conflict-resolution.spec.ts e2e/exam-workflow.spec.ts e2e/demo-login.spec.ts
+          - group: b
+            specs: e2e/grading-workflow.spec.ts e2e/lms-import-workflow.spec.ts e2e/narrow-viewport.spec.ts
+          - group: c
+            specs: e2e/outline-workflow.spec.ts e2e/review-export.spec.ts e2e/rubric-workflow.spec.ts e2e/smoke.spec.ts
     services:
       postgres:
         image: postgres:17-alpine
@@ -299,7 +289,7 @@ jobs:
         run: |
           set -uo pipefail
           FAILED=0
-          for spec in e2e/*.spec.ts; do
+          for spec in ${{ matrix.specs }}; do
             echo "=== reset_demo + $spec ==="
             (cd ../backend && uv run python manage.py reset_demo) || exit 1
             GRADELY_E2E_LIVE=1 pnpm exec playwright test "$spec" --workers=1 || FAILED=1
