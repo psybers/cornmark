@@ -969,3 +969,36 @@ Manual review of the two primary workflows (LMS-import grading path and uploaded
 **Blockers:** none.
 
 **Next task:** remaining P10 items per PLAN.md §6 (security/throttling verification, deployment/ops docs, workload measurement, golden paths).
+
+### P10-02 — security and deployment verification (#58)
+
+Audit of safeguards implemented across earlier phases against PLAN.md §4/§6 Phase 10 and TESTING.md "Authorization and security", plus executable fixes for the gaps found.
+
+**Route/action authorization audit (new automated evidence):** `backend/tests/test_api_authorization_audit.py` walks every `config.api_urls` pattern, substitutes concrete path parameters, and asserts (a) unauthenticated GETs return 401 on every non-public route, and (b) an authenticated user with no memberships gets 404/405 — never data — on every course/connection-scoped route. Public surface is explicitly whitelisted (`health/`, `auth/csrf/`, `auth/login/`). The audit caught one real gap: `schema/swagger/` served its UI shell unauthenticated; it now requires `IsAuthenticated` like `schema/`. Role-level enforcement (instructor vs TA vs member) remains covered by the per-app authorization tests in `apps/*/tests/` (membership 404 for non-members, 403 for TA on instructor-only setup/membership/ingestion/export/job actions, owner-scoping for LMS connections).
+
+**CSRF / throttling / session:** unchanged and re-verified — `CsrfViewMiddleware` + `GradelySessionAuthentication.enforce_csrf` on unsafe endpoints, JSON `csrf_failed` envelope (`config.views.csrf_failure`), login throttling `DJANGO_LOGIN_THROTTLE_RATE` (default `10/min` per IP, applied to authenticated attempts too) → 429, Argon2id hashing, session flush on logout, `DJANGO_SESSION_COOKIE_AGE` (8h). Evidence: `apps/accounts/tests/test_auth_api.py`, `tests/test_production_settings.py`.
+
+**Token encryption / redaction / rotation:** tokens are write-only serializer fields, never returned by the API, Fernet-encrypted at rest (`apps/lms/crypto.py`), provider errors carry status/path only (no credentials or token-bearing URLs). **Gap fixed:** rotation was documented only as a `key_version` column with no executable path — `LMS_TOKEN_KEY` now accepts a comma-separated key list (first encrypts, all decrypt via `MultiFernet`), and new `manage.py reencrypt_lms_tokens` rewrites stored ciphertexts under the newest key, increments `key_version`, and fails loudly on undecryptable rows. Procedure documented in `.env.example` and DEVELOPMENT.md; tests in `apps/lms/tests/test_crypto.py` + `test_reencrypt.py` (rotation round-trip, undecryptable-row preservation, missing-key refusal).
+
+**Host/redirect restrictions:** unchanged and re-verified — `validate_base_url` requires https + `GRADELY_LMS_ALLOWED_HOSTS` membership + public-IP resolution (loopback/private/link-local/reserved refused, fail-closed on DNS errors), requests IP-bound to validated addresses (anti-DNS-rebinding), every download URL and redirect hop re-validated, downloads carry no Authorization header. Evidence: `apps/lms/tests/test_canvas_adapter.py`.
+
+**PDF limits / private files:** unchanged and re-verified — `%PDF` signature + configured byte/page caps (`LMS_MAX_FILE_BYTES` 50 MiB, `LMS_MAX_FILE_PAGES` 200), bounded upload reads before multipart spooling, pypdfium2/pdf parsing in resource-limited subprocesses (rlimits + RSS poll + wall-clock), private storage outside static serving, all PDF/crop/page-render endpoints behind the course-membership checks proven by the new audit. Evidence: `apps/lms/tests/test_pdf.py`, `test_file_import.py`, `apps/exams/tests/`.
+
+**Untrusted rendering:** React escapes all LMS/provider text (no `dangerouslySetInnerHTML` anywhere in `frontend/src`); CSV export formula-escapes hostile-looking values. Evidence: `apps/grading/tests/test_review.py` CSV escape tests.
+
+**Production deployment checks:** `manage.py check --deploy` run with production-like env (debug off, external secret, allowed hosts, CSRF origins). Result: clean except two informational HSTS warnings (W005 include-subdomains, W021 preload) — deployment-specific decisions left to operators; `DJANGO_SECURE_HSTS_SECONDS` (default 1 year outside debug) added so W004 is resolved. Verified defaults: debug off ⇒ Secure+HttpOnly session/CSRF cookies, `SECURE_SSL_REDIRECT`, `SECURE_PROXY_SSL_HEADER` (`X-Forwarded-Proto`), `ALLOWED_HOSTS`/`CSRF_TRUSTED_ORIGINS` env-driven. Broker isolation: RabbitMQ broker is internal-only in Compose with required non-default credentials; worker concurrency/prefetch/queue separation (`sync`/`heavy`) configured; PDF/OCR subprocess rlimits bound resource use.
+
+**Commands run (repo root unless noted):**
+
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key .venv/bin/python -m pytest tests/test_api_authorization_audit.py -q` → 3 passed (route count >30 asserted)
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key .venv/bin/python -m pytest apps/lms/tests/test_crypto.py apps/lms/tests/test_reencrypt.py -q` → 8 passed
+- `cd backend && .venv/bin/python -m ruff check apps/lms config tests` / `ruff format` → clean
+- `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev .venv/bin/python -m mypy apps/lms config` → no issues in 47 files
+- `cd backend && env -u DJANGO_DEBUG DJANGO_SECRET_KEY=<long-random> DJANGO_ALLOWED_HOSTS=gradely.example.com DJANGO_CSRF_TRUSTED_ORIGINS=https://gradely.example.com DATABASE_URL=postgres://… .venv/bin/python manage.py check --deploy` → 0 errors; warnings W005/W021 only (HSTS subdomains/preload — operator decisions)
+- Full backend suite `cd backend && DJANGO_DEBUG=1 DJANGO_SECRET_KEY=pytest-only-secret-key .venv/bin/python -m pytest -q` → **614 passed, 1 skipped** (601 in the main run + the 13 broker-integration tests re-run after stopping the dev Celery worker that held the broker pidbox lock — same environmental collision recorded in P09-GATE; worker restarted afterwards)
+
+**Unrun checks / limitations:** live TLS-terminated deployment not exercised (no production proxy deployed — reverse-proxy/TLS topology remains a Phase 10 ops-docs item); `check --deploy` W005/W021 accepted pending operator decision on subdomains/preload; rate limiting exists for login only (PLAN.md scope); no WAF/edge controls — deployment concern.
+
+**Blockers:** none for this issue. Live Canvas verification remains the standing release blocker from P09-06.
+
+**Next task:** remaining P10 items per PLAN.md §6 (deployment/ops docs, workload measurement, golden paths).
