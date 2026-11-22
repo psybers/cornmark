@@ -210,3 +210,95 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
+
+  e2e-live:
+    name: Browser live workflows (Playwright + seeded backend)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: gradely
+          POSTGRES_PASSWORD: gradely
+          POSTGRES_DB: gradely
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gradely -d gradely"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+      rabbitmq:
+        image: rabbitmq:3.13-management
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://gradely:gradely@localhost:5432/gradely
+      CELERY_BROKER_URL: amqp://guest:guest@localhost:5672//
+      DJANGO_DEBUG: "1"
+      DJANGO_SECRET_KEY: ci-only-secret-key
+      GRADELY_DEMO_MODE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install backend deps
+        working-directory: backend
+        run: uv sync --frozen
+      - name: Install frontend deps
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright browsers
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Migrate database
+        working-directory: backend
+        run: uv run python manage.py migrate
+      - name: Start Celery worker (all queues)
+        working-directory: backend
+        run: |
+          uv run celery -A config worker -Q sync,celery,heavy --loglevel=warning > /tmp/celery-worker.log 2>&1 &
+          for i in $(seq 1 60); do
+            grep -q "ready" /tmp/celery-worker.log && exit 0
+            sleep 1
+          done
+          echo "Celery worker did not become ready" >&2
+          tail -50 /tmp/celery-worker.log >&2
+          exit 1
+      - name: Start Django dev server
+        working-directory: backend
+        run: |
+          uv run python manage.py runserver 127.0.0.1:8000 --noreload > /tmp/runserver.log 2>&1 &
+          for i in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/api/v1/auth/csrf/ > /dev/null && exit 0
+            sleep 1
+          done
+          echo "runserver did not become ready" >&2
+          tail -50 /tmp/runserver.log >&2
+          exit 1
+      - name: Run live specs (reset demo state per file)
+        working-directory: frontend
+        run: |
+          set -uo pipefail
+          FAILED=0
+          for spec in e2e/*.spec.ts; do
+            echo "=== reset_demo + $spec ==="
+            (cd ../backend && uv run python manage.py reset_demo) || exit 1
+            GRADELY_E2E_LIVE=1 pnpm exec playwright test "$spec" --workers=1 || FAILED=1
+          done
+          exit $FAILED
