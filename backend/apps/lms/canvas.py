@@ -16,7 +16,7 @@ from collections.abc import Callable
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
-from urllib.parse import urlparse, urlunparse
+from urllib.parse import parse_qs, urlparse, urlunparse
 
 import httpx
 from django.conf import settings
@@ -253,19 +253,27 @@ def _read_bounded(response: httpx.Response, max_bytes: int | None) -> bytes:
 
 
 def _next_page_from_link(link_header: str | None) -> int | None:
-    """Extract the next 1-based page number from a Canvas Link header."""
+    """Extract the next 1-based page number from a Canvas Link header.
+
+    Canvas encodes the target page in the ``page`` query parameter of the
+    link URL (``<https://.../courses?page=2&per_page=50>; rel="next"``),
+    not as a header parameter, so it must be parsed out of the URL.
+    """
     if not link_header:
         return None
     for part in link_header.split(","):
         if 'rel="next"' not in part:
             continue
-        for seg in part.split(";")[1:]:
-            seg = seg.strip()
-            if seg.startswith("page="):
-                try:
-                    return int(seg.split("=", 1)[1].strip().strip('"'))
-                except ValueError:
-                    return None
+        start = part.find("<")
+        end = part.find(">", start + 1)
+        if start == -1 or end == -1:
+            continue
+        pages = parse_qs(urlparse(part[start + 1 : end]).query).get("page")
+        if pages:
+            try:
+                return int(pages[0])
+            except ValueError:
+                return None
     return None
 
 

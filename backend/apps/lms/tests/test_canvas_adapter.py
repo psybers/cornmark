@@ -235,6 +235,31 @@ class TestRequests:
         assert third.items == []
         assert third.next_page is None
 
+    def test_pagination_short_page_with_next_link(self) -> None:
+        # Canvas may return fewer items than per_page while still linking a
+        # next page; the Link header's page= query param must be followed.
+        pages = {
+            1: httpx.Response(
+                200,
+                json=[{"id": 1, "name": "A"}],
+                headers={
+                    "Link": '<https://canvas.test.edu/api/v1/courses?page=3&per_page=5>; rel="next"'
+                },
+            ),
+            3: httpx.Response(200, json=[{"id": 3, "name": "C"}]),
+        }
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            page_no = int(request.url.params["page"])
+            return pages.get(page_no, httpx.Response(200, json=[]))
+
+        adapter = make_adapter(handler)
+        first = adapter.list_courses(page=1, per_page=5)
+        assert len(first.items) == 1
+        assert first.next_page == 3
+        second = adapter.list_courses(page=first.next_page or 1, per_page=5)
+        assert [c.provider_course_id for c in second.items] == ["3"]
+
     def test_pagination_full_page_heuristic(self) -> None:
         # No Link header: a full page implies another page exists.
         def handler(request: httpx.Request) -> httpx.Response:
