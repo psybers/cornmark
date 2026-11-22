@@ -31,9 +31,10 @@ import json
 import os
 import time
 from collections.abc import Sequence
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from apps.lms import fixtures
 from apps.lms.adapter import (
@@ -117,6 +118,19 @@ def _raise_fault(kind: str) -> None:
     raise _FAULT_KINDS[kind](f"Injected fake-LMS fault: {kind}")
 
 
+# Recorded grade writes persist per connection across adapter instances —
+# ``adapter_for_connection`` builds a fresh adapter per call, but a real
+# LMS remembers posted grades, so read-back (``list_submissions``) must
+# see them for export reconciliation (ADR 0035). Tests reset via
+# ``reset_grade_store``.
+_GRADE_STORE: dict[str, list[dict[str, object]]] = {}
+
+
+def reset_grade_store() -> None:
+    """Clear all recorded fake grade writes (test isolation)."""
+    _GRADE_STORE.clear()
+
+
 class FakeLMSAdapter:
     """In-memory adapter over ``apps.lms.fixtures`` bound to a connection."""
 
@@ -124,8 +138,12 @@ class FakeLMSAdapter:
 
     def __init__(self, connection_id: str = "fake-connection") -> None:
         self.connection_id = connection_id
-        self.grade_updates: list[dict[str, object]] = []
         self._failure: Exception | None = None
+
+    @property
+    def grade_updates(self) -> list[dict[str, object]]:
+        """Payloads recorded by ``update_grade`` for this connection."""
+        return _GRADE_STORE.setdefault(self.connection_id, [])
 
     def fail_with(self, error: Exception) -> None:
         """Make the next provider call raise ``error`` (test hook)."""
@@ -194,6 +212,16 @@ class FakeLMSAdapter:
             for s in fixtures.SUBMISSIONS
             if s.course_id == course_id and s.assignment_id == assignment_id
         ]
+        # Overlay recorded grade writes so read-back sees posted scores,
+        # like a real LMS would (latest write per user wins).
+        posted: dict[str, Decimal] = {}
+        for update in self.grade_updates:
+            if update["course_id"] == course_id and update["assignment_id"] == assignment_id:
+                posted[str(update["user_id"])] = cast(Decimal, update["grade"])
+        if posted:
+            items = [
+                replace(s, score=posted[s.user_id]) if s.user_id in posted else s for s in items
+            ]
         return _paginate(items, page, per_page)
 
     def _course_file_ids(self, course_id: str) -> set[str]:

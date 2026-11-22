@@ -8,6 +8,8 @@ from apps.grading.api import (
     FileRotationView,
     GradeExportDetailView,
     GradeExportListCreateView,
+    GradeExportReconcileView,
+    GradeExportRetryView,
     GradingMatrixView,
     GradingProgressView,
     GradingQueueView,
@@ -107,6 +109,16 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/export/<int:batch_id>/",
         GradeExportDetailView.as_view(),
         name="grading-export-detail",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/export/<int:batch_id>/reconcile/",
+        GradeExportReconcileView.as_view(),
+        name="grading-export-reconcile",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/export/<int:batch_id>/retry/",
+        GradeExportRetryView.as_view(),
+        name="grading-export-retry",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/export-preview/",
