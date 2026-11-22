@@ -1040,6 +1040,14 @@ Verification plus two new maintenance commands. Recovery evidence was produced b
 - Coherence verified: row counts identical source vs restored for `exams_templaterevision` (1), `exams_scanbatch` (2), `exams_exampacket` (4), `exams_identityread` (6), `lms_submissionfile` (7), `jobs_job` (5), `jobs_jobitem` (6), `grading_exportbatch` (6) — covering templates, source batches, derived packets, identity crops/OCR reads, imported submission files, and job/export history.
 - File↔DB integrity: all **14** distinct `object_key`/`crop_object_key` values referenced by the restored rows resolve to real files under `backend/private-files/` (0 missing). Scratch DB dropped afterwards.
 
+**Paired backup→restore drill (executed — the actual archive pair, not the live tree):**
+
+- Backup produced in the documented dump-then-archive order: `pg_dump` → `gradely-db-drill.sql.gz` (20,505 bytes) then `tar czf` of the private-file store root → `gradely-files-drill.tar.gz` (7,356 bytes, 32 files). Dev adaptation noted honestly: the dev store root is the host directory `backend/private-files/` (`DJANGO_PRIVATE_FILE_ROOT` dev default), not the Compose `private-files` volume — the Compose volumes exist but are unused/empty in this environment, so the drill exercised the same content through the host path the dev backend actually serves.
+- Restore: fresh `gradely_restore_drill` database loaded with `psql -v ON_ERROR_STOP=1` → zero errors; file archive extracted to a scratch directory (`restored-files/private-files`), **not** the live store.
+- Row counts identical source vs restored across all eight surveyed tables (same counts as above).
+- **All 14 distinct `object_key`/`crop_object_key` values referenced by the restored database resolve to files inside the restored archive tree — `checked=14 missing=0`.** This is the DB↔archive coherence check the bare-dump drill could not provide: it proves the *archived* files, not whatever happens to remain on disk, satisfy the restored rows.
+- Drill artifacts (`/tmp/gradely-pair-drill`) and the scratch database removed afterwards.
+
 **Interrupted-job / broker-persistence evidence:** `apps/jobs/tests/test_broker_integration.py` re-run against real RabbitMQ (`gradely-broker-test` container) → **13 passed, 1 skipped** — covers post-commit dispatch, missed-publication sweeper recovery, duplicate-delivery idempotency, worker kill mid-download recovery, broker restart recovery of queued dispatch, and OCR heavy-worker kill recovery. Same environmental note as P09-GATE: the dev Celery worker must be stopped first or it holds the broker pidbox lock (worker restarted afterwards).
 
 **New maintenance commands (dry-run by default, `--commit` to apply):**
@@ -1060,7 +1068,7 @@ Verification plus two new maintenance commands. Recovery evidence was produced b
 - `cd backend && .venv/bin/python -m ruff check apps/core apps/jobs apps/storage` / `ruff format` → clean; `mypy apps/core apps/jobs apps/storage` → no issues in 25 files
 - Drill commands as listed above (docker exec pg_dump/psql against `gradely-pg`)
 
-**Unrun checks / limitations:** the drill ran against the dev database, not a Compose `pgdata` volume or off-host backup pair — the runbook procedure was followed but a full Compose-stack restore rehearsal remains a pre-production checklist item; purge window value is operator policy (90-day example only); no academic-record purge exists by design.
+**Unrun checks / limitations:** the paired drill ran against the dev database and host-directory store, not a Compose `pgdata`/`private-files` volume pair or an off-host copy — the runbook commands were followed with the dev-path adaptation noted above, and a full Compose-stack restore rehearsal (including the `.backup-in-progress` sentinel flow) remains a pre-production checklist item; purge window value is operator policy (90-day example only); no academic-record purge exists by design.
 
 **Blockers:** none for this issue. Live Canvas verification (P09-06) and workload measurements (P10-05) remain open.
 
