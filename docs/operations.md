@@ -322,10 +322,10 @@ their `JobItem`s before resuming grading work.
 - `RABBITMQ_DEFAULT_PASS`: same persisted-volume caveat — the default
   user/password are only seeded at first `rabbitmq-data` init. Prefer
   the management UI (`http://127.0.0.1:15672` → Admin → Users) or
-  `docker compose exec rabbitmq rabbitmqctl -p \
-  "$RABBITMQ_DEFAULT_VHOST" change_password \
-  "$RABBITMQ_DEFAULT_USER" '<new-password>'` (the password appears in
-  shell history — clear it afterwards). Then update `.env` and
+  `docker compose exec rabbitmq sh -c 'rabbitmqctl -p "$RABBITMQ_DEFAULT_VHOST" change_password "$RABBITMQ_DEFAULT_USER" "<new-password>"'` — the `sh -c` wrapper lets the container expand
+  its own `RABBITMQ_DEFAULT_*` vars (the host shell does not have them;
+  `.env` is not exported). The password appears in shell history —
+  clear it afterwards. Then update `.env` and
   `docker compose up -d` so workers reconnect with the new credential.
   Change the live user and the app env together or workers lose the
   broker.
