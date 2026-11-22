@@ -2,7 +2,7 @@
 
 ## Purpose and status
 
-This document defines verification methods and required evidence. [PLAN.md](PLAN.md), especially its phase gates, remains authoritative. [ARCHITECTURE.md](ARCHITECTURE.md) describes boundaries; [DEVELOPMENT.md](DEVELOPMENT.md) tracks executable commands and test prerequisites. Phase 0 tooling now exists (pytest/Vitest/Playwright configs, `.github/workflows/ci.yml`); `docs/PROGRESS.md` records actual results — this document remains the specification, not a report of passing checks.
+This document defines verification methods and required evidence. [PLAN.md](PLAN.md), especially its phase gates, remains authoritative. [ARCHITECTURE.md](ARCHITECTURE.md) describes boundaries; [DEVELOPMENT.md](DEVELOPMENT.md) tracks executable commands and test prerequisites. All phases are implemented and verified through their gates; `docs/PROGRESS.md` records actual results — this document remains the specification, not a report of passing checks.
 
 ## Test layers
 
@@ -28,6 +28,8 @@ Fixtures evolve with the phases: missing work, multi-file PDFs, multiple pages, 
 
 Offline workflows use fake LMS and stub OCR adapters with controlled errors/pagination. Local-engine OCR evaluation is a separate evidence set; do not mix nondeterministic recognition quality into deterministic browser assertions. Tests must not depend on a live account or download student data.
 
+CI runs the backend suite in parallel with pytest-xdist (`-n auto --dist loadfile`), so tests must be worker-isolated: no reliance on serial ordering, shared mutable files/ports/queues across workers, or global process state; pytest-django provides per-worker test databases, and file-level grouping keeps tests that spawn real workers or brokers on one worker. New tests that touch shared infrastructure (real broker, fixed ports, shared temp paths) must preserve that isolation.
+
 ## Required behavioral coverage
 
 ### Authorization and security
@@ -46,7 +48,7 @@ Offline workflows use fake LMS and stub OCR adapters with controlled errors/pagi
 - Real Celery/RabbitMQ dispatch after database commit, rolled-back job creation, failed publication and dispatch recovery, duplicate/redelivered messages, concurrent duplicate guards, worker/broker restart, bounded retries, cancellation between units, and idempotency. Inject failure after partial processing and retry.
 - Verify configured acknowledgment/redelivery, durable queue/message and publisher-confirm behavior under failures; preserve progress/audit in PostgreSQL rather than relying on Celery result state. Test database commit followed by publication failure/crash explicitly.
 - Assert task messages contain record IDs rather than files, credentials, or OCR identity text. Exercise worker-side authorization/eligibility checks and separate heavy-work routing with bounded resources.
-- Eager/in-process Celery execution is useful for focused tests but does not prove serialization, broker routing, redelivery, or worker recovery. Phase 0 needs a real broker/worker smoke task; Phase 2 needs the reliability integration checks. Offline means no live LMS/external OCR, not no local RabbitMQ service.
+- Eager/in-process Celery execution is useful for focused tests but does not prove serialization, broker routing, redelivery, or worker recovery. The suite includes a real broker/worker smoke task and broker reliability integration checks (see DEVELOPMENT.md test prerequisites). Offline means no live LMS/external OCR, not no local RabbitMQ service.
 - Successful items survive failed siblings without duplicated downloads/submissions. Do not treat a partial provider response as a complete deletion list.
 
 ### Exams and matching
