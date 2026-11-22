@@ -1732,6 +1732,19 @@ def _export_item_recheck(export_item: ExportItem) -> str | None:
     state = review_approval_state(assignment=assignment)
     if state["approval"] is None or not state["approval_current"]:
         return "approval_stale"
+    # The item's stored target is mutable row data — verify it still
+    # equals the total the bound approval actually approved, so a
+    # tampered or drifted item can never send an unapproved score.
+    approval = batch.approval
+    if approval is None:
+        return "approval_missing"
+    approved_total = None
+    for s in (approval.snapshot or {}).get("students", []):
+        if s.get("submission_id") == export_item.submission_id:
+            approved_total = s.get("total")
+            break
+    if approved_total is None or Decimal(str(approved_total)) != export_item.intended_total:
+        return "snapshot_mismatch"
     # The approved provider target must still be the submission's
     # student — a roster/identity drift that escaped the revision
     # guard must never redirect a write.
