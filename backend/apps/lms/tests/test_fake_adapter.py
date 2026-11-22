@@ -248,3 +248,27 @@ def test_connection_scope_and_unknown_assignment() -> None:
     # ...but an unknown course/assignment pair is rejected.
     with pytest.raises(LMSNotFoundError):
         adapter.update_grade("no-such-course", fixtures.ASSIGNMENT_ID, "u", Decimal("1.0"))
+
+
+def test_fake_adapter_never_touches_the_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Demo mode cannot contact a live LMS: every adapter call is
+    in-memory, so any socket use is a bug (Phase 9 gate)."""
+    import socket
+
+    def _boom(*args: object, **kwargs: object) -> None:
+        raise AssertionError("fake adapter attempted a network connection")
+
+    monkeypatch.setattr(socket.socket, "connect", _boom)
+    monkeypatch.setattr(socket, "create_connection", _boom)
+
+    adapter = FakeLMSAdapter()
+    adapter.get_self()
+    adapter.list_courses()
+    adapter.list_assignments(fixtures.COURSE_ID)
+    adapter.list_roster(fixtures.COURSE_ID)
+    adapter.list_submissions(fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID)
+    adapter.get_file(fixtures.COURSE_ID, "file-work-a")
+    adapter.update_grade(
+        fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID, "fake-student-001", Decimal("50.0")
+    )
+    assert adapter.grade_updates[-1]["grade"] == Decimal("50.0")

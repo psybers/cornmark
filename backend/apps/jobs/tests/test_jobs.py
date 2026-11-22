@@ -184,6 +184,29 @@ def test_run_job_cancellation_between_items(
 
 
 @pytest.mark.django_db
+def test_run_job_cancelled_before_first_delivery_skips_pending(
+    course: Course, instructor: User, kind: str
+) -> None:
+    """request_cancel on a pending job must still terminate its items.
+
+    Without this, pending JobItems (and domain records behind them,
+    e.g. export outcomes) would linger forever — a later job's item
+    resolver could resurrect work nobody re-authorized.
+    """
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    JobItem.objects.filter(job=job, key="main").delete()
+    for i in range(2):
+        JobItem.objects.create(job=job, key=f"u{i}", position=i)
+    services.request_cancel(job)
+
+    assert _run_job_body(job.pk) is True
+    job.refresh_from_db()
+    assert job.status == Job.Status.CANCELLED
+    assert JobItem.objects.filter(job=job, status=JobItem.Status.SKIPPED).count() == 2
+    assert JobItem.objects.filter(job=job, status=JobItem.Status.PENDING).count() == 0
+
+
+@pytest.mark.django_db
 def test_run_job_skips_fresh_claim_concurrent_delivery(course: Course, instructor: User) -> None:
     """A duplicate delivery must not execute an item claimed by a live worker."""
     calls: list[str] = []
