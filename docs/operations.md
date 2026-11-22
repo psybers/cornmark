@@ -209,16 +209,21 @@ cd "$(dirname "$0")"   # run from the directory holding .env
 # references (a row deletion — e.g. an OCR re-run replacing
 # IdentityRead rows — landing between the dump and the archive would
 # otherwise orphan-then-delete a referenced file). The lock container
-# removes any stale readiness marker, blocks on flock until the lock
-# is free (waiting out an in-flight sweep), then touches
-# .backup.lock.held — the wait loop below confirms the lock is REALLY
-# held before the dump starts. If the host dies the container dies
-# with it and the lock releases — the backup is dead too, so there is
-# no stale-lock failure mode.
-# Refuse to start if another backup's lock container is RUNNING —
-# checked BEFORE touching the readiness marker, because removing the
-# marker under a live backup could make that run miss its readiness
-# signal, time out, and kill its own lock container mid-backup.
+# blocks on flock until the lock is free (waiting out an in-flight
+# sweep), then writes a PER-RUN readiness marker
+# .backup.lock.held.<run-id> — the wait loop below confirms the lock
+# is REALLY held before the dump starts. If the host dies the
+# container dies with it and the lock releases — the backup is dead
+# too, so there is no stale-lock failure mode.
+#
+# STARTUP IS ATOMIC: `docker run --name` fails if the name is taken,
+# so exactly one concurrent script proceeds past it — the loser exits
+# under set -e before touching any shared state. The readiness marker
+# is per-run, so a stale marker from a crashed run can never
+# false-positive this run's poll, and no script-side deletion can
+# disturb another run's marker (each run only ever removes its own
+# .backup.lock.held.<run-id>).
+RUN_ID="$(date +%s)-$$"
 if docker container inspect gradely-backup-lock >/dev/null 2>&1; then
   if [ "$(docker container inspect -f '{{.State.Running}}' \
        gradely-backup-lock)" = "true" ]; then
@@ -229,36 +234,33 @@ if docker container inspect gradely-backup-lock >/dev/null 2>&1; then
   # does not block this backup.
   docker rm gradely-backup-lock >/dev/null
 fi
-# Remove any stale readiness marker SYNCHRONOUSLY before launch. The
-# lock container also removes it, but asynchronously — a poll could
-# otherwise observe a marker left by a crashed run and start the
-# backup while the lock is not held. After this point the only writer
-# of the marker is this run's container, so its presence proves THIS
-# run holds the flock.
-docker run --rm -v gradely_private-files:/data alpine \
-  rm -f /data/.backup.lock.held
 docker run -d --name gradely-backup-lock \
+  -e RUN_ID="$RUN_ID" \
   -v gradely_private-files:/data alpine \
-  sh -c 'rm -f /data/.backup.lock.held && exec 9>/data/.backup.lock \
-    && flock -x 9 && touch /data/.backup.lock.held \
+  sh -c 'rm -f /data/.backup.lock.held.* \
+    && exec 9>/data/.backup.lock \
+    && flock -x 9 \
+    && touch "/data/.backup.lock.held.$RUN_ID" \
     && while :; do sleep 86400; done'
-# Wait (bounded) until the lock is actually held — docker run -d
-# returns before flock is acquired, so do not skip this.
+# Wait (bounded) until THIS run's lock is actually held — docker run
+# -d returns before flock is acquired, so do not skip this.
 lock_held=0
 for _ in $(seq 1 60); do
-  if docker run --rm -v gradely_private-files:/data alpine \
-      test -f /data/.backup.lock.held; then lock_held=1; break; fi
+  if docker run --rm -e RUN_ID="$RUN_ID" -v gradely_private-files:/data \
+      alpine test -f "/data/.backup.lock.held.$RUN_ID"; then
+    lock_held=1; break
+  fi
   sleep 1
 done
 if [ "$lock_held" != 1 ]; then
   echo "backup lock not acquired within 60s; aborting" >&2
   # Stop the waiting container so it cannot acquire the lock later
   # (it would hold it indefinitely and block future backups via the
-  # name conflict), and remove any readiness marker it may have
-  # touched in the gap between the last poll and the kill.
+  # name conflict), and remove this run's readiness marker — the
+  # per-run filename means this cannot touch another run's marker.
   docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
   docker run --rm -v gradely_private-files:/data alpine \
-    rm -f /data/.backup.lock.held
+    rm -f "/data/.backup.lock.held.$RUN_ID"
   exit 1
 fi
 
@@ -266,13 +268,16 @@ backup_ok=0
 DB_ARCHIVE=""
 FILES_ARCHIVE=""
 release_lock() {
+  # Remove THIS run's readiness marker (per-run filename — cannot
+  # touch another run's) regardless of outcome.
+  docker run --rm -v gradely_private-files:/data alpine \
+    rm -f "/data/.backup.lock.held.$RUN_ID"
   if [ "$backup_ok" = 1 ]; then
     docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
-    docker run --rm -v gradely_private-files:/data alpine \
-      rm -f /data/.backup.lock.held
   else
-    # FAIL CLOSED: leave the lock held so cleanup keeps deferring.
-    # Remove the partial archives so nobody restores a truncated pair.
+    # FAIL CLOSED: leave the lock container running so cleanup keeps
+    # deferring. Remove the partial archives so nobody restores a
+    # truncated pair.
     [ -z "$DB_ARCHIVE" ] || rm -f "$DB_ARCHIVE"
     [ -z "$FILES_ARCHIVE" ] || rm -f "$FILES_ARCHIVE"
     cat >&2 <<'MSG'
@@ -281,7 +286,7 @@ cleanup_private_files keeps deferring. Investigate the error above,
 fix the cause, then release manually:
   docker rm -f gradely-backup-lock
   docker run --rm -v gradely_private-files:/data alpine \
-    rm -f /data/.backup.lock.held
+    rm -f '/data/.backup.lock.held.*'
 MSG
   fi
 }
