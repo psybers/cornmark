@@ -288,8 +288,11 @@ test.describe("grading workflow", () => {
 
     // Zero points: no rubric items selected, comment records the attempt.
     // Autosave persists the result as graded — there is no draft state.
+    // The comment carries a unique suffix so a retry (which reuses the
+    // saved result) still registers a change and triggers autosave.
+    const commentText = `Gate check: attempted but earns zero credit. ${Date.now()}`;
     const comment = page.getByLabel("Comment");
-    await comment.fill("Gate check: attempted but earns zero credit.");
+    await comment.fill(commentText);
     await expect(page.getByTestId("save-state")).toHaveAttribute(
       "data-state",
       "saved",
@@ -303,11 +306,9 @@ test.describe("grading workflow", () => {
       page.getByRole("heading", { name: /Grading — Blake Student/ }),
     ).toBeVisible();
     // Identical inputs and status after reload.
-    await expect(comment).toHaveValue(
-      "Gate check: attempted but earns zero credit.",
-    );
+    await expect(comment).toHaveValue(commentText);
     await expect(zeroScore).toBeVisible();
-    await expect(page.getByText(/Graded · rev/)).toBeVisible();
+    await expect(page.getByText(/Graded last by/)).toBeVisible();
     await expect(
       page.getByRole("group", { name: /per-question grading status/i }),
     ).toContainText("Graded");
