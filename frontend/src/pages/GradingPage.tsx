@@ -91,7 +91,7 @@ export function GradingPage() {
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [numPages, setNumPages] = useState<number | null>(null);
   const [restoreAnchor, setRestoreAnchor] = useState<{ x: number; y: number } | null>(null);
-  const pageSizeRef = useRef<{ w: number; h: number } | null>(null);
+  const pageSizeRef = useRef<{ w: number; h: number; page: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   // One-shot region frame requested when a question has no saved view:
   // applied by onPageSize once the target page has rendered.
@@ -301,9 +301,8 @@ export function GradingPage() {
   // Frame margin: the region fills at most this fraction of the pane.
   const FRAME_MARGIN = 0.85;
 
-  const onPageSize = useCallback(
+  const applyPendingFrame = useCallback(
     (w: number, h: number) => {
-      pageSizeRef.current = { w, h };
       const frame = pendingFrameRef.current;
       const vp = viewportRef.current;
       if (!frame || !vp || frame.page !== page) return;
@@ -337,6 +336,24 @@ export function GradingPage() {
     },
     [page, rotation, rotationReady, zoom],
   );
+
+  const onPageSize = useCallback(
+    (w: number, h: number) => {
+      pageSizeRef.current = { w, h, page };
+      applyPendingFrame(w, h);
+    },
+    [page, applyPendingFrame],
+  );
+
+  // The rotation preference can resolve after the target page has
+  // already rendered; onPageSize then returned early and no further
+  // render event is coming. Re-apply the pending frame once the
+  // preference is known, using the size recorded for the current page.
+  useEffect(() => {
+    if (!rotationReady) return;
+    const size = pageSizeRef.current;
+    if (size && size.page === page) applyPendingFrame(size.w, size.h);
+  }, [rotationReady, page, applyPendingFrame]);
 
   // --- Submission/question/page navigation + keyboard map (P07-04) ---
 

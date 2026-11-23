@@ -34,10 +34,14 @@ vi.mock("react-pdf", async () => {
       rotate: number;
       onRenderSuccess?: (size: { width: number; height: number }) => void;
     }) => {
+      // Like pdf.js, render success fires only when the page actually
+      // renders — not when the callback identity changes.
+      const cbRef = React.useRef(onRenderSuccess);
+      cbRef.current = onRenderSuccess;
       React.useEffect(() => {
         // pdf.js reports intrinsic unscaled page dimensions.
-        onRenderSuccess?.({ width: 612, height: 792 });
-      }, [onRenderSuccess]);
+        cbRef.current?.({ width: 612, height: 792 });
+      }, [pageNumber, scale, rotate]);
       return (
         <div
           data-testid="pdf-page"
@@ -150,6 +154,7 @@ function stubApi(
     savedView?: unknown;
     rotation?: number;
     rotationFails?: boolean;
+    rotationDelayMs?: number;
     result?: unknown;
     results?: { question_id: number; status: string | null }[];
     progress?: unknown;
@@ -206,7 +211,14 @@ function stubApi(
       if (method === "PUT") {
         return Promise.resolve(jsonResponse({ rotation: body?.rotation ?? 0 }));
       }
-      return Promise.resolve(jsonResponse({ rotation: opts.rotation ?? 0 }));
+      const respond = () =>
+        Promise.resolve(jsonResponse({ rotation: opts.rotation ?? 0 }));
+      if (opts.rotationDelayMs) {
+        return new Promise<Response>((resolve) =>
+          setTimeout(() => void respond().then(resolve), opts.rotationDelayMs),
+        );
+      }
+      return respond();
     }
     if (url.startsWith(`${base}/grading/files/102/rotation/`)) {
       return Promise.resolve(jsonResponse({ rotation: 0 }));
@@ -417,6 +429,24 @@ describe("GradingPage", () => {
     await screen.findByText(/Stu Dent/);
     // Template pages are 0-based → viewer page 2. jsdom's 0x0 viewport
     // clamps the fit zoom to the pane minimum (0.5).
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.5"),
+    );
+  });
+
+  it("frames the region when rotation resolves after the page rendered", async () => {
+    stubApi({
+      rotationDelayMs: 30,
+      questionRegions: { "2": [{ page: 1, rect: [0.1, 0.2, 0.5, 0.4] }] },
+    });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    // The page renders and reports its size while the rotation
+    // preference is still in flight; framing must still apply once it
+    // resolves — no second render event will arrive.
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
     );
