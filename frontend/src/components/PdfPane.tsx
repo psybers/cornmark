@@ -77,6 +77,22 @@ export function PdfPane({
     null,
   );
   const [loadError, setLoadError] = useState<string | null>(null);
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  // Pinch state: distance ratio drives zoom while the page point under
+  // the fingers' midpoint stays fixed, so the view zooms toward the
+  // gesture rather than the pane corner.
+  const pinchRef = useRef<{
+    dist: number;
+    zoom: number;
+    panX: number;
+    panY: number;
+    startMidX: number;
+    startMidY: number;
+    anchorX: number;
+    anchorY: number;
+    baseW: number;
+    baseH: number;
+  } | null>(null);
   // Pixel size of the rendered page, tagged with the url+page it was
   // measured for so a pending anchor only applies to a fresh render of
   // the current file/page — never stale dimensions from a previous one.
@@ -122,16 +138,101 @@ export function PdfPane({
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button !== 0) return;
-    dragRef.current = { startX: e.clientX, startY: e.clientY, panX: pan.x, panY: pan.y };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic or already-released pointers have nothing to capture.
+    }
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 1) {
+      dragRef.current = {
+        startX: e.clientX,
+        startY: e.clientY,
+        panX: pan.x,
+        panY: pan.y,
+      };
+      return;
+    }
+    if (pointersRef.current.size !== 2) return;
+    dragRef.current = null;
+    const [a, b] = [...pointersRef.current.values()];
+    const rect = viewportRef.current?.getBoundingClientRect();
+    const midX = (a.x + b.x) / 2 - (rect?.left ?? 0);
+    const midY = (a.y + b.y) / 2 - (rect?.top ?? 0);
+    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+    // Anchor the zoom on the page point under the midpoint when the
+    // rendered size is known; otherwise fall back to pan-delta only.
+    let anchorX = 0.5;
+    let anchorY = 0.5;
+    let baseW = 0;
+    let baseH = 0;
+    if (pageSize && pageSize.key === renderKey && zoom > 0) {
+      baseW = pageSize.w / zoom;
+      baseH = pageSize.h / zoom;
+      anchorX = (midX - pan.x) / pageSize.w;
+      anchorY = (midY - pan.y) / pageSize.h;
+    }
+    pinchRef.current = {
+      dist,
+      zoom,
+      panX: pan.x,
+      panY: pan.y,
+      startMidX: midX,
+      startMidY: midY,
+      anchorX,
+      anchorY,
+      baseW,
+      baseH,
+    };
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const ptr = pointersRef.current.get(e.pointerId);
+    if (ptr) {
+      ptr.x = e.clientX;
+      ptr.y = e.clientY;
+    }
+    const pinch = pinchRef.current;
+    if (pinch && pointersRef.current.size >= 2) {
+      const [a, b] = [...pointersRef.current.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      if (dist <= 0 || pinch.dist <= 0) return;
+      const newZoom = clampZoom(pinch.zoom * (dist / pinch.dist));
+      const rect = viewportRef.current?.getBoundingClientRect();
+      const midX = (a.x + b.x) / 2 - (rect?.left ?? 0);
+      const midY = (a.y + b.y) / 2 - (rect?.top ?? 0);
+      if (pinch.baseW > 0 && pinch.baseH > 0) {
+        onPanChange({
+          x: midX - pinch.anchorX * pinch.baseW * newZoom,
+          y: midY - pinch.anchorY * pinch.baseH * newZoom,
+        });
+      } else {
+        onPanChange({
+          x: pinch.panX + (midX - pinch.startMidX),
+          y: pinch.panY + (midY - pinch.startMidY),
+        });
+      }
+      onZoomChange(newZoom);
+      return;
+    }
     const d = dragRef.current;
     if (!d) return;
     onPanChange({ x: d.panX + (e.clientX - d.startX), y: d.panY + (e.clientY - d.startY) });
   };
-  const onPointerUp = () => {
-    dragRef.current = null;
+  const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+    if (pointersRef.current.size === 1) {
+      // Resume panning with the remaining finger from the current view.
+      const [, remaining] = [...pointersRef.current.entries()][0];
+      dragRef.current = {
+        startX: remaining.x,
+        startY: remaining.y,
+        panX: pan.x,
+        panY: pan.y,
+      };
+    } else if (pointersRef.current.size === 0) {
+      dragRef.current = null;
+    }
   };
 
   const pages = numPages ?? null;
