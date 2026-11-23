@@ -1532,6 +1532,7 @@ export interface components {
             readonly batch_id: number;
             readonly packet_index: number;
             readonly page_map: unknown;
+            readonly page_order_version: number;
             /**
              * @description * `candidate` - Candidate
              *     * `confirmed` - Confirmed

@@ -431,6 +431,8 @@ def test_api_instructor_full_flow(
     assert resp.status_code == 200
     assert resp["Content-Type"] == "image/png"
     assert resp.content.startswith(b"\x89PNG")
+    # Rendered pages are immutable per URL → long private cache lifetime.
+    assert "immutable" in resp["Cache-Control"]
 
     # preview crops with a "scan" PDF against rev2's regions
     resp = client.post(

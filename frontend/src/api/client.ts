@@ -511,14 +511,21 @@ export function batchPageImageUrl(
   return `${batchBase(courseId, assignmentId)}/${batchId}/pages/${page}/render/`;
 }
 
-/** Same-origin URL for a rendered packet page (session cookie auth). */
+/** Same-origin URL for a rendered packet page (session cookie auth).
+ *
+ * Pass the packet's ``page_order_version`` so a page-order correction
+ * busts the browser cache: the render URL is otherwise stable while
+ * its content changes.
+ */
 export function packetPageImageUrl(
   courseId: string,
   assignmentId: number,
   packetId: number,
   page: number,
+  pageOrderVersion?: number,
 ): string {
-  return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-packets/${packetId}/pages/${page}/render/`;
+  const base = `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-packets/${packetId}/pages/${page}/render/`;
+  return pageOrderVersion === undefined ? base : `${base}?v=${pageOrderVersion}`;
 }
 
 // --- Verify Matches (P03-04) ---------------------------------------------
@@ -542,6 +549,7 @@ export type ExamPacketMatch = {
   batch_id: number;
   packet_index: number;
   page_map: number[];
+  page_order_version: number;
   status: "candidate" | "confirmed" | "excluded" | string;
   enrollment_id: number | null;
   student_name: string | null;

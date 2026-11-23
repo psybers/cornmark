@@ -117,6 +117,20 @@ def _template_for(assignment: Assignment) -> ExamTemplate:
     return template
 
 
+def _png_response(png: bytes) -> HttpResponse:
+    """Rendered page PNG for the private preview UI.
+
+    Render URLs pin immutable content: template revisions and batch
+    source pages never change, and packet page URLs carry
+    ``?v=<page_order_version>`` so a reorder produces a new URL rather
+    than stale cached pixels. Long private caching avoids re-rendering
+    through the sandbox on every expand/collapse.
+    """
+    response = HttpResponse(png, content_type="image/png")
+    response["Cache-Control"] = "private, max-age=31536000, immutable"
+    return response
+
+
 class RevisionSerializer(serializers.ModelSerializer[TemplateRevision]):
     class Meta:
         model = TemplateRevision
@@ -261,7 +275,7 @@ class RevisionPageRenderView(APIView):
             png = render_page_png(data, page)
         except RenderError:
             raise Http404 from None
-        return HttpResponse(png, content_type="image/png")
+        return _png_response(png)
 
 
 class CropPreviewView(APIView):
@@ -569,7 +583,7 @@ class ScanBatchPageRenderView(APIView):
             png = render_page_png(pdf_bytes, page)
         except RenderError as exc:
             raise exceptions.ValidationError({"page": str(exc)}) from exc
-        return HttpResponse(png, content_type="image/png")
+        return _png_response(png)
 
 
 class PacketPageRenderView(APIView):
@@ -599,7 +613,7 @@ class PacketPageRenderView(APIView):
             png = render_page_png(pdf_bytes, page)
         except RenderError as exc:
             raise exceptions.ValidationError({"page": str(exc)}) from exc
-        return HttpResponse(png, content_type="image/png")
+        return _png_response(png)
 
 
 # --- Verify Matches (P03-04) ---------------------------------------------
@@ -634,6 +648,7 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
             "batch_id",
             "packet_index",
             "page_map",
+            "page_order_version",
             "status",
             "enrollment_id",
             "student_name",

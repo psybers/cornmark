@@ -11056,6 +11056,10 @@
                     "page_map": {
                         "readOnly": true
                     },
+                    "page_order_version": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
                     "status": {
                         "enum": [
                             "candidate",
@@ -11126,6 +11130,7 @@
                     "match_version",
                     "packet_index",
                     "page_map",
+                    "page_order_version",
                     "status",
                     "student_name",
                     "suggested_enrollment_id",
