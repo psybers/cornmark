@@ -119,6 +119,7 @@ export function PdfPane({
   // rendered-page pixels, used as the transform origin.
   const [zoomPreview, setZoomPreview] = useState<{
     s: number;
+    z: number;
     ox: number;
     oy: number;
   } | null>(null);
@@ -207,7 +208,7 @@ export function PdfPane({
   const showZoomPreview = useCallback(
     (g: NonNullable<typeof zoomGesture.current>) => {
       const t = clampZoom(g.target);
-      setZoomPreview({ s: t / g.startZoom, ox: g.ox, oy: g.oy });
+      setZoomPreview({ s: t / g.startZoom, z: t, ox: g.ox, oy: g.oy });
       if (g.timer) clearTimeout(g.timer);
       g.timer = setTimeout(commitZoomGesture, 120);
     },
@@ -419,6 +420,9 @@ export function PdfPane({
   const pages = numPages ?? null;
   const canPrev = pages === null || page > 1;
   const canNext = pages === null || page < pages;
+  // During a previewed zoom gesture the label and button states track
+  // the preview target; only the PDF re-render waits for the debounce.
+  const viewZoom = zoomPreview?.z ?? zoom;
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="pdf-pane">
@@ -468,19 +472,19 @@ export function PdfPane({
         <button
           type="button"
           aria-label="Zoom out"
-          disabled={disabled || zoom <= MIN_ZOOM}
+          disabled={disabled || viewZoom <= MIN_ZOOM}
           onClick={() => zoomStep(-ZOOM_STEP)}
           className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           −
         </button>
         <span className="w-12 text-center text-slate-600" aria-live="polite">
-          {Math.round(zoom * 100)}%
+          {Math.round(viewZoom * 100)}%
         </span>
         <button
           type="button"
           aria-label="Zoom in"
-          disabled={disabled || zoom >= MAX_ZOOM}
+          disabled={disabled || viewZoom >= MAX_ZOOM}
           onClick={() => zoomStep(ZOOM_STEP)}
           className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
