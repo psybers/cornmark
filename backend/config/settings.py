@@ -307,6 +307,8 @@ CSRF_COOKIE_SECURE = _env_flag("DJANGO_CSRF_COOKIE_SECURE", default=SESSION_COOK
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = _env_int("DJANGO_SESSION_COOKIE_AGE", 60 * 60 * 8)
+# Slide the expiry forward on each request so active users stay signed in.
+SESSION_SAVE_EVERY_REQUEST = True
 
 # LMS connections (Phase 2). Fernet key encrypting provider tokens at
 # rest — generate with `uv run python -c "from cryptography.fernet import
