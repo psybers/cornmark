@@ -36,7 +36,12 @@ import {
 } from "../api/client";
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { GradingControls } from "../components/GradingControls";
-import { MAX_ZOOM as PDF_MAX_ZOOM, MIN_ZOOM as PDF_MIN_ZOOM, PdfPane } from "../components/PdfPane";
+import {
+  MAX_ZOOM as PDF_MAX_ZOOM,
+  MIN_ZOOM as PDF_MIN_ZOOM,
+  PdfPane,
+  rotateRegionRect,
+} from "../components/PdfPane";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -325,15 +330,11 @@ export function GradingPage() {
       const vp = pdfViewportRef.current;
       const gate = frameGateRef.current;
       if (!frame || !vp || frame.page !== page) return;
-      if (gate.rotation !== 0) {
-        // Regions are stored in unrotated page space; a rotated view
-        // cannot map them, so drop the pending frame.
-        pendingFrameRef.current = null;
-        return;
-      }
       if (!gate.rotationReady) return; // wait for the saved rotation preference
       pendingFrameRef.current = null;
-      const [rx, ry, rw, rh] = frame.rect;
+      // Regions are stored unrotated; w/h are the displayed (rotated)
+      // page dims, so map the rect into the same space first.
+      const [rx, ry, rw, rh] = rotateRegionRect(frame.rect, gate.rotation);
       // w/h are rendered px at the current zoom; divide out to get the
       // zoom-independent page size so the fit works at any zoom.
       const baseW = w / zoom;

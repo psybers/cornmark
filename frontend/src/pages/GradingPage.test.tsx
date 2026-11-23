@@ -67,6 +67,16 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+// jsdom may serialise translate(0px, 0px) as the single-arg form.
+function pdfTranslate(): [number, number] | null {
+  const m = /translate\(([-+\deE.]+)px(?:,\s*([-+\deE.]+)px)?\)/.exec(
+    document
+      .querySelector('[data-testid="pdf-transform"]')
+      ?.getAttribute("style") ?? "",
+  );
+  return m ? [Number(m[1]), Number(m[2] ?? 0)] : null;
+}
+
 const WORKSPACE = {
   version: {
     id: 11,
@@ -537,6 +547,33 @@ describe("GradingPage", () => {
     }
   });
 
+  it("frames the region when the saved rotation is not zero", async () => {
+    stubApi({
+      rotation: 90,
+      questionRegions: { "2": [{ page: 1, rect: [0.1, 0.2, 0.5, 0.4] }] },
+    });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-rotate", "90"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.5"),
+    );
+    // Region maps to displayed space [0.4, 0.1, 0.4, 0.5] on a 792x612
+    // base page; with a 0x0 viewport the fit clamps to 0.5 and the
+    // region centre lands on the viewport origin.
+    await waitFor(() => {
+      const t = pdfTranslate();
+      expect(t).not.toBeNull();
+      expect(Math.abs(t![0] - -237.6)).toBeLessThan(0.01);
+      expect(Math.abs(t![1] - -107.1)).toBeLessThan(0.01);
+    });
+  });
+
   it("frames the region when rotation resolves after the page rendered", async () => {
     stubApi({
       rotationDelayMs: 30,
@@ -657,6 +694,18 @@ describe("GradingPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "2.72"),
     );
+  });
+
+  it("plain wheel scroll pans the page", async () => {
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const vp = await screen.findByTestId("pdf-viewport");
+    vp.dispatchEvent(
+      new WheelEvent("wheel", { deltaX: 10, deltaY: 20, bubbles: true }),
+    );
+    await waitFor(() => expect(pdfTranslate()).toEqual([10, 20]));
+    // Zoom is untouched by scroll pans.
+    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1");
   });
 
   it("switches files via the picker and resets the page", async () => {
