@@ -624,3 +624,54 @@ def test_approximate_score_weights_id_over_name() -> None:
     )
     assert id_sim > name_sim
     assert 0.0 < score < 1.0
+
+
+# --- preview crop cache -----------------------------------------------------
+
+
+def _extract_spy(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """Count real extract_crops invocations through the services seam."""
+    calls: list[int] = []
+    real = services.extract_crops
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        calls.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(services, "extract_crops", spy)
+    return calls
+
+
+@pytest.mark.django_db
+def test_packet_identity_crops_render_once_then_serve_cache(
+    packets: list[ExamPacket], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    packet = packets[0]
+    calls = _extract_spy(monkeypatch)
+
+    first = services.packet_identity_crops(packet=packet)
+    second = services.packet_identity_crops(packet=packet)
+
+    # Two regions on page 0 → one sandbox render covers both crops.
+    assert len(calls) == 1
+    assert len(first) == len(second) == 2
+    assert {c["kind"] for c in first} == {"name", "id"}
+    assert all(c["png"].startswith(b"\x89PNG") for c in first)
+    assert first == second
+
+
+@pytest.mark.django_db
+def test_ocr_run_warms_preview_crop_cache(
+    packets: list[ExamPacket],
+    student_a: Student,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
+    _run_ocr(packet)
+
+    calls = _extract_spy(monkeypatch)
+    crops = services.packet_identity_crops(packet=packet)
+
+    assert calls == []
+    assert len(crops) == 2

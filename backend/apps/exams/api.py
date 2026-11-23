@@ -986,37 +986,24 @@ class ExamPacketCropsView(APIView):
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, course_id: str, assignment_id: int, packet_id: int) -> Response:
         packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
-        revision = packet.template.current_revision
-        if revision is None:
-            raise Http404
-        regions = revision.regions or []
-        rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
         try:
-            pdf_bytes = default_store.open(packet.object_key).read()
-        except Exception:
-            raise Http404 from None
-        crops: list[dict[str, Any]] = []
-        try:
-            for page_index in range(len(packet.page_map)):
-                page_regions = [r for r in regions if int(r.get("page", 0)) == page_index]
-                if not page_regions:
-                    continue
-                for kind, png in extract_crops(
-                    pdf_bytes,
-                    page_index=page_index,
-                    regions=page_regions,
-                    rotation_degrees=rotation,
-                ):
-                    crops.append(
-                        {
-                            "kind": kind,
-                            "page": page_index,
-                            "image": base64.b64encode(png).decode("ascii"),
-                        }
-                    )
+            crops = services.packet_identity_crops(packet=packet)
         except RenderError as exc:
             raise exceptions.ValidationError({"detail": str(exc)}) from exc
-        return Response({"crops": crops})
+        except Exception:
+            raise Http404 from None
+        return Response(
+            {
+                "crops": [
+                    {
+                        "kind": crop["kind"],
+                        "page": crop["page"],
+                        "image": base64.b64encode(crop["png"]).decode("ascii"),
+                    }
+                    for crop in crops
+                ]
+            }
+        )
 
 
 class ExamOcrRunView(APIView):
