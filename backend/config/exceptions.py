@@ -56,6 +56,14 @@ def _error_code(exc: exceptions.APIException) -> str:
 def _error_detail(exc: exceptions.APIException) -> str:
     detail = exc.detail
     if isinstance(detail, dict):
+        # {"detail": "..."} is DRF's non-field-error convention; surface
+        # the message instead of the generic fallback. Other dict keys
+        # remain field errors.
+        nested = detail.get("detail")
+        if nested is not None:
+            if isinstance(nested, list):
+                return "; ".join(str(item) for item in nested) or "Request failed."
+            return str(nested)
         return "Request failed."
     if isinstance(detail, list):
         return "; ".join(str(item) for item in detail) or "Request failed."
