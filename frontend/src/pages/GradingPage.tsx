@@ -790,10 +790,10 @@ export function GradingPage() {
           ?
         </button>
         <Link
-          to={`/courses/${courseId}/assignments/${aid}/outline`}
+          to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
           className="ml-auto text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
         >
-          Back to outline
+          Back to grading matrix
         </Link>
       </header>
 
