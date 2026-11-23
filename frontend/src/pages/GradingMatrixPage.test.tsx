@@ -203,7 +203,7 @@ describe("GradingMatrixPage", () => {
     await screen.findByText("Amy First");
     const headers = screen
       .getAllByRole("columnheader")
-      .map((h) => h.textContent?.replace("›", ""));
+      .map((h) => h.textContent ?? "");
     expect(headers.slice(0, 3)).toEqual(["Student", "Part B", "Part A"]);
   });
 
