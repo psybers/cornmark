@@ -750,7 +750,10 @@ function ScanBatchesPanel({
           <li key={b.id}>
             <button
               type="button"
-              onClick={() => void openBatch(b.id)}
+              onClick={() =>
+                detail?.id === b.id ? setDetail(null) : void openBatch(b.id)
+              }
+              aria-expanded={detail?.id === b.id}
               className="text-sky-700 hover:underline"
             >
               {b.original_filename || `Batch ${b.id}`}
