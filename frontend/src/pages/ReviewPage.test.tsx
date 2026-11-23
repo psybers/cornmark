@@ -373,7 +373,7 @@ describe("ReviewPage", () => {
     renderApp();
 
     expect(
-      await screen.findByText(/2 unresolved exam packets block approval/),
+      await screen.findByText(/2 unresolved exam match issues block approval/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Scan batch 9 — processing/)).toBeInTheDocument();
     expect(screen.getByText(/ambiguous match awaiting verification/)).toBeInTheDocument();

@@ -45,7 +45,7 @@ Use PLAN.md §3 for complete rules; these are high-risk reminders:
 
 - Preserve source page provenance, blank pages, immutable versions, and append-only history. Split complete packets by template page count; reject incomplete batches.
 - OCR only suggests identity. Instructors verify all matches, can override, and resolve unmatched packets. Unconfirmed packets are not gradable.
-- Confirmed packets can be graded while other candidates await verification, but unresolved/unverified/conflicting candidates block assignment-wide review approval/export until confirmed or explicitly excluded.
+- Confirmed packets can be graded while other candidates await verification; unconfirmed candidates are ignored for grading and do not block review approval/export. Only batches still queued/processing or failed mid-split block those steps.
 - Scores follow the packet after an audited instructor identity correction. Block unresolved student collisions; preserve history and invalidate review/export. Do not reassign through generic record editing.
 - Only leaf questions score. Enforce publication totals and lock setup after grading begins. Every persisted result is graded on save; graded zero, missing, and excluded are distinct.
 - Save results and audit entries atomically with revision checks; stale same-question edits return conflicts. Preserve local edits for explicit resolution; never silently overwrite.

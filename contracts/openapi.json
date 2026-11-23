@@ -3554,7 +3554,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-verification/": {
             "get": {
                 "operationId": "courses_assignments_exam_verification_retrieve",
-                "description": "GET the assignment's match-verification rollup.\n\nDerived state (P03-06): ``all_candidates_resolved`` is true when no\ncandidate packets remain; ``complete`` follows the PLAN.md Verify\nMatches rule — at least one confirmed student packet and every\ncandidate confirmed or explicitly excluded. Uploading a new batch\nadds candidates and reopens verification automatically; confirmed\npackets are unaffected.",
+                "description": "GET the assignment's match-verification rollup.\n\nDerived state (P03-06): ``all_candidates_resolved`` is true when no\ncandidate packets remain; ``complete`` means grading can proceed —\nat least one confirmed student packet and no scan batch still\nqueued/processing or failed mid-split. Candidate packets the\ninstructor never confirms are ignored for grading and do not affect\n``complete`` (PLAN.md §3). Uploading a new batch adds candidates\nwithout invalidating confirmed matches.",
                 "parameters": [
                     {
                         "in": "path",
@@ -5610,7 +5610,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/review/approve/": {
             "post": {
                 "operationId": "courses_assignments_grading_review_approve_create",
-                "description": "POST instructor review approval bound to the current revision.\n\nReturns 409 with the blocker list while unresolved exam packets\nremain; any later grading-relevant mutation makes the approval\nstale without deleting the audit record.",
+                "description": "POST instructor review approval bound to the current revision.\n\nReturns 409 with the blocker list while scan batches remain\nunresolved; any later grading-relevant mutation makes the approval\nstale without deleting the audit record.",
                 "parameters": [
                     {
                         "in": "path",
@@ -13312,7 +13312,7 @@
             },
             "ReviewBlocker": {
                 "type": "object",
-                "description": "One unresolved exam-match blocker (P09-02).",
+                "description": "One unresolved exam-match blocker (P09-02).\n\nOnly batch-level blockers remain: queued/processing or failed\nbatches. Candidate packets are ignored for grading and never\nappear here.",
                 "properties": {
                     "packet_id": {
                         "type": "integer",

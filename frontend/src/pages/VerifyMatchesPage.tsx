@@ -198,23 +198,40 @@ export function VerifyMatchesPage() {
       {verification ? (
         verification.complete ? (
           <p className="rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            Verification complete — {verification.confirmed} confirmed,{" "}
-            {verification.excluded} excluded, no candidates remaining.
+            Verification complete — {verification.confirmed} confirmed
+            {verification.candidate > 0
+              ? `, ${verification.candidate} unconfirmed packet${
+                  verification.candidate === 1 ? "" : "s"
+                } ignored`
+              : ", no candidates remaining"}
+            {verification.excluded > 0
+              ? `, ${verification.excluded} excluded`
+              : ""}
+            .
           </p>
-        ) : verification.all_candidates_resolved ? (
-          <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            All packets reviewed, but verification is not complete — at
-            least one packet must be confirmed to a student (
-            {verification.confirmed} confirmed,{" "}
-            {verification.excluded} excluded).
-          </p>
+        ) : verification.confirmed === 0 ? (
+          verification.all_candidates_resolved ? (
+            <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              All packets reviewed, but verification is not complete — at
+              least one packet must be confirmed to a student (
+              {verification.excluded} excluded).
+            </p>
+          ) : (
+            <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Verification incomplete — no packets confirmed yet (
+              {verification.candidate} of {verification.total} packets
+              unconfirmed
+              {verification.excluded > 0
+                ? `, ${verification.excluded} excluded`
+                : ""}
+              ). Confirm at least one packet to start grading; the rest are
+              ignored.
+            </p>
+          )
         ) : (
           <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Verification incomplete — {verification.candidate} of{" "}
-            {verification.total} packets still need review ({" "}
-            {verification.confirmed} confirmed,{" "}
-            {verification.excluded} excluded). New batches reopen
-            verification automatically.
+            Verification incomplete — a scan batch is still processing or
+            failed; grading is paused until it resolves.
           </p>
         )
       ) : null}

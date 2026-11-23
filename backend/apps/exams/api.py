@@ -682,8 +682,9 @@ class ExamVerificationSerializer(serializers.Serializer[Any]):
     # than workflow completion; kept distinct so an all-excluded or
     # empty assignment does not look "complete".
     all_candidates_resolved = serializers.BooleanField()
-    # PLAN.md Verify Matches completion: at least one confirmed student
-    # packet AND every candidate confirmed or explicitly excluded.
+    # Grading can proceed: at least one confirmed student packet and no
+    # scan batch still queued/processing or failed mid-split.
+    # Unconfirmed candidates are ignored for grading.
     complete = serializers.BooleanField()
 
 
@@ -751,11 +752,12 @@ class ExamVerificationView(APIView):
     """GET the assignment's match-verification rollup.
 
     Derived state (P03-06): ``all_candidates_resolved`` is true when no
-    candidate packets remain; ``complete`` follows the PLAN.md Verify
-    Matches rule — at least one confirmed student packet and every
-    candidate confirmed or explicitly excluded. Uploading a new batch
-    adds candidates and reopens verification automatically; confirmed
-    packets are unaffected.
+    candidate packets remain; ``complete`` means grading can proceed —
+    at least one confirmed student packet and no scan batch still
+    queued/processing or failed mid-split. Candidate packets the
+    instructor never confirms are ignored for grading and do not affect
+    ``complete`` (PLAN.md §3). Uploading a new batch adds candidates
+    without invalidating confirmed matches.
     """
 
     @extend_schema(responses={200: ExamVerificationSerializer})
@@ -770,7 +772,8 @@ class ExamVerificationView(APIView):
         body = {
             **counts,
             "all_candidates_resolved": counts["candidate"] == 0,
-            "complete": counts["candidate"] == 0 and counts["confirmed"] >= 1,
+            "complete": counts["confirmed"] >= 1
+            and not services.unresolved_batch_blockers(assignment=assignment),
         }
         return Response(ExamVerificationSerializer(body).data)
 

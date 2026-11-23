@@ -347,7 +347,7 @@ export function ReviewPage() {
             </h2>
             {approval.blockers.length > 0 ? (
               <span className="rounded-full border border-red-300 bg-red-50 px-3 py-1 text-xs text-red-800">
-                {approval.blockers.length} unresolved exam packet
+                {approval.blockers.length} unresolved exam match issue
                 {approval.blockers.length === 1 ? "" : "s"} block approval
               </span>
             ) : approval.approval_current ? (

@@ -1018,7 +1018,12 @@ class ReviewExportView(APIView):
 
 
 class ReviewBlockerSerializer(serializers.Serializer[Any]):
-    """One unresolved exam-match blocker (P09-02)."""
+    """One unresolved exam-match blocker (P09-02).
+
+    Only batch-level blockers remain: queued/processing or failed
+    batches. Candidate packets are ignored for grading and never
+    appear here.
+    """
 
     packet_id = serializers.IntegerField(read_only=True, allow_null=True)
     batch_id = serializers.IntegerField(read_only=True)
@@ -1064,8 +1069,8 @@ class ReviewApprovalStateView(APIView):
 class ReviewApproveView(APIView):
     """POST instructor review approval bound to the current revision.
 
-    Returns 409 with the blocker list while unresolved exam packets
-    remain; any later grading-relevant mutation makes the approval
+    Returns 409 with the blocker list while scan batches remain
+    unresolved; any later grading-relevant mutation makes the approval
     stale without deleting the audit record.
     """
 
