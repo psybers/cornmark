@@ -71,11 +71,12 @@ function ProgressBar({
 }) {
   const value = pct === null ? null : Math.max(0, Math.min(100, pct));
   return (
-    <span className="inline-flex items-center gap-1" title={detail}>
+    <span className="inline-flex items-center gap-1">
       <span className="max-w-32 truncate">{label}</span>
       <span
         role="progressbar"
         aria-label={`${label} progress`}
+        title={detail}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={value === null ? undefined : Math.round(value)}
@@ -146,6 +147,13 @@ export function GradingPage() {
   const pageViewRef = useRef<
     Map<number, { zoom: number; anchorX: number; anchorY: number }>
   >(new Map());
+  // The pane's on-screen zoom can lead the committed `zoom` state while
+  // a previewed gesture awaits its back-buffer commit; Save view and
+  // page memory must record what the user actually sees.
+  const displayedZoomRef = useRef(1);
+  const handleViewZoom = useCallback((z: number) => {
+    displayedZoomRef.current = z;
+  }, []);
 
   // Autosave/navigation guard (P07-03): the controls report dirty state
   // and register a flush that persists pending edits before navigation.
@@ -486,7 +494,11 @@ export function GradingPage() {
         anchorX = Math.min(1, Math.max(0, (vp.clientWidth / 2 - pan.x) / size.w));
         anchorY = Math.min(1, Math.max(0, (vp.clientHeight / 2 - pan.y) / size.h));
       }
-      pageViewRef.current.set(page, { zoom, anchorX, anchorY });
+      pageViewRef.current.set(page, {
+        zoom: displayedZoomRef.current,
+        anchorX,
+        anchorY,
+      });
       const remembered = pageViewRef.current.get(next);
       setZoom(remembered?.zoom ?? 1);
       setRestoreAnchor(
@@ -496,7 +508,7 @@ export function GradingPage() {
       );
       setPage(next);
     },
-    [page, zoom, pan],
+    [page, pan],
   );
 
   const stepPage = useCallback(
@@ -711,7 +723,7 @@ export function GradingPage() {
         question_id: questionId,
         file_id: fileId,
         page,
-        zoom: zoom.toFixed(2),
+        zoom: displayedZoomRef.current.toFixed(2),
         anchor_x: anchorX.toFixed(4),
         anchor_y: anchorY.toFixed(4),
       });
@@ -719,7 +731,7 @@ export function GradingPage() {
     } catch (e) {
       setActionError(errorMessage(e, "Could not save the view."));
     }
-  }, [courseId, aid, vid, questionId, fileId, page, zoom, pan]);
+  }, [courseId, aid, vid, questionId, fileId, page, pan]);
 
   const overallPct =
     progress?.percent_graded == null ? null : Number(progress.percent_graded);
@@ -940,6 +952,7 @@ export function GradingPage() {
                 onPageChange={goToPage}
                 zoom={zoom}
                 onZoomChange={setZoom}
+                onViewZoom={handleViewZoom}
                 rotation={rotation}
                 onRotate={rotate}
                 onPageSize={onPageSize}
