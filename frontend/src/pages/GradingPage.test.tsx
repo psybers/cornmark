@@ -703,7 +703,7 @@ describe("GradingPage", () => {
     vp.dispatchEvent(
       new WheelEvent("wheel", { deltaX: 10, deltaY: 20, bubbles: true }),
     );
-    await waitFor(() => expect(pdfTranslate()).toEqual([10, 20]));
+    await waitFor(() => expect(pdfTranslate()).toEqual([-10, -20]));
     // Zoom is untouched by scroll pans.
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1");
   });
