@@ -768,6 +768,7 @@ function ScanBatchesPanel({
           aid={aid}
           detail={detail}
           canEdit={canEdit}
+          onClose={() => setDetail(null)}
           onChanged={() => {
             void openBatch(detail.id);
             void refresh();
@@ -783,12 +784,14 @@ function BatchDetail({
   aid,
   detail,
   canEdit,
+  onClose,
   onChanged,
 }: {
   courseId: string;
   aid: number;
   detail: ScanBatchDetail;
   canEdit: boolean;
+  onClose: () => void;
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState<number | null>(null);
@@ -812,10 +815,20 @@ function BatchDetail({
 
   return (
     <div className="mt-4 rounded border border-slate-200 p-3">
-      <h3 className="font-medium">
-        Batch {detail.id}
-        {detail.original_filename ? ` — ${detail.original_filename}` : ""}
-      </h3>
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="font-medium">
+          Batch {detail.id}
+          {detail.original_filename ? ` — ${detail.original_filename}` : ""}
+        </h3>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close batch preview"
+          className="rounded px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+        >
+          ×
+        </button>
+      </div>
       {error ? (
         <p role="alert" className="mt-1 text-sm text-red-700">
           {error}
