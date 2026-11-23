@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.exams import ocr, services
-from apps.exams.models import ExamPacket, PacketStatus
+from apps.exams.models import ExamPacket, IdentityRead, PacketStatus
 from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.lms.fixtures import EXAM_PDF_3PAGE
@@ -373,6 +373,22 @@ def test_enqueue_scopes_items_to_pending_candidates(
     job2, created2 = services.enqueue_ocr(assignment, actor=None)
     assert not created2
     assert job2.pk == job.pk
+
+
+@pytest.mark.django_db
+def test_packets_with_only_error_reads_are_requeued(
+    packets: list[ExamPacket], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """All-error reads leave a packet pending so a re-run retries it."""
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
+    _run_ocr(packet)
+    IdentityRead.objects.filter(packet=packet).update(error="ImportError")
+    assignment = packet.assignment
+    assert packet.pk in services._packets_needing_ocr(assignment.course, assignment=assignment)
+    # One clean read on the current revision is enough evidence to skip.
+    IdentityRead.objects.filter(packet=packet, kind="name").update(error="")
+    assert packet.pk not in services._packets_needing_ocr(assignment.course, assignment=assignment)
 
 
 @pytest.mark.django_db
