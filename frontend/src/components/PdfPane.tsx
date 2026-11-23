@@ -131,6 +131,31 @@ export function PdfPane({
     oy: number;
     timer: ReturnType<typeof setTimeout> | null;
   } | null>(null);
+  // Double-buffered page canvases: the hidden buffer pre-renders a
+  // pending zoom so the swap is instant instead of flashing while
+  // pdf.js clears and repaints the front canvas. `b` is null until
+  // the first zoom gesture engages the second buffer.
+  const [bufFront, setBufFront] = useState<"a" | "b">("a");
+  const [bufScale, setBufScale] = useState<{ a: number; b: number | null }>({
+    a: zoom,
+    b: null,
+  });
+  const pendingCommit = useRef<{
+    target: number;
+    startZoom: number;
+    backId: "a" | "b";
+  } | null>(null);
+  const bufFrontRef = useRef(bufFront);
+  const bufScaleRef = useRef(bufScale);
+  const pageBaseRef = useRef(pageBase);
+  const baseKeyRef = useRef(baseKey);
+  const renderKeyRef = useRef(renderKey);
+  const urlRef = useRef(url);
+  const pageRef = useRef(page);
+  const rotationRef = useRef(rotation);
+  const onPanChangeRef = useRef(onPanChange);
+  const onZoomChangeRef = useRef(onZoomChange);
+  const onPageSizeRef = useRef(onPageSize);
 
   // Apply a normalized anchor once per request: center the saved page
   // point in the viewport regardless of current pane size.
@@ -187,7 +212,37 @@ export function PdfPane({
     zoomRef.current = zoom;
     panRef.current = pan;
     zoomAtPointRef.current = zoomAtPoint;
+    bufFrontRef.current = bufFront;
+    bufScaleRef.current = bufScale;
+    pageBaseRef.current = pageBase;
+    baseKeyRef.current = baseKey;
+    renderKeyRef.current = renderKey;
+    urlRef.current = url;
+    pageRef.current = page;
+    rotationRef.current = rotation;
+    onPanChangeRef.current = onPanChange;
+    onZoomChangeRef.current = onZoomChange;
+    onPageSizeRef.current = onPageSize;
   });
+
+  // A different file/page/rotation invalidates both buffers — drop
+  // back to a single canvas rather than carry stale bitmaps across.
+  // (Render-phase state adjustment, per React docs.)
+  const [prevBaseKey, setPrevBaseKey] = useState(baseKey);
+  if (prevBaseKey !== baseKey) {
+    setPrevBaseKey(baseKey);
+    setBufFront("a");
+    setBufScale({ a: zoom, b: null });
+  }
+  // Zoom changes from outside the gesture path (saved view, Full
+  // page, Zoom question) retarget the visible buffer.
+  const [prevZoom, setPrevZoom] = useState(zoom);
+  if (prevZoom !== zoom) {
+    setPrevZoom(zoom);
+    setBufScale((prev) =>
+      prev[bufFront] === zoom ? prev : { ...prev, [bufFront]: zoom },
+    );
+  }
 
   const commitZoomGesture = useCallback(() => {
     const g = zoomGesture.current;
@@ -197,12 +252,13 @@ export function PdfPane({
     // If the zoom changed through another path (saved view, Full
     // page, Zoom question, pinch) while previewing, that wins.
     if (g.startZoom !== zoomRef.current) return;
-    const vp = viewportRef.current;
-    zoomAtPointRef.current(
-      clampZoom(g.target),
-      vp ? vp.clientWidth / 2 : 0,
-      vp ? vp.clientHeight / 2 : 0,
-    );
+    const target = clampZoom(g.target);
+    // Hand the target to the hidden buffer: it renders offscreen and
+    // the swap happens in its render callback — no flash.
+    const back = bufFrontRef.current === "a" ? "b" : "a";
+    pendingCommit.current = { target, startZoom: g.startZoom, backId: back };
+    bufScaleRef.current = { ...bufScaleRef.current, [back]: target };
+    setBufScale((prev) => ({ ...prev, [back]: target }));
   }, [clampZoom]);
 
   const showZoomPreview = useCallback(
@@ -288,8 +344,12 @@ export function PdfPane({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const onRenderSuccess = useCallback(
-    (pageObj: { width: number; height: number }) => {
+  // Render callback shared by both buffers. The front buffer reports
+  // page geometry as before; the back buffer's render completing means
+  // the pending zoom bitmap is ready, so it is promoted to front and
+  // the zoom/pan commit lands in the same frame — no repaint flash.
+  const handlePageRender = useCallback(
+    (id: "a" | "b", pageObj: { width: number; height: number }) => {
       // react-pdf's page callback reports viewport dimensions already
       // scaled by the scale prop — do not multiply by zoom again.
       let w = pageObj.width;
@@ -297,11 +357,55 @@ export function PdfPane({
       if (rotation % 180 !== 0) {
         [w, h] = [h, w];
       }
-      setPageSize({ key: renderKey, w, h });
-      setPageBase({ key: baseKey, w: w / zoom, h: h / zoom });
-      onPageSize?.(w, h);
+      if (id === bufFrontRef.current) {
+        setPageSize({ key: renderKey, w, h });
+        setPageBase({ key: baseKey, w: w / zoom, h: h / zoom });
+        onPageSize?.(w, h);
+        return;
+      }
+      const p = pendingCommit.current;
+      if (!p || p.backId !== id || p.startZoom !== zoomRef.current) return;
+      pendingCommit.current = null;
+      const target = p.target;
+      const base = pageBaseRef.current;
+      const baseOk = base !== null && base.key === baseKeyRef.current;
+      // Keep the viewport-centre page point fixed across the swap.
+      const vp = viewportRef.current;
+      let pan: { x: number; y: number } | null = null;
+      if (baseOk && vp && zoomRef.current > 0) {
+        const cx = vp.clientWidth / 2;
+        const cy = vp.clientHeight / 2;
+        const curW = base.w * zoomRef.current;
+        const curH = base.h * zoomRef.current;
+        const ax = (cx - panRef.current.x) / curW;
+        const ay = (cy - panRef.current.y) / curH;
+        pan = { x: cx - ax * base.w * target, y: cy - ay * base.h * target };
+      }
+      // Synthesise the post-commit page size so the region overlay and
+      // saved-view anchor stay live without waiting for another render.
+      if (baseOk) {
+        const nw = base.w * target;
+        const nh = base.h * target;
+        setPageSize({
+          key: `${urlRef.current}#${pageRef.current}@${target}#${rotationRef.current}`,
+          w: nw,
+          h: nh,
+        });
+        onPageSizeRef.current?.(nw, nh);
+      }
+      setBufFront(id);
+      if (pan) onPanChangeRef.current(pan);
+      onZoomChangeRef.current(target);
     },
     [rotation, renderKey, baseKey, zoom, onPageSize],
+  );
+  const onRenderA = useCallback(
+    (pageObj: { width: number; height: number }) => handlePageRender("a", pageObj),
+    [handlePageRender],
+  );
+  const onRenderB = useCallback(
+    (pageObj: { width: number; height: number }) => handlePageRender("b", pageObj),
+    [handlePageRender],
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -549,24 +653,38 @@ export function PdfPane({
                   : undefined,
               }}
             >
-              <Page
-                pageNumber={page}
-                scale={zoom}
-                rotate={rotation}
-                renderAnnotationLayer={false}
-                renderTextLayer={false}
-                onRenderSuccess={onRenderSuccess}
-                loading={
-                  <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-500">
-                    Rendering page…
-                  </div>
-                }
-                error={
-                  <div className="flex h-40 w-64 items-center justify-center p-4 text-center text-sm text-red-700">
-                    This page could not be rendered.
-                  </div>
-                }
-              />
+              {(["a", "b"] as const).map((id) => {
+                const scale = id === "a" ? bufScale.a : bufScale.b;
+                if (scale === null) return null;
+                const front = bufFront === id;
+                return (
+                  <Page
+                    key={id}
+                    {...{ bufferId: id }}
+                    pageNumber={page}
+                    scale={scale}
+                    rotate={rotation}
+                    renderAnnotationLayer={false}
+                    renderTextLayer={false}
+                    onRenderSuccess={id === "a" ? onRenderA : onRenderB}
+                    className={front ? undefined : "hidden"}
+                    loading={
+                      front ? (
+                        <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-500">
+                          Rendering page…
+                        </div>
+                      ) : null
+                    }
+                    error={
+                      front ? (
+                        <div className="flex h-40 w-64 items-center justify-center p-4 text-center text-sm text-red-700">
+                          This page could not be rendered.
+                        </div>
+                      ) : null
+                    }
+                  />
+                );
+              })}
               {regionRects && regionRects.length > 0 && rotation === 0 && pageSize && pageSize.key === renderKey
                 ? regionRects.map((rect, i) => (
                     <div
