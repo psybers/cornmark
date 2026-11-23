@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import {
   ApiError,
   batchPageImageUrl,
+  deleteScanBatch,
   examTemplatePageImageUrl,
   getCourse,
   getExamTemplate,
@@ -769,6 +770,10 @@ function ScanBatchesPanel({
           detail={detail}
           canEdit={canEdit}
           onClose={() => setDetail(null)}
+          onDeleted={() => {
+            setDetail(null);
+            void refresh();
+          }}
           onChanged={() => {
             void openBatch(detail.id);
             void refresh();
@@ -785,6 +790,7 @@ function BatchDetail({
   detail,
   canEdit,
   onClose,
+  onDeleted,
   onChanged,
 }: {
   courseId: string;
@@ -792,10 +798,27 @@ function BatchDetail({
   detail: ScanBatchDetail;
   canEdit: boolean;
   onClose: () => void;
+  onDeleted: () => void;
   onChanged: () => void;
 }) {
   const [busy, setBusy] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const remove = async () => {
+    setDeleting(true);
+    setError(null);
+    try {
+      await deleteScanBatch(courseId, aid, detail.id);
+      onDeleted();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Delete failed.");
+      setConfirmDelete(false);
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const move = async (packet: ExamPacket, from: number, to: number) => {
     const map = [...packet.page_map];
@@ -820,6 +843,36 @@ function BatchDetail({
           Batch {detail.id}
           {detail.original_filename ? ` — ${detail.original_filename}` : ""}
         </h3>
+        {canEdit ? (
+          confirmDelete ? (
+            <span className="flex items-center gap-2 text-sm">
+              <span className="text-red-700">Delete this batch and its packets?</span>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void remove()}
+                className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50"
+              >
+                {deleting ? "Deleting…" : "Confirm"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(false)}
+                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
+              >
+                Cancel
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDelete(true)}
+              className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
+            >
+              Delete batch
+            </button>
+          )
+        ) : null}
         <button
           type="button"
           onClick={onClose}

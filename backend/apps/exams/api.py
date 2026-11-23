@@ -457,7 +457,7 @@ class ScanBatchListCreateView(APIView):
 
 
 class ScanBatchDetailView(APIView):
-    """GET one batch with its packets and page provenance."""
+    """GET one batch with its packets and page provenance; DELETE removes it."""
 
     serializer_class = ScanBatchDetailSerializer
 
@@ -469,6 +469,19 @@ class ScanBatchDetailView(APIView):
             ScanBatch.objects.prefetch_related("packets"), pk=batch_id, template=template
         )
         return Response(ScanBatchDetailSerializer(batch).data)
+
+    @extend_schema(operation_id="exam_batch_destroy", responses={204: None})
+    def delete(
+        self, request: Request, course_id: str, assignment_id: int, batch_id: int
+    ) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for_assignment_strict(assignment)
+        batch = get_object_or_404(ScanBatch, pk=batch_id, template=template)
+        try:
+            services.delete_scan_batch(batch=batch, actor=request.user)
+        except services.TemplateError as exc:
+            raise exceptions.ValidationError({"detail": exc.detail}) from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class PacketPageOrderView(APIView):

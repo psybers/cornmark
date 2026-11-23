@@ -467,6 +467,16 @@ export function getScanBatch(
   return apiFetch<ScanBatchDetail>(`${batchBase(courseId, assignmentId)}/${batchId}/`);
 }
 
+export function deleteScanBatch(
+  courseId: string,
+  assignmentId: number,
+  batchId: number,
+): Promise<null> {
+  return apiFetch<null>(`${batchBase(courseId, assignmentId)}/${batchId}/`, {
+    method: "DELETE",
+  });
+}
+
 export function reorderPacketPages(
   courseId: string,
   assignmentId: number,
