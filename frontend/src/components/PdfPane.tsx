@@ -92,6 +92,8 @@ export function PdfPane({
     anchorY: number;
     baseW: number;
     baseH: number;
+    cx: number;
+    cy: number;
   } | null>(null);
   // Pixel size of the rendered page, tagged with the url+page it was
   // measured for so a pending anchor only applies to a fresh render of
@@ -143,38 +145,36 @@ export function PdfPane({
     [clampZoom, pageSize, renderKey, zoom, pan, onPanChange, onZoomChange],
   );
 
-  // Step zoom keeping the page centre stationary on screen — the page
-  // grows or shrinks around its own middle rather than its top-left.
+  // Step zoom keeping the viewport centre stationary — the page
+  // content under the middle of the screen stays put while the page
+  // grows or shrinks around it.
   const zoomStep = useCallback(
     (delta: number) => {
-      const z = clampZoom(zoom + delta);
-      const size = pageSize;
-      if (size && size.key === renderKey && zoom > 0) {
-        onPanChange({
-          x: pan.x + size.w / 2 - (size.w / zoom) * z * 0.5,
-          y: pan.y + size.h / 2 - (size.h / zoom) * z * 0.5,
-        });
-      }
-      onZoomChange(z);
+      const vp = viewportRef.current;
+      zoomAtPoint(
+        zoom + delta,
+        vp ? vp.clientWidth / 2 : 0,
+        vp ? vp.clientHeight / 2 : 0,
+      );
     },
-    [clampZoom, zoom, pageSize, renderKey, pan, onPanChange, onZoomChange],
+    [zoom, zoomAtPoint],
   );
 
   // Trackpad pinch arrives as Ctrl+wheel, which the browser would
   // otherwise treat as page zoom. React's synthetic onWheel is passive
-  // and cannot preventDefault, so listen natively. Zoom anchors on the
-  // cursor so the content under the pointer stays put.
+  // and cannot preventDefault, so listen natively. Like the buttons,
+  // zoom anchors on the viewport centre.
   useEffect(() => {
     const el = viewportRef.current?.closest<HTMLElement>('[data-testid="pdf-pane"]');
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      const vpRect = viewportRef.current?.getBoundingClientRect();
+      const vp = viewportRef.current;
       zoomAtPoint(
         zoom * Math.exp(-e.deltaY * 0.01),
-        e.clientX - (vpRect?.left ?? 0),
-        e.clientY - (vpRect?.top ?? 0),
+        vp ? vp.clientWidth / 2 : 0,
+        vp ? vp.clientHeight / 2 : 0,
       );
     };
     el.addEventListener("wheel", onWheel, { passive: false });
@@ -219,9 +219,11 @@ export function PdfPane({
     const rect = viewportRef.current?.getBoundingClientRect();
     const midX = (a.x + b.x) / 2 - (rect?.left ?? 0);
     const midY = (a.y + b.y) / 2 - (rect?.top ?? 0);
+    // Zoom anchors on the viewport centre so the content under the
+    // middle of the screen stays put; the midpoint delta still pans.
+    const cx = rect ? rect.width / 2 : 0;
+    const cy = rect ? rect.height / 2 : 0;
     const dist = Math.hypot(a.x - b.x, a.y - b.y);
-    // Anchor the zoom on the page point under the midpoint when the
-    // rendered size is known; otherwise fall back to pan-delta only.
     let anchorX = 0.5;
     let anchorY = 0.5;
     let baseW = 0;
@@ -229,8 +231,8 @@ export function PdfPane({
     if (pageSize && pageSize.key === renderKey && zoom > 0) {
       baseW = pageSize.w / zoom;
       baseH = pageSize.h / zoom;
-      anchorX = (midX - pan.x) / pageSize.w;
-      anchorY = (midY - pan.y) / pageSize.h;
+      anchorX = (cx - pan.x) / pageSize.w;
+      anchorY = (cy - pan.y) / pageSize.h;
     }
     pinchRef.current = {
       dist,
@@ -243,6 +245,8 @@ export function PdfPane({
       anchorY,
       baseW,
       baseH,
+      cx,
+      cy,
     };
   };
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -262,8 +266,14 @@ export function PdfPane({
       const midY = (a.y + b.y) / 2 - (rect?.top ?? 0);
       if (pinch.baseW > 0 && pinch.baseH > 0) {
         onPanChange({
-          x: midX - pinch.anchorX * pinch.baseW * newZoom,
-          y: midY - pinch.anchorY * pinch.baseH * newZoom,
+          x:
+            pinch.cx -
+            pinch.anchorX * pinch.baseW * newZoom +
+            (midX - pinch.startMidX),
+          y:
+            pinch.cy -
+            pinch.anchorY * pinch.baseH * newZoom +
+            (midY - pinch.startMidY),
         });
       } else {
         onPanChange({
