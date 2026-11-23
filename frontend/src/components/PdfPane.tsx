@@ -121,20 +121,65 @@ export function PdfPane({
     [],
   );
 
+  // Zoom keeping a fixed viewport point stationary: the page content
+  // under (vx, vy) — viewport-relative pixels — stays put while the
+  // page grows or shrinks around it.
+  const zoomAtPoint = useCallback(
+    (newZoom: number, vx: number, vy: number) => {
+      const z = clampZoom(newZoom);
+      const size = pageSize;
+      if (size && size.key === renderKey && zoom > 0) {
+        const baseW = size.w / zoom;
+        const baseH = size.h / zoom;
+        const anchorX = (vx - pan.x) / size.w;
+        const anchorY = (vy - pan.y) / size.h;
+        onPanChange({
+          x: vx - anchorX * baseW * z,
+          y: vy - anchorY * baseH * z,
+        });
+      }
+      onZoomChange(z);
+    },
+    [clampZoom, pageSize, renderKey, zoom, pan, onPanChange, onZoomChange],
+  );
+
+  // Step zoom keeping the page centre stationary on screen — the page
+  // grows or shrinks around its own middle rather than its top-left.
+  const zoomStep = useCallback(
+    (delta: number) => {
+      const z = clampZoom(zoom + delta);
+      const size = pageSize;
+      if (size && size.key === renderKey && zoom > 0) {
+        onPanChange({
+          x: pan.x + size.w / 2 - (size.w / zoom) * z * 0.5,
+          y: pan.y + size.h / 2 - (size.h / zoom) * z * 0.5,
+        });
+      }
+      onZoomChange(z);
+    },
+    [clampZoom, zoom, pageSize, renderKey, pan, onPanChange, onZoomChange],
+  );
+
   // Trackpad pinch arrives as Ctrl+wheel, which the browser would
   // otherwise treat as page zoom. React's synthetic onWheel is passive
-  // and cannot preventDefault, so listen natively.
+  // and cannot preventDefault, so listen natively. Zoom anchors on the
+  // cursor so the content under the pointer stays put.
   useEffect(() => {
     const el = viewportRef.current?.closest<HTMLElement>('[data-testid="pdf-pane"]');
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      onZoomChange(clampZoom(zoom * Math.exp(-e.deltaY * 0.01)));
+      const vpRect = viewportRef.current?.getBoundingClientRect();
+      zoomAtPoint(
+        zoom * Math.exp(-e.deltaY * 0.01),
+        e.clientX - (vpRect?.left ?? 0),
+        e.clientY - (vpRect?.top ?? 0),
+      );
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [zoom, onZoomChange, clampZoom]);
+  }, [zoom, zoomAtPoint]);
 
   const onRenderSuccess = useCallback(
     (pageObj: { width: number; height: number }) => {
@@ -303,7 +348,7 @@ export function PdfPane({
           type="button"
           aria-label="Zoom out"
           disabled={disabled || zoom <= MIN_ZOOM}
-          onClick={() => onZoomChange(clampZoom(zoom - ZOOM_STEP))}
+          onClick={() => zoomStep(-ZOOM_STEP)}
           className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           −
@@ -315,7 +360,7 @@ export function PdfPane({
           type="button"
           aria-label="Zoom in"
           disabled={disabled || zoom >= MAX_ZOOM}
-          onClick={() => onZoomChange(clampZoom(zoom + ZOOM_STEP))}
+          onClick={() => zoomStep(ZOOM_STEP)}
           className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
         >
           +
