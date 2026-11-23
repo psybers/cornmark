@@ -911,7 +911,6 @@ class GradingVersionResultView(APIView):
 class SavedCommentSerializer(serializers.Serializer[Any]):
     id = serializers.IntegerField(read_only=True)
     text = serializers.CharField(read_only=True)
-    author_email = serializers.CharField(read_only=True)
     usage_count = serializers.IntegerField(read_only=True)
     last_used_at = serializers.CharField(read_only=True)
 

@@ -148,10 +148,11 @@ def test_saved_comment_recorded_and_suggested(
     body = resp.json()
     assert len(body) == 1
     assert body[0]["text"] == "Show your work."
-    assert body[0]["author_email"] == "instructor@example.com"
     assert body[0]["usage_count"] == 1
+    assert "author_email" not in body[0]
 
-    # Same comment saved again -> usage_count bumps, still one row.
+    # Re-saving the same comment on the same version is not a new use:
+    # usage_count counts distinct submissions, not saves.
     result = services.result_for_question(version=version, question=leaf)
     assert result is not None
     services.update_result(
@@ -161,7 +162,75 @@ def test_saved_comment_recorded_and_suggested(
         comment="Show your work.",
     )
     assert SavedComment.objects.count() == 1
-    assert SavedComment.objects.get().usage_count == 2
+    assert SavedComment.objects.get().usage_count == 1
+
+
+def test_saved_comment_counts_submissions_and_sorts(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    version: SubmissionVersion,
+    leaf: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+) -> None:
+    _publish(assignment, instructor, leaf)
+
+    conn = LmsConnection.objects.create(
+        owner=instructor, provider="fake", base_url="fake://lms-extra"
+    )
+
+    def make_version(provider_id: str) -> SubmissionVersion:
+        student = Student.objects.create(
+            connection=conn, provider_user_id=provider_id, name="Sam Student"
+        )
+        enrollment = Enrollment.objects.create(course=course, student=student)
+        submission = Submission.objects.create(
+            assignment=assignment,
+            enrollment=enrollment,
+            state=Submission.State.SUBMITTED,
+        )
+        return SubmissionVersion.objects.create(
+            submission=submission, attempt=1, provider_submission_id=provider_id
+        )
+
+    v2 = make_version("sub-2")
+    v3 = make_version("sub-3")
+
+    # "Common" lands on three submissions; "Rare" only on the first.
+    for v in (version, v2, v3):
+        services.create_result(version=v, question=leaf, actor=instructor, comment="Common note.")
+    result = services.result_for_question(version=version, question=leaf)
+    assert result is not None
+    services.update_result(
+        result=result,
+        actor=ta,
+        expected_revision=result.revision,
+        comment="Rare note.",
+    )
+    # Reusing "Common" repeatedly on one submission still counts once.
+    for _ in range(3):
+        r2 = services.result_for_question(version=v2, question=leaf)
+        assert r2 is not None
+        services.update_result(
+            result=r2,
+            actor=instructor,
+            expected_revision=r2.revision,
+            comment="Common note.",
+        )
+
+    common = SavedComment.objects.get(text="Common note.")
+    rare = SavedComment.objects.get(text="Rare note.")
+    assert common.usage_count == 3
+    assert rare.usage_count == 1
+
+    url = COMMENTS_URL.format(course=course.pk, assignment=assignment.pk, question=leaf.pk)
+    client.force_login(instructor)
+    body = client.get(url).json()
+    # Sorted by distinct-submission usage, most frequent first — not recency.
+    assert [c["text"] for c in body] == ["Common note.", "Rare note."]
+    assert [c["usage_count"] for c in body] == [3, 1]
 
 
 def test_saved_comment_scoping_and_blank(

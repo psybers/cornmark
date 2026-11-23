@@ -174,8 +174,10 @@ class ViewerRotation(models.Model):
 class SavedComment(models.Model):
     """Reusable grading-comment suggestion (PLAN.md §3, P07-02).
 
-    One row per (course, question, author, text); each result save with a
-    non-empty comment bumps ``usage_count``/``last_used_at``. Suggestions
+    One row per (course, question, author, text); ``usage_count`` counts
+    the distinct submission versions the comment was saved on (tracked by
+    ``SavedCommentUsage`` rows) and ``last_used_at`` records the most
+    recent save. Suggestions
     are course-authorized: any course member may read them for questions
     in that course.
     """
@@ -202,6 +204,24 @@ class SavedComment(models.Model):
             ),
         )
         ordering = ("-last_used_at",)
+
+
+class SavedCommentUsage(models.Model):
+    """One row per (saved comment, submission version) pair (P07-02).
+
+    ``SavedComment.usage_count`` counts distinct submissions the comment
+    was used on, not raw saves: re-saving the same comment on the same
+    version does not create a new row here.
+    """
+
+    comment = models.ForeignKey(SavedComment, on_delete=models.CASCADE, related_name="uses")
+    version = models.ForeignKey("lms.SubmissionVersion", on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = (
+            models.UniqueConstraint(fields=("comment", "version"), name="unique_saved_comment_use"),
+        )
 
 
 class ReviewApproval(models.Model):

@@ -34,6 +34,7 @@ from apps.grading.models import (
     GradingResultItem,
     ReviewApproval,
     SavedComment,
+    SavedCommentUsage,
 )
 from apps.lms.models import Assignment, Submission, SubmissionFile, SubmissionVersion
 from config.exceptions import ConflictError
@@ -392,7 +393,9 @@ def _save_result(
         assignment.save(update_fields=update_fields)
 
         # Record comment reuse (P07-02): a non-empty saved comment becomes
-        # a course+question+author suggestion with usage metadata.
+        # a course+question+author suggestion. usage_count tracks distinct
+        # submission versions via SavedCommentUsage — re-saving the same
+        # comment on the same version is not a new use.
         if eff_comment.strip():
             saved, created = SavedComment.objects.get_or_create(
                 course=assignment.course,
@@ -402,9 +405,15 @@ def _save_result(
                 defaults={"usage_count": 1, "last_used_at": timezone.now()},
             )
             if not created:
-                saved.usage_count += 1
+                _, new_use = SavedCommentUsage.objects.get_or_create(
+                    comment=saved, version_id=result.version_id
+                )
+                if new_use:
+                    saved.usage_count += 1
                 saved.last_used_at = timezone.now()
                 saved.save(update_fields=["usage_count", "last_used_at"])
+            else:
+                SavedCommentUsage.objects.get_or_create(comment=saved, version_id=result.version_id)
         return result
 
 
@@ -2290,21 +2299,19 @@ def result_for_question(*, version: SubmissionVersion, question: Question) -> Gr
 def comment_suggestions(
     *, course: Any, question: Question, limit: int = 10
 ) -> list[dict[str, Any]]:
-    """Recent SavedComment suggestions for a course+question (P07-02).
+    """SavedComment suggestions for a course+question (P07-02).
 
     Course-authorized: any member may reuse comments left on this
-    question within the same course. Ordered by most recent use.
+    question within the same course. Ordered by how many distinct
+    submissions each comment was used on, then most recent use.
     """
-    rows = (
-        SavedComment.objects.filter(course=course, question=question)
-        .select_related("author")
-        .order_by("-last_used_at", "-id")[:limit]
-    )
+    rows = SavedComment.objects.filter(course=course, question=question).order_by(
+        "-usage_count", "-last_used_at", "-id"
+    )[:limit]
     return [
         {
             "id": row.pk,
             "text": row.text,
-            "author_email": row.author.email,
             "usage_count": row.usage_count,
             "last_used_at": row.last_used_at.isoformat(),
         }
