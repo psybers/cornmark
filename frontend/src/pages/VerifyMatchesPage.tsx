@@ -176,10 +176,10 @@ export function VerifyMatchesPage() {
     <div className="space-y-6">
       <div>
         <Link
-          to={`/courses/${courseId}`}
+          to={`/courses/${courseId}/assignments/${aid}/scan-batches`}
           className="text-sm text-sky-700 hover:underline"
         >
-          ← Assignments
+          ← Scan batches
         </Link>
         <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
         <p className="mt-1 text-sm text-slate-600">
