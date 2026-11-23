@@ -26,7 +26,12 @@ from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.exams import services
 from apps.exams.identity import correct_packet_identity, preview_identity_correction
-from apps.exams.matching import bulk_apply_matches, confirm_packet, exclude_packet
+from apps.exams.matching import (
+    bulk_apply_matches,
+    confirm_packet,
+    exclude_packet,
+    unconfirm_packet,
+)
 from apps.exams.models import (
     BatchStatus,
     ExamPacket,
@@ -700,7 +705,7 @@ class PacketExcludeSerializer(serializers.Serializer[Any]):
 
 class BulkMatchItemSerializer(serializers.Serializer[Any]):
     packet_id = serializers.IntegerField()
-    action = serializers.ChoiceField(choices=["confirm", "exclude"])
+    action = serializers.ChoiceField(choices=["confirm", "exclude", "unconfirm"])
     enrollment_id = serializers.IntegerField(required=False)
     reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
     expected_match_version = serializers.IntegerField(required=False)
@@ -844,8 +849,35 @@ class ExamPacketExcludeView(APIView):
         return Response(ExamPacketMatchSerializer(packet).data)
 
 
+class PacketUnconfirmSerializer(serializers.Serializer[Any]):
+    expected_match_version = serializers.IntegerField(required=False)
+
+
+class ExamPacketUnconfirmView(APIView):
+    """POST return a confirmed packet to candidate status."""
+
+    @extend_schema(request=PacketUnconfirmSerializer, responses={200: ExamPacketMatchSerializer})
+    def post(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        packet_id: int,
+    ) -> Response:
+        packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        serializer = PacketUnconfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        packet = unconfirm_packet(
+            packet=packet,
+            actor=request.user,
+            expected_match_version=serializer.validated_data.get("expected_match_version"),
+        )
+        packet.refresh_from_db()
+        return Response(ExamPacketMatchSerializer(packet).data)
+
+
 class ExamMatchBulkView(APIView):
-    """POST apply confirm/exclude actions to an exact reviewed set."""
+    """POST apply confirm/exclude/unconfirm actions to an exact reviewed set."""
 
     @extend_schema(request=BulkMatchSerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:

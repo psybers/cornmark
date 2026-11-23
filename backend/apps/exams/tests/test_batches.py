@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
-from apps.exams import services
+from apps.exams import matching, services
 from apps.exams.models import (
     BatchStatus,
     ExamPacket,
@@ -741,6 +741,34 @@ def test_delete_scan_batch_rejects_submission_versions(
     with pytest.raises(services.TemplateError, match="confirmed"):
         services.delete_scan_batch(batch=batch, actor=instructor)
     assert ScanBatch.objects.filter(pk=batch.pk).exists()
+
+
+@pytest.mark.django_db
+def test_delete_scan_batch_allows_unconfirmed_packets(
+    private_root: Path,
+    batch: ScanBatch,
+    instructor: User,
+    connection: LmsConnection,
+    course: Course,
+) -> None:
+    """Unconfirming supersedes the packet's version, so the batch can be
+    deleted afterwards — the superseded version remains as audit history
+    with its packet link cleared."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    student = Student.objects.create(
+        connection=connection, provider_user_id="s-un", name="Un Student"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    matching.unconfirm_packet(packet=packet, actor=instructor)
+
+    services.delete_scan_batch(batch=batch, actor=instructor)
+
+    assert not ScanBatch.objects.filter(pk=batch.pk).exists()
+    version = SubmissionVersion.objects.get(provider_submission_id__startswith="exam-packet-")
+    assert version.exam_packet_id is None
+    assert version.superseded is True
 
 
 @pytest.mark.django_db

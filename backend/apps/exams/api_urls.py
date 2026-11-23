@@ -13,6 +13,7 @@ from apps.exams.api import (
     ExamPacketIdentityCorrectionView,
     ExamPacketListView,
     ExamPacketSuggestionView,
+    ExamPacketUnconfirmView,
     ExamTemplateDetailView,
     ExamVerificationView,
     PacketPageOrderView,
@@ -100,6 +101,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/exclude/",
         ExamPacketExcludeView.as_view(),
         name="exam-packet-exclude",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/unconfirm/",
+        ExamPacketUnconfirmView.as_view(),
+        name="exam-packet-unconfirm",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-packets/<int:packet_id>/identity-correction/",
