@@ -199,11 +199,11 @@ def test_verification_rollup_reopens_for_new_batch(
     assert body["all_candidates_resolved"] is True
     assert body["confirmed"] == 1 and body["excluded"] == 1
 
-    # A new batch adds candidates and reopens verification; the
-    # confirmed packet stays confirmed and usable.
+    # A new batch adds candidates but they are ignored for grading —
+    # verification stays complete and the confirmed packet is untouched.
     _split(template, instructor, SCAN_6PAGE_B)
     body = client.get(f"{base}/exam-verification/").json()
-    assert body["complete"] is False
+    assert body["complete"] is True
     assert body["candidate"] == 2
     assert body["confirmed"] == 1
     assert body["excluded"] == 1

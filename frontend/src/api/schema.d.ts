@@ -503,11 +503,12 @@ export interface paths {
          * @description GET the assignment's match-verification rollup.
          *
          *     Derived state (P03-06): ``all_candidates_resolved`` is true when no
-         *     candidate packets remain; ``complete`` follows the PLAN.md Verify
-         *     Matches rule — at least one confirmed student packet and every
-         *     candidate confirmed or explicitly excluded. Uploading a new batch
-         *     adds candidates and reopens verification automatically; confirmed
-         *     packets are unaffected.
+         *     candidate packets remain; ``complete`` means grading can proceed —
+         *     at least one confirmed student packet and no scan batch still
+         *     queued/processing or failed mid-split. Candidate packets the
+         *     instructor never confirms are ignored for grading and do not affect
+         *     ``complete`` (PLAN.md §3). Uploading a new batch adds candidates
+         *     without invalidating confirmed matches.
          */
         get: operations["courses_assignments_exam_verification_retrieve"];
         put?: never;
@@ -838,8 +839,8 @@ export interface paths {
         /**
          * @description POST instructor review approval bound to the current revision.
          *
-         *     Returns 409 with the blocker list while unresolved exam packets
-         *     remain; any later grading-relevant mutation makes the approval
+         *     Returns 409 with the blocker list while scan batches remain
+         *     unresolved; any later grading-relevant mutation makes the approval
          *     stale without deleting the audit record.
          */
         post: operations["courses_assignments_grading_review_approve_create"];
@@ -2171,7 +2172,13 @@ export interface components {
             readonly approval_current: boolean;
             readonly blockers: components["schemas"]["ReviewBlocker"][];
         };
-        /** @description One unresolved exam-match blocker (P09-02). */
+        /**
+         * @description One unresolved exam-match blocker (P09-02).
+         *
+         *     Only batch-level blockers remain: queued/processing or failed
+         *     batches. Candidate packets are ignored for grading and never
+         *     appear here.
+         */
         ReviewBlocker: {
             readonly packet_id: number | null;
             readonly batch_id: number;

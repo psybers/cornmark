@@ -315,35 +315,23 @@ def _candidate_packet(assignment: Assignment, index: int = 0) -> ExamPacket:
 
 
 @pytest.mark.django_db
-def test_candidate_packet_blocks_approval_until_confirmed(
+def test_candidate_packet_does_not_block_approval(
     client: Client,
     course: Course,
     uploaded_assignment: Assignment,
     instructor: User,
     members: None,
 ) -> None:
-    packet = _candidate_packet(uploaded_assignment)
+    """Unconfirmed packets are ignored for grading — they never block."""
+    _candidate_packet(uploaded_assignment)
 
     client.force_login(instructor)
     resp = client.post(_approve_url(course, uploaded_assignment))
-    assert resp.status_code == 409
-    envelope = resp.json()
-    assert envelope["code"] == "conflict"
-    blockers = envelope["blockers"]
-    assert blockers[0]["packet_id"] == packet.pk
-    assert blockers[0]["code"] == "unverified_packet"
-    assert blockers[0]["match_status"] == "ambiguous"
+    assert resp.status_code == 201
 
     state = client.get(_approval_url(course, uploaded_assignment)).json()
-    assert state["approval_current"] is False
-    assert state["blockers"][0]["packet_id"] == packet.pk
-
-    # Explicit exclusion clears the blocker; approval then succeeds.
-    packet.status = PacketStatus.EXCLUDED
-    packet.excluded_reason = "Duplicate scan."
-    packet.save(update_fields=["status", "excluded_reason"])
-    resp = client.post(_approve_url(course, uploaded_assignment))
-    assert resp.status_code == 201
+    assert state["approval_current"] is True
+    assert state["blockers"] == []
 
 
 @pytest.mark.django_db

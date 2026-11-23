@@ -29,7 +29,7 @@ from apps.assignments.services import (
     POINT_QUANTUM,
     leaf_questions_in_outline_order,
 )
-from apps.exams.models import BatchStatus, ExamPacket, PacketStatus, ScanBatch
+from apps.exams import services as exam_services
 from apps.grading.models import (
     ExportBatch,
     ExportItem,
@@ -1364,75 +1364,16 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
 def identity_blockers(*, assignment: Assignment) -> list[dict[str, Any]]:
     """Assignment-wide match blockers for review approval/export.
 
-    Uploaded-scan assignments block while any packet remains a
-    CANDIDATE — unmatched, unverified, or carrying an ambiguous or
-    conflicting suggestion — until the instructor confirms it to a
-    roster enrollment or explicitly excludes it with a reason
+    Uploaded-scan assignments block only while a scan batch is still
+    queued/processing or failed mid-split — matches that are not yet
+    visible. Individual CANDIDATE packets are *not* blockers: packets
+    the instructor never confirms are simply ignored for grading
     (PLAN.md §3). Canvas-imported assignments have no packet surface
     and therefore no identity blockers.
     """
     if assignment.ingestion_mode != "uploaded_scans":
         return []
-    blockers: list[dict[str, Any]] = []
-    # Batches still queued/processing have no packet rows yet — their
-    # matches are unresolved by definition, so they block approval even
-    # though ``identity_blockers`` cannot see candidate packets.
-    pending_batches = ScanBatch.objects.filter(
-        template__assignment=assignment,
-        status__in=(BatchStatus.QUEUED, BatchStatus.PROCESSING),
-    ).order_by("pk")
-    for batch in pending_batches:
-        blockers.append(
-            {
-                "packet_id": None,
-                "batch_id": batch.pk,
-                "packet_index": None,
-                "code": "batch_pending",
-                "match_status": batch.status,
-            }
-        )
-    # A failed split leaves its scans unresolved — packets are written
-    # individually, so a mid-split failure can leave a partial set.
-    # Block until the batch's packet count reaches the expected
-    # page_count/packet_size total (successful retry) or the batch is
-    # otherwise resolved; remaining CANDIDATE packets block on their
-    # own below.
-    failed_batches = ScanBatch.objects.filter(
-        template__assignment=assignment, status=BatchStatus.FAILED
-    ).order_by("pk")
-    for batch in failed_batches:
-        packet_size = batch.packet_size or 0
-        if packet_size <= 0:
-            revision = batch.split_revision or batch.template.current_revision
-            packet_size = revision.page_count if revision else 0
-        expected = batch.page_count // packet_size if packet_size > 0 else None
-        actual = batch.packets.count()
-        if expected is not None and actual >= expected:
-            continue
-        blockers.append(
-            {
-                "packet_id": None,
-                "batch_id": batch.pk,
-                "packet_index": None,
-                "code": "batch_failed",
-                "match_status": batch.status,
-            }
-        )
-    packets = ExamPacket.objects.filter(
-        assignment=assignment, status=PacketStatus.CANDIDATE
-    ).order_by("batch_id", "packet_index")
-    for packet in packets:
-        suggestion = packet.suggestion if isinstance(packet.suggestion, dict) else {}
-        blockers.append(
-            {
-                "packet_id": packet.pk,
-                "batch_id": packet.batch_id,
-                "packet_index": packet.packet_index,
-                "code": "unverified_packet",
-                "match_status": str(suggestion.get("status") or "unresolved"),
-            }
-        )
-    return blockers
+    return exam_services.unresolved_batch_blockers(assignment=assignment)
 
 
 def _export_destination(assignment: Assignment) -> dict[str, Any] | None:
@@ -1479,8 +1420,8 @@ def review_approval_state(*, assignment: Assignment) -> dict[str, Any]:
 def approve_review(*, assignment: Assignment, actor: User) -> ReviewApproval:
     """Record instructor acknowledgment of the exact current review state.
 
-    Blocked (409 with the blocker list) while unresolved exam packets
-    remain. The approval binds ``grading_revision`` and a snapshot of
+    Blocked (409 with the blocker list) while scan batches remain
+    unresolved. The approval binds ``grading_revision`` and a snapshot of
     the review dataset under the assignment row lock, so a concurrent
     grading mutation either lands first (and is reflected in the bound
     revision) or makes this approval stale immediately — never silently

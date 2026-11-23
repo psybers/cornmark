@@ -316,12 +316,13 @@ def test_blockers_prevent_export(
     members: None,
     published: None,
 ) -> None:
-    """A candidate packet appearing after approval still blocks export.
+    """A batch still queued after approval still blocks export.
 
-    Packet creation does not bump ``grading_revision``, so the approval
+    Batch creation does not bump ``grading_revision``, so the approval
     stays current — ``start_export`` must check blockers explicitly.
+    Candidate packets alone do not block (they are ignored for grading).
     """
-    from apps.exams.models import BatchStatus, ExamPacket, ExamTemplate, PacketStatus, ScanBatch
+    from apps.exams.models import BatchStatus, ExamTemplate, ScanBatch
 
     _s1, v1 = _submission(assignment, course, instructor, name="Amy")
     _grade(v1, leaf, instructor, "8.00")
@@ -329,7 +330,7 @@ def test_blockers_prevent_export(
     client.force_login(instructor)
     _approve(course, assignment, client, instructor)
 
-    # Now the assignment gains an unresolved uploaded-scan packet.
+    # Now the assignment gains an uploaded-scan batch still queued.
     assignment.ingestion_mode = "uploaded_scans"
     assignment.save(update_fields=["ingestion_mode"])
     template = ExamTemplate.objects.create(assignment=assignment)
@@ -339,23 +340,13 @@ def test_blockers_prevent_export(
         sha256="a" * 64,
         page_count=2,
         packet_size=2,
-        status=BatchStatus.READY,
-    )
-    packet = ExamPacket.objects.create(
-        template=template,
-        assignment=assignment,
-        batch=scan_batch,
-        packet_index=0,
-        page_map=[0, 1],
-        object_key="p/x.pdf",
-        sha256="b" * 64,
-        status=PacketStatus.CANDIDATE,
-        suggestion={"status": "unmatched"},
+        status=BatchStatus.QUEUED,
     )
 
     resp = client.post(_export_url(course, assignment))
     assert resp.status_code == 409
-    assert resp.json()["blockers"][0]["packet_id"] == packet.pk
+    assert resp.json()["blockers"][0]["batch_id"] == scan_batch.pk
+    assert resp.json()["blockers"][0]["code"] == "batch_pending"
     assert ExportBatch.objects.count() == 0
 
 
@@ -534,8 +525,8 @@ def test_new_blocker_mid_export_stops_writes(
     published: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An unresolved packet appearing mid-export blocks remaining writes."""
-    from apps.exams.models import BatchStatus, ExamPacket, ExamTemplate, PacketStatus, ScanBatch
+    """An unresolved scan batch appearing mid-export blocks remaining writes."""
+    from apps.exams.models import BatchStatus, ExamTemplate, ScanBatch
 
     _s1, v1 = _submission(assignment, course, instructor, name="Amy")
     _grade(v1, leaf, instructor, "8.00")
@@ -550,24 +541,13 @@ def test_new_blocker_mid_export_stops_writes(
         calls["n"] += 1
         if calls["n"] == 1:
             template = ExamTemplate.objects.create(assignment=assignment)
-            b = ScanBatch.objects.create(
+            ScanBatch.objects.create(
                 template=template,
                 object_key="b/y.pdf",
                 sha256="c" * 64,
                 page_count=2,
                 packet_size=2,
-                status=BatchStatus.READY,
-            )
-            ExamPacket.objects.create(
-                template=template,
-                assignment=assignment,
-                batch=b,
-                packet_index=0,
-                page_map=[0, 1],
-                object_key="p/y.pdf",
-                sha256="d" * 64,
-                status=PacketStatus.CANDIDATE,
-                suggestion={"status": "unmatched"},
+                status=BatchStatus.QUEUED,
             )
 
     rec = _Recorder(behavior=add_blocker)

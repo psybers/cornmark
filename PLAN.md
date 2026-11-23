@@ -218,18 +218,18 @@ Global navigation contains Courses, Settings, and account controls. Assignment n
 | Edit Outline | Valid leaf structure and points total |
 | Create Rubric | All leaves configured and grading setup published |
 | Manage Submissions | At least one PDF/complete exam packet imported; no unresolved file-import, splitting, or attempt issues unless explicitly excluded with a recorded reason |
-| Verify Matches (uploaded exams only) | At least one confirmed student packet; every candidate across all batches is instructor-confirmed or explicitly excluded with a recorded reason; no unresolved duplicate-student conflicts |
+| Verify Matches (uploaded exams only) | At least one confirmed student packet; no scan batch still queued/processing or failed mid-split; no unresolved duplicate-student conflicts |
 | Grade Submissions | Every eligible leaf result saved (graded); nonempty denominator |
 | Review Grades | Instructor reviewed the current results revision; any later score/attempt change invalidates review |
 
-For uploaded exams, unresolved, unverified, or conflicting match candidates block instructor review approval and all grade export for the assignment until confirmed or explicitly excluded with a recorded reason. Read-only review remains available; confirmed packets can still be graded. A new batch or corrected identity invalidates review approval and pending export eligibility. Export status is separate from review completion. Show numerical progress and blockers; allow useful navigation to incomplete steps without enabling invalid mutations.
+For uploaded exams, candidate packets the instructor never confirms are ignored for grading: they produce no submission and do not block review approval or grade export. Only scan batches still queued/processing or failed mid-split block those steps until their matches resolve. Read-only review remains available; confirmed packets can still be graded. A new batch or corrected identity invalidates review approval and pending export eligibility. Export status is separate from review completion. Show numerical progress and blockers; allow useful navigation to incomplete steps without enabling invalid mutations.
 
 ### Course roster and exam preparation screens
 
 - Course roster page: last sync, sync progress/errors, Canvas/institutional IDs where available, enrollment changes, and counts; accessible without importing assignment submissions.
 - Exam setup: choose a Canvas assignment, upload/preview blank template, mark labeled name/ID regions, preview alignment/crops, and version settings.
 - Manage Submissions includes exam batch uploads/progress, page/boundary previews and corrections, and a link to the dedicated Verify Matches page. Show original batch/page provenance and unresolved/duplicate counts.
-- The Verify Matches page defaults to all candidates across all batches, with pagination and filters rather than hiding strong suggestions or already verified matches. Cards/table show actual name/ID crop images, OCR text, suggested/confirmed student, explanation/warnings, roster search, confirm/override, and full submission preview. Allow an instructor to verify or override any match and manually assign any unmatched packet. Bulk confirmation must identify the exact reviewed candidate set and skip conflicts/stale revisions. New batches add unverified candidates and make this step incomplete again without invalidating unchanged confirmed matches; grading remains available for confirmed packets while unresolved candidates remain blocked.
+- The Verify Matches page defaults to all candidates across all batches, with pagination and filters rather than hiding strong suggestions or already verified matches. Cards/table show actual name/ID crop images, OCR text, suggested/confirmed student, explanation/warnings, roster search, confirm/override, and full submission preview. Allow an instructor to verify or override any match and manually assign any unmatched packet. Bulk confirmation must identify the exact reviewed candidate set and skip conflicts/stale revisions. New batches add unverified candidates without invalidating unchanged confirmed matches; grading remains available for confirmed packets while unconfirmed candidates are ignored for grading.
 
 ### Grading workspace
 

@@ -957,3 +957,55 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
 
 
 register_job_kind(KIND_OCR_MATCH, ocr_match_packet, item_keys=_ocr_item_keys, queue="heavy")
+
+
+def unresolved_batch_blockers(*, assignment: Assignment) -> list[dict[str, Any]]:
+    """Batches whose scans have not yet resolved into packets.
+
+    Queued/processing batches have no packet rows yet, and a failed
+    split can leave a partial packet set — both mean matches are still
+    outstanding. Individual CANDIDATE packets are *not* blockers:
+    unconfirmed matches are ignored for grading (PLAN.md §3).
+    """
+    blockers: list[dict[str, Any]] = []
+    pending_batches = ScanBatch.objects.filter(
+        template__assignment=assignment,
+        status__in=(BatchStatus.QUEUED, BatchStatus.PROCESSING),
+    ).order_by("pk")
+    for batch in pending_batches:
+        blockers.append(
+            {
+                "packet_id": None,
+                "batch_id": batch.pk,
+                "packet_index": None,
+                "code": "batch_pending",
+                "match_status": batch.status,
+            }
+        )
+    # A failed split leaves its scans unresolved — packets are written
+    # individually, so a mid-split failure can leave a partial set.
+    # Block until the batch's packet count reaches the expected
+    # page_count/packet_size total (successful retry) or the batch is
+    # otherwise resolved.
+    failed_batches = ScanBatch.objects.filter(
+        template__assignment=assignment, status=BatchStatus.FAILED
+    ).order_by("pk")
+    for batch in failed_batches:
+        packet_size = batch.packet_size or 0
+        if packet_size <= 0:
+            revision = batch.split_revision or batch.template.current_revision
+            packet_size = revision.page_count if revision else 0
+        expected = batch.page_count // packet_size if packet_size > 0 else None
+        actual = batch.packets.count()
+        if expected is not None and actual >= expected:
+            continue
+        blockers.append(
+            {
+                "packet_id": None,
+                "batch_id": batch.pk,
+                "packet_index": None,
+                "code": "batch_failed",
+                "match_status": batch.status,
+            }
+        )
+    return blockers
