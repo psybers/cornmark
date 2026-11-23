@@ -522,6 +522,19 @@ describe("GradingPage", () => {
     );
   });
 
+  it("ctrl+wheel pinch zooms the PDF instead of the browser", async () => {
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const vp = await screen.findByTestId("pdf-viewport");
+    vp.dispatchEvent(
+      new WheelEvent("wheel", { ctrlKey: true, deltaY: -100, bubbles: true }),
+    );
+    // exp(1) ≈ 2.72 after clamping/rounding.
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "2.72"),
+    );
+  });
+
   it("switches files via the picker and resets the page", async () => {
     const user = userEvent.setup();
     renderApp();

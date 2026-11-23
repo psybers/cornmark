@@ -121,6 +121,21 @@ export function PdfPane({
     [],
   );
 
+  // Trackpad pinch arrives as Ctrl+wheel, which the browser would
+  // otherwise treat as page zoom. React's synthetic onWheel is passive
+  // and cannot preventDefault, so listen natively.
+  useEffect(() => {
+    const el = viewportRef.current?.closest<HTMLElement>('[data-testid="pdf-pane"]');
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      onZoomChange(clampZoom(zoom * Math.exp(-e.deltaY * 0.01)));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoom, onZoomChange, clampZoom]);
+
   const onRenderSuccess = useCallback(
     (pageObj: { width: number; height: number }) => {
       // react-pdf's page callback reports viewport dimensions already
