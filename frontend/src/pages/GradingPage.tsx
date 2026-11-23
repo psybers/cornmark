@@ -300,6 +300,8 @@ export function GradingPage() {
 
   // Frame margin: the region fills at most this fraction of the pane.
   const FRAME_MARGIN = 0.85;
+  // Whole-page fit leaves a little breathing room at the edges.
+  const PAGE_FIT_MARGIN = 0.9;
 
   // pdf.js can invoke onRenderSuccess through a callback captured before
   // the latest render committed, so rotation state read from the closure
@@ -581,6 +583,52 @@ export function GradingPage() {
     });
   }, [courseId, aid, fileId, rotation, rotationReady]);
 
+  const hasQuestionRegion =
+    questionId !== null &&
+    (workspace?.question_regions?.[String(questionId)]?.length ?? 0) > 0;
+
+  // Re-frame the current question's first marked region — the same
+  // pending-frame path used when no saved view exists, so rotation and
+  // zoom rules stay identical.
+  const frameQuestionRegion = useCallback(() => {
+    if (questionId === null) return;
+    const region = workspace?.question_regions?.[String(questionId)]?.[0];
+    if (!region) return;
+    const target = region.page + 1; // template pages are 0-based
+    pendingFrameRef.current = {
+      page: target,
+      rect: region.rect as [number, number, number, number],
+    };
+    const size = pageSizeRef.current;
+    if (page === target && size && size.page === target) {
+      // Already on the rendered target page — no new render event is
+      // coming, so apply the frame directly.
+      applyPendingFrame(size.w, size.h);
+    } else {
+      setPage(target);
+    }
+  }, [workspace, questionId, page, applyPendingFrame]);
+
+  // Fit the whole current page inside the viewport, centred.
+  const fitPage = useCallback(() => {
+    const vp = viewportRef.current;
+    const size = pageSizeRef.current;
+    if (!vp || !size) return;
+    const baseW = size.w / zoom;
+    const baseH = size.h / zoom;
+    if (baseW <= 0 || baseH <= 0) return;
+    const fit = Math.min(vp.clientWidth / baseW, vp.clientHeight / baseH);
+    const z = Math.min(
+      PDF_MAX_ZOOM,
+      Math.max(PDF_MIN_ZOOM, fit * PAGE_FIT_MARGIN),
+    );
+    setZoom(z);
+    setPan({
+      x: vp.clientWidth / 2 - (baseW * z) / 2,
+      y: vp.clientHeight / 2 - (baseH * z) / 2,
+    });
+  }, [zoom]);
+
   const saveView = useCallback(async () => {
     if (!courseId || !aid || !vid || questionId === null || fileId === null) return;
     // Normalized anchor: page-space fraction currently at viewport center.
@@ -810,6 +858,25 @@ export function GradingPage() {
                 onNumPages={setNumPages}
                 rotateDisabled={!rotationReady}
                 regionRects={regionRects}
+                toolbarActions={
+                  <>
+                    <button
+                      type="button"
+                      onClick={frameQuestionRegion}
+                      disabled={!hasQuestionRegion}
+                      className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+                    >
+                      Zoom question
+                    </button>
+                    <button
+                      type="button"
+                      onClick={fitPage}
+                      className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                    >
+                      Full page
+                    </button>
+                  </>
+                }
                 toolbarEnd={
                   <>
                     {questionId !== null ? (
