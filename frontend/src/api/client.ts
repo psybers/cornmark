@@ -609,7 +609,7 @@ export type IdentityCrop = { kind: string; page: number; image: string };
 
 export type BulkMatchItem = {
   packet_id: number;
-  action: "confirm" | "exclude";
+  action: "confirm" | "exclude" | "unconfirm";
   enrollment_id?: number;
   reason?: string;
   expected_match_version?: number;
@@ -713,6 +713,21 @@ export function excludeExamPacket(
         reason,
         expected_match_version: expectedMatchVersion,
       }),
+    },
+  );
+}
+
+export function unconfirmExamPacket(
+  courseId: string,
+  assignmentId: number,
+  packetId: number,
+  expectedMatchVersion?: number,
+): Promise<ExamPacketMatch> {
+  return apiFetch<ExamPacketMatch>(
+    `${packetsBase(courseId, assignmentId)}/${packetId}/unconfirm/`,
+    {
+      method: "POST",
+      body: JSON.stringify({ expected_match_version: expectedMatchVersion }),
     },
   );
 }

@@ -14,6 +14,7 @@ import {
   packetPageImageUrl,
   runExamOcr,
   searchRoster,
+  unconfirmExamPacket,
   type BulkMatchItem,
   type BulkMatchResponse,
   type ExamPacketMatch,
@@ -649,6 +650,7 @@ function PacketCard({
   const [ocrDetailLoading, setOcrDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmUnconfirm, setConfirmUnconfirm] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -696,6 +698,19 @@ function PacketCard({
       onChanged();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Confirm failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const unconfirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await unconfirmExamPacket(courseId, aid, packet.id, packet.match_version);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Unconfirm failed.");
     } finally {
       setBusy(false);
     }
@@ -928,6 +943,38 @@ function PacketCard({
             disabled={busy}
             onPick={(e) => void confirm(Number(e.id))}
           />
+          {packet.status === "confirmed" ? (
+            confirmUnconfirm ? (
+              <span className="flex items-center gap-2 text-sm">
+                <span className="text-amber-700">
+                  Return this packet to unmatched?
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void unconfirm()}
+                  className="rounded bg-amber-600 px-2 py-1 text-xs text-white hover:bg-amber-700 disabled:opacity-50"
+                >
+                  {busy ? "Working…" : "Unconfirm"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmUnconfirm(false)}
+                  className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmUnconfirm(true)}
+                className="rounded border border-amber-300 px-2 py-1 text-xs text-amber-700 hover:bg-amber-50"
+              >
+                Unconfirm
+              </button>
+            )
+          ) : null}
         </div>
       ) : null}
     </section>
