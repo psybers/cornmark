@@ -672,41 +672,33 @@ export function GradingPage() {
           aria-label="Submission PDF"
           className="flex min-h-[24rem] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white lg:min-h-0"
         >
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2">
-            <label className="text-sm text-slate-600">
-              File{" "}
-              <select
-                aria-label="Submission file"
-                value={fileId ?? ""}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setFileId(next);
-                  setPage(1);
-                  setPan({ x: 0, y: 0 });
-                  setNumPages(null);
-                }}
-                className="rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
-              >
-                {workspace.files.map((f) => (
-                  <option key={f.id} value={f.id} disabled={f.status !== "imported"}>
-                    {f.filename}
-                    {f.page_count ? ` (${f.page_count}p)` : ""}
-                    {f.status !== "imported" ? ` — ${f.status}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {questionId !== null && (
-              <button
-                type="button"
-                onClick={() => void saveView()}
-                className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
-              >
-                Save view
-              </button>
-            )}
-            {savedNote && <span className="text-sm text-emerald-700">{savedNote}</span>}
-          </div>
+          {selectableFiles.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2">
+              <label className="text-sm text-slate-600">
+                File{" "}
+                <select
+                  aria-label="Submission file"
+                  value={fileId ?? ""}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setFileId(next);
+                    setPage(1);
+                    setPan({ x: 0, y: 0 });
+                    setNumPages(null);
+                  }}
+                  className="rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  {workspace.files.map((f) => (
+                    <option key={f.id} value={f.id} disabled={f.status !== "imported"}>
+                      {f.filename}
+                      {f.page_count ? ` (${f.page_count}p)` : ""}
+                      {f.status !== "imported" ? ` — ${f.status}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : null}
           <div ref={viewportRef} className="min-h-0 flex-1">
             {fileId !== null && currentFile ? (
               <PdfPane
@@ -725,6 +717,22 @@ export function GradingPage() {
                 numPages={numPages}
                 onNumPages={setNumPages}
                 rotateDisabled={!rotationReady}
+                toolbarEnd={
+                  <>
+                    {questionId !== null ? (
+                      <button
+                        type="button"
+                        onClick={() => void saveView()}
+                        className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
+                      >
+                        Save view
+                      </button>
+                    ) : null}
+                    {savedNote ? (
+                      <span className="text-sm text-emerald-700">{savedNote}</span>
+                    ) : null}
+                  </>
+                }
               />
             ) : null}
           </div>
