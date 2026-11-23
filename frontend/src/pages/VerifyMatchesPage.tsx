@@ -660,26 +660,29 @@ function PacketCard({
   onChanged: () => void;
 }) {
   const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
-  const [showCrops, setShowCrops] = useState(false);
+  const [showPages, setShowPages] = useState(false);
   const [excludeReason, setExcludeReason] = useState("");
   const [ocrDetail, setOcrDetail] = useState<PacketMatchSuggestion | null>(null);
   const [ocrDetailLoading, setOcrDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadCrops = async () => {
-    if (crops !== null) {
-      setShowCrops((v) => !v);
-      return;
-    }
-    try {
-      const res = await examPacketCrops(courseId, aid, packet.id);
-      setCrops(res.crops);
-      setShowCrops(true);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Failed to load crops.");
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await examPacketCrops(courseId, aid, packet.id);
+        if (!cancelled) setCrops(res.crops);
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof ApiError ? e.message : "Failed to load crops.");
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, aid, packet.id]);
 
   const toggleOcrDetail = async () => {
     if (ocrDetail !== null) {
@@ -883,20 +886,29 @@ function PacketCard({
         </div>
       ) : null}
 
-      <div className="mt-2 flex flex-wrap gap-1">
-        {packet.page_map.slice(0, 4).map((_, i) => (
-          <img
-            key={i}
-            src={packetPageImageUrl(courseId, aid, packet.id, i, packet.page_order_version)}
-            alt={`Packet ${packet.packet_index + 1} page ${i + 1}`}
-            className="h-20 rounded border border-slate-200"
-          />
-        ))}
-        {packet.page_map.length > 4 ? (
-          <span className="self-center text-xs text-slate-500">
-            +{packet.page_map.length - 4} more
-          </span>
-        ) : null}
+      <div className="mt-2">
+        {crops === null ? (
+          <p className="text-xs text-slate-500">Loading identity crops…</p>
+        ) : crops.length === 0 ? (
+          <p className="text-xs text-slate-500">
+            No identity regions on this template revision.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {crops.map((c, i) => (
+              <figure key={i} className="w-32">
+                <img
+                  src={`data:image/png;base64,${c.image}`}
+                  alt={`${c.kind} crop, page ${c.page + 1}`}
+                  className="w-full rounded border border-slate-200"
+                />
+                <figcaption className="text-xs text-slate-500">
+                  {c.kind} · p{c.page + 1}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
       </div>
       <p className="mt-1 text-xs">
         <a
@@ -910,33 +922,35 @@ function PacketCard({
         {" · "}
         <button
           type="button"
-          onClick={() => void loadCrops()}
+          onClick={() => setShowPages((v) => !v)}
+          aria-expanded={showPages}
           className="text-sky-700 hover:underline"
         >
-          {showCrops ? "Hide" : "Show"} identity crops
+          {showPages ? "Hide" : "Show"} packet pages
         </button>
       </p>
 
-      {showCrops && crops ? (
-        <div className="mt-2 flex flex-wrap gap-2">
-          {crops.length === 0 ? (
-            <p className="text-xs text-slate-500">
-              No identity regions on this template revision.
-            </p>
-          ) : (
-            crops.map((c, i) => (
-              <figure key={i} className="w-32">
-                <img
-                  src={`data:image/png;base64,${c.image}`}
-                  alt={`${c.kind} crop, page ${c.page + 1}`}
-                  className="w-full rounded border border-slate-200"
-                />
-                <figcaption className="text-xs text-slate-500">
-                  {c.kind} · p{c.page + 1}
-                </figcaption>
-              </figure>
-            ))
-          )}
+      {showPages ? (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {packet.page_map.slice(0, 4).map((_, i) => (
+            <img
+              key={i}
+              src={packetPageImageUrl(
+                courseId,
+                aid,
+                packet.id,
+                i,
+                packet.page_order_version,
+              )}
+              alt={`Packet ${packet.packet_index + 1} page ${i + 1}`}
+              className="h-20 rounded border border-slate-200"
+            />
+          ))}
+          {packet.page_map.length > 4 ? (
+            <span className="self-center text-xs text-slate-500">
+              +{packet.page_map.length - 4} more
+            </span>
+          ) : null}
         </div>
       ) : null}
 
