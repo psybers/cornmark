@@ -171,6 +171,39 @@ def test_matrix_rows_cells_and_order(
     assert body["summary"]["leaf_question_count"] == 2
 
 
+def test_matrix_question_columns_follow_outline_tree_order(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+) -> None:
+    """Columns match outline pre-order, not a flat position sort.
+
+    ``position`` is only unique within a sibling group: a nested leaf
+    at position 0 must not jump ahead of a top-level leaf at position 1.
+    """
+    p1 = outline_services.create_question(assignment=assignment, title="Part 1", points=None)
+    outline_services.create_question(
+        assignment=assignment,
+        title="P1-a",
+        points=Decimal("5.00"),
+        parent_id=p1.pk,
+    )
+    outline_services.create_question(assignment=assignment, title="Middle", points=Decimal("5.00"))
+    p2 = outline_services.create_question(assignment=assignment, title="Part 2", points=None)
+    outline_services.create_question(
+        assignment=assignment,
+        title="P2-a",
+        points=Decimal("5.00"),
+        parent_id=p2.pk,
+    )
+
+    client.force_login(instructor)
+    body = client.get(_url(course, assignment)).json()
+    assert [q["title"] for q in body["questions"]] == ["P1-a", "Middle", "P2-a"]
+
+
 def test_matrix_ineligible_states(
     client: Client,
     course: Course,

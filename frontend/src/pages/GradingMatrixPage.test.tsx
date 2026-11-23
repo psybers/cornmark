@@ -189,6 +189,24 @@ describe("GradingMatrixPage", () => {
     expect(screen.getAllByLabelText("Not applicable").length).toBe(2);
   });
 
+  it("renders question columns in the API's outline order", async () => {
+    stubApi({
+      matrix: {
+        ...MATRIX,
+        questions: [
+          { id: 12, title: "Part B", points: "10.00" },
+          { id: 11, title: "Part A", points: "10.00" },
+        ],
+      },
+    });
+    renderApp();
+    await screen.findByText("Amy First");
+    const headers = screen
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent?.replace("›", ""));
+    expect(headers.slice(0, 3)).toEqual(["Student", "Part B", "Part A"]);
+  });
+
   it("renders preserved history on excluded rows read-only", async () => {
     stubApi();
     const { container } = renderApp();

@@ -92,6 +92,38 @@ def _children_map(nodes: dict[int, Question]) -> dict[int | None, list[Question]
     return children
 
 
+def leaf_questions_in_outline_order(assignment_id: int) -> list[Question]:
+    """Leaf questions (no children) in outline pre-order.
+
+    Parents are traversed but not returned; siblings sort by
+    ``(position, id)`` within their group — the same order
+    ``outline_document`` emits. ``position`` is only meaningful per
+    sibling group, so a flat ``order_by("position")`` would interleave
+    unrelated branches. Nodes unreachable from a root (which the
+    service layer prevents) are appended in ``(position, id)`` order so
+    no question is silently dropped.
+    """
+    nodes = _load_nodes(assignment_id)
+    children = _children_map(nodes)
+    ordered: list[Question] = []
+    seen: set[int] = set()
+
+    def visit(node: Question) -> None:
+        seen.add(node.id)
+        kids = children.get(node.id)
+        if not kids:
+            ordered.append(node)
+            return
+        for child in kids:
+            visit(child)
+
+    for root in children.get(None, []):
+        visit(root)
+    leftovers = [n for n in nodes.values() if n.id not in seen and not children.get(n.id)]
+    ordered.extend(sorted(leftovers, key=lambda n: (n.position, n.id)))
+    return ordered
+
+
 def _is_descendant(
     ancestor: Question, node: Question, children: dict[int | None, list[Question]]
 ) -> bool:
