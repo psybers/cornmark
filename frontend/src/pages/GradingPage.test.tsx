@@ -28,11 +28,15 @@ vi.mock("react-pdf", async () => {
       scale,
       rotate,
       onRenderSuccess,
+      className,
+      bufferId,
     }: {
       pageNumber: number;
       scale: number;
       rotate: number;
       onRenderSuccess?: (size: { width: number; height: number }) => void;
+      className?: string;
+      bufferId?: string;
     }) => {
       // Like pdf.js, render success fires only when the page actually
       // renders — not when the callback identity changes.
@@ -45,7 +49,8 @@ vi.mock("react-pdf", async () => {
       }, [pageNumber, scale, rotate]);
       return (
         <div
-          data-testid="pdf-page"
+          data-testid={className?.includes("hidden") ? "pdf-page-hidden" : "pdf-page"}
+          data-buffer={bufferId}
           data-page={pageNumber}
           data-scale={scale}
           data-rotate={rotate}
