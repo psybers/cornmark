@@ -111,6 +111,78 @@ def test_workspace_lists_files(
     assert body["version"]["student_name"] == "Stu"
     assert body["files"][0]["filename"] == "scan.pdf"
     assert body["files"][0]["page_count"] == 3
+    # Canvas-imported versions have no packet → no question regions.
+    assert body["question_regions"] == {}
+
+
+def test_workspace_question_regions_for_packet_versions(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    version: SubmissionVersion,
+    question: Question,
+    instructor: User,
+    members: None,
+) -> None:
+    from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
+
+    tpl = ExamTemplate.objects.create(assignment=assignment)
+    rev = TemplateRevision.objects.create(
+        template=tpl,
+        revision=1,
+        object_key="t",
+        sha256="t" * 64,
+        page_count=3,
+        page_dimensions=[],
+        regions=[
+            {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.05]},
+            {
+                "kind": "question",
+                "page": 1,
+                "question_id": question.pk,
+                "rect": [0.1, 0.2, 0.8, 0.3],
+            },
+            {
+                "kind": "question",
+                "page": 0,
+                "question_id": question.pk,
+                "rect": [0.1, 0.6, 0.8, 0.2],
+            },
+        ],
+    )
+    tpl.current_revision = rev
+    tpl.save(update_fields=["current_revision"])
+    batch = ScanBatch.objects.create(
+        template=tpl,
+        object_key="b",
+        sha256="b" * 64,
+        page_count=3,
+        packet_size=3,
+        split_revision=rev,
+    )
+    packet = ExamPacket.objects.create(
+        template=tpl,
+        assignment=assignment,
+        batch=batch,
+        packet_index=0,
+        page_map=[0, 1, 2],
+        object_key="p",
+        sha256="p" * 64,
+    )
+    version.exam_packet = packet
+    version.save(update_fields=["exam_packet"])
+
+    client.force_login(instructor)
+    resp = client.get(WS_URL.format(course=course.pk, assignment=assignment.pk, version=version.pk))
+    assert resp.status_code == 200
+    regions = resp.json()["question_regions"]
+    # Sorted by template page; name regions never appear.
+    assert regions == {
+        str(question.pk): [
+            {"page": 0, "rect": [0.1, 0.6, 0.8, 0.2]},
+            {"page": 1, "rect": [0.1, 0.2, 0.8, 0.3]},
+        ]
+    }
 
 
 def test_viewer_state_roundtrip_and_isolation(

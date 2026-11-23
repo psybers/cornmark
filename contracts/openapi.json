@@ -11928,6 +11928,16 @@
                         },
                         "readOnly": true
                     },
+                    "question_regions": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/WorkspaceQuestionRegion"
+                            }
+                        },
+                        "readOnly": true
+                    },
                     "results": {
                         "type": "array",
                         "items": {
@@ -11938,6 +11948,7 @@
                 },
                 "required": [
                     "files",
+                    "question_regions",
                     "results",
                     "version"
                 ]
@@ -14216,6 +14227,27 @@
                     "page_count",
                     "position",
                     "status"
+                ]
+            },
+            "WorkspaceQuestionRegion": {
+                "type": "object",
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "rect": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "double"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "page",
+                    "rect"
                 ]
             },
             "WorkspaceResult": {

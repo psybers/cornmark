@@ -8,6 +8,7 @@ import {
   examTemplatePageImageUrl,
   getCourse,
   getExamTemplate,
+  getOutline,
   getScanBatch,
   listScanBatches,
   packetPageImageUrl,
@@ -21,6 +22,7 @@ import {
   type ExamPacket,
   type ExamRegion,
   type ExamTemplate,
+  type OutlineQuestion,
   type ScanBatch,
   type ScanBatchDetail,
 } from "../api/client";
@@ -145,8 +147,9 @@ export function ExamTemplatePage() {
           </Link>
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          Configure the blank exam PDF, identity regions, and crop alignment
-          for uploaded scans. Each save creates a new immutable revision.
+          Configure the blank exam PDF, identity and per-question regions,
+          and crop alignment for uploaded scans. Each save creates a new
+          immutable revision.
         </p>
       </div>
 
@@ -271,7 +274,10 @@ function TemplateEditor({
   const [regions, setRegions] = useState<RegionDraft[]>(() =>
     revRegions.map((r, i) => ({ ...r, id: i })),
   );
-  const [kind, setKind] = useState<"name" | "id">("name");
+  const [kind, setKind] = useState<ExamRegion["kind"]>("name");
+  // Leaf questions eligible for question regions (only leaves are graded).
+  const [leafQuestions, setLeafQuestions] = useState<OutlineQuestion[]>([]);
+  const [regionQuestionId, setRegionQuestionId] = useState<number | null>(null);
   const [rotation, setRotation] = useState(revSettings.rotation_degrees ?? 0);
   const nextIdRef = useRef(regions.length);
   const [newPdf, setNewPdf] = useState<File | null>(null);
@@ -284,6 +290,30 @@ function TemplateEditor({
   const [draftRect, setDraftRect] = useState<Rect | null>(null);
 
   const imageUrl = examTemplatePageImageUrl(courseId, aid, rev.id, page);
+
+  useEffect(() => {
+    if (!canEdit || !courseId || !aid) return;
+    let cancelled = false;
+    getOutline(courseId, aid)
+      .then((outline) => {
+        if (cancelled) return;
+        const all = outline.questions;
+        const leaves = all.filter(
+          (q) => !all.some((c) => c.parent_id === q.id),
+        );
+        setLeafQuestions(leaves);
+        setRegionQuestionId((cur) => cur ?? leaves[0]?.id ?? null);
+      })
+      .catch(() => {
+        /* Question regions are optional; drawing name/ID still works. */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canEdit, courseId, aid]);
+
+  const questionTitle = (id: number | undefined) =>
+    leafQuestions.find((q) => q.id === id)?.title ?? `Q${id ?? "?"}`;
 
   function toNormPoint(clientX: number, clientY: number): Point {
     const img = imgRef.current!;
@@ -333,9 +363,19 @@ function TemplateEditor({
     const h = Math.abs(cur.y - g.start.y);
     setDraftRect(null);
     if (w < MIN_REGION || h < MIN_REGION) return;
+    if (kind === "question" && regionQuestionId === null) return;
     const id = nextIdRef.current;
     nextIdRef.current += 1;
-    setRegions((rs) => [...rs, { id, kind, page, rect: [x, y, w, h] }]);
+    setRegions((rs) => [
+      ...rs,
+      {
+        id,
+        kind,
+        page,
+        rect: [x, y, w, h],
+        ...(kind === "question" ? { question_id: regionQuestionId! } : {}),
+      },
+    ]);
   }
 
   function beginGesture(g: Gesture, e: React.MouseEvent) {
@@ -369,10 +409,11 @@ function TemplateEditor({
     setBusy(true);
     setError(null);
     try {
-      const clean: ExamRegion[] = regions.map(({ kind: k, page: p, rect }) => ({
-        kind: k,
-        page: p,
-        rect,
+      const clean: ExamRegion[] = regions.map((r) => ({
+        kind: r.kind,
+        page: r.page,
+        rect: r.rect,
+        ...(r.question_id !== undefined ? { question_id: r.question_id } : {}),
       }));
       await updateExamTemplateRevisionForm(
         courseId,
@@ -435,11 +476,30 @@ function TemplateEditor({
             New region kind{" "}
             <select
               value={kind}
-              onChange={(e) => setKind(e.target.value as "name" | "id")}
+              onChange={(e) => setKind(e.target.value as ExamRegion["kind"])}
               className="rounded border border-slate-300 px-2 py-1"
             >
               <option value="name">Name</option>
               <option value="id">ID</option>
+              {leafQuestions.length > 0 ? (
+                <option value="question">Question</option>
+              ) : null}
+            </select>
+          </label>
+        ) : null}
+        {canEdit && kind === "question" ? (
+          <label>
+            Question{" "}
+            <select
+              value={regionQuestionId ?? ""}
+              onChange={(e) => setRegionQuestionId(Number(e.target.value))}
+              className="rounded border border-slate-300 px-2 py-1"
+            >
+              {leafQuestions.map((q) => (
+                <option key={q.id} value={q.id}>
+                  {q.title}
+                </option>
+              ))}
             </select>
           </label>
         ) : null}
@@ -496,9 +556,12 @@ function TemplateEditor({
       </div>
       {canEdit ? (
         <p className="text-xs text-slate-500">
-          Drag on the page to mark a {kind} region; drag a region's edges or
-          corners to resize it. Regions are stored in normalized coordinates
-          and saved as a new revision.
+          Drag on the page to mark{" "}
+          {kind === "question"
+            ? `a region for ${questionTitle(regionQuestionId ?? undefined)}`
+            : `a ${kind} region`}
+          ; drag a region's edges or corners to resize it. Regions are
+          stored in normalized coordinates and saved as a new revision.
         </p>
       ) : null}
 
@@ -507,7 +570,10 @@ function TemplateEditor({
           {regions.map((r) => (
             <li key={r.id} className="flex items-center gap-2">
               <span className="rounded bg-slate-100 px-2 py-0.5">
-                {r.kind.toUpperCase()} · page {r.page + 1}
+                {r.kind === "question"
+                  ? questionTitle(r.question_id)
+                  : r.kind.toUpperCase()}{" "}
+                · page {r.page + 1}
               </span>
               <span className="text-slate-500">
                 x={r.rect[0].toFixed(3)} y={r.rect[1].toFixed(3)} w=
@@ -526,7 +592,7 @@ function TemplateEditor({
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-slate-500">No identity regions marked yet.</p>
+        <p className="text-sm text-slate-500">No regions marked yet.</p>
       )}
 
       {canEdit ? (

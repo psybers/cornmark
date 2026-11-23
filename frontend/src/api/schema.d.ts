@@ -1746,6 +1746,9 @@ export interface components {
         GradingVersionWorkspace: {
             readonly version: components["schemas"]["WorkspaceVersion"];
             readonly files: components["schemas"]["WorkspaceFile"][];
+            readonly question_regions: {
+                [key: string]: components["schemas"]["WorkspaceQuestionRegion"][];
+            };
             readonly results: components["schemas"]["WorkspaceResult"][];
         };
         Health: {
@@ -2410,6 +2413,10 @@ export interface components {
             readonly position: number;
             readonly page_count: number | null;
             readonly status: string;
+        };
+        WorkspaceQuestionRegion: {
+            readonly page: number;
+            readonly rect: number[];
         };
         /** @description Per-leaf result status for the workspace status strip (P07-03). */
         WorkspaceResult: {

@@ -43,8 +43,8 @@ export interface PdfPaneProps {
   toolbarEnd?: ReactNode;
 }
 
-const MIN_ZOOM = 0.5;
-const MAX_ZOOM = 4;
+export const MIN_ZOOM = 0.5;
+export const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
 
 export function PdfPane({

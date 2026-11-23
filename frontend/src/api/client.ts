@@ -313,9 +313,11 @@ export type ExamTemplate =
 export type ExamTemplateRevision = ExamTemplate["current_revision"];
 
 export type ExamRegion = {
-  kind: "name" | "id";
+  kind: "name" | "id" | "question";
   page: number;
   rect: [number, number, number, number];
+  /** Leaf question id; present only on kind "question" regions. */
+  question_id?: number;
 };
 
 export type ExamTemplateSettings = { rotation_degrees?: number };
