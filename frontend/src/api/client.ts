@@ -86,6 +86,17 @@ export async function apiFetch<T>(path: string, init?: RequestInit, retried = fa
   const body: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
+    // An expired/revoked session should send the user to log in rather
+    // than surface a raw auth error on whatever page they were on.
+    // Auth endpoints are exempt: /auth/me/ is the session probe and
+    // /auth/login/ reports bad credentials as an error to display.
+    if (
+      response.status === 401 &&
+      !path.startsWith("/api/v1/auth/") &&
+      typeof window !== "undefined"
+    ) {
+      window.dispatchEvent(new CustomEvent("gradely:unauthenticated"));
+    }
     const errorBody = body as Partial<ApiErrorBody> | null;
     // A stale CSRF token (e.g. after session rotation) gets one retry.
     if (!retried && response.status === 403 && errorBody?.code === "csrf_failed") {
