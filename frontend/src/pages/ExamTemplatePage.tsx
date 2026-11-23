@@ -938,12 +938,14 @@ function PacketCard({
         <span className="text-sm font-medium">
           Packet {packet.packet_index + 1}
           <span className="ml-2 text-xs font-normal text-slate-500">
-            source pages {packet.page_map.join(", ")} · v
+            source pages {packet.page_map.map((p) => p + 1).join(", ")} · v
             {packet.page_order_version}
             {packet.status !== "candidate" ? ` · ${packet.status}` : ""}
           </span>
         </span>
-        <span className="text-xs text-slate-400">{open ? "▾" : "▸"}</span>
+        <span aria-hidden="true" className="text-base leading-none text-slate-500">
+          {open ? "▾" : "▸"}
+        </span>
       </button>
       {open ? (
       <div className="mt-2 flex flex-wrap gap-2">
@@ -951,11 +953,11 @@ function PacketCard({
           <figure key={i} className="w-28">
             <img
               src={packetPageImageUrl(courseId, aid, packet.id, i)}
-              alt={`Packet ${packet.packet_index + 1} page ${i + 1} (source page ${srcPage})`}
+              alt={`Packet ${packet.packet_index + 1} page ${i + 1} (source page ${srcPage + 1})`}
               className="w-full rounded border border-slate-200"
             />
             <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
-              <span>src {srcPage}</span>
+              <span>src {srcPage + 1}</span>
               {canEdit ? (
                 <span className="flex gap-1">
                   <button
@@ -1040,7 +1042,9 @@ function BatchPageOrderStrip({
             {detail.page_order_version}
           </span>
         </span>
-        <span className="text-xs text-slate-400">{open ? "▾" : "▸"}</span>
+        <span aria-hidden="true" className="text-base leading-none text-slate-500">
+          {open ? "▾" : "▸"}
+        </span>
       </button>
       {error ? (
         <p role="alert" className="mt-1 text-sm text-red-700">
@@ -1053,11 +1057,11 @@ function BatchPageOrderStrip({
           <figure key={i} className="w-20">
             <img
               src={batchPageImageUrl(courseId, aid, detail.id, srcPage)}
-              alt={`Batch page position ${i + 1} (source page ${srcPage})`}
+              alt={`Batch page position ${i + 1} (source page ${srcPage + 1})`}
               className="w-full rounded border border-slate-200"
             />
             <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
-              <span>src {srcPage}</span>
+              <span>src {srcPage + 1}</span>
               {canEdit ? (
                 <span className="flex gap-1">
                   <button
