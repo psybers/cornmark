@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, useParams } from "react-router";
 import {
   DndContext,
@@ -38,6 +46,10 @@ interface TreeNode {
   q: OutlineQuestion;
   children: TreeNode[];
 }
+
+/** Ids that cannot accept a drop while a drag is active: the dragged
+ * question itself plus all of its descendants. */
+const OutlineDragContext = createContext<ReadonlySet<number> | null>(null);
 
 function buildTree(questions: OutlineQuestion[]): TreeNode[] {
   const byId = new Map<number, TreeNode>();
@@ -395,7 +407,12 @@ function DropZone({
   label?: string;
   empty?: boolean;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id });
+  const forbidden = useContext(OutlineDragContext);
+  const zoneParent = id.startsWith("c-") ? Number(id.slice(2)) : null;
+  const { setNodeRef, isOver } = useDroppable({
+    id,
+    disabled: zoneParent !== null && forbidden?.has(zoneParent) === true,
+  });
   return (
     <div
       ref={setNodeRef}
@@ -452,6 +469,7 @@ export function OutlinePage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const [draggingId, setDraggingId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId || !aid) return;
@@ -489,6 +507,24 @@ export function OutlinePage() {
   const tree = useMemo(() => buildTree(outline?.questions ?? []), [outline]);
   const idx = useTreeIndex(tree);
 
+  /** Parents that would create a cycle: the dragged question and its descendants. */
+  const forbiddenDropParents = useMemo(() => {
+    if (draggingId === null || !outline) return null;
+    const parentById = new Map(outline.questions.map((q) => [q.id, q.parent_id]));
+    const forbidden = new Set<number>([draggingId]);
+    for (const q of outline.questions) {
+      let p = q.parent_id;
+      while (p !== null) {
+        if (p === draggingId) {
+          forbidden.add(q.id);
+          break;
+        }
+        p = parentById.get(p) ?? null;
+      }
+    }
+    return forbidden;
+  }, [draggingId, outline]);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -521,13 +557,16 @@ export function OutlinePage() {
 
       if (overId === "root" || overId.startsWith("c-")) {
         const targetParent = overId === "root" ? null : Number(overId.slice(2));
+        if (targetParent !== null && forbiddenDropParents?.has(targetParent)) return;
         const members = idx.siblingsOf(targetParent);
         commitMove(activeId, targetParent, members, members.length);
         return;
       }
 
       const overQid = Number(overId.replace(/^q-/, ""));
+      if (overQid === activeId) return;
       const targetParent = idx.parentOf.get(overQid) ?? null;
+      if (targetParent !== null && forbiddenDropParents?.has(targetParent)) return;
       const members = idx.siblingsOf(targetParent);
       const overIndex = idx.indexOf.get(overQid) ?? 0;
       // Drop below the over item's midpoint → insert after it.
@@ -539,7 +578,7 @@ export function OutlinePage() {
       const insertIndex = overIndex + (activeCenter > overCenter ? 1 : 0);
       commitMove(activeId, targetParent, members, insertIndex);
     },
-    [idx, commitMove],
+    [idx, commitMove, forbiddenDropParents],
   );
 
   const handlers: RowHandlers = {
@@ -701,18 +740,31 @@ export function OutlinePage() {
           }
         />
       ) : (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-          <DropZone id="root" label="Drop here for top level" />
-          <TreeView
-            nodes={tree}
-            depth={0}
-            canEdit={canEdit}
-            busy={busy}
-            confirmingDelete={confirmingDelete}
-            handlers={handlers}
-            courseId={courseId!}
-            assignmentId={aid}
-          />
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={(e) =>
+            setDraggingId(Number(String(e.active.id).replace(/^q-/, "")))
+          }
+          onDragEnd={(e) => {
+            setDraggingId(null);
+            handleDragEnd(e);
+          }}
+          onDragCancel={() => setDraggingId(null)}
+        >
+          <OutlineDragContext.Provider value={forbiddenDropParents}>
+            <DropZone id="root" label="Drop here for top level" />
+            <TreeView
+              nodes={tree}
+              depth={0}
+              canEdit={canEdit}
+              busy={busy}
+              confirmingDelete={confirmingDelete}
+              handlers={handlers}
+              courseId={courseId!}
+              assignmentId={aid}
+            />
+          </OutlineDragContext.Provider>
         </DndContext>
       )}
     </div>
