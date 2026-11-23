@@ -253,20 +253,15 @@ export function GradingMatrixPage() {
                 </th>
                 {matrix.questions.map((q) => (
                   <th key={q.id} scope="col" className="px-3 py-2 font-semibold">
-                    <div className="flex items-center gap-1">
-                      <span className="max-w-28 truncate" title={q.title}>
-                        {q.title}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Next ungraded for ${q.title}`}
-                        title="Next ungraded for this question (advisory)"
-                        onClick={() => void goNextUngraded(q.id)}
-                        className="rounded px-1 text-xs text-sky-700 hover:bg-sky-50"
-                      >
-                        ›
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      aria-label={`Next ungraded for ${q.title}`}
+                      title={`Next ungraded for ${q.title}`}
+                      onClick={() => void goNextUngraded(q.id)}
+                      className="block max-w-28 truncate text-left text-sky-700 hover:underline"
+                    >
+                      {q.title}
+                    </button>
                   </th>
                 ))}
               </tr>
