@@ -60,6 +60,39 @@ function errorMessage(e: unknown, fallback: string): string {
 const fileUrl = (courseId: string, fileId: number) =>
   `/api/v1/courses/${courseId}/submission-files/${fileId}/`;
 
+function ProgressBar({
+  label,
+  pct,
+  detail,
+}: {
+  label: string;
+  pct: number | null;
+  detail?: string;
+}) {
+  const value = pct === null ? null : Math.max(0, Math.min(100, pct));
+  return (
+    <span className="inline-flex items-center gap-1" title={detail}>
+      <span className="max-w-32 truncate">{label}</span>
+      <span
+        role="progressbar"
+        aria-label={`${label} progress`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={value === null ? undefined : Math.round(value)}
+        className="inline-block h-1.5 w-14 overflow-hidden rounded bg-slate-200"
+      >
+        <span
+          className="block h-full rounded bg-sky-600"
+          style={{ width: `${value ?? 0}%` }}
+        />
+      </span>
+      <span className="tabular-nums">
+        {value === null ? "—" : `${Math.round(value)}%`}
+      </span>
+    </span>
+  );
+}
+
 export function GradingPage() {
   usePageTitle("Grading");
   const { courseId, assignmentId, versionId } = useParams<{
@@ -688,6 +721,18 @@ export function GradingPage() {
     }
   }, [courseId, aid, vid, questionId, fileId, page, zoom, pan]);
 
+  const overallPct =
+    progress?.percent_graded == null ? null : Number(progress.percent_graded);
+  const questionProgress =
+    questionId === null
+      ? undefined
+      : progress?.per_question.find((q) => q.question_id === questionId);
+  const questionPct =
+    questionProgress && progress && progress.eligible_version_count > 0
+      ? (questionProgress.graded / progress.eligible_version_count) * 100
+      : null;
+  const questionTitle = leafQuestions.find((q) => q.id === questionId)?.title;
+
   if (loading) {
     return <LoadingState label="Loading grading workspace…" />;
   }
@@ -719,13 +764,25 @@ export function GradingPage() {
         ) : null}
         {progress && (
           <span
-            className="text-xs text-slate-500"
+            className="flex items-center gap-3 text-xs text-slate-500"
             title={`Refreshed ${new Date(progress.refreshed_at).toLocaleString()}`}
           >
-            Progress: {progress.percent_graded ?? "—"}% graded (
-            {progress.graded_count}/{progress.total_cells}) · updated{" "}
-            {new Date(progress.refreshed_at).toLocaleTimeString()}
-            {progressError ? " · may be stale" : ""}
+            <ProgressBar
+              label="Overall"
+              pct={overallPct}
+              detail={`${progress.graded_count}/${progress.total_cells} cells graded`}
+            />
+            {questionProgress && questionTitle ? (
+              <ProgressBar
+                label={questionTitle}
+                pct={questionPct}
+                detail={`${questionProgress.graded}/${progress.eligible_version_count} submissions graded`}
+              />
+            ) : null}
+            <span className="text-slate-400">
+              updated {new Date(progress.refreshed_at).toLocaleTimeString()}
+              {progressError ? " · may be stale" : ""}
+            </span>
           </span>
         )}
         {progressError && (
