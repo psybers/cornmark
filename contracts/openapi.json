@@ -1387,7 +1387,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-match-bulk/": {
             "post": {
                 "operationId": "courses_assignments_exam_match_bulk_create",
-                "description": "POST apply confirm/exclude actions to an exact reviewed set.",
+                "description": "POST apply confirm/exclude/unconfirm actions to an exact reviewed set.",
                 "parameters": [
                     {
                         "in": "path",
@@ -2889,6 +2889,157 @@
                         }
                     },
                     "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/{packet_id}/unconfirm/": {
+            "post": {
+                "operationId": "courses_assignments_exam_packets_unconfirm_create",
+                "description": "POST return a confirmed packet to candidate status.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "packet_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PacketUnconfirm"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PacketUnconfirm"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PacketUnconfirm"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExamPacketMatch"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
                         "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
                         "content": {
                             "application/json": {
@@ -10791,11 +10942,12 @@
                     "action": {
                         "enum": [
                             "confirm",
-                            "exclude"
+                            "exclude",
+                            "unconfirm"
                         ],
                         "type": "string",
-                        "description": "* `confirm` - confirm\n* `exclude` - exclude",
-                        "x-spec-enum-id": "337cda7f6d300556"
+                        "description": "* `confirm` - confirm\n* `exclude` - exclude\n* `unconfirm` - unconfirm",
+                        "x-spec-enum-id": "fcf9e5e4291ea387"
                     },
                     "enrollment_id": {
                         "type": "integer"
@@ -12799,6 +12951,14 @@
                 "required": [
                     "reason"
                 ]
+            },
+            "PacketUnconfirm": {
+                "type": "object",
+                "properties": {
+                    "expected_match_version": {
+                        "type": "integer"
+                    }
+                }
             },
             "PageOrder": {
                 "type": "object",

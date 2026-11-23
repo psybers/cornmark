@@ -206,7 +206,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description POST apply confirm/exclude actions to an exact reviewed set. */
+        /** @description POST apply confirm/exclude/unconfirm actions to an exact reviewed set. */
         post: operations["courses_assignments_exam_match_bulk_create"];
         delete?: never;
         options?: never;
@@ -409,6 +409,23 @@ export interface paths {
         get: operations["courses_assignments_exam_packets_pages_render_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/{packet_id}/unconfirm/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description POST return a confirmed packet to candidate status. */
+        post: operations["courses_assignments_exam_packets_unconfirm_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1445,9 +1462,10 @@ export interface components {
             /**
              * @description * `confirm` - confirm
              *     * `exclude` - exclude
+             *     * `unconfirm` - unconfirm
              * @enum {string}
              */
-            action: "confirm" | "exclude";
+            action: "confirm" | "exclude" | "unconfirm";
             enrollment_id?: number;
             reason?: string;
             expected_match_version?: number;
@@ -1976,6 +1994,9 @@ export interface components {
         };
         PacketExclude: {
             reason: string;
+            expected_match_version?: number;
+        };
+        PacketUnconfirm: {
             expected_match_version?: number;
         };
         PageOrder: {
@@ -4477,6 +4498,107 @@ export interface operations {
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_exam_packets_unconfirm_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                packet_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PacketUnconfirm"];
+                "application/x-www-form-urlencoded": components["schemas"]["PacketUnconfirm"];
+                "multipart/form-data": components["schemas"]["PacketUnconfirm"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamPacketMatch"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

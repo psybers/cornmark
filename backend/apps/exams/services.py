@@ -649,8 +649,14 @@ def delete_scan_batch(*, batch: ScanBatch, actor: Any) -> None:
         raise TemplateError("Batch is still processing; wait for it to finish.")
     packets = list(batch.packets.prefetch_related("identity_reads"))
     packet_ids = [p.pk for p in packets]
+    # Only an active (non-superseded) version blocks: unconfirming or
+    # excluding a packet supersedes its version, which stays as audit
+    # history while the batch's packets and files are removed.
     if any(p.status == PacketStatus.CONFIRMED for p in packets) or (
-        packet_ids and SubmissionVersion.objects.filter(exam_packet_id__in=packet_ids).exists()
+        packet_ids
+        and SubmissionVersion.objects.filter(
+            exam_packet_id__in=packet_ids, superseded=False
+        ).exists()
     ):
         raise TemplateError(
             "Batch has confirmed packets; unconfirm or exclude them before deleting."

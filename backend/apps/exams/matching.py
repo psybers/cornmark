@@ -254,18 +254,62 @@ def exclude_packet(
     return locked
 
 
+def unconfirm_packet(
+    *,
+    packet: ExamPacket,
+    actor: Any,
+    expected_match_version: int | None = None,
+) -> ExamPacket:
+    """Return a confirmed packet to candidate status.
+
+    The submission version created at confirmation is superseded (it
+    remains as history, exactly as exclude does) and its submission
+    resynced; the packet keeps its OCR suggestion so it can be
+    re-confirmed or matched manually. Only CONFIRMED packets can be
+    unconfirmed — candidates and excluded packets are already
+    unresolved.
+    """
+    with transaction.atomic():
+        # Assignment row first — same global lock order as grading
+        # saves and identity correction (P06-04), and required for the
+        # results-revision bump below.
+        assignment = Assignment.objects.select_for_update().get(pk=packet.assignment_id)
+        locked = ExamPacket.objects.select_for_update().get(pk=packet.pk)
+        _check_match_version(locked, expected_match_version)
+        if locked.status != PacketStatus.CONFIRMED:
+            raise MatchError("Only a confirmed packet can be unconfirmed.")
+        _supersede_packet_versions(locked)
+        previous = {
+            "status": locked.status,
+            "enrollment_id": locked.enrollment_id,
+        }
+        locked.status = PacketStatus.CANDIDATE
+        locked.enrollment = None
+        locked.confirmed_by = None
+        locked.confirmed_at = None
+        locked.match_version += 1
+        _append_history(locked, "unconfirm", actor, previous=previous)
+        locked.save()
+        # Unconfirming supersedes the packet's active version — an
+        # attempt change that must invalidate review/export snapshots.
+        assignment.grading_revision += 1
+        assignment.save(update_fields=["grading_revision"])
+    return locked
+
+
 def bulk_apply_matches(
     *,
     assignment: Assignment,
     items: list[dict[str, Any]],
     actor: Any,
 ) -> dict[str, Any]:
-    """Apply confirm/exclude actions to an exact reviewed packet set.
+    """Apply confirm/exclude/unconfirm actions to an exact reviewed set.
 
-    Each item: ``{packet_id, action: "confirm"|"exclude", enrollment_id?,
-    reason?, expected_match_version?}``. Per-item failures (stale
-    revision, collision, invalid enrollment) are collected — a bad item
-    never blocks the rest — and reported back for the UI.
+    Each item: ``{packet_id, action: "confirm"|"exclude"|"unconfirm",
+    enrollment_id?, reason?, expected_match_version?}``. Per-item
+    failures (stale revision, collision, invalid enrollment) are
+    collected — a bad item never blocks the rest — and reported back
+    for the UI.
     """
     results: list[dict[str, Any]] = []
     packet_ids = [int(i["packet_id"]) for i in items if isinstance(i.get("packet_id"), int)]
@@ -311,6 +355,12 @@ def bulk_apply_matches(
                     packet=packet,
                     actor=actor,
                     reason=item.get("reason") or "",
+                    expected_match_version=expected,
+                )
+            elif action == "unconfirm":
+                unconfirm_packet(
+                    packet=packet,
+                    actor=actor,
                     expected_match_version=expected,
                 )
             else:

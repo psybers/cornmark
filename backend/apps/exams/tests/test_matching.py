@@ -307,6 +307,89 @@ def test_reconfirm_after_exclude(
     assert packet.excluded_reason == ""
 
 
+# --- unconfirm ------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_unconfirm_returns_packet_to_candidate(
+    packets: list[ExamPacket],
+    student_a: Student,
+    course: Course,
+    instructor: User,
+) -> None:
+    packet = packets[0]
+    enrollment = _enrollment(student_a, course)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    assignment = Assignment.objects.get(pk=packet.assignment_id)
+    revision_after_confirm = assignment.grading_revision
+
+    matching.unconfirm_packet(packet=packet, actor=instructor)
+
+    packet.refresh_from_db()
+    assert packet.status == PacketStatus.CANDIDATE
+    assert packet.enrollment is None
+    assert packet.confirmed_by is None
+    assert packet.confirmed_at is None
+    assert packet.match_history[-1]["action"] == "unconfirm"
+    # The version created at confirmation stays as superseded history.
+    version = SubmissionVersion.objects.get(exam_packet=packet)
+    assert version.superseded is True
+    sub = Submission.objects.get(assignment=packet.assignment, enrollment=enrollment)
+    assert sub.state == Submission.State.MISSING
+    assignment.refresh_from_db()
+    assert assignment.grading_revision == revision_after_confirm + 1
+
+
+@pytest.mark.django_db
+def test_reconfirm_after_unconfirm(
+    packets: list[ExamPacket],
+    student_a: Student,
+    course: Course,
+    instructor: User,
+) -> None:
+    packet = packets[0]
+    enrollment = _enrollment(student_a, course)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    matching.unconfirm_packet(packet=packet, actor=instructor)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    packet.refresh_from_db()
+    assert packet.status == PacketStatus.CONFIRMED
+    assert packet.enrollment_id == enrollment.pk
+    versions = SubmissionVersion.objects.filter(exam_packet=packet).order_by("attempt")
+    assert versions.count() == 2
+    assert versions[0].superseded is True
+    assert versions[1].superseded is False
+    assert versions[1].attempt == 2
+
+
+@pytest.mark.django_db
+def test_unconfirm_rejects_non_confirmed(
+    packets: list[ExamPacket],
+    instructor: User,
+) -> None:
+    candidate = packets[0]
+    with pytest.raises(matching.MatchError, match="confirmed"):
+        matching.unconfirm_packet(packet=candidate, actor=instructor)
+    excluded = packets[1]
+    matching.exclude_packet(packet=excluded, actor=instructor, reason="bad scan")
+    with pytest.raises(matching.MatchError, match="confirmed"):
+        matching.unconfirm_packet(packet=excluded, actor=instructor)
+
+
+@pytest.mark.django_db
+def test_unconfirm_stale_match_version_conflicts(
+    packets: list[ExamPacket],
+    student_a: Student,
+    course: Course,
+    instructor: User,
+) -> None:
+    packet = packets[0]
+    enrollment = _enrollment(student_a, course)
+    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+    with pytest.raises(ConflictError):
+        matching.unconfirm_packet(packet=packet, actor=instructor, expected_match_version=99)
+
+
 # --- bulk -----------------------------------------------------------------
 
 
