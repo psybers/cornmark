@@ -345,7 +345,9 @@ function MatrixRowView({
               {b}
             </span>
           ))}
-          {row.attempt !== null ? `attempt ${row.attempt}` : ""}
+          {row.attempt !== null && row.attempt > 1
+            ? `attempt ${row.attempt}`
+            : ""}
         </div>
         {row.state === "excluded" && row.excluded_reason ? (
           <div className="text-xs text-slate-500">
