@@ -160,6 +160,14 @@ export function CourseDetailPage() {
                       >
                         Outline
                       </Link>
+                      {canSync ? (
+                        <Link
+                          to={`/courses/${courseId}/assignments/${a.id}/verify-matches`}
+                          className="text-sky-700 hover:underline"
+                        >
+                          Matches
+                        </Link>
+                      ) : null}
                       <Link
                         to={`/courses/${courseId}/assignments/${a.id}/grading-matrix`}
                         className="text-sky-700 hover:underline"
