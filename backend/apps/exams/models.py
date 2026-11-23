@@ -20,6 +20,9 @@ from apps.lms.models import Assignment
 class RegionKind(models.TextChoices):
     NAME = "name", _("Name")
     ID = "id", _("ID")
+    # Per-question grading regions frame the workspace default view;
+    # they carry a ``question_id`` and are never identity/OCR evidence.
+    QUESTION = "question", _("Question")
 
 
 class TemplateRevision(models.Model):

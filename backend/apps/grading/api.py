@@ -700,9 +700,17 @@ class WorkspaceResultSerializer(serializers.Serializer[dict[str, Any]]):
     status = serializers.CharField(read_only=True, allow_null=True)
 
 
+class WorkspaceQuestionRegionSerializer(serializers.Serializer[dict[str, Any]]):
+    page = serializers.IntegerField(read_only=True)
+    rect = serializers.ListField(child=serializers.FloatField(), read_only=True)
+
+
 class GradingVersionWorkspaceSerializer(serializers.Serializer[dict[str, Any]]):
     version = WorkspaceVersionSerializer(read_only=True)
     files = WorkspaceFileSerializer(many=True, read_only=True)
+    question_regions = serializers.DictField(
+        child=WorkspaceQuestionRegionSerializer(many=True), read_only=True
+    )
     results = WorkspaceResultSerializer(many=True, read_only=True)
 
 
@@ -739,7 +747,10 @@ def _version_for_workspace(
     course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
     version = get_object_or_404(
         SubmissionVersion.objects.select_related(
-            "submission__enrollment__student", "submission__assignment"
+            "submission__enrollment__student",
+            "submission__assignment",
+            "exam_packet__batch__split_revision",
+            "exam_packet__template__current_revision",
         ),
         pk=version_id,
         submission__assignment=assignment,

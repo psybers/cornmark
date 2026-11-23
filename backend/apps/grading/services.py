@@ -2139,6 +2139,21 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
         .order_by("question_id")
         .values("question_id", "status")
     }
+    # Per-question template regions (uploaded scans only): packet page i
+    # is template page i, so a marked rect frames the grading default
+    # view. Canvas-imported versions have no packet and get an empty map.
+    question_regions: dict[str, list[dict[str, Any]]] = {}
+    packet = version.exam_packet
+    if packet is not None:
+        revision = packet.batch.split_revision or packet.template.current_revision
+        for region in (revision.regions if revision else None) or []:
+            if region.get("kind") != "question" or region.get("question_id") is None:
+                continue
+            question_regions.setdefault(str(region["question_id"]), []).append(
+                {"page": int(region.get("page", 0)), "rect": region.get("rect")}
+            )
+        for regions in question_regions.values():
+            regions.sort(key=lambda r: r["page"])
     return {
         "version": {
             "id": version.pk,
@@ -2150,6 +2165,7 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
             "state": submission.state,
         },
         "files": files,
+        "question_regions": question_regions,
         "results": [
             {"question_id": q.pk, "status": statuses.get(q.pk)}
             for q in leaves.order_by("position", "id")

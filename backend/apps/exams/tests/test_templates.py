@@ -15,6 +15,7 @@ from PIL import Image
 from rest_framework import exceptions
 
 from apps.accounts.models import User
+from apps.assignments import services as outline_services
 from apps.courses.models import Course, CourseMember
 from apps.exams import services
 from apps.exams.models import ExamTemplate, RegionKind, TemplateRevision
@@ -319,7 +320,7 @@ def test_create_revision_bumps_and_preserves_previous(
         [{"kind": "name", "page": 0, "rect": [0.9, 0.1, 0.2, 0.1]}],
         [{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.0, 0.1]}],
         [{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.2]}],
-        [{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.2, 0.1]}] * 21,
+        [{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.2, 0.1]}] * 201,
     ],
 )
 def test_create_revision_rejects_bad_regions(
@@ -338,6 +339,112 @@ def test_create_revision_rejects_bad_rotation(
         services.create_revision(
             template=template, actor=instructor, settings={"rotation_degrees": rotation}
         )
+
+
+@pytest.mark.django_db
+def test_question_regions_validate_and_round_trip(
+    template: ExamTemplate, assignment: Assignment, instructor: User
+) -> None:
+    leaf = outline_services.create_question(
+        assignment=assignment, title="Q1", points=Decimal("5.00")
+    )
+    parent = outline_services.create_question(assignment=assignment, title="Part A")
+    child = outline_services.create_question(
+        assignment=assignment, title="Q1a", parent_id=parent.pk, points=Decimal("5.00")
+    )
+    regions = [
+        {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]},
+        {
+            "kind": "question",
+            "page": 0,
+            "question_id": leaf.pk,
+            "rect": [0.1, 0.3, 0.8, 0.4],
+        },
+        {
+            "kind": "question",
+            "page": 2,
+            "question_id": child.pk,
+            "rect": [0.1, 0.3, 0.8, 0.4],
+        },
+    ]
+    rev = services.create_revision(template=template, actor=instructor, regions=regions)
+    assert rev.regions[0] == {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}
+    assert rev.regions[1]["question_id"] == leaf.pk
+    assert rev.regions[2]["question_id"] == child.pk
+    # Question regions are grading-view hints, never identity evidence.
+    assert [r["kind"] for r in services.identity_regions(rev.regions)] == ["name"]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "question_region",
+    [
+        {"kind": "question", "page": 0, "rect": [0.1, 0.3, 0.8, 0.4]},
+        {
+            "kind": "question",
+            "page": 0,
+            "question_id": "not-an-int",
+            "rect": [0.1, 0.3, 0.8, 0.4],
+        },
+    ],
+)
+def test_question_region_requires_question_id(
+    template: ExamTemplate, assignment: Assignment, instructor: User, question_region: Any
+) -> None:
+    outline_services.create_question(assignment=assignment, title="Q1", points=Decimal("5.00"))
+    with pytest.raises(services.TemplateError):
+        services.create_revision(template=template, actor=instructor, regions=[question_region])
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("which", ["parent", "foreign", "missing"])
+def test_question_region_rejects_non_leaf_or_foreign_question(
+    template: ExamTemplate, assignment: Assignment, instructor: User, which: str
+) -> None:
+    leaf = outline_services.create_question(
+        assignment=assignment, title="Q1", points=Decimal("5.00")
+    )
+    parent = outline_services.create_question(assignment=assignment, title="Part A")
+    outline_services.create_question(
+        assignment=assignment, title="Q1a", parent_id=parent.pk, points=Decimal("5.00")
+    )
+    other_assignment = Assignment.objects.create(
+        course=assignment.course,
+        external_assignment_id="ext-other",
+        name="Other exam",
+        points_possible=Decimal("5"),
+    )
+    foreign = outline_services.create_question(
+        assignment=other_assignment, title="Foreign", points=Decimal("5.00")
+    )
+    question_id = {"parent": parent.pk, "foreign": foreign.pk, "missing": 999999}[which]
+    with pytest.raises(services.TemplateError):
+        services.create_revision(
+            template=template,
+            actor=instructor,
+            regions=[
+                {
+                    "kind": "question",
+                    "page": 0,
+                    "question_id": question_id,
+                    "rect": [0.1, 0.3, 0.8, 0.4],
+                }
+            ],
+        )
+    # Sanity: the same shape with the real leaf is accepted.
+    rev = services.create_revision(
+        template=template,
+        actor=instructor,
+        regions=[
+            {
+                "kind": "question",
+                "page": 0,
+                "question_id": leaf.pk,
+                "rect": [0.1, 0.3, 0.8, 0.4],
+            }
+        ],
+    )
+    assert rev.regions[0]["question_id"] == leaf.pk
 
 
 @pytest.mark.django_db

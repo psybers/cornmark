@@ -16,6 +16,7 @@ from django.db.models import F
 from django.utils import timezone
 from rest_framework import exceptions
 
+from apps.assignments.models import Question
 from apps.exams import matching, ocr
 from apps.exams.models import (
     BatchStatus,
@@ -27,7 +28,13 @@ from apps.exams.models import (
     ScanBatch,
     TemplateRevision,
 )
-from apps.exams.render import extract_crops, extract_packet_pdfs, template_page_dimensions
+from apps.exams.render import (
+    extract_crops as extract_crops,
+)
+from apps.exams.render import (
+    extract_packet_pdfs,
+    template_page_dimensions,
+)
 from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.jobs.tasks import JobAborted
@@ -36,8 +43,11 @@ from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
 from config.exceptions import ConflictError
 
-MAX_REGIONS = 20
+MAX_REGIONS = 200
 MAX_ROTATION_DEGREES = 10.0
+# Identity crops consume at most name+id regions; question regions are
+# grading-view hints and must never reach OCR.
+IDENTITY_REGION_KINDS = frozenset({RegionKind.NAME.value, RegionKind.ID.value})
 
 
 class TemplateError(exceptions.APIException):
@@ -60,16 +70,27 @@ def _store_pdf(course_id: int, assignment_id: int, data: bytes) -> tuple[str, st
     return object_key, digest
 
 
-def _validate_regions(regions: Any, page_count: int) -> list[dict[str, Any]]:
+def identity_regions(regions: Any) -> list[dict[str, Any]]:
+    """The subset of template regions that are identity (name/ID) crops.
+
+    Question regions guide the grading view only — they must never be
+    fed to OCR or the identity-crop previews.
+    """
+    return [r for r in regions or [] if r.get("kind") in IDENTITY_REGION_KINDS]
+
+
+def _validate_regions(
+    regions: Any, page_count: int, assignment: Assignment
+) -> list[dict[str, Any]]:
     if not isinstance(regions, list) or len(regions) > MAX_REGIONS:
-        raise TemplateError("Regions must be a list of at most 20 entries.")
+        raise TemplateError("Regions must be a list of at most 200 entries.")
     out: list[dict[str, Any]] = []
     for region in regions:
         if not isinstance(region, dict):
             raise TemplateError("Each region must be an object.")
         kind = region.get("kind")
         if kind not in RegionKind.values:
-            raise TemplateError("Region kind must be 'name' or 'id'.")
+            raise TemplateError("Region kind must be 'name', 'id', or 'question'.")
         raw_page = region.get("page")
         try:
             page = int(str(raw_page))
@@ -87,8 +108,29 @@ def _validate_regions(regions: Any, page_count: int) -> list[dict[str, Any]]:
         x, y, w, h = (float(v) for v in rect)
         if not (0.0 <= x < 1.0 and 0.0 <= y < 1.0 and 0.0 < w <= 1.0 - x and 0.0 < h <= 1.0 - y):
             raise TemplateError("Region rect must lie inside the normalized page.")
-        out.append({"kind": kind, "page": page, "rect": [x, y, w, h]})
+        entry: dict[str, Any] = {"kind": kind, "page": page, "rect": [x, y, w, h]}
+        if kind == RegionKind.QUESTION.value:
+            entry["question_id"] = _validate_region_question(region, assignment)
+        out.append(entry)
     return out
+
+
+def _validate_region_question(region: dict[str, Any], assignment: Assignment) -> int:
+    """A question region must reference a leaf question on the template's
+    assignment — parents are never graded, so they cannot be framed."""
+    raw = region.get("question_id")
+    try:
+        question_id = int(str(raw))
+    except (TypeError, ValueError):
+        raise TemplateError("Question regions require a question_id.") from None
+    question = (
+        Question.objects.filter(assignment=assignment, pk=question_id)
+        .exclude(children__isnull=False)
+        .first()
+    )
+    if question is None:
+        raise TemplateError("Region question_id must be a leaf question on this assignment.")
+    return question.pk
 
 
 def _validate_settings(settings: Any) -> dict[str, Any]:
@@ -191,7 +233,11 @@ def create_revision(
         object_key = current.object_key
         digest = current.sha256
 
-    new_regions = _validate_regions(regions, page_count) if regions is not None else current.regions
+    new_regions = (
+        _validate_regions(regions, page_count, template.assignment)
+        if regions is not None
+        else current.regions
+    )
     new_settings = _validate_settings(settings) if settings is not None else dict(current.settings)
     rev = TemplateRevision.objects.create(
         template=template,
@@ -698,7 +744,7 @@ def _extract_packet_crops(
     """
     pdf_bytes = default_store.open(packet.object_key).read()
     rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
-    regions = revision.regions or []
+    regions = identity_regions(revision.regions)
     crops: list[dict[str, Any]] = []
     for page_index in range(len(packet.page_map)):
         page_regions = [r for r in regions if int(r.get("page", -1)) == page_index]
@@ -789,7 +835,7 @@ def packet_identity_crops(*, packet: ExamPacket) -> list[dict[str, Any]]:
     if revision is None:
         return []
     rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
-    regions = revision.regions or []
+    regions = identity_regions(revision.regions)
     course_id = packet.assignment.course_id
     assignment_id = packet.assignment_id
     pdf_bytes: bytes | None = None

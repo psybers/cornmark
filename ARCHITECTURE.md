@@ -76,7 +76,7 @@ Persist sync/download progress and errors. Repeated jobs must not duplicate cour
 ### Uploaded exams
 
 1. Select an existing Canvas assignment and sync its course roster.
-2. Upload/version the blank PDF template; mark name/ID rectangles using normalized coordinates and preview alignment on scans.
+2. Upload/version the blank PDF template; mark name/ID rectangles using normalized coordinates and preview alignment on scans. Per-leaf-question regions may also be marked on the same revision; they only frame the grading workspace's default view and are excluded from identity crops/OCR.
 3. Upload PDF batches. Split consecutive packets using exactly the template page count, preserving blank pages. Reject incomplete batches; do not combine trailing pages across batches.
 4. Preserve source PDFs and ordered source-page provenance. Duplicate uploads and student collisions must not silently create replacements.
 5. Process private identity crops with a local OCR adapter. A unique institutional-ID match is stronger evidence than a name suggestion; ambiguous/conflicting evidence stays unresolved. OCR failure retains the manual path.

@@ -76,6 +76,7 @@ const WORKSPACE = {
     { question_id: 2, status: "graded" },
     { question_id: 3, status: "graded" },
   ],
+  question_regions: {},
 };
 
 const RESULT = {
@@ -153,6 +154,7 @@ function stubApi(
     results?: { question_id: number; status: string | null }[];
     progress?: unknown;
     progressFails?: boolean;
+    questionRegions?: Record<string, { page: number; rect: number[] }[]>;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -173,7 +175,11 @@ function stubApi(
     }
     if (url.includes("/grading/versions/") && url.endsWith("/workspace/")) {
       return Promise.resolve(
-        jsonResponse({ ...WORKSPACE, results: opts.results ?? WORKSPACE.results }),
+        jsonResponse({
+          ...WORKSPACE,
+          question_regions: opts.questionRegions ?? {},
+          results: opts.results ?? WORKSPACE.results,
+        }),
       );
     }
     if (url.includes("/grading/versions/") && url.includes("/view/")) {
@@ -401,6 +407,40 @@ describe("GradingPage", () => {
         transform: "translate(-306px, -1188px)",
       });
     });
+  });
+
+  it("frames the question's template region when no saved view exists", async () => {
+    stubApi({
+      questionRegions: { "2": [{ page: 1, rect: [0.1, 0.2, 0.5, 0.4] }] },
+    });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    // Template pages are 0-based → viewer page 2. jsdom's 0x0 viewport
+    // clamps the fit zoom to the pane minimum (0.5).
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.5"),
+    );
+  });
+
+  it("prefers a saved view over the template region", async () => {
+    stubApi({
+      savedView: {
+        file_id: 101,
+        page: 3,
+        zoom: "1.00",
+        anchor_x: "0.5000",
+        anchor_y: "0.5000",
+      },
+      questionRegions: { "2": [{ page: 0, rect: [0.1, 0.2, 0.5, 0.4] }] },
+    });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
+    // Saved view says page 3; the region would have framed page 1.
+    await waitFor(() => expect(pageInput).toHaveValue(3));
   });
 
   it("switches files via the picker and resets the page", async () => {

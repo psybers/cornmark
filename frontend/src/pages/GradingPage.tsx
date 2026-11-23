@@ -36,7 +36,7 @@ import {
 } from "../api/client";
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { GradingControls } from "../components/GradingControls";
-import { PdfPane } from "../components/PdfPane";
+import { MAX_ZOOM as PDF_MAX_ZOOM, MIN_ZOOM as PDF_MIN_ZOOM, PdfPane } from "../components/PdfPane";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -93,6 +93,12 @@ export function GradingPage() {
   const [restoreAnchor, setRestoreAnchor] = useState<{ x: number; y: number } | null>(null);
   const pageSizeRef = useRef<{ w: number; h: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
+  // One-shot region frame requested when a question has no saved view:
+  // applied by onPageSize once the target page has rendered.
+  const pendingFrameRef = useRef<{
+    page: number;
+    rect: [number, number, number, number];
+  } | null>(null);
 
   // Autosave/navigation guard (P07-03): the controls report dirty state
   // and register a flush that persists pending edits before navigation.
@@ -219,6 +225,7 @@ export function GradingPage() {
       setPage(1);
       setZoom(1);
       setPan({ x: 0, y: 0 });
+      pendingFrameRef.current = null;
     });
 
     getViewerState(courseId, aid, vid, questionId)
@@ -232,9 +239,21 @@ export function GradingPage() {
       })
       .catch((e) => {
         if (cancelled) return;
-        if (!(e instanceof ApiError && e.status === 404)) {
-          setActionError(errorMessage(e, "Could not restore the saved view."));
+        if (e instanceof ApiError && e.status === 404) {
+          // No saved view: frame the question's marked template region
+          // when the packet layout provides one (uploaded scans only).
+          const region = workspace.question_regions?.[String(questionId)]?.[0];
+          if (region) {
+            const targetPage = region.page + 1; // template pages are 0-based
+            pendingFrameRef.current = {
+              page: targetPage,
+              rect: region.rect as [number, number, number, number],
+            };
+            setPage(targetPage);
+          }
+          return;
         }
+        setActionError(errorMessage(e, "Could not restore the saved view."));
       })
       .finally(() => {
       });
@@ -279,9 +298,45 @@ export function GradingPage() {
     [setSearchParams],
   );
 
-  const onPageSize = useCallback((w: number, h: number) => {
-    pageSizeRef.current = { w, h };
-  }, []);
+  // Frame margin: the region fills at most this fraction of the pane.
+  const FRAME_MARGIN = 0.85;
+
+  const onPageSize = useCallback(
+    (w: number, h: number) => {
+      pageSizeRef.current = { w, h };
+      const frame = pendingFrameRef.current;
+      const vp = viewportRef.current;
+      if (!frame || !vp || frame.page !== page) return;
+      if (rotation !== 0) {
+        // Regions are stored in unrotated page space; a rotated view
+        // cannot map them, so drop the pending frame.
+        pendingFrameRef.current = null;
+        return;
+      }
+      if (!rotationReady) return; // wait for the saved rotation preference
+      pendingFrameRef.current = null;
+      const [rx, ry, rw, rh] = frame.rect;
+      // w/h are rendered px at the current zoom; divide out to get the
+      // zoom-independent page size so the fit works at any zoom.
+      const baseW = w / zoom;
+      const baseH = h / zoom;
+      if (!(rw > 0) || !(rh > 0) || baseW <= 0 || baseH <= 0) return;
+      const fit = Math.min(
+        vp.clientWidth / (rw * baseW),
+        vp.clientHeight / (rh * baseH),
+      );
+      const z = Math.min(
+        PDF_MAX_ZOOM,
+        Math.max(PDF_MIN_ZOOM, fit * FRAME_MARGIN),
+      );
+      setZoom(z);
+      setPan({
+        x: vp.clientWidth / 2 - (rx + rw / 2) * baseW * z,
+        y: vp.clientHeight / 2 - (ry + rh / 2) * baseH * z,
+      });
+    },
+    [page, rotation, rotationReady, zoom],
+  );
 
   // --- Submission/question/page navigation + keyboard map (P07-04) ---
 

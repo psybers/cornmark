@@ -322,7 +322,7 @@ class CropPreviewView(APIView):
             crops = extract_crops(
                 scan_bytes,
                 page_index=page,
-                regions=rev.regions,
+                regions=services.identity_regions(rev.regions),
                 rotation_degrees=rotation,
             )
         except RenderError as exc:
