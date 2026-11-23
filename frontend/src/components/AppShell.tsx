@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
 import { AccountMenu } from "./AccountMenu";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
@@ -11,9 +11,28 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
 
 export function AppShell() {
   const location = useLocation();
+  const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
   const previousKey = useRef(location.key);
   const online = useOnlineStatus();
+
+  // Any API call that hits a 401 means the session is gone; send the
+  // user to log in and return them here afterwards.
+  useEffect(() => {
+    const onUnauthenticated = () => {
+      if (location.pathname === "/login") return;
+      navigate("/login", {
+        replace: true,
+        state: {
+          from: `${location.pathname}${location.search}`,
+          sessionExpired: true,
+        },
+      });
+    };
+    window.addEventListener("gradely:unauthenticated", onUnauthenticated);
+    return () =>
+      window.removeEventListener("gradely:unauthenticated", onUnauthenticated);
+  }, [navigate, location.pathname, location.search]);
 
   // SPA navigations otherwise leave focus on the old control and keep
   // the previous scroll offset. Moving focus to the main landmark on

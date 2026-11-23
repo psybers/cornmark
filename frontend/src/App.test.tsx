@@ -54,6 +54,27 @@ describe("AppShell", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("redirects to login when a data request returns 401", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            code: "unauthenticated",
+            detail: "Authentication credentials were not provided.",
+            request_id: "test",
+          }),
+          { status: 401, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+    renderAt("/courses/c1");
+    expect(
+      await screen.findByRole("heading", { name: "Log in" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/session expired/)).toBeInTheDocument();
+  });
+
   it("renders the not-found page for unknown deep links", () => {
     renderAt("/no-such-page");
     expect(

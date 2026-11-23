@@ -9,7 +9,11 @@ export function LoginPage() {
   usePageTitle("Log in");
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as { from?: string } | null)?.from ?? "/";
+  const state = location.state as
+    | { from?: string; sessionExpired?: boolean }
+    | null;
+  const from = state?.from ?? "/";
+  const sessionExpired = state?.sessionExpired === true;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -36,6 +40,14 @@ export function LoginPage() {
       <p className="mt-2 text-sm text-slate-600">
         Accounts are created by your administrator. Contact them if you need access.
       </p>
+      {sessionExpired ? (
+        <p
+          role="status"
+          className="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+        >
+          Your session expired — please sign in again.
+        </p>
+      ) : null}
       <form onSubmit={onSubmit} className="mt-6 space-y-4" noValidate={false}>
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-slate-700">
