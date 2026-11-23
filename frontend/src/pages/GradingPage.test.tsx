@@ -146,7 +146,24 @@ const PROGRESS = {
   graded_count: 1,
   ungraded_count: 2,
   percent_graded: "25.00",
-  per_question: [],
+  per_question: [
+    {
+      question_id: 2,
+      title: "Question 1",
+      draft: 0,
+      graded: 1,
+      first_grader_emails: [],
+      last_grader_emails: [],
+    },
+    {
+      question_id: 3,
+      title: "Question 2",
+      draft: 0,
+      graded: 0,
+      first_grader_emails: [],
+      last_grader_emails: [],
+    },
+  ],
   submissions: { eligible: 2, missing: 0, excluded: 0 },
 };
 
@@ -950,10 +967,17 @@ describe("GradingPage", () => {
     const { calls } = stubApi();
     renderApp();
     await screen.findByText(/Stu Dent/);
-    // Progress strip renders percent, counts, and the server refresh time.
-    const strip = await screen.findByText(/Progress: 25\.00% graded \(1\/4\)/);
-    expect(strip).toBeInTheDocument();
-    expect(strip).toHaveTextContent(/updated/);
+    // Progress strip renders overall + current-question bars and the
+    // server refresh time.
+    const overall = await screen.findByRole("progressbar", {
+      name: "Overall progress",
+    });
+    expect(overall).toHaveAttribute("aria-valuenow", "25");
+    const question = await screen.findByRole("progressbar", {
+      name: "Question 1 progress",
+    });
+    expect(question).toHaveAttribute("aria-valuenow", "50");
+    expect(screen.getByText(/updated/)).toBeInTheDocument();
     const before = calls.filter((c) => c.url.endsWith("/grading/progress/")).length;
     expect(before).toBeGreaterThan(0);
 
@@ -981,8 +1005,8 @@ describe("GradingPage", () => {
     stubApi();
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(
-      await screen.findByText(/Progress: 25\.00% graded \(1\/4\)/),
-    ).toBeInTheDocument();
+      await screen.findByRole("progressbar", { name: "Overall progress" }),
+    ).toHaveAttribute("aria-valuenow", "25");
     expect(screen.queryByText("Progress unavailable.")).not.toBeInTheDocument();
   });
 
@@ -990,7 +1014,7 @@ describe("GradingPage", () => {
     stubApi();
     renderApp();
     await screen.findByText(/Stu Dent/);
-    await screen.findByText(/Progress: 25\.00% graded \(1\/4\)/);
+    await screen.findByRole("progressbar", { name: "Overall progress" });
 
     // Next refresh fails: last good values stay, marked stale.
     stubApi({ progressFails: true });
@@ -999,6 +1023,8 @@ describe("GradingPage", () => {
       await screen.findByText("Progress could not be refreshed."),
     ).toBeInTheDocument();
     expect(screen.getByText(/may be stale/)).toBeInTheDocument();
-    expect(screen.getByText(/Progress: 25\.00% graded/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("progressbar", { name: "Overall progress" }),
+    ).toBeInTheDocument();
   });
 });
