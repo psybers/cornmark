@@ -304,31 +304,6 @@ export function VerifyMatchesPage() {
         <EmptyState title="No packets" description="No packets match this filter." />
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {packets.map((p) => (
-          <PacketCard
-            key={p.id}
-            courseId={courseId!}
-            aid={aid}
-            packet={p}
-            canEdit={isInstructor}
-            selected={selected.has(p.id)}
-            onToggleSelect={(id, on) =>
-              setSelected((prev) => {
-                const next = new Set(prev);
-                if (on) next.add(id);
-                else next.delete(id);
-                return next;
-              })
-            }
-            onChanged={() => {
-              setSelected(new Set());
-              void load();
-            }}
-          />
-        ))}
-      </div>
-
       {selectedPackets.length > 0 && isInstructor ? (
         <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
           <div className="flex flex-wrap items-center gap-2">
@@ -534,6 +509,32 @@ export function VerifyMatchesPage() {
           </ul>
         </div>
       ) : null}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {packets.map((p) => (
+          <PacketCard
+            key={p.id}
+            courseId={courseId!}
+            aid={aid}
+            packet={p}
+            canEdit={isInstructor}
+            selected={selected.has(p.id)}
+            onToggleSelect={(id, on) =>
+              setSelected((prev) => {
+                const next = new Set(prev);
+                if (on) next.add(id);
+                else next.delete(id);
+                return next;
+              })
+            }
+            onChanged={() => {
+              setSelected(new Set());
+              void load();
+            }}
+          />
+        ))}
+      </div>
+
 
       <div className="flex items-center gap-3 text-sm">
         <button
