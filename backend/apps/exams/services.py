@@ -8,6 +8,7 @@ revision. Authorization (instructor-only) is enforced at the API layer.
 
 import contextlib
 import hashlib
+import json
 from typing import Any
 
 from django.db import transaction
@@ -720,6 +721,115 @@ def _extract_packet_crops(
     return crops
 
 
+def _preview_crop_object_key(
+    *,
+    course_id: int,
+    assignment_id: int,
+    packet_id: int,
+    packet_sha: str,
+    revision: TemplateRevision,
+    page: int,
+    region: dict[str, Any],
+    rotation: float,
+) -> str:
+    """Content-addressed key for one preview crop PNG.
+
+    The digest covers everything that determines the rendered bytes:
+    the packet PDF checksum, the template revision (regions/settings
+    are immutable per revision), the page, the region, the rotation,
+    and the processing pipeline pin.
+    """
+    material = "|".join(
+        [
+            packet_sha,
+            str(revision.pk),
+            str(page),
+            json.dumps(region, sort_keys=True, default=str),
+            repr(rotation),
+            revision.processing_version,
+        ]
+    )
+    digest = hashlib.sha256(material.encode()).hexdigest()
+    return f"packet-crops/{course_id}/{assignment_id}/{packet_id}/{digest[:32]}.png"
+
+
+def _warm_preview_crop(
+    *,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    crop: dict[str, Any],
+    rotation: float,
+) -> None:
+    """Store an already-rendered crop PNG under its preview cache key."""
+    key = _preview_crop_object_key(
+        course_id=packet.assignment.course_id,
+        assignment_id=packet.assignment_id,
+        packet_id=packet.pk,
+        packet_sha=packet.sha256,
+        revision=revision,
+        page=int(crop["page"]),
+        region=crop["region"],
+        rotation=rotation,
+    )
+    default_store.put(key, crop["png"])
+
+
+def packet_identity_crops(*, packet: ExamPacket) -> list[dict[str, Any]]:
+    """Identity-region crops for the verify UI, served from a render cache.
+
+    Crop bytes are deterministic per (packet PDF, template revision,
+    region, rotation, processing version), so each is rendered at most
+    once into a content-addressed private object and read back
+    afterwards. OCR runs warm the same keys, so suggested packets are
+    usually already cached.
+    """
+    revision = packet.template.current_revision
+    if revision is None:
+        return []
+    rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
+    regions = revision.regions or []
+    course_id = packet.assignment.course_id
+    assignment_id = packet.assignment_id
+    pdf_bytes: bytes | None = None
+    out: list[dict[str, Any]] = []
+    for page_index in range(len(packet.page_map)):
+        page_regions = [r for r in regions if int(r.get("page", -1)) == page_index]
+        if not page_regions:
+            continue
+        keys = [
+            _preview_crop_object_key(
+                course_id=course_id,
+                assignment_id=assignment_id,
+                packet_id=packet.pk,
+                packet_sha=packet.sha256,
+                revision=revision,
+                page=page_index,
+                region=region,
+                rotation=rotation,
+            )
+            for region in page_regions
+        ]
+        rendered: list[tuple[str, bytes]] | None = None
+        for idx, (region, key) in enumerate(zip(page_regions, keys, strict=True)):
+            if default_store.exists(key):
+                png = default_store.open(key).read()
+                kind = str(region.get("kind", "region"))
+            else:
+                if rendered is None:
+                    if pdf_bytes is None:
+                        pdf_bytes = default_store.open(packet.object_key).read()
+                    rendered = extract_crops(
+                        pdf_bytes,
+                        page_index=page_index,
+                        regions=page_regions,
+                        rotation_degrees=rotation,
+                    )
+                kind, png = rendered[idx]
+                default_store.put(key, png)
+            out.append({"kind": kind, "page": page_index, "png": png})
+    return out
+
+
 def ocr_match_packet(item: JobItem, job: Job) -> None:
     """OCR one candidate packet's identity crops and store the suggestion.
 
@@ -751,10 +861,13 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
     course_id = packet.assignment.course_id
     assignment_id = packet.assignment_id
     stored: list[tuple[dict[str, Any], str, bytes]] = []
+    rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
     for crop in crops:
         digest = hashlib.sha256(crop["png"]).hexdigest()
         object_key = _crop_object_key(course_id, assignment_id, packet.pk, digest)
         default_store.put(object_key, crop["png"])
+        # Warm the verify-UI crop cache with the same rendered bytes.
+        _warm_preview_crop(packet=packet, revision=revision, crop=crop, rotation=rotation)
         stored.append((crop, object_key, crop["png"]))
     results = ocr.recognize_crops([png for _c, _k, png in stored])
     version = ocr.engine_version()
