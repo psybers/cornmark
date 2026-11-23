@@ -2,10 +2,14 @@
 
 Invoked as ``python -m apps.exams.ocr_sandbox <max_memory_bytes>
 <max_cpu_seconds>`` by ``apps.exams.ocr``. Reads a JSON request from
-stdin, applies ``RLIMIT_AS``/``RLIMIT_DATA``/``RLIMIT_CPU`` (the same
-dual enforcement as ``apps.exams.render_sandbox`` — the parent polls
-RSS and enforces the wall-clock timeout), runs RapidOCR via
+stdin, applies ``RLIMIT_CPU`` (the parent enforces the wall-clock
+timeout and polls RSS against the memory bound), runs RapidOCR via
 ``apps.exams.ocr_core``, and writes one JSON line to stdout.
+
+``RLIMIT_AS``/``RLIMIT_DATA`` are deliberately not applied: onnxruntime
+reserves far more virtual address space than the resident bound (it
+hangs or segfaults under a 1.5 GiB address-space limit on Linux), and
+the parent's RSS poll already bounds real memory use.
 
 Runs in a fresh interpreter with no Django setup; RapidOCR/onnxruntime
 are imported lazily inside the core so the limits precede model
@@ -13,7 +17,6 @@ mapping. Celery prefork workers are daemonic, so ``subprocess`` is
 used rather than ``multiprocessing``.
 """
 
-import contextlib
 import json
 import sys
 
@@ -25,24 +28,19 @@ except ImportError:  # pragma: no cover - non-Unix platforms
 from apps.exams.ocr_core import OcrCoreError, run_request
 
 
-def _apply_limits(max_memory: int, max_cpu: int) -> None:
+def _apply_limits(max_cpu: int) -> None:
     if resource is None:
         return
-    # Set after interpreter/PIL import but before the lazy RapidOCR
-    # import inside ocr_core, so model mapping is bounded too.
-    # RLIMIT_AS/RLIMIT_DATA are enforced on Linux but rejected by
-    # setrlimit on macOS — the parent additionally polls RSS.
-    for limit in (resource.RLIMIT_AS, resource.RLIMIT_DATA):
-        with contextlib.suppress(ValueError, OSError):
-            resource.setrlimit(limit, (max_memory, max_memory))
+    # Only the CPU limit is safe for onnxruntime/cv2: RLIMIT_AS and
+    # RLIMIT_DATA break its allocator on Linux (see module docstring).
+    # Memory is bounded by the parent's RSS poll instead.
     resource.setrlimit(resource.RLIMIT_CPU, (max_cpu, max_cpu))
 
 
 def main() -> int:
-    max_memory = int(sys.argv[1])
     max_cpu = int(sys.argv[2])
     raw = sys.stdin.buffer.read()
-    _apply_limits(max_memory, max_cpu)
+    _apply_limits(max_cpu)
     try:
         request = json.loads(raw)
         result = {"ok": True, "result": run_request(request)}

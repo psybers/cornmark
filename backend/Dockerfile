@@ -13,6 +13,12 @@ COPY frontend/ ./
 RUN pnpm build
 
 FROM python:3.13-slim AS backend
+# opencv-python (via rapidocr-onnxruntime) dynamically links X11/GL libs
+# even for headless use; without them `import cv2` fails with ImportError.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libxcb1 libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/*
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_LINK_MODE=copy
