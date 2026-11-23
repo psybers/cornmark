@@ -926,15 +926,26 @@ function PacketCard({
   busy: boolean;
   onMove: (from: number, to: number) => void;
 }) {
+  const [open, setOpen] = useState(false);
   return (
     <div className="rounded border border-slate-200 p-2">
-      <p className="text-sm font-medium">
-        Packet {packet.packet_index + 1}
-        <span className="ml-2 text-xs font-normal text-slate-500">
-          source pages {packet.page_map.join(", ")} · v
-          {packet.page_order_version}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 text-left"
+      >
+        <span className="text-sm font-medium">
+          Packet {packet.packet_index + 1}
+          <span className="ml-2 text-xs font-normal text-slate-500">
+            source pages {packet.page_map.join(", ")} · v
+            {packet.page_order_version}
+            {packet.status !== "candidate" ? ` · ${packet.status}` : ""}
+          </span>
         </span>
-      </p>
+        <span className="text-xs text-slate-400">{open ? "▾" : "▸"}</span>
+      </button>
+      {open ? (
       <div className="mt-2 flex flex-wrap gap-2">
         {packet.page_map.map((srcPage, i) => (
           <figure key={i} className="w-28">
@@ -971,6 +982,7 @@ function PacketCard({
           </figure>
         ))}
       </div>
+      ) : null}
     </div>
   );
 }
@@ -989,6 +1001,7 @@ function BatchPageOrderStrip({
   canEdit: boolean;
   onChanged: () => void;
 }) {
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const order =
@@ -1014,18 +1027,27 @@ function BatchPageOrderStrip({
 
   return (
     <div className="mt-3 rounded border border-slate-200 p-2">
-      <p className="text-sm font-medium">
-        Batch page order
-        <span className="ml-2 text-xs font-normal text-slate-500">
-          packets are fixed-size chunks of this order · v
-          {detail.page_order_version}
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 text-left"
+      >
+        <span className="text-sm font-medium">
+          Batch page order
+          <span className="ml-2 text-xs font-normal text-slate-500">
+            packets are fixed-size chunks of this order · v
+            {detail.page_order_version}
+          </span>
         </span>
-      </p>
+        <span className="text-xs text-slate-400">{open ? "▾" : "▸"}</span>
+      </button>
       {error ? (
         <p role="alert" className="mt-1 text-sm text-red-700">
           {error}
         </p>
       ) : null}
+      {open ? (
       <div className="mt-2 flex flex-wrap gap-2">
         {order.map((srcPage, i) => (
           <figure key={i} className="w-20">
@@ -1062,6 +1084,7 @@ function BatchPageOrderStrip({
           </figure>
         ))}
       </div>
+      ) : null}
     </div>
   );
 }
