@@ -8,7 +8,7 @@
  * callbacks; this component stays presentation + interaction only.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -39,6 +39,8 @@ export interface PdfPaneProps {
   disabled?: boolean;
   /** Disable only the rotate control (e.g. preference failed to load). */
   rotateDisabled?: boolean;
+  /** Extra controls pinned to the right end of the toolbar. */
+  toolbarEnd?: ReactNode;
 }
 
 const MIN_ZOOM = 0.5;
@@ -62,6 +64,7 @@ export function PdfPane({
   onNumPages,
   disabled = false,
   rotateDisabled = false,
+  toolbarEnd,
 }: PdfPaneProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
@@ -203,6 +206,9 @@ export function PdfPane({
         >
           Rotate
         </button>
+        {toolbarEnd ? (
+          <div className="ml-auto flex items-center gap-2">{toolbarEnd}</div>
+        ) : null}
       </div>
 
       <div
