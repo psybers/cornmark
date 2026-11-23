@@ -301,18 +301,27 @@ export function GradingPage() {
   // Frame margin: the region fills at most this fraction of the pane.
   const FRAME_MARGIN = 0.85;
 
+  // pdf.js can invoke onRenderSuccess through a callback captured before
+  // the latest render committed, so rotation state read from the closure
+  // may be stale. A ref always reflects the committed values.
+  const frameGateRef = useRef({ rotation: 0, rotationReady: false });
+  useEffect(() => {
+    frameGateRef.current = { rotation, rotationReady };
+  });
+
   const applyPendingFrame = useCallback(
     (w: number, h: number) => {
       const frame = pendingFrameRef.current;
       const vp = viewportRef.current;
+      const gate = frameGateRef.current;
       if (!frame || !vp || frame.page !== page) return;
-      if (rotation !== 0) {
+      if (gate.rotation !== 0) {
         // Regions are stored in unrotated page space; a rotated view
         // cannot map them, so drop the pending frame.
         pendingFrameRef.current = null;
         return;
       }
-      if (!rotationReady) return; // wait for the saved rotation preference
+      if (!gate.rotationReady) return; // wait for the saved rotation preference
       pendingFrameRef.current = null;
       const [rx, ry, rw, rh] = frame.rect;
       // w/h are rendered px at the current zoom; divide out to get the
@@ -334,7 +343,7 @@ export function GradingPage() {
         y: vp.clientHeight / 2 - (ry + rh / 2) * baseH * z,
       });
     },
-    [page, rotation, rotationReady, zoom],
+    [page, zoom],
   );
 
   const onPageSize = useCallback(
