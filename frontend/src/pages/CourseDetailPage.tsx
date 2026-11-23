@@ -20,6 +20,7 @@ export function CourseDetailPage() {
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [canSync, setCanSync] = useState(false);
+  const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -33,6 +34,7 @@ export function CourseDetailPage() {
       setAssignments(a.results);
       setJobs(j.results);
       setCanSync(course.role === "instructor");
+      setCourseName(course.name);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load course.");
@@ -76,7 +78,9 @@ export function CourseDetailPage() {
           ← Courses
         </Link>
         <div className="mt-2 flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Assignments</h1>
+          <h1 className="text-2xl font-bold">
+            {courseName ? `${courseName} Assignments` : "Assignments"}
+          </h1>
           <Link
             to={`/courses/${courseId}/roster`}
             className="text-sm text-sky-700 hover:underline"
