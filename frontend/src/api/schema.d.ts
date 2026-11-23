@@ -1428,6 +1428,10 @@ export interface components {
             readonly points_possible: string;
             readonly published: boolean;
             readonly external_assignment_id: string;
+            readonly has_template: boolean;
+            readonly has_batches: boolean;
+            readonly has_confirmed_matches: boolean;
+            readonly has_grades: boolean;
         };
         BatchPageOrder: {
             page_order: number[];

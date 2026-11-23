@@ -56,6 +56,10 @@ function stubApi(overrides: Record<string, unknown> = {}) {
           points_possible: "10.00",
           published: true,
           external_assignment_id: "ext-1",
+          has_template: true,
+          has_batches: true,
+          has_confirmed_matches: true,
+          has_grades: true,
         },
       ],
     },
@@ -178,5 +182,43 @@ describe("CourseDetailPage", () => {
     expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Published" })).toBeInTheDocument();
+  });
+
+  it("disables phase links until the previous phase has data", async () => {
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "a1",
+            name: "Quiz 1",
+            points_possible: "10.00",
+            published: true,
+            external_assignment_id: "ext-1",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1");
+    await screen.findByRole("cell", { name: "Quiz 1" });
+    // Outline and Template stay reachable; later phases are disabled.
+    expect(
+      screen.getByRole("link", { name: "Outline" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Template" }),
+    ).toBeInTheDocument();
+    for (const label of ["Batches", "Matches", "Grading", "Review"]) {
+      expect(
+        screen.queryByRole("link", { name: label }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByText(label)).toHaveAttribute("aria-disabled", "true");
+    }
   });
 });
