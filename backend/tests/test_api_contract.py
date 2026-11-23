@@ -57,6 +57,17 @@ def test_validation_error_envelope_has_field_errors() -> None:
     assert body["request_id"] == "test-request-id"
 
 
+def test_validation_error_dict_detail_surfaces_message() -> None:
+    # {"detail": "..."} is the non-field-error convention used when a
+    # service failure has no form field to attach to.
+    exc = exceptions.ValidationError(
+        {"detail": "Batch has confirmed packets; unconfirm them first."}
+    )
+    body = _handle(exc)
+    assert body["code"] == "validation_error"
+    assert body["detail"] == "Batch has confirmed packets; unconfirm them first."
+
+
 def test_validation_error_list_detail_is_joined() -> None:
     exc = exceptions.ValidationError("Nothing to update.")
     body = _handle(exc)
