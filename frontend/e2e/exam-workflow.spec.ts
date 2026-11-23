@@ -86,7 +86,8 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     const assignment = assignments.find((a) => a.name === "Exam 1 - Written");
     expect(assignment, "seeded uploaded-exam assignment").toBeTruthy();
 
-    // Walk the UI: course page → exam template (batches) → Verify Matches.
+    // Walk the UI: course page → exam template → scan batches →
+    // Verify Matches.
     await page.goto(`/courses/${course!.id}`);
     await page
       .getByRole("row", { name: /Exam 1 - Written/ })
@@ -96,7 +97,12 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       `/courses/${course!.id}/assignments/${assignment!.id}/exam-template`,
     );
 
-    // The template page lists both READY scan batches with packets.
+    await page.getByRole("link", { name: "Scan batches →" }).click();
+    await expect(page).toHaveURL(
+      `/courses/${course!.id}/assignments/${assignment!.id}/scan-batches`,
+    );
+
+    // The scan batches page lists both READY batches with packets.
     await expect(page.getByText("batch-a.pdf")).toBeVisible();
     await expect(page.getByText("batch-b.pdf")).toBeVisible();
     await expect(page.getByText(/2 packets, ready/).first()).toBeVisible();
@@ -109,7 +115,9 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // All four packets are candidates awaiting review. Packet indexes
     // restart per batch, so target cards by list position.
     await expect(
-      page.getByText(/Verification incomplete — 4 of 4 packets still need review/),
+      page.getByText(
+        /Verification incomplete — no packets confirmed yet \(4 of 4 packets unconfirmed\)/,
+      ),
     ).toBeVisible();
     const cards = page
       .locator("section")
@@ -161,16 +169,12 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     ).toContainText("Emery Zero");
     await expect(packet1.getByText(/Match history \(2\)/)).toBeVisible();
 
-    // --- Packet 2 (batch A): ambiguous suggestion → exclude with reason ---
+    // --- Packet 2 (batch A): ambiguous suggestion — left unconfirmed,
+    // which now simply ignores it for grading ---
     const packet2 = cards.nth(1);
     await expect(
       packet2.locator("p", { hasText: "OCR suggestion:" }),
     ).toContainText("ambiguous");
-    await packet2.getByLabel("Exclusion reason").fill("Duplicate scan");
-    await packet2.getByRole("button", { name: "Exclude", exact: true }).click();
-    await expect(
-      packet2.locator("p", { hasText: "Excluded:" }),
-    ).toContainText("Duplicate scan");
 
     // --- Packet 3 (batch B): unresolved → manual roster confirm ---
     const packet3 = cards.nth(2);
@@ -202,18 +206,15 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     await expect(packet4.getByRole("alert")).toContainText(
       "already has a confirmed packet",
     );
-    // Manual fallback: exclude with a recorded reason instead.
-    await packet4.getByLabel("Exclusion reason").fill("Illegible scan");
-    await packet4.getByRole("button", { name: "Exclude", exact: true }).click();
-    await expect(
-      packet4.locator("p", { hasText: "Excluded:" }),
-    ).toContainText("Illegible scan");
+    // Left unconfirmed, packet 4 is ignored for grading.
 
-    // Verification completes: every candidate resolved, ≥1 confirmed.
+    // Verification completes with two confirmed; the two unconfirmed
+    // packets are ignored rather than excluded.
     await expect(
-      page.getByText(/Verification complete — 2 confirmed, 2 excluded/),
+      page.getByText(
+        /Verification complete — 2 confirmed, 2 unconfirmed packets ignored/,
+      ),
     ).toBeVisible();
-    await expect(page.getByText(/no candidates remaining/)).toBeVisible();
   });
 
   test("instructor creates template, marks regions, uploads batch, verifies matches", async ({
@@ -301,17 +302,16 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       .click();
     await expect(page.getByText(/Revision 2 · 1 pages/)).toBeVisible();
 
+    // Scan batches live on their own page.
+    await page.getByRole("link", { name: "Scan batches →" }).click();
+    await expect(page).toHaveURL(/\/scan-batches$/);
+
     // Upload a two-page scan batch; the sync-queue worker splits it into
     // two one-page packets. Poll the API until the split job finishes.
-    const batchesSection = page.locator("section", {
-      has: page.getByRole("heading", { name: "Scan batches" }),
-    });
-    await batchesSection.locator('input[type="file"]').setInputFiles(
-      "e2e/fixtures/exam-scan-2page.pdf",
-    );
-    await batchesSection
-      .getByRole("button", { name: "Upload batch" })
-      .click();
+    await page
+      .getByLabel("Scanned exam batch PDF")
+      .setInputFiles("e2e/fixtures/exam-scan-2page.pdf");
+    await page.getByRole("button", { name: "Upload batch" }).click();
     await expect(
       page.getByRole("heading", { name: /exam-scan-2page\.pdf/ }),
     ).toBeVisible();
@@ -335,8 +335,11 @@ test.describe("uploaded-exam verify-matches workflow", () => {
 
     // Verify Matches: two candidates from the UI-uploaded batch.
     await page.getByRole("link", { name: "Verify matches →" }).click();
+    await expect(page).toHaveURL(/\/verify-matches$/);
     await expect(
-      page.getByText(/Verification incomplete — 2 of 2 packets still need review/),
+      page.getByText(
+        /Verification incomplete — no packets confirmed yet \(2 of 2 packets unconfirmed\)/,
+      ),
     ).toBeVisible();
     const cards = page
       .locator("section")
@@ -356,15 +359,11 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       packet1.locator("p", { hasText: "Matched to:" }),
     ).toContainText("Blake Student");
 
-    const packet2 = cards.nth(1);
-    await packet2.getByLabel("Exclusion reason").fill("Blank/duplicate page");
-    await packet2.getByRole("button", { name: "Exclude", exact: true }).click();
+    // Packet 2 is left unconfirmed — ignored for grading.
     await expect(
-      packet2.locator("p", { hasText: "Excluded:" }),
-    ).toContainText("Blank/duplicate page");
-
-    await expect(
-      page.getByText(/Verification complete — 1 confirmed, 1 excluded/),
+      page.getByText(
+        /Verification complete — 1 confirmed, 1 unconfirmed packet ignored/,
+      ),
     ).toBeVisible();
   });
 
