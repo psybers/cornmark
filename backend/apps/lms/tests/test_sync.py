@@ -265,6 +265,8 @@ def test_connection_sync_discovers_courses_and_fans_out(
     sync.sync_connection_metadata(item, job)
     assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 2  # no dupes
     assert Course.objects.filter(lms_connection=connection).count() == 2
+    connection.refresh_from_db()
+    assert connection.last_synced_at is not None
 
 
 # --- API ----------------------------------------------------------------------

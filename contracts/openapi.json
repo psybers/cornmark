@@ -12356,6 +12356,12 @@
                         "x-spec-enum-id": "22bd59edfcce7c00",
                         "readOnly": true
                     },
+                    "last_synced_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -12366,6 +12372,7 @@
                     "base_url",
                     "created_at",
                     "id",
+                    "last_synced_at",
                     "provider",
                     "status"
                 ]

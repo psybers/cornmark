@@ -177,7 +177,16 @@ export function CoursesPage() {
                 {conn.provider} connection
                 <span className="ml-2 text-sm font-normal text-slate-500">{conn.status}</span>
               </h2>
-              {job ? <SyncBadge course={{ last_sync_at: null, last_sync_error: "" } as Course} job={job} /> : null}
+              <SyncBadge
+                course={
+                  {
+                    last_sync_at: conn.last_synced_at,
+                    last_sync_error: "",
+                    sync_stale: false,
+                  } as Course
+                }
+                job={job}
+              />
             </div>
             <button
               type="button"

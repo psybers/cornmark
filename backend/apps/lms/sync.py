@@ -296,6 +296,7 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
         if result.next_page is None:
             break
         page = result.next_page
+    LmsConnection.objects.filter(pk=connection.pk).update(last_synced_at=timezone.now())
     if errors:
         JobItem.objects.filter(pk=item.pk).update(error="; ".join(errors)[:500])
 

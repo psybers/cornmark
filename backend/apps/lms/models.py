@@ -48,6 +48,9 @@ class LmsConnection(models.Model):
     credentials_encrypted = models.TextField(blank=True, default="")
     key_version = models.PositiveIntegerField(default=1)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
+    # Stamped when a connection-scoped metadata sync completes; per-course
+    # syncs update their own Course.last_sync_at instead.
+    last_synced_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
