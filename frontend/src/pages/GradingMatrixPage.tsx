@@ -175,10 +175,10 @@ export function GradingMatrixPage() {
     <div className="space-y-4">
       <div>
         <Link
-          to={`/courses/${courseId}/assignments/${aid}/outline`}
+          to={`/courses/${courseId}/assignments/${aid}/verify-matches`}
           className="text-sm text-sky-700 hover:underline"
         >
-          ← Outline
+          ← Verify matches
         </Link>
         <h1 className="mt-1 text-2xl font-bold">Grading matrix</h1>
         <p className="mt-1 text-sm text-slate-600">

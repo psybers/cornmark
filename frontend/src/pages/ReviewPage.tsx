@@ -284,20 +284,22 @@ export function ReviewPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4">
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold text-slate-900">Review totals</h1>
-        <a
-          href={reviewExportUrl(courseId!, aid)}
-          className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-        >
-          Download CSV
-        </a>
+      <header>
         <Link
-          to={`/courses/${courseId}`}
-          className="ml-auto text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+          to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
+          className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
         >
-          Back to course
+          ← Grading matrix
         </Link>
+        <div className="mt-1 flex flex-wrap items-center gap-3">
+          <h1 className="text-lg font-semibold text-slate-900">Review totals</h1>
+          <a
+            href={reviewExportUrl(courseId!, aid)}
+            className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            Download CSV
+          </a>
+        </div>
       </header>
 
       {/* Eligibility denominator + distinct non-eligible counts. */}
