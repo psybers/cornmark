@@ -349,21 +349,33 @@ describe("GradingPage", () => {
     );
   });
 
-  it("resets zoom on page change and restores it when returning", async () => {
+  it("resets zoom on page change and restores the view when returning", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText(/Stu Dent/);
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1"),
     );
+    const vp = screen.getByTestId("pdf-viewport");
+    Object.defineProperty(vp, "clientWidth", { value: 800, configurable: true });
+    Object.defineProperty(vp, "clientHeight", { value: 600, configurable: true });
 
     await user.click(screen.getByLabelText("Zoom in"));
     await user.click(screen.getByLabelText("Zoom in"));
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.5"),
     );
+    const translateOf = () => {
+      // jsdom may serialise translate(0px, 0px) as the single-arg form.
+      const m = /translate\(([-+\deE.]+)px(?:,\s*([-+\deE.]+)px)?\)/.exec(
+        screen.getByTestId("pdf-transform").getAttribute("style") ?? "",
+      );
+      return m ? [Number(m[1]), Number(m[2] ?? 0)] : null;
+    };
+    const before = translateOf();
+    expect(before).not.toBeNull();
 
-    // A new page opens at 100%.
+    // A new page opens at 100% centred.
     await user.click(screen.getByLabelText("Next page"));
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
@@ -372,7 +384,7 @@ describe("GradingPage", () => {
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1"),
     );
 
-    // Returning restores the zoom the page had when it was left.
+    // Returning restores the zoom *and* position the page had.
     await user.click(screen.getByLabelText("Previous page"));
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1"),
@@ -380,6 +392,12 @@ describe("GradingPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.5"),
     );
+    await waitFor(() => {
+      const after = translateOf();
+      expect(after).not.toBeNull();
+      expect(Math.abs(after![0] - before![0])).toBeLessThan(0.01);
+      expect(Math.abs(after![1] - before![1])).toBeLessThan(0.01);
+    });
   });
 
   it("rotates the page and persists the per-file preference", async () => {
@@ -483,6 +501,42 @@ describe("GradingPage", () => {
     expect(rect).toHaveStyle({ left: "30.6px", top: "79.2px" });
   });
 
+  it("keeps the region outline aligned at every rotation", async () => {
+    stubApi({
+      questionRegions: { "2": [{ page: 1, rect: [0.1, 0.2, 0.5, 0.4] }] },
+    });
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
+    );
+    await screen.findByTestId("region-rect");
+    // Rendered page is 306x396 at 0/180 and 396x306 at 90/270 (612x792
+    // at the clamped 0.5 zoom, swapped for quarter turns).
+    const expected: Record<
+      number,
+      { left: string; top: string; width: string; height: string }
+    > = {
+      0: { left: "30.6px", top: "79.2px", width: "153px", height: "158.4px" },
+      90: { left: "158.4px", top: "30.6px", width: "158.4px", height: "153px" },
+      180: { left: "122.4px", top: "158.4px", width: "153px", height: "158.4px" },
+      270: { left: "79.2px", top: "122.4px", width: "158.4px", height: "153px" },
+    };
+    for (const rot of [90, 180, 270, 0]) {
+      await user.click(screen.getByLabelText("Rotate 90 degrees"));
+      await waitFor(() =>
+        expect(screen.getByTestId("pdf-page")).toHaveAttribute(
+          "data-rotate",
+          String(rot),
+        ),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("region-rect")).toHaveStyle(expected[rot]),
+      );
+    }
+  });
+
   it("frames the region when rotation resolves after the page rendered", async () => {
     stubApi({
       rotationDelayMs: 30,
@@ -550,17 +604,45 @@ describe("GradingPage", () => {
     expect(button).toBeDisabled();
   });
 
-  it("Full page zooms to fit the page", async () => {
+  it("Full page resets to 100% zoom centred in the viewport", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText(/Stu Dent/);
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1"),
     );
-    await user.click(screen.getByRole("button", { name: "Full page" }));
-    // jsdom's 0x0 viewport clamps the fit to the pane minimum.
+    await user.click(screen.getByLabelText("Zoom in"));
     await waitFor(() =>
-      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.5"),
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.25"),
+    );
+    await user.click(screen.getByRole("button", { name: "Full page" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1"),
+    );
+    // jsdom's 0x0 viewport centres the 612x792 page at its negative half.
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-transform")).toHaveStyle({
+        transform: "translate(-306px, -396px)",
+      }),
+    );
+  });
+
+  it("centres a newly opened page within the PDF viewport", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const vp = await screen.findByTestId("pdf-viewport");
+    Object.defineProperty(vp, "clientWidth", { value: 800, configurable: true });
+    Object.defineProperty(vp, "clientHeight", { value: 600, configurable: true });
+    await user.click(screen.getByLabelText("Next page"));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
+    );
+    // 612x792 page at 100% centred in an 800x600 viewport.
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-transform")).toHaveStyle({
+        transform: "translate(94px, -96px)",
+      }),
     );
   });
 

@@ -1241,3 +1241,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `GradingControls` recent-comments list renders the comment text only (author email and usage count removed); `schema.d.ts` regenerated.
 - **Contract** — `contracts/openapi.json` + `frontend/src/api/schema.d.ts` regenerated; `author_email` removed from the comments response.
 - **Tests** — `test_result_lookup_comments.py`: same-version re-save no longer bumps `usage_count`; new test covers distinct-submission counting (one comment on three versions = 3, repeat saves on one version still 1) and frequency-desc ordering over recency. Frontend suggestion mock updated. Backend `apps/grading` suite: 130 passed; `GradingControls.test.tsx`: 26 passed; tsc/ESLint clean.
+
+### Post-gate change — PDF viewport centring, region outlines at all rotations, simplified graded status (user-requested)
+
+- **Centring fix** — `GradingPage` measured `viewportRef` on the wrapper around all of `PdfPane`, including its toolbar, so page navigation and region framing centred ~half the toolbar height too low. `PdfPane` gained an `innerViewportRef` prop exposing the real PDF viewport; all centre/anchor math (page nav, region frame, Full page, Save view anchor) now measures it.
+- **Page navigation** — per-page memory now stores zoom *and* a normalised viewport anchor (same math as Save view) instead of zoom alone, fixing a regression where returning to a question's page restored the zoom but centred the page and lost the region frame. New pages still open at 100% centred via a `{0.5, 0.5}` anchor.
+- **Full page** — now sets exactly 100% zoom and centres in the PDF viewport (previously a calculated fit zoom).
+- **Region outlines** — `PdfPane` maps unrotated region rects into the rotated view for all four rotations (previously hidden unless rotation was 0); 90/270 swap width/height.
+- **Graded status** — `GradingControls` summary line simplified to "Graded last by <email>" (revision and first/last detail removed; history panel unchanged).
+- **Tests** — `GradingPage.test.tsx`: viewport-centre assertion with mocked clientWidth/Height, Full page 100%+centre, region-rect positions at 0/90/180/270, and pan+zoom restoration on page return. `GradingControls.test.tsx`: updated for the simplified status line. Frontend suite: 141 passed; tsc/ESLint clean. Live-verified via Playwright: page nav centres at offset (0,0), return restores the framed view exactly, Full page = 100% centred, region outline tracks through rotations.

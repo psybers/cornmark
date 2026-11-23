@@ -92,18 +92,22 @@ export function GradingPage() {
   const [numPages, setNumPages] = useState<number | null>(null);
   const [restoreAnchor, setRestoreAnchor] = useState<{ x: number; y: number } | null>(null);
   const pageSizeRef = useRef<{ w: number; h: number; page: number } | null>(null);
-  const viewportRef = useRef<HTMLDivElement>(null);
+  // Measures PdfPane's inner viewport (below its toolbar) — the area
+  // page content is actually centred within.
+  const pdfViewportRef = useRef<HTMLDivElement>(null);
   // One-shot region frame requested when a question has no saved view:
   // applied by onPageSize once the target page has rendered.
   const pendingFrameRef = useRef<{
     page: number;
     rect: [number, number, number, number];
   } | null>(null);
-  // Manual page navigation remembers each page's last zoom: a new
-  // page opens at 100% centred, and returning to a page restores the
-  // zoom it had when the user left it.
-  const pageZoomRef = useRef<Map<number, number>>(new Map());
-  const centreOnRenderRef = useRef<number | null>(null);
+  // Manual page navigation remembers each page's last view — zoom plus
+  // a normalised anchor for the viewport centre — so returning restores
+  // exactly what was on screen, even across different page sizes. New
+  // pages open at 100% centred.
+  const pageViewRef = useRef<
+    Map<number, { zoom: number; anchorX: number; anchorY: number }>
+  >(new Map());
 
   // Autosave/navigation guard (P07-03): the controls report dirty state
   // and register a flush that persists pending edits before navigation.
@@ -231,8 +235,7 @@ export function GradingPage() {
       setZoom(1);
       setPan({ x: 0, y: 0 });
       pendingFrameRef.current = null;
-      pageZoomRef.current.clear();
-      centreOnRenderRef.current = null;
+      pageViewRef.current.clear();
     });
 
     getViewerState(courseId, aid, vid, questionId)
@@ -307,8 +310,6 @@ export function GradingPage() {
 
   // Frame margin: the region fills at most this fraction of the pane.
   const FRAME_MARGIN = 0.85;
-  // Whole-page fit leaves a little breathing room at the edges.
-  const PAGE_FIT_MARGIN = 0.9;
 
   // pdf.js can invoke onRenderSuccess through a callback captured before
   // the latest render committed, so rotation state read from the closure
@@ -321,7 +322,7 @@ export function GradingPage() {
   const applyPendingFrame = useCallback(
     (w: number, h: number) => {
       const frame = pendingFrameRef.current;
-      const vp = viewportRef.current;
+      const vp = pdfViewportRef.current;
       const gate = frameGateRef.current;
       if (!frame || !vp || frame.page !== page) return;
       if (gate.rotation !== 0) {
@@ -359,17 +360,6 @@ export function GradingPage() {
     (w: number, h: number) => {
       pageSizeRef.current = { w, h, page };
       applyPendingFrame(w, h);
-      // Centre the page once the navigation target has rendered.
-      if (centreOnRenderRef.current === page && w > 0 && h > 0) {
-        centreOnRenderRef.current = null;
-        const vp = viewportRef.current;
-        if (vp) {
-          setPan({
-            x: vp.clientWidth / 2 - w / 2,
-            y: vp.clientHeight / 2 - h / 2,
-          });
-        }
-      }
     },
     [page, applyPendingFrame],
   );
@@ -451,12 +441,28 @@ export function GradingPage() {
   const goToPage = useCallback(
     (next: number) => {
       if (next === page || next < 1) return;
-      pageZoomRef.current.set(page, zoom);
-      setZoom(pageZoomRef.current.get(next) ?? 1);
-      centreOnRenderRef.current = next;
+      // Record the departing view as the page-space fraction at the
+      // viewport centre (same anchor math as Save view) so it restores
+      // correctly even if pages have different dimensions.
+      const vp = pdfViewportRef.current;
+      const size = pageSizeRef.current;
+      let anchorX = 0.5;
+      let anchorY = 0.5;
+      if (vp && size && size.page === page && size.w > 0 && size.h > 0) {
+        anchorX = Math.min(1, Math.max(0, (vp.clientWidth / 2 - pan.x) / size.w));
+        anchorY = Math.min(1, Math.max(0, (vp.clientHeight / 2 - pan.y) / size.h));
+      }
+      pageViewRef.current.set(page, { zoom, anchorX, anchorY });
+      const remembered = pageViewRef.current.get(next);
+      setZoom(remembered?.zoom ?? 1);
+      setRestoreAnchor(
+        remembered
+          ? { x: remembered.anchorX, y: remembered.anchorY }
+          : { x: 0.5, y: 0.5 },
+      );
       setPage(next);
     },
-    [page, zoom],
+    [page, zoom, pan],
   );
 
   const stepPage = useCallback(
@@ -591,8 +597,8 @@ export function GradingPage() {
 
   // Region outlines for the current question on the displayed page.
   // question_regions is only populated for packet-backed versions, so
-  // Canvas-imported PDFs get none. Regions are unrotated page space, so
-  // the pane hides them while rotated.
+  // Canvas-imported PDFs get none. Regions are stored in unrotated page
+  // space; PdfPane maps them into the rotated view.
   const regionRects = useMemo(() => {
     if (questionId === null) return undefined;
     const regions = workspace?.question_regions?.[String(questionId)] ?? [];
@@ -638,23 +644,18 @@ export function GradingPage() {
     }
   }, [workspace, questionId, page, applyPendingFrame]);
 
-  // Fit the whole current page inside the viewport, centred.
+  // Full page: exactly 100% zoom, centred in the PDF viewport.
   const fitPage = useCallback(() => {
-    const vp = viewportRef.current;
+    const vp = pdfViewportRef.current;
     const size = pageSizeRef.current;
-    if (!vp || !size) return;
+    setZoom(1);
+    if (!vp || !size || size.w <= 0 || size.h <= 0) return;
+    // size is rendered px at the current zoom; divide out for 100%.
     const baseW = size.w / zoom;
     const baseH = size.h / zoom;
-    if (baseW <= 0 || baseH <= 0) return;
-    const fit = Math.min(vp.clientWidth / baseW, vp.clientHeight / baseH);
-    const z = Math.min(
-      PDF_MAX_ZOOM,
-      Math.max(PDF_MIN_ZOOM, fit * PAGE_FIT_MARGIN),
-    );
-    setZoom(z);
     setPan({
-      x: vp.clientWidth / 2 - (baseW * z) / 2,
-      y: vp.clientHeight / 2 - (baseH * z) / 2,
+      x: vp.clientWidth / 2 - baseW / 2,
+      y: vp.clientHeight / 2 - baseH / 2,
     });
   }, [zoom]);
 
@@ -663,7 +664,7 @@ export function GradingPage() {
     // Normalized anchor: page-space fraction currently at viewport center.
     let anchorX = 0.5;
     let anchorY = 0.5;
-    const vp = viewportRef.current;
+    const vp = pdfViewportRef.current;
     const size = pageSizeRef.current;
     if (vp && size && size.w > 0 && size.h > 0) {
       anchorX = Math.min(1, Math.max(0, (vp.clientWidth / 2 - pan.x) / size.w));
@@ -854,8 +855,7 @@ export function GradingPage() {
                     setPage(1);
                     setPan({ x: 0, y: 0 });
                     setNumPages(null);
-                    pageZoomRef.current.clear();
-                    centreOnRenderRef.current = null;
+                    pageViewRef.current.clear();
                   }}
                   className="rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
                 >
@@ -870,7 +870,7 @@ export function GradingPage() {
               </label>
             </div>
           ) : null}
-          <div ref={viewportRef} className="min-h-0 flex-1">
+          <div className="min-h-0 flex-1">
             {fileId !== null && currentFile ? (
               <PdfPane
                 url={fileUrl(courseId!, fileId)}
@@ -889,6 +889,7 @@ export function GradingPage() {
                 onNumPages={setNumPages}
                 rotateDisabled={!rotationReady}
                 regionRects={regionRects}
+                innerViewportRef={pdfViewportRef}
                 toolbarActions={
                   <>
                     <button

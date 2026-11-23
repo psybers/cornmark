@@ -247,7 +247,7 @@ describe("GradingControls", () => {
     expect(await screen.findByText("Method")).toBeInTheDocument();
     expect(screen.getByText("Correct setup")).toBeInTheDocument();
     expect(screen.getByLabelText("Comment")).toHaveValue("prior note");
-    expect(screen.getByText(/rev 3/)).toBeInTheDocument();
+    expect(screen.getByText("Graded last by instructor@example.com")).toBeInTheDocument();
     expect(screen.getByText("Show your work.")).toBeInTheDocument();
     // Existing selection is reflected in the checkbox.
     expect(screen.getByRole("checkbox", { name: /Correct setup/ })).toBeChecked();
@@ -917,7 +917,7 @@ describe("GradingControls", () => {
     expect(screen.getByRole("checkbox", { name: /Correct setup/ })).toBeChecked();
   });
 
-  it("shows first/last grader and expandable append-only history", async () => {
+  it("shows last grader and expandable append-only history", async () => {
     const user = userEvent.setup();
     stubApi({
       result: {
@@ -928,8 +928,8 @@ describe("GradingControls", () => {
     });
     renderControls();
     await screen.findByText("Method");
-    expect(screen.getByText(/first: instructor@example\.com/)).toBeInTheDocument();
-    expect(screen.getByText(/last: ta@example\.com/)).toBeInTheDocument();
+    expect(screen.getByText("Graded last by ta@example.com")).toBeInTheDocument();
+    expect(screen.queryByText(/first:/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Grading history/ }));
     // Newest entry first; each line carries revision, actor, and time.
