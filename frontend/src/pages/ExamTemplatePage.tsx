@@ -955,7 +955,7 @@ function PacketCard({
         {packet.page_map.map((srcPage, i) => (
           <figure key={i} className="w-28">
             <img
-              src={packetPageImageUrl(courseId, aid, packet.id, i)}
+              src={packetPageImageUrl(courseId, aid, packet.id, i, packet.page_order_version)}
               alt={`Packet ${packet.packet_index + 1} page ${i + 1} (source page ${srcPage + 1})`}
               className="w-full rounded border border-slate-200"
             />
