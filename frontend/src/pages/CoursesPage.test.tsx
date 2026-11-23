@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ const COURSE = {
   name: "Bio 101",
   role: "instructor",
   has_lms: true,
+  lms_connection: null,
   last_sync_at: null,
   last_sync_error: "",
   sync_stale: false,
@@ -160,6 +161,74 @@ describe("CoursesPage", () => {
     });
     renderApp("/");
     expect(await screen.findByText(/Stale — last synced/)).toBeInTheDocument();
+  });
+
+  it("groups courses under their LMS connection", async () => {
+    stubApi({
+      "/api/v1/lms/connections/": {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "1",
+            provider: "canvas",
+            base_url: "https://canvas.example.edu",
+            status: "active",
+            last_synced_at: null,
+            created_at: "2026-01-01T00:00:00Z",
+          },
+          {
+            id: "2",
+            provider: "fake",
+            base_url: "fake://offline",
+            status: "active",
+            last_synced_at: null,
+            created_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+      },
+      "/api/v1/courses/": {
+        count: 3,
+        next: null,
+        previous: null,
+        results: [
+          { ...COURSE, id: "c1", name: "Canvas Course", lms_connection: "1" },
+          { ...COURSE, id: "c2", name: "Fake Course", lms_connection: "2" },
+          {
+            ...COURSE,
+            id: "c3",
+            name: "Manual Course",
+            has_lms: false,
+            lms_connection: null,
+          },
+        ],
+      },
+      "/api/v1/courses/c2/jobs/": { count: 0, next: null, previous: null, results: [] },
+      "/api/v1/courses/c3/jobs/": { count: 0, next: null, previous: null, results: [] },
+    });
+    renderApp("/");
+    const canvasSection = await screen.findByRole("region", {
+      name: /lms connection canvas/i,
+    });
+    expect(
+      within(canvasSection).getByRole("link", { name: "Canvas Course" }),
+    ).toBeInTheDocument();
+    expect(
+      within(canvasSection).queryByRole("link", { name: "Fake Course" }),
+    ).not.toBeInTheDocument();
+
+    const fakeSection = screen.getByRole("region", { name: /lms connection fake/i });
+    expect(
+      within(fakeSection).getByRole("link", { name: "Fake Course" }),
+    ).toBeInTheDocument();
+
+    const unlinkedSection = screen.getByRole("region", {
+      name: /not linked to an lms/i,
+    });
+    expect(
+      within(unlinkedSection).getByRole("link", { name: "Manual Course" }),
+    ).toBeInTheDocument();
   });
 
   it("shows progress for an active sync job", async () => {
