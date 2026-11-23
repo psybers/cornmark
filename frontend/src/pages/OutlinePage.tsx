@@ -637,10 +637,22 @@ export function OutlinePage() {
   return (
     <div className="mx-auto max-w-4xl space-y-4 p-6">
       <div>
-        <Link to={`/courses/${courseId}`} className="text-sm text-sky-700 hover:underline">
-          ← Course
-        </Link>
-        <h1 className="mt-1 text-2xl font-semibold text-slate-900">Outline</h1>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <Link to={`/courses/${courseId}`} className="text-sm text-sky-700 hover:underline">
+              ← Course
+            </Link>
+            <h1 className="mt-1 text-2xl font-semibold text-slate-900">Outline</h1>
+          </div>
+          {isInstructor ? (
+            <Link
+              to={`/courses/${courseId}/assignments/${aid}/exam-template`}
+              className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
+            >
+              Template →
+            </Link>
+          ) : null}
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           Leaf total <strong>{s.leaf_total}</strong> / LMS maximum{" "}
           <strong>{s.points_possible ?? "—"}</strong>
