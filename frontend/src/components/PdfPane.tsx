@@ -389,11 +389,14 @@ export function PdfPane({
         return;
       }
       if (disabledRef.current) return;
-      // Plain wheel / two-finger trackpad scroll pans the page.
+      // Plain wheel / two-finger trackpad scroll pans the page. The
+      // delta already encodes scroll direction, so subtract it: content
+      // follows the fingers on macOS natural scrolling and wheel-down
+      // reveals lower content elsewhere.
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 800 : 1;
       onPanChangeRef.current({
-        x: panRef.current.x + e.deltaX * unit,
-        y: panRef.current.y + e.deltaY * unit,
+        x: panRef.current.x - e.deltaX * unit,
+        y: panRef.current.y - e.deltaY * unit,
       });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
