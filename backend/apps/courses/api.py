@@ -50,6 +50,7 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
             "name",
             "role",
             "has_lms",
+            "lms_connection",
             "last_sync_at",
             "last_sync_error",
             "last_roster_sync_at",
@@ -58,10 +59,16 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
         read_only_fields: ClassVar[list[str]] = fields
 
     has_lms = serializers.SerializerMethodField()
+    lms_connection = serializers.SerializerMethodField()
     sync_stale = serializers.SerializerMethodField()
 
     def get_has_lms(self, obj: Course) -> bool:
         return obj.lms_connection_id is not None
+
+    def get_lms_connection(self, obj: Course) -> str | None:
+        if obj.lms_connection_id is None:
+            return None
+        return str(obj.lms_connection_id)
 
     def get_sync_stale(self, obj: Course) -> bool:
         if obj.last_sync_at is None:

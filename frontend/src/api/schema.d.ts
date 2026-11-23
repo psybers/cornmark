@@ -1467,6 +1467,7 @@ export interface components {
             readonly name: string;
             readonly role: string | null;
             readonly has_lms: boolean;
+            readonly lms_connection: string | null;
             /** Format: date-time */
             readonly last_sync_at: string | null;
             readonly last_sync_error: string;

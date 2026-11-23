@@ -52,6 +52,78 @@ function SyncBadge({ course, job }: { course: Course; job?: Job }) {
   return <span className="text-sm text-slate-500">Synced {when}</span>;
 }
 
+function CourseCard({
+  course,
+  job,
+  syncing,
+  onSync,
+}: {
+  course: Course;
+  job?: Job;
+  syncing: boolean;
+  onSync: (course: Course) => void;
+}) {
+  const jobActive = job !== undefined && isActive(job);
+  return (
+    <li className="flex flex-col rounded-lg border border-slate-200 bg-white p-4">
+      <div className="flex items-start justify-between gap-2">
+        <Link
+          to={`/courses/${course.id}`}
+          className="font-semibold text-sky-800 hover:underline"
+        >
+          {course.name}
+        </Link>
+        {course.role ? (
+          <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+            {course.role}
+          </span>
+        ) : null}
+      </div>
+      <div className="mt-2">
+        <SyncBadge course={course} job={job} />
+      </div>
+      <div className="mt-auto pt-4">
+        {course.role === "instructor" ? (
+          <button
+            type="button"
+            disabled={syncing || jobActive || !course.has_lms}
+            onClick={() => onSync(course)}
+            className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            {jobActive ? "Syncing…" : "Sync assignments"}
+          </button>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function CourseGrid({
+  courses,
+  jobsByCourse,
+  syncing,
+  onSync,
+}: {
+  courses: Course[];
+  jobsByCourse: Record<string, Job>;
+  syncing: boolean;
+  onSync: (course: Course) => void;
+}) {
+  return (
+    <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Course list">
+      {courses.map((course) => (
+        <CourseCard
+          key={course.id}
+          course={course}
+          job={jobsByCourse[course.id]}
+          syncing={syncing}
+          onSync={onSync}
+        />
+      ))}
+    </ul>
+  );
+}
+
 export function CoursesPage() {
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
@@ -151,54 +223,34 @@ export function CoursesPage() {
     return <LoadingState label="Loading courses…" />;
   }
 
-  const unlinkedCount = courses.filter((c) => !c.has_lms).length;
+  const connIds = new Set(connections.map((c) => String(c.id)));
+  const coursesByConn = new Map<string, Course[]>();
+  const unlinked: Course[] = [];
+  for (const course of courses) {
+    const key =
+      course.lms_connection && connIds.has(course.lms_connection)
+        ? course.lms_connection
+        : null;
+    if (key) {
+      const list = coursesByConn.get(key) ?? [];
+      list.push(course);
+      coursesByConn.set(key, list);
+    } else {
+      unlinked.push(course);
+    }
+  }
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-bold">Courses</h2>
-        {unlinkedCount > 0 ? (
+        {unlinked.length > 0 ? (
           <p className="text-sm text-slate-500">
-            {unlinkedCount} course{unlinkedCount === 1 ? "" : "s"} not linked to an LMS.
+            {unlinked.length} course{unlinked.length === 1 ? "" : "s"} not linked to an
+            LMS.
           </p>
         ) : null}
       </div>
-
-      {connections.map((conn) => {
-        const job = connJobs[conn.id];
-        return (
-          <section
-            key={conn.id}
-            aria-label={`LMS connection ${conn.provider}`}
-            className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-4"
-          >
-            <div>
-              <h2 className="font-semibold">
-                {conn.provider} connection
-                <span className="ml-2 text-sm font-normal text-slate-500">{conn.status}</span>
-              </h2>
-              <SyncBadge
-                course={
-                  {
-                    last_sync_at: conn.last_synced_at,
-                    last_sync_error: "",
-                    sync_stale: false,
-                  } as Course
-                }
-                job={job}
-              />
-            </div>
-            <button
-              type="button"
-              disabled={syncing || (job !== undefined && isActive(job))}
-              onClick={() => void handleConnectionSync(conn)}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-            >
-              {job && isActive(job) ? "Syncing…" : "Sync courses"}
-            </button>
-          </section>
-        );
-      })}
 
       {courses.length === 0 ? (
         <EmptyState
@@ -206,47 +258,70 @@ export function CoursesPage() {
           description="Connect an LMS account, then sync to import your visible courses."
         />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Course list">
-          {courses.map((course) => {
-            const job = jobsByCourse[course.id];
-            const jobActive = job !== undefined && isActive(job);
+        <>
+          {connections.map((conn) => {
+            const job = connJobs[conn.id];
+            const connCourses = coursesByConn.get(String(conn.id)) ?? [];
             return (
-              <li
-                key={course.id}
-                className="flex flex-col rounded-lg border border-slate-200 bg-white p-4"
+              <section
+                key={conn.id}
+                aria-label={`LMS connection ${conn.provider}`}
+                className="space-y-4"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <Link
-                    to={`/courses/${course.id}`}
-                    className="font-semibold text-sky-800 hover:underline"
+                <div className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-4">
+                  <div>
+                    <h2 className="font-semibold">
+                      {conn.provider} connection
+                      <span className="ml-2 text-sm font-normal text-slate-500">
+                        {conn.status}
+                      </span>
+                    </h2>
+                    <SyncBadge
+                      course={
+                        {
+                          last_sync_at: conn.last_synced_at,
+                          last_sync_error: "",
+                          sync_stale: false,
+                        } as Course
+                      }
+                      job={job}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={syncing || (job !== undefined && isActive(job))}
+                    onClick={() => void handleConnectionSync(conn)}
+                    className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                   >
-                    {course.name}
-                  </Link>
-                  {course.role ? (
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-                      {course.role}
-                    </span>
-                  ) : null}
+                    {job && isActive(job) ? "Syncing…" : "Sync courses"}
+                  </button>
                 </div>
-                <div className="mt-2">
-                  <SyncBadge course={course} job={job} />
-                </div>
-                <div className="mt-auto pt-4">
-                  {course.role === "instructor" ? (
-                    <button
-                      type="button"
-                      disabled={syncing || jobActive || !course.has_lms}
-                      onClick={() => void handleCourseSync(course)}
-                      className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-                    >
-                      {jobActive ? "Syncing…" : "Sync assignments"}
-                    </button>
-                  ) : null}
-                </div>
-              </li>
+                {connCourses.length > 0 ? (
+                  <CourseGrid
+                    courses={connCourses}
+                    jobsByCourse={jobsByCourse}
+                    syncing={syncing}
+                    onSync={(c) => void handleCourseSync(c)}
+                  />
+                ) : null}
+              </section>
             );
           })}
-        </ul>
+
+          {unlinked.length > 0 ? (
+            <section aria-label="Courses not linked to an LMS" className="space-y-4">
+              <h2 className="text-lg font-semibold text-slate-700">
+                Not linked to an LMS
+              </h2>
+              <CourseGrid
+                courses={unlinked}
+                jobsByCourse={jobsByCourse}
+                syncing={syncing}
+                onSync={(c) => void handleCourseSync(c)}
+              />
+            </section>
+          ) : null}
+        </>
       )}
     </div>
   );

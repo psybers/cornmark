@@ -10859,6 +10859,11 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "lms_connection": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
                     "last_sync_at": {
                         "type": "string",
                         "format": "date-time",
@@ -10886,6 +10891,7 @@
                     "last_roster_sync_at",
                     "last_sync_at",
                     "last_sync_error",
+                    "lms_connection",
                     "name",
                     "role",
                     "sync_stale"
