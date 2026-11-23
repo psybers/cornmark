@@ -99,7 +99,15 @@ export function PdfPane({
   // measured for so a pending anchor only applies to a fresh render of
   // the current file/page — never stale dimensions from a previous one.
   const renderKey = `${url}#${page}@${zoom}#${rotation}`;
+  // Unscaled page size keyed without zoom, so zoom gestures keep working
+  // while a re-render for the new zoom is still in flight.
+  const baseKey = `${url}#${page}@${rotation}`;
   const [pageSize, setPageSize] = useState<{
+    key: string;
+    w: number;
+    h: number;
+  } | null>(null);
+  const [pageBase, setPageBase] = useState<{
     key: string;
     w: number;
     h: number;
@@ -129,20 +137,20 @@ export function PdfPane({
   const zoomAtPoint = useCallback(
     (newZoom: number, vx: number, vy: number) => {
       const z = clampZoom(newZoom);
-      const size = pageSize;
-      if (size && size.key === renderKey && zoom > 0) {
-        const baseW = size.w / zoom;
-        const baseH = size.h / zoom;
-        const anchorX = (vx - pan.x) / size.w;
-        const anchorY = (vy - pan.y) / size.h;
+      const base = pageBase;
+      if (base && base.key === baseKey && zoom > 0) {
+        const curW = base.w * zoom;
+        const curH = base.h * zoom;
+        const anchorX = (vx - pan.x) / curW;
+        const anchorY = (vy - pan.y) / curH;
         onPanChange({
-          x: vx - anchorX * baseW * z,
-          y: vy - anchorY * baseH * z,
+          x: vx - anchorX * base.w * z,
+          y: vy - anchorY * base.h * z,
         });
       }
       onZoomChange(z);
     },
-    [clampZoom, pageSize, renderKey, zoom, pan, onPanChange, onZoomChange],
+    [clampZoom, pageBase, baseKey, zoom, pan, onPanChange, onZoomChange],
   );
 
   // Step zoom keeping the viewport centre stationary — the page
@@ -191,9 +199,10 @@ export function PdfPane({
         [w, h] = [h, w];
       }
       setPageSize({ key: renderKey, w, h });
+      setPageBase({ key: baseKey, w: w / zoom, h: h / zoom });
       onPageSize?.(w, h);
     },
-    [rotation, renderKey, onPageSize],
+    [rotation, renderKey, baseKey, zoom, onPageSize],
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -228,11 +237,11 @@ export function PdfPane({
     let anchorY = 0.5;
     let baseW = 0;
     let baseH = 0;
-    if (pageSize && pageSize.key === renderKey && zoom > 0) {
-      baseW = pageSize.w / zoom;
-      baseH = pageSize.h / zoom;
-      anchorX = (cx - pan.x) / pageSize.w;
-      anchorY = (cy - pan.y) / pageSize.h;
+    if (pageBase && pageBase.key === baseKey && zoom > 0) {
+      baseW = pageBase.w;
+      baseH = pageBase.h;
+      anchorX = (cx - pan.x) / (baseW * zoom);
+      anchorY = (cy - pan.y) / (baseH * zoom);
     }
     pinchRef.current = {
       dist,
