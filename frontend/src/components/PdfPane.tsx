@@ -231,6 +231,7 @@ export function PdfPane({
   const [prevBaseKey, setPrevBaseKey] = useState(baseKey);
   if (prevBaseKey !== baseKey) {
     setPrevBaseKey(baseKey);
+    setZoomPreview(null);
     setBufFront("a");
     setBufScale({ a: zoom, b: null });
   }
@@ -239,6 +240,7 @@ export function PdfPane({
   const [prevZoom, setPrevZoom] = useState(zoom);
   if (prevZoom !== zoom) {
     setPrevZoom(zoom);
+    setZoomPreview(null);
     setBufScale((prev) =>
       prev[bufFront] === zoom ? prev : { ...prev, [bufFront]: zoom },
     );
@@ -248,17 +250,33 @@ export function PdfPane({
     const g = zoomGesture.current;
     zoomGesture.current = null;
     if (!g) return;
-    setZoomPreview(null);
     // If the zoom changed through another path (saved view, Full
     // page, Zoom question, pinch) while previewing, that wins.
-    if (g.startZoom !== zoomRef.current) return;
+    if (g.startZoom !== zoomRef.current) {
+      setZoomPreview(null);
+      return;
+    }
     const target = clampZoom(g.target);
-    // Hand the target to the hidden buffer: it renders offscreen and
-    // the swap happens in its render callback — no flash.
-    const back = bufFrontRef.current === "a" ? "b" : "a";
-    pendingCommit.current = { target, startZoom: g.startZoom, backId: back };
+    // Hand the target to the hidden buffer: it renders offscreen while
+    // the CSS preview keeps the view looking zoomed, and the swap
+    // happens in its render callback — no flash and no snap-back.
+    const back: "a" | "b" = bufFrontRef.current === "a" ? "b" : "a";
+    const pc = { target, startZoom: g.startZoom, backId: back };
+    pendingCommit.current = pc;
     bufScaleRef.current = { ...bufScaleRef.current, [back]: target };
     setBufScale((prev) => ({ ...prev, [back]: target }));
+    // Failsafe: if the back render never completes, commit directly.
+    setTimeout(() => {
+      if (pendingCommit.current !== pc) return;
+      pendingCommit.current = null;
+      setZoomPreview(null);
+      const vp = viewportRef.current;
+      zoomAtPointRef.current(
+        target,
+        vp ? vp.clientWidth / 2 : 0,
+        vp ? vp.clientHeight / 2 : 0,
+      );
+    }, 2500);
   }, [clampZoom]);
 
   const showZoomPreview = useCallback(
@@ -393,6 +411,7 @@ export function PdfPane({
         });
         onPageSizeRef.current?.(nw, nh);
       }
+      setZoomPreview(null);
       setBufFront(id);
       if (pan) onPanChangeRef.current(pan);
       onZoomChangeRef.current(target);
