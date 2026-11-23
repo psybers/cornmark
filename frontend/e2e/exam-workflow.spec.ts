@@ -127,8 +127,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       packet1.locator("p", { hasText: "OCR suggestion:" }),
     ).toContainText("Casey Learner");
 
-    // Identity crops render from the template regions.
-    await packet1.getByRole("button", { name: "Show identity crops" }).click();
+    // Identity crops render from the template regions (auto-loaded).
     await expect(packet1.getByRole("img", { name: /name crop/ })).toBeVisible();
     await expect(packet1.getByRole("img", { name: /id crop/ })).toBeVisible();
 
