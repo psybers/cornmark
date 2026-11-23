@@ -127,9 +127,18 @@ def test_workspace_question_regions_for_packet_versions(
     from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
 
     tpl = ExamTemplate.objects.create(assignment=assignment)
-    rev = TemplateRevision.objects.create(
+    split_rev = TemplateRevision.objects.create(
         template=tpl,
         revision=1,
+        object_key="t0",
+        sha256="0" * 64,
+        page_count=3,
+        page_dimensions=[],
+        regions=[{"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.05]}],
+    )
+    rev = TemplateRevision.objects.create(
+        template=tpl,
+        revision=2,
         object_key="t",
         sha256="t" * 64,
         page_count=3,
@@ -148,6 +157,13 @@ def test_workspace_question_regions_for_packet_versions(
                 "question_id": question.pk,
                 "rect": [0.1, 0.6, 0.8, 0.2],
             },
+            # Beyond the packet's page count — must be dropped.
+            {
+                "kind": "question",
+                "page": 9,
+                "question_id": question.pk,
+                "rect": [0.1, 0.6, 0.8, 0.2],
+            },
         ],
     )
     tpl.current_revision = rev
@@ -158,7 +174,9 @@ def test_workspace_question_regions_for_packet_versions(
         sha256="b" * 64,
         page_count=3,
         packet_size=3,
-        split_revision=rev,
+        # Packets were split against the older revision; question regions
+        # on the current revision must still apply.
+        split_revision=split_rev,
     )
     packet = ExamPacket.objects.create(
         template=tpl,

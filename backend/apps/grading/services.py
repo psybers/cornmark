@@ -2141,16 +2141,23 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
     }
     # Per-question template regions (uploaded scans only): packet page i
     # is template page i, so a marked rect frames the grading default
-    # view. Canvas-imported versions have no packet and get an empty map.
+    # view. Regions come from the template's *current* revision — they
+    # are instructor-authored view hints on the latest layout, and
+    # packets split against an older revision should still pick them
+    # up. Canvas-imported versions have no packet and get an empty map.
     question_regions: dict[str, list[dict[str, Any]]] = {}
     packet = version.exam_packet
     if packet is not None:
-        revision = packet.batch.split_revision or packet.template.current_revision
+        revision = packet.template.current_revision
+        packet_pages = len(packet.page_map)
         for region in (revision.regions if revision else None) or []:
             if region.get("kind") != "question" or region.get("question_id") is None:
                 continue
+            page = int(region.get("page", 0))
+            if page >= packet_pages:
+                continue
             question_regions.setdefault(str(region["question_id"]), []).append(
-                {"page": int(region.get("page", 0)), "rect": region.get("rect")}
+                {"page": page, "rect": region.get("rect")}
             )
         for regions in question_regions.values():
             regions.sort(key=lambda r: r["page"])
