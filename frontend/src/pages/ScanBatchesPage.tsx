@@ -16,6 +16,7 @@ import {
   type ScanBatch,
   type ScanBatchDetail,
 } from "../api/client";
+import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 
 export function ScanBatchesPage() {
@@ -119,6 +120,22 @@ function ScanBatchesPanel({
     },
     [courseId, aid],
   );
+
+  // Poll while any batch is queued/processing so packets appear as the
+  // splitter discovers them and the list counts stay current.
+  const detailId = detail?.id ?? null;
+  const unresolved =
+    batches.some((b) => b.status === "queued" || b.status === "processing") ||
+    detail?.status === "queued" ||
+    detail?.status === "processing";
+  useEffect(() => {
+    if (!unresolved) return;
+    const timer = setInterval(() => {
+      void refresh();
+      if (detailId !== null) void openBatch(detailId);
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [unresolved, detailId, refresh, openBatch]);
 
   const upload = async () => {
     if (!file) return;
@@ -357,7 +374,7 @@ function PacketCard({
         <span className="text-sm font-medium">
           Packet {packet.packet_index + 1}
           <span className="ml-2 text-xs font-normal text-slate-500">
-            source pages {packet.page_map.map((p) => p + 1).join(", ")} · v
+            source pages {formatPageRanges(packet.page_map)} · v
             {packet.page_order_version}
             {packet.status !== "candidate" ? ` · ${packet.status}` : ""}
           </span>

@@ -24,6 +24,7 @@ import {
   type RosterEnrollment,
 } from "../api/client";
 import { EmptyState, LoadingState } from "../components/states";
+import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const STATUS_FILTERS = [
@@ -736,7 +737,7 @@ function PacketCard({
           <h2 className="font-medium">
             Packet {packet.packet_index + 1}
             <span className="ml-2 text-xs font-normal text-slate-500">
-              batch {packet.batch_id} · pages {packet.page_map.join(", ")}
+              batch {packet.batch_id} · pages {formatPageRanges(packet.page_map)}
             </span>
           </h2>
         </div>
