@@ -432,15 +432,16 @@ test.describe("grading conflict resolution", () => {
         : leafBId;
       await probeContext.close();
 
-      // Instructor's workspace shows the progress strip with a refresh time.
+      // Instructor's workspace shows the progress bars with a refresh
+      // time; the overall bar's tooltip carries the graded-cell counts.
       await instPage.goto(gradingUrl(target!.version_id, leaf));
-      const progressText = instPage.getByText(/Progress: /);
-      await expect(progressText).toBeVisible({ timeout: 30_000 });
+      const overallBar = instPage.getByRole("progressbar", {
+        name: "Overall progress",
+      });
+      await expect(overallBar).toBeVisible({ timeout: 30_000 });
       await expect(instPage.getByText(/updated/)).toBeVisible();
-      const summaryPattern = /Progress: [\d.]+% graded \(\d+\/\d+\)/;
-      const beforeSummary = (await progressText.textContent())?.match(
-        summaryPattern,
-      )?.[0];
+      const readSummary = async () => overallBar.getAttribute("title");
+      const beforeSummary = await readSummary();
       expect(beforeSummary, "initial progress summary").toBeTruthy();
       const baseline = progressRequests.length;
       expect(baseline).toBeGreaterThan(0);
@@ -467,11 +468,7 @@ test.describe("grading conflict resolution", () => {
         .poll(() => progressRequests.length, { timeout: 10_000 })
         .toBeGreaterThan(baseline);
       await expect
-        .poll(
-          async () =>
-            (await progressText.textContent())?.match(summaryPattern)?.[0],
-          { timeout: 15_000 },
-        )
+        .poll(readSummary, { timeout: 15_000 })
         .not.toBe(beforeSummary);
 
       // After reloading, the authorized append-only history shows the
