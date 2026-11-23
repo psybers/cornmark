@@ -99,6 +99,11 @@ export function GradingPage() {
     page: number;
     rect: [number, number, number, number];
   } | null>(null);
+  // Manual page navigation remembers each page's last zoom: a new
+  // page opens at 100% centred, and returning to a page restores the
+  // zoom it had when the user left it.
+  const pageZoomRef = useRef<Map<number, number>>(new Map());
+  const centreOnRenderRef = useRef<number | null>(null);
 
   // Autosave/navigation guard (P07-03): the controls report dirty state
   // and register a flush that persists pending edits before navigation.
@@ -226,6 +231,8 @@ export function GradingPage() {
       setZoom(1);
       setPan({ x: 0, y: 0 });
       pendingFrameRef.current = null;
+      pageZoomRef.current.clear();
+      centreOnRenderRef.current = null;
     });
 
     getViewerState(courseId, aid, vid, questionId)
@@ -352,6 +359,17 @@ export function GradingPage() {
     (w: number, h: number) => {
       pageSizeRef.current = { w, h, page };
       applyPendingFrame(w, h);
+      // Centre the page once the navigation target has rendered.
+      if (centreOnRenderRef.current === page && w > 0 && h > 0) {
+        centreOnRenderRef.current = null;
+        const vp = viewportRef.current;
+        if (vp) {
+          setPan({
+            x: vp.clientWidth / 2 - w / 2,
+            y: vp.clientHeight / 2 - h / 2,
+          });
+        }
+      }
     },
     [page, applyPendingFrame],
   );
@@ -430,16 +448,27 @@ export function GradingPage() {
     announce("All submissions are graded for this question.");
   }, [queueVersions, queueIndex, questionId, goToVersion, announce]);
 
+  const goToPage = useCallback(
+    (next: number) => {
+      if (next === page || next < 1) return;
+      pageZoomRef.current.set(page, zoom);
+      setZoom(pageZoomRef.current.get(next) ?? 1);
+      centreOnRenderRef.current = next;
+      setPage(next);
+    },
+    [page, zoom],
+  );
+
   const stepPage = useCallback(
     (delta: 1 | -1) => {
       const max = numPages ?? Number.MAX_SAFE_INTEGER;
       const next = Math.min(Math.max(1, page + delta), max);
       if (next !== page) {
-        setPage(next);
+        goToPage(next);
         announce(`Page ${next}`);
       }
     },
-    [page, numPages, announce],
+    [page, numPages, goToPage, announce],
   );
 
   const shortcutsActive =
@@ -825,6 +854,8 @@ export function GradingPage() {
                     setPage(1);
                     setPan({ x: 0, y: 0 });
                     setNumPages(null);
+                    pageZoomRef.current.clear();
+                    centreOnRenderRef.current = null;
                   }}
                   className="rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
                 >
@@ -844,7 +875,7 @@ export function GradingPage() {
               <PdfPane
                 url={fileUrl(courseId!, fileId)}
                 page={page}
-                onPageChange={setPage}
+                onPageChange={goToPage}
                 zoom={zoom}
                 onZoomChange={setZoom}
                 rotation={rotation}

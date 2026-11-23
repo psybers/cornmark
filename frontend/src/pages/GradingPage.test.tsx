@@ -324,7 +324,7 @@ describe("GradingPage", () => {
     expect(screen.getByLabelText("Submission file")).toHaveValue("101");
     const select = screen.getByLabelText("Question");
     await waitFor(() => expect(select).toHaveValue("2"));
-    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1");
+    expect(await screen.findByTestId("pdf-page")).toHaveAttribute("data-page", "1");
   });
 
   it("navigates pages and zooms", async () => {
@@ -346,6 +346,39 @@ describe("GradingPage", () => {
     // re-render the PDF per click.
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.25"),
+    );
+  });
+
+  it("resets zoom on page change and restores it when returning", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1"),
+    );
+
+    await user.click(screen.getByLabelText("Zoom in"));
+    await user.click(screen.getByLabelText("Zoom in"));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.5"),
+    );
+
+    // A new page opens at 100%.
+    await user.click(screen.getByLabelText("Next page"));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1"),
+    );
+
+    // Returning restores the zoom the page had when it was left.
+    await user.click(screen.getByLabelText("Previous page"));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "1"),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.5"),
     );
   });
 
