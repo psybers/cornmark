@@ -24,7 +24,11 @@ from rest_framework import exceptions
 
 from apps.accounts.models import User
 from apps.assignments.models import OutlinePublication, Question, RubricEntry
-from apps.assignments.services import MAX_POINTS, POINT_QUANTUM
+from apps.assignments.services import (
+    MAX_POINTS,
+    POINT_QUANTUM,
+    leaf_questions_in_outline_order,
+)
 from apps.exams.models import BatchStatus, ExamPacket, PacketStatus, ScanBatch
 from apps.grading.models import (
     ExportBatch,
@@ -672,13 +676,15 @@ def _scored_leaves(assignment: Assignment) -> list[tuple[int, str, Decimal | Non
 
     Single definition shared by the queue, progress, matrix, and
     next-ungraded paths so "leaf question" can never diverge (P08-01).
+    Order is outline pre-order — the same sequence the outline page and
+    grading question picker show — not a flat position sort, which
+    interleaves unrelated sibling groups.
     """
-    return list(
-        Question.objects.filter(assignment=assignment, children__isnull=True)
-        .exclude(points__isnull=True)
-        .order_by("position", "id")
-        .values_list("pk", "title", "points")
-    )
+    return [
+        (q.pk, q.title, q.points)
+        for q in leaf_questions_in_outline_order(assignment.id)
+        if q.points is not None
+    ]
 
 
 def _sorted_gradable_pairs(
