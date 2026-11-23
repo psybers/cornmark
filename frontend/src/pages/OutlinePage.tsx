@@ -559,7 +559,9 @@ export function OutlinePage() {
         const targetParent = overId === "root" ? null : Number(overId.slice(2));
         if (targetParent !== null && forbiddenDropParents?.has(targetParent)) return;
         const members = idx.siblingsOf(targetParent);
-        commitMove(activeId, targetParent, members, members.length);
+        // The root zone sits above the list, so a drop lands at the top;
+        // child zones wrap their children, so appending stays last.
+        commitMove(activeId, targetParent, members, overId === "root" ? 0 : members.length);
         return;
       }
 
