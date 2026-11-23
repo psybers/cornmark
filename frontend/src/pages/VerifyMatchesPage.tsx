@@ -172,17 +172,27 @@ export function VerifyMatchesPage() {
   return (
     <div className="space-y-6">
       <div>
-        <Link
-          to={`/courses/${courseId}/assignments/${aid}/scan-batches`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Scan batches
-        </Link>
-        <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Review every exam packet across all batches. Confirm each packet
-          to a roster student — unconfirmed packets cannot be graded.
-        </p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <Link
+              to={`/courses/${courseId}/assignments/${aid}/scan-batches`}
+              className="text-sm text-sky-700 hover:underline"
+            >
+              ← Scan batches
+            </Link>
+            <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
+            <p className="mt-1 text-sm text-slate-600">
+              Review every exam packet across all batches. Confirm each packet
+              to a roster student — unconfirmed packets cannot be graded.
+            </p>
+          </div>
+          <Link
+            to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
+            className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
+          >
+            Grading →
+          </Link>
+        </div>
       </div>
 
       {verification ? (
