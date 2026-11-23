@@ -3,28 +3,17 @@ import { Link, useParams } from "react-router";
 
 import {
   ApiError,
-  batchPageImageUrl,
-  deleteScanBatch,
   examTemplatePageImageUrl,
   getCourse,
   getExamTemplate,
   getOutline,
-  getScanBatch,
-  listScanBatches,
-  packetPageImageUrl,
   previewExamTemplateCrops,
-  reorderBatchPages,
-  reorderPacketPages,
   updateExamTemplateRevisionForm,
   uploadExamTemplate,
-  uploadScanBatch,
   type CropPreviewResponse,
-  type ExamPacket,
   type ExamRegion,
   type ExamTemplate,
   type OutlineQuestion,
-  type ScanBatch,
-  type ScanBatchDetail,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -140,10 +129,10 @@ export function ExamTemplatePage() {
         <div className="flex items-center justify-between">
           <h1 className="mt-2 text-2xl font-bold">Exam template</h1>
           <Link
-            to={`/courses/${courseId}/assignments/${aid}/verify-matches`}
+            to={`/courses/${courseId}/assignments/${aid}/scan-batches`}
             className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
           >
-            Verify matches →
+            Scan batches →
           </Link>
         </div>
         <p className="mt-1 text-sm text-slate-600">
@@ -167,23 +156,16 @@ export function ExamTemplatePage() {
           onUploaded={() => void load()}
         />
       ) : template ? (
-        <>
-          <TemplateEditor
-            courseId={courseId!}
-            aid={aid}
-            template={template}
-            canEdit={isInstructor}
-            onChanged={(t) => {
-              setTemplate(t);
-              void load();
-            }}
-          />
-          <ScanBatchesPanel
-            courseId={courseId!}
-            aid={aid}
-            canEdit={isInstructor}
-          />
-        </>
+        <TemplateEditor
+          courseId={courseId!}
+          aid={aid}
+          template={template}
+          canEdit={isInstructor}
+          onChanged={(t) => {
+            setTemplate(t);
+            void load();
+          }}
+        />
       ) : null}
     </div>
   );
@@ -717,446 +699,6 @@ function RegionBox({
             />
           ))}
         </>
-      ) : null}
-    </div>
-  );
-}
-
-
-// --- Scan batches and packets (P03-03) ------------------------------------
-
-function ScanBatchesPanel({
-  courseId,
-  aid,
-  canEdit,
-}: {
-  courseId: string;
-  aid: number;
-  canEdit: boolean;
-}) {
-  const [batches, setBatches] = useState<ScanBatch[]>([]);
-  const [detail, setDetail] = useState<ScanBatchDetail | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      const res = await listScanBatches(courseId, aid);
-      setBatches(res.results);
-      setError(null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed to load batches.");
-    }
-  }, [courseId, aid]);
-
-  useEffect(() => {
-    void Promise.resolve().then(refresh);
-  }, [refresh]);
-
-  const openBatch = useCallback(
-    async (batchId: number) => {
-      try {
-        setDetail(await getScanBatch(courseId, aid, batchId));
-      } catch (err) {
-        setError(err instanceof ApiError ? err.message : "Failed to load batch.");
-      }
-    },
-    [courseId, aid],
-  );
-
-  const upload = async () => {
-    if (!file) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const batch = await uploadScanBatch(courseId, aid, file);
-      setFile(null);
-      await refresh();
-      await openBatch(batch.id);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Upload failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4">
-      <h2 className="text-lg font-semibold">Scan batches</h2>
-      <p className="mt-1 text-sm text-slate-600">
-        Upload a scanned exam PDF. It is split into fixed-size packets by the
-        template page count; the original scan and page order are preserved.
-      </p>
-      {error ? (
-        <p role="alert" className="mt-2 text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
-      {canEdit ? (
-        <div className="mt-3 flex items-center gap-2">
-          <input
-            type="file"
-            accept="application/pdf"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            aria-label="Scanned exam batch PDF"
-          />
-          <button
-            type="button"
-            disabled={!file || busy}
-            onClick={() => void upload()}
-            className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
-          >
-            {busy ? "Uploading…" : "Upload batch"}
-          </button>
-        </div>
-      ) : null}
-      <ul className="mt-3 space-y-1 text-sm">
-        {batches.map((b) => (
-          <li key={b.id}>
-            <button
-              type="button"
-              onClick={() =>
-                detail?.id === b.id ? setDetail(null) : void openBatch(b.id)
-              }
-              aria-expanded={detail?.id === b.id}
-              className="text-sky-700 hover:underline"
-            >
-              {b.original_filename || `Batch ${b.id}`}
-            </button>{" "}
-            — {b.page_count} pages, {b.packet_count} packets, {b.status}
-            {b.error ? ` (${b.error})` : ""}
-          </li>
-        ))}
-        {batches.length === 0 ? (
-          <li className="text-slate-500">No batches uploaded yet.</li>
-        ) : null}
-      </ul>
-      {detail ? (
-        <BatchDetail
-          courseId={courseId}
-          aid={aid}
-          detail={detail}
-          canEdit={canEdit}
-          onClose={() => setDetail(null)}
-          onDeleted={() => {
-            setDetail(null);
-            void refresh();
-          }}
-          onChanged={() => {
-            void openBatch(detail.id);
-            void refresh();
-          }}
-        />
-      ) : null}
-    </section>
-  );
-}
-
-function BatchDetail({
-  courseId,
-  aid,
-  detail,
-  canEdit,
-  onClose,
-  onDeleted,
-  onChanged,
-}: {
-  courseId: string;
-  aid: number;
-  detail: ScanBatchDetail;
-  canEdit: boolean;
-  onClose: () => void;
-  onDeleted: () => void;
-  onChanged: () => void;
-}) {
-  const [busy, setBusy] = useState<number | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const remove = async () => {
-    setDeleting(true);
-    setError(null);
-    try {
-      await deleteScanBatch(courseId, aid, detail.id);
-      onDeleted();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Delete failed.");
-      setConfirmDelete(false);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const move = async (packet: ExamPacket, from: number, to: number) => {
-    const map = [...packet.page_map];
-    const [item] = map.splice(from, 1);
-    map.splice(to, 0, item);
-    setBusy(packet.id);
-    setError(null);
-    try {
-      await reorderPacketPages(courseId, aid, packet.id, map);
-      onChanged();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Reorder failed.");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  return (
-    <div className="mt-4 rounded border border-slate-200 p-3">
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-medium">
-          Batch {detail.id}
-          {detail.original_filename ? ` — ${detail.original_filename}` : ""}
-        </h3>
-        {canEdit ? (
-          confirmDelete ? (
-            <span className="flex items-center gap-2 text-sm">
-              <span className="text-red-700">Delete this batch and its packets?</span>
-              <button
-                type="button"
-                disabled={deleting}
-                onClick={() => void remove()}
-                className="rounded bg-red-600 px-2 py-1 text-xs text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                {deleting ? "Deleting…" : "Confirm"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(false)}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 hover:bg-slate-50"
-              >
-                Cancel
-              </button>
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmDelete(true)}
-              className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
-            >
-              Delete batch
-            </button>
-          )
-        ) : null}
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close batch preview"
-          className="rounded px-2 text-lg leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-        >
-          ×
-        </button>
-      </div>
-      {error ? (
-        <p role="alert" className="mt-1 text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
-      <BatchPageOrderStrip
-        courseId={courseId}
-        aid={aid}
-        detail={detail}
-        canEdit={canEdit}
-        onChanged={onChanged}
-      />
-      <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        {detail.packets.map((p) => (
-          <PacketCard
-            key={p.id}
-            courseId={courseId}
-            aid={aid}
-            packet={p}
-            canEdit={canEdit}
-            busy={busy === p.id}
-            onMove={(from, to) => void move(p, from, to)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function PacketCard({
-  courseId,
-  aid,
-  packet,
-  canEdit,
-  busy,
-  onMove,
-}: {
-  courseId: string;
-  aid: number;
-  packet: ExamPacket;
-  canEdit: boolean;
-  busy: boolean;
-  onMove: (from: number, to: number) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="rounded border border-slate-200 p-2">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 text-left"
-      >
-        <span className="text-sm font-medium">
-          Packet {packet.packet_index + 1}
-          <span className="ml-2 text-xs font-normal text-slate-500">
-            source pages {packet.page_map.map((p) => p + 1).join(", ")} · v
-            {packet.page_order_version}
-            {packet.status !== "candidate" ? ` · ${packet.status}` : ""}
-          </span>
-        </span>
-        <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
-          {open ? "▾" : "▸"}
-        </span>
-      </button>
-      {open ? (
-      <div className="mt-2 flex flex-wrap gap-2">
-        {packet.page_map.map((srcPage, i) => (
-          <figure key={i} className="w-28">
-            <img
-              src={packetPageImageUrl(courseId, aid, packet.id, i, packet.page_order_version)}
-              alt={`Packet ${packet.packet_index + 1} page ${i + 1} (source page ${srcPage + 1})`}
-              className="w-full rounded border border-slate-200"
-            />
-            <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
-              <span>src {srcPage + 1}</span>
-              {canEdit ? (
-                <span className="flex gap-1">
-                  <button
-                    type="button"
-                    disabled={busy || i === 0}
-                    onClick={() => onMove(i, i - 1)}
-                    aria-label="Move page earlier"
-                    className="rounded border px-1 disabled:opacity-40"
-                  >
-                    ←
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || i === packet.page_map.length - 1}
-                    onClick={() => onMove(i, i + 1)}
-                    aria-label="Move page later"
-                    className="rounded border px-1 disabled:opacity-40"
-                  >
-                    →
-                  </button>
-                </span>
-              ) : null}
-            </figcaption>
-          </figure>
-        ))}
-      </div>
-      ) : null}
-    </div>
-  );
-}
-
-
-function BatchPageOrderStrip({
-  courseId,
-  aid,
-  detail,
-  canEdit,
-  onChanged,
-}: {
-  courseId: string;
-  aid: number;
-  detail: ScanBatchDetail;
-  canEdit: boolean;
-  onChanged: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const order =
-    detail.page_order.length === detail.page_count
-      ? detail.page_order
-      : Array.from({ length: detail.page_count }, (_, i) => i);
-
-  const move = async (from: number, to: number) => {
-    const next = [...order];
-    const [item] = next.splice(from, 1);
-    next.splice(to, 0, item);
-    setBusy(true);
-    setError(null);
-    try {
-      await reorderBatchPages(courseId, aid, detail.id, next);
-      onChanged();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Reorder failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="mt-3 rounded border border-slate-200 p-2">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-2 text-left"
-      >
-        <span className="text-sm font-medium">
-          Batch page order
-          <span className="ml-2 text-xs font-normal text-slate-500">
-            packets are fixed-size chunks of this order · v
-            {detail.page_order_version}
-          </span>
-        </span>
-        <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
-          {open ? "▾" : "▸"}
-        </span>
-      </button>
-      {error ? (
-        <p role="alert" className="mt-1 text-sm text-red-700">
-          {error}
-        </p>
-      ) : null}
-      {open ? (
-      <div className="mt-2 flex flex-wrap gap-2">
-        {order.map((srcPage, i) => (
-          <figure key={i} className="w-20">
-            <img
-              src={batchPageImageUrl(courseId, aid, detail.id, srcPage)}
-              alt={`Batch page position ${i + 1} (source page ${srcPage + 1})`}
-              className="w-full rounded border border-slate-200"
-            />
-            <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
-              <span>src {srcPage + 1}</span>
-              {canEdit ? (
-                <span className="flex gap-1">
-                  <button
-                    type="button"
-                    disabled={busy || i === 0}
-                    onClick={() => void move(i, i - 1)}
-                    aria-label="Move page earlier"
-                    className="rounded border px-1 disabled:opacity-40"
-                  >
-                    ←
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy || i === order.length - 1}
-                    onClick={() => void move(i, i + 1)}
-                    aria-label="Move page later"
-                    className="rounded border px-1 disabled:opacity-40"
-                  >
-                    →
-                  </button>
-                </span>
-              ) : null}
-            </figcaption>
-          </figure>
-        ))}
-      </div>
       ) : null}
     </div>
   );

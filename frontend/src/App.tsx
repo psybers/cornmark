@@ -5,6 +5,7 @@ import { GradingMatrixPage } from "./pages/GradingMatrixPage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { GradingPage } from "./pages/GradingPage";
 import { OutlinePage } from "./pages/OutlinePage";
+import { ScanBatchesPage } from "./pages/ScanBatchesPage";
 import { VerifyMatchesPage } from "./pages/VerifyMatchesPage";
 
 import { AppShell } from "./components/AppShell";
@@ -27,6 +28,10 @@ export const appRoutes = (
     <Route
       path="courses/:courseId/assignments/:assignmentId/outline"
       element={<OutlinePage />}
+    />
+    <Route
+      path="courses/:courseId/assignments/:assignmentId/scan-batches"
+      element={<ScanBatchesPage />}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/verify-matches"
