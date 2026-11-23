@@ -248,7 +248,11 @@ test.describe("grading workflow", () => {
     // Multi-page: advance to page 2, then zoom in.
     await page.getByRole("button", { name: "Next page" }).click();
     await expect(page.getByLabel("Page number")).toHaveValue("2");
-    const zoom = page.getByText(/^\d+%$/);
+    // Scope to the PDF toolbar: the header progress bars also render
+    // bare percentages that would make this locator ambiguous.
+    const zoom = page
+      .getByRole("toolbar", { name: "PDF controls" })
+      .getByText(/^\d+%$/);
     const before = await zoom.textContent();
     await page.getByRole("button", { name: "Zoom in" }).click();
     await expect(zoom).not.toHaveText(before ?? "");
