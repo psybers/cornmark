@@ -305,7 +305,7 @@ export function VerifyMatchesPage() {
       ) : null}
 
       {selectedPackets.length > 0 && isInstructor ? (
-        <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+        <div className="fixed inset-x-4 bottom-3 z-20 mx-auto max-h-[60vh] max-w-6xl space-y-2 overflow-y-auto rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-lg">
           <div className="flex flex-wrap items-center gap-2">
             <span>{selectedPackets.length} selected</span>
             <button
@@ -555,6 +555,7 @@ export function VerifyMatchesPage() {
           Next →
         </button>
       </div>
+      {selectedPackets.length > 0 && isInstructor ? <div className="h-40" /> : null}
     </div>
   );
 }
