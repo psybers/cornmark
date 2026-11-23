@@ -39,6 +39,8 @@ export interface PdfPaneProps {
   disabled?: boolean;
   /** Disable only the rotate control (e.g. preference failed to load). */
   rotateDisabled?: boolean;
+  /** Normalized page-space rectangles to outline on the current page. */
+  regionRects?: readonly (readonly [number, number, number, number])[];
   /** Extra controls pinned to the right end of the toolbar. */
   toolbarEnd?: ReactNode;
 }
@@ -64,6 +66,7 @@ export function PdfPane({
   onNumPages,
   disabled = false,
   rotateDisabled = false,
+  regionRects,
   toolbarEnd,
 }: PdfPaneProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -101,16 +104,17 @@ export function PdfPane({
 
   const onRenderSuccess = useCallback(
     (pageObj: { width: number; height: number }) => {
-      // pdf.js reports intrinsic (unscaled, unrotated) page dimensions.
-      let w = pageObj.width * zoom;
-      let h = pageObj.height * zoom;
+      // react-pdf's page callback reports viewport dimensions already
+      // scaled by the scale prop — do not multiply by zoom again.
+      let w = pageObj.width;
+      let h = pageObj.height;
       if (rotation % 180 !== 0) {
         [w, h] = [h, w];
       }
       setPageSize({ key: renderKey, w, h });
       onPageSize?.(w, h);
     },
-    [zoom, rotation, renderKey, onPageSize],
+    [rotation, renderKey, onPageSize],
   );
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -266,6 +270,21 @@ export function PdfPane({
                   </div>
                 }
               />
+              {regionRects && regionRects.length > 0 && rotation === 0 && pageSize && pageSize.key === renderKey
+                ? regionRects.map((rect, i) => (
+                    <div
+                      key={i}
+                      data-testid="region-rect"
+                      className="pointer-events-none absolute border-2 border-dashed border-sky-500 bg-sky-400/10"
+                      style={{
+                        left: rect[0] * pageSize.w,
+                        top: rect[1] * pageSize.h,
+                        width: rect[2] * pageSize.w,
+                        height: rect[3] * pageSize.h,
+                      }}
+                    />
+                  ))
+                : null}
             </div>
           </Document>
         )}

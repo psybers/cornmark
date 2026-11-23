@@ -558,6 +558,19 @@ export function GradingPage() {
     [workspace],
   );
 
+  // Region outlines for the current question on the displayed page.
+  // question_regions is only populated for packet-backed versions, so
+  // Canvas-imported PDFs get none. Regions are unrotated page space, so
+  // the pane hides them while rotated.
+  const regionRects = useMemo(() => {
+    if (questionId === null) return undefined;
+    const regions = workspace?.question_regions?.[String(questionId)] ?? [];
+    const rects = regions
+      .filter((r) => r.page + 1 === page)
+      .map((r) => r.rect as [number, number, number, number]);
+    return rects.length > 0 ? rects : undefined;
+  }, [workspace, questionId, page]);
+
   const rotate = useCallback(() => {
     if (!courseId || !aid || fileId === null || !rotationReady) return;
     const next = ((rotation + 90) % 360) as 0 | 90 | 180 | 270;
@@ -796,6 +809,7 @@ export function GradingPage() {
                 numPages={numPages}
                 onNumPages={setNumPages}
                 rotateDisabled={!rotationReady}
+                regionRects={regionRects}
                 toolbarEnd={
                   <>
                     {questionId !== null ? (
