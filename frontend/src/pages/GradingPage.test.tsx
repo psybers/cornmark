@@ -479,6 +479,32 @@ describe("GradingPage", () => {
     });
   });
 
+  it("saves the previewed zoom when saving mid-gesture", async () => {
+    // Zoom buttons preview instantly but commit only after a debounce
+    // plus the back-buffer render. Saving inside that window must
+    // persist the zoom on screen, not the stale committed value.
+    const { calls } = stubApi();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save view" }));
+
+    await waitFor(() =>
+      expect(
+        calls.find(
+          (c) => c.method === "PUT" && c.url.includes("/grading/versions/11/view/"),
+        ),
+      ).toBeDefined(),
+    );
+    const put = calls.find(
+      (c) => c.method === "PUT" && c.url.includes("/grading/versions/11/view/"),
+    );
+    expect(put!.body).toMatchObject({ zoom: "1.25" });
+  });
+
   it("restores a saved view for the question", async () => {
     stubApi({
       savedView: {

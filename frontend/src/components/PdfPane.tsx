@@ -30,6 +30,13 @@ export interface PdfPaneProps {
   /** Controlled zoom factor. */
   zoom: number;
   onZoomChange: (zoom: number) => void;
+  /**
+   * Reports the zoom currently on screen, including an in-flight
+   * previewed gesture whose commit is still pending. Parents that
+   * persist or remember the view should use this rather than `zoom`,
+   * which only reflects committed zoom.
+   */
+  onViewZoom?: (zoom: number) => void;
   /** Controlled rotation in degrees (0/90/180/270). */
   rotation: number;
   onRotate: () => void;
@@ -89,6 +96,7 @@ export function PdfPane({
   onPageChange,
   zoom,
   onZoomChange,
+  onViewZoom,
   rotation,
   onRotate,
   onPageSize,
@@ -188,6 +196,7 @@ export function PdfPane({
   const rotationRef = useRef(rotation);
   const onPanChangeRef = useRef(onPanChange);
   const onZoomChangeRef = useRef(onZoomChange);
+  const onViewZoomRef = useRef(onViewZoom);
   const onPageSizeRef = useRef(onPageSize);
 
   // Apply a normalized anchor once per request: center the saved page
@@ -257,6 +266,7 @@ export function PdfPane({
     rotationRef.current = rotation;
     onPanChangeRef.current = onPanChange;
     onZoomChangeRef.current = onZoomChange;
+    onViewZoomRef.current = onViewZoom;
     onPageSizeRef.current = onPageSize;
   });
 
@@ -594,6 +604,13 @@ export function PdfPane({
   // During a previewed zoom gesture the label and button states track
   // the preview target; only the PDF re-render waits for the debounce.
   const viewZoom = zoomPreview?.z ?? zoom;
+
+  // Keep the parent apprised of the on-screen zoom: a previewed gesture
+  // shows its target before the commit lands, and consumers persisting
+  // or remembering the view must not read the stale committed value.
+  useEffect(() => {
+    onViewZoomRef.current?.(viewZoom);
+  }, [viewZoom]);
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="pdf-pane">
