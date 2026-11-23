@@ -946,7 +946,7 @@ function PacketCard({
             {packet.status !== "candidate" ? ` · ${packet.status}` : ""}
           </span>
         </span>
-        <span aria-hidden="true" className="text-base leading-none text-slate-500">
+        <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
           {open ? "▾" : "▸"}
         </span>
       </button>
@@ -1045,7 +1045,7 @@ function BatchPageOrderStrip({
             {detail.page_order_version}
           </span>
         </span>
-        <span aria-hidden="true" className="text-base leading-none text-slate-500">
+        <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
           {open ? "▾" : "▸"}
         </span>
       </button>
