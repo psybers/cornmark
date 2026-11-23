@@ -36,7 +36,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.exams import services as exam_services
-from apps.exams.models import ExamPacket, IdentityRead, PacketStatus
+from apps.exams.models import ExamPacket, PacketStatus
 from apps.jobs import services
 from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import TERMINAL_ITEM_STATUSES, run_job, sweep_dispatch
@@ -710,9 +710,15 @@ class TestExamJobRecovery:
         heavy = _Worker(broker.env, broker.faults.parent / "heavy-worker.log")
         heavy.start("heavy", nodename="heavy@%h")
         try:
-            # Wait until the worker has produced evidence for at least
-            # one packet — proof it is inside the job, not merely queued.
-            _wait_for(lambda: IdentityRead.objects.exists(), timeout=300)
+            # Wait until an item holds a live claim — proof the worker is
+            # inside the job, not merely queued, and that killing now
+            # abandons in-flight work the redelivery must reclaim. (OCR
+            # evidence alone is not enough: reads commit inside the item
+            # handler, before the next item is claimed.)
+            _wait_for(
+                lambda: JobItem.objects.filter(job=job, status=JobItem.Status.RUNNING).exists(),
+                timeout=300,
+            )
             assert Job.objects.get(pk=job.pk).status == Job.Status.RUNNING
             heavy.kill()
 
