@@ -16,12 +16,20 @@ from apps.exams.models import (
     BatchStatus,
     ExamPacket,
     ExamTemplate,
+    PacketStatus,
     ScanBatch,
 )
 from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.lms.fixtures import EXAM_PDF_3PAGE
-from apps.lms.models import Assignment, LmsConnection
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+    Submission,
+    SubmissionVersion,
+)
 from apps.lms.pdf_fixtures import PdfPage, build_pdf
 from apps.storage import default_store
 
@@ -649,3 +657,122 @@ def test_api_reupload_retries_failed_batch_after_job_terminal(
     # And the retried item actually splits the batch to READY.
     _run_split(ScanBatch.objects.get(pk=batch_id))
     assert ScanBatch.objects.get(pk=batch_id).status == BatchStatus.READY
+
+
+# --- batch deletion ---------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_delete_scan_batch_removes_rows_and_private_files(
+    private_root: Path, batch: ScanBatch, instructor: User
+) -> None:
+    _run_split(batch)
+    batch.refresh_from_db()
+    keys = [batch.object_key] + [p.object_key for p in batch.packets.all()]
+    assert all(default_store.exists(k) for k in keys)
+
+    services.delete_scan_batch(batch=batch, actor=instructor)
+
+    assert not ScanBatch.objects.filter(pk=batch.pk).exists()
+    assert not ExamPacket.objects.filter(batch_id=batch.pk).exists()
+    assert all(not default_store.exists(k) for k in keys)
+
+
+@pytest.mark.django_db
+def test_delete_scan_batch_allows_queued(
+    private_root: Path, template: ExamTemplate, instructor: User
+) -> None:
+    b, _ = services.create_scan_batch(template=template, actor=instructor, pdf_bytes=SCAN_6PAGE)
+    assert b.status == BatchStatus.QUEUED
+    services.delete_scan_batch(batch=b, actor=instructor)
+    assert not ScanBatch.objects.filter(pk=b.pk).exists()
+
+
+@pytest.mark.django_db
+def test_delete_scan_batch_rejects_processing(
+    private_root: Path, batch: ScanBatch, instructor: User
+) -> None:
+    ScanBatch.objects.filter(pk=batch.pk).update(status=BatchStatus.PROCESSING)
+    batch.refresh_from_db()
+    with pytest.raises(services.TemplateError, match="processing"):
+        services.delete_scan_batch(batch=batch, actor=instructor)
+    assert ScanBatch.objects.filter(pk=batch.pk).exists()
+
+
+@pytest.mark.django_db
+def test_delete_scan_batch_rejects_confirmed_packets(
+    private_root: Path, batch: ScanBatch, instructor: User
+) -> None:
+    _run_split(batch)
+    ExamPacket.objects.filter(batch=batch).update(status=PacketStatus.CONFIRMED)
+    with pytest.raises(services.TemplateError, match="confirmed"):
+        services.delete_scan_batch(batch=batch, actor=instructor)
+    assert ScanBatch.objects.filter(pk=batch.pk).exists()
+
+
+@pytest.mark.django_db
+def test_delete_scan_batch_rejects_submission_versions(
+    private_root: Path,
+    batch: ScanBatch,
+    instructor: User,
+    connection: LmsConnection,
+    course: Course,
+) -> None:
+    """A version referencing a packet blocks deletion even if the packet
+    status was later moved off CONFIRMED."""
+    _run_split(batch)
+    packet = ExamPacket.objects.get(batch=batch, packet_index=0)
+    student = Student.objects.create(
+        connection=connection, provider_user_id="s-del", name="Del Student"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    submission = Submission.objects.create(
+        assignment=batch.template.assignment,
+        enrollment=enrollment,
+        state=Submission.State.SUBMITTED,
+    )
+    SubmissionVersion.objects.create(
+        submission=submission,
+        attempt=1,
+        source_type=SubmissionVersion.SourceType.UPLOADED_EXAM,
+        exam_packet=packet,
+        provider_submission_id="packet-1",
+    )
+    with pytest.raises(services.TemplateError, match="confirmed"):
+        services.delete_scan_batch(batch=batch, actor=instructor)
+    assert ScanBatch.objects.filter(pk=batch.pk).exists()
+
+
+@pytest.mark.django_db
+def test_api_batch_delete(
+    client: Client,
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    batch: ScanBatch,
+) -> None:
+    _member(course, instructor, CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    _run_split(batch)
+    url = f"{_url(course, assignment)}{batch.pk}/"
+    resp = client.delete(url)
+    assert resp.status_code == 204, resp.content
+    assert client.get(url).status_code == 404
+    assert not ExamPacket.objects.filter(batch_id=batch.pk).exists()
+
+
+@pytest.mark.django_db
+def test_api_batch_delete_forbidden_for_ta(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    batch: ScanBatch,
+) -> None:
+    ta = User.objects.create_user(email="ta-del@example.com", password="pw")
+    _member(course, ta, CourseMember.Role.TA)
+    client.force_login(ta)
+    url = f"{_url(course, assignment)}{batch.pk}/"
+    assert client.delete(url).status_code == 403
+    assert ScanBatch.objects.filter(pk=batch.pk).exists()

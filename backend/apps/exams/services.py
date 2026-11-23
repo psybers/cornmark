@@ -6,6 +6,7 @@ region/settings payloads are strictly validated before they can pin a
 revision. Authorization (instructor-only) is enforced at the API layer.
 """
 
+import contextlib
 import hashlib
 from typing import Any
 
@@ -29,7 +30,7 @@ from apps.exams.render import extract_crops, extract_packet_pdfs, template_page_
 from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.jobs.tasks import JobAborted
-from apps.lms.models import Assignment, Enrollment
+from apps.lms.models import Assignment, Enrollment, SubmissionVersion
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
 from config.exceptions import ConflictError
@@ -585,6 +586,39 @@ def reorder_packet_pages(*, packet: ExamPacket, actor: Any, new_page_map: Any) -
     _apply_page_order(batch=batch, new_order=new_order, actor=actor)
     packet.refresh_from_db()
     return packet
+
+
+def delete_scan_batch(*, batch: ScanBatch, actor: Any) -> None:
+    """Delete a scan batch, its packets, identity reads, and private files.
+
+    Refuses while the batch is actively processing and once any packet
+    has been confirmed into a submission — confirmed matches carry
+    grading provenance that must not be silently dropped. Queued,
+    failed, and ready batches delete cleanly; a queued split job item
+    that fires afterwards finds no batch and no-ops.
+    """
+    batch.refresh_from_db()
+    if batch.status == BatchStatus.PROCESSING:
+        raise TemplateError("Batch is still processing; wait for it to finish.")
+    packets = list(batch.packets.prefetch_related("identity_reads"))
+    packet_ids = [p.pk for p in packets]
+    if any(p.status == PacketStatus.CONFIRMED for p in packets) or (
+        packet_ids and SubmissionVersion.objects.filter(exam_packet_id__in=packet_ids).exists()
+    ):
+        raise TemplateError(
+            "Batch has confirmed packets; unconfirm or exclude them before deleting."
+        )
+    object_keys = [batch.object_key]
+    for packet in packets:
+        object_keys.append(packet.object_key)
+        object_keys.extend(
+            r.crop_object_key for r in packet.identity_reads.all() if r.crop_object_key
+        )
+    batch.delete()
+    # Orphaned objects are collected by cleanup_private_files.
+    for key in object_keys:
+        with contextlib.suppress(Exception):
+            default_store.delete(key)
 
 
 from apps.jobs.registry import register_job_kind  # noqa: E402
