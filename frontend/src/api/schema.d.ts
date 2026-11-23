@@ -2316,7 +2316,6 @@ export interface components {
         SavedComment: {
             readonly id: number;
             readonly text: string;
-            readonly author_email: string;
             readonly usage_count: number;
             readonly last_used_at: string;
         };

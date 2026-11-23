@@ -776,9 +776,6 @@ export function GradingControls({
                       className="w-full rounded border border-slate-200 bg-slate-50 px-2 py-1 text-left text-xs text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
                     >
                       {s.text}
-                      <span className="block text-slate-400">
-                        {s.author_email} · used {s.usage_count}×
-                      </span>
                     </button>
                   </li>
                 ))}

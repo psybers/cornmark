@@ -93,7 +93,6 @@ const COMMENTS = [
   {
     id: 9,
     text: "Show your work.",
-    author_email: "instructor@example.com",
     usage_count: 4,
     last_used_at: "2026-01-02T00:00:00Z",
   },

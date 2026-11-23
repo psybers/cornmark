@@ -13864,10 +13864,6 @@
                         "type": "string",
                         "readOnly": true
                     },
-                    "author_email": {
-                        "type": "string",
-                        "readOnly": true
-                    },
                     "usage_count": {
                         "type": "integer",
                         "readOnly": true
@@ -13878,7 +13874,6 @@
                     }
                 },
                 "required": [
-                    "author_email",
                     "id",
                     "last_used_at",
                     "text",
