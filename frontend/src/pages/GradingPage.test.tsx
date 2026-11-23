@@ -39,8 +39,9 @@ vi.mock("react-pdf", async () => {
       const cbRef = React.useRef(onRenderSuccess);
       cbRef.current = onRenderSuccess;
       React.useEffect(() => {
-        // pdf.js reports intrinsic unscaled page dimensions.
-        cbRef.current?.({ width: 612, height: 792 });
+        // Like react-pdf's page callback, dimensions arrive already
+        // scaled by the scale prop (612x792 is the intrinsic size).
+        cbRef.current?.({ width: 612 * scale, height: 792 * scale });
       }, [pageNumber, scale, rotate]);
       return (
         <div
@@ -435,6 +436,9 @@ describe("GradingPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.5"),
     );
+    // The marked region is outlined on the framed page.
+    const rect = await screen.findByTestId("region-rect");
+    expect(rect).toHaveStyle({ left: "30.6px", top: "79.2px" });
   });
 
   it("frames the region when rotation resolves after the page rendered", async () => {
