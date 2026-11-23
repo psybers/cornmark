@@ -528,7 +528,6 @@ test.describe("uploaded-exam verify-matches workflow", () => {
               data: {
                 expected_revision: doc.revision,
                 ...(already ? {} : { selected_item_ids: [itemIds[i]] }),
-                status: "graded",
               },
             },
           );
@@ -540,8 +539,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
             submission_version_id: v.version_id,
             question_id: qid,
             selected_item_ids: [itemIds[i]],
-            status: "graded",
-          });
+            });
           expect(res.status(), `create grade ${v.student_name}/${qid}`).toBe(201);
         }
       }

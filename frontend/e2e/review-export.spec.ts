@@ -197,7 +197,7 @@ async function ensureGradingSetup(page: Page) {
   }
 }
 
-/** Grade every gradable queue version on every leaf (status graded). */
+/** Grade every gradable queue version on every leaf. */
 async function gradeAllVersions(page: Page) {
   const queueRes = await page.request.get(
     `${base(courseId, assignmentId)}/grading/queue/`,
@@ -228,8 +228,7 @@ async function gradeAllVersions(page: Page) {
           {
             expected_revision: doc.revision,
             ...(already ? {} : { selected_item_ids: [itemId] }),
-            status: "graded",
-          },
+            },
         );
         expect(res.status(), `grade ${v.student_name}/${qid}`).toBe(200);
       } else {
@@ -239,7 +238,6 @@ async function gradeAllVersions(page: Page) {
           submission_version_id: v.version_id,
           question_id: qid,
           selected_item_ids: [itemId],
-          status: "graded",
         });
         expect(res.status(), `create grade ${v.student_name}/${qid}`).toBe(201);
       }

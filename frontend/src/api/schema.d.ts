@@ -1732,12 +1732,6 @@ export interface components {
             /** Format: decimal */
             adjustment?: string;
             comment?: string;
-            /**
-             * @description * `draft` - Draft
-             *     * `graded` - Graded
-             * @enum {string}
-             */
-            status?: "draft" | "graded";
         };
         /** @description Partial update under expected-revision CAS; ``score`` rejected. */
         GradingResultUpdate: {
@@ -1748,12 +1742,6 @@ export interface components {
             /** Format: decimal */
             adjustment?: string;
             comment?: string;
-            /**
-             * @description * `draft` - Draft
-             *     * `graded` - Graded
-             * @enum {string}
-             */
-            status?: "draft" | "graded";
         };
         GradingVersionWorkspace: {
             readonly version: components["schemas"]["WorkspaceVersion"];

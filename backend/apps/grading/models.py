@@ -17,11 +17,12 @@ class GradingResult(models.Model):
     """Current per-(version, question) grading state.
 
     ``score`` is always the server-computed authoritative Decimal —
-    clients never submit scores. ``draft`` and ``graded`` are explicit
-    states (PLAN.md invariant 7): a graded result may legitimately carry
-    score 0.00, which is distinct from an ungraded draft. ``revision``
+    clients never submit scores. Every persisted result is ``graded``
+    on save (PLAN.md invariant 7): a graded result may legitimately
+    carry score 0.00. ``graded_at`` records the first save. ``revision``
     is the optimistic-concurrency counter P06-02 checks against the
-    client's ``expected_revision``.
+    client's ``expected_revision``. ``draft`` remains a readable legacy
+    state only — no write path produces it.
     """
 
     class Status(models.TextChoices):
@@ -34,7 +35,7 @@ class GradingResult(models.Model):
     question = models.ForeignKey(
         "assignments.Question", on_delete=models.CASCADE, related_name="grading_results"
     )
-    status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.GRADED)
     manual_score = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     adjustment = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     comment = models.TextField(blank=True, default="")

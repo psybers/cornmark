@@ -37,7 +37,6 @@ from apps.courses.models import Course, CourseMember
 from apps.exams import services as exam_services
 from apps.exams.models import ExamPacket, IdentityRead, RegionKind
 from apps.grading import services as grading_services
-from apps.grading.models import GradingResult
 from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.jobs.tasks import _run_job_body
@@ -392,7 +391,6 @@ class Command(BaseCommand):
                         version=v,
                         question=q,
                         actor=instructor,
-                        status=GradingResult.Status.GRADED,
                         manual_score=Decimal("7.5"),
                     )
                     count += 1

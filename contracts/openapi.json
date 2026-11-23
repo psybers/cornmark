@@ -11869,15 +11869,6 @@
                     },
                     "comment": {
                         "type": "string"
-                    },
-                    "status": {
-                        "enum": [
-                            "draft",
-                            "graded"
-                        ],
-                        "type": "string",
-                        "description": "* `draft` - Draft\n* `graded` - Graded",
-                        "x-spec-enum-id": "10f8dac1580f6276"
                     }
                 },
                 "required": [
@@ -11913,15 +11904,6 @@
                     },
                     "comment": {
                         "type": "string"
-                    },
-                    "status": {
-                        "enum": [
-                            "draft",
-                            "graded"
-                        ],
-                        "type": "string",
-                        "description": "* `draft` - Draft\n* `graded` - Graded",
-                        "x-spec-enum-id": "10f8dac1580f6276"
                     }
                 },
                 "required": [

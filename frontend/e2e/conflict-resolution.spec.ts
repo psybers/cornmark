@@ -105,7 +105,7 @@ async function gradeLeafEverywhere(
       const res = await apiPatch(
         page,
         `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/results/${doc.id}/`,
-        { expected_revision: doc.revision, status: "graded" },
+        { expected_revision: doc.revision, comment: "graded via e2e" },
       );
       expect(res.status(), `grade ${v.student_name}`).toBe(200);
     } else {
@@ -117,7 +117,7 @@ async function gradeLeafEverywhere(
           expected_revision: 0,
           submission_version_id: v.version_id,
           question_id: questionId,
-          status: "graded",
+          comment: "graded via e2e",
         },
       );
       expect(res.status(), `create grade ${v.student_name}`).toBe(201);
@@ -302,10 +302,7 @@ test.describe("grading conflict resolution", () => {
       const stamp = Date.now();
       await taPage.getByLabel("Comment").fill(`TA leaf-A note ${stamp}`);
       await instPage.getByLabel("Comment").fill(`Instructor leaf-B note ${stamp}`);
-      await taPage.getByRole("button", { name: "Save", exact: true }).click();
-      await instPage
-        .getByRole("button", { name: "Save", exact: true })
-        .click();
+      // Autosave persists both edits; different questions never conflict.
       await expect(taPage.getByTestId("save-state")).toHaveAttribute(
         "data-state",
         "saved",
@@ -361,9 +358,9 @@ test.describe("grading conflict resolution", () => {
       const taNote = `TA same-question note ${stamp}`;
       const instNote = `Instructor same-question note ${stamp}`;
 
-      // TA saves first — acknowledged.
+      // TA saves first — acknowledged. Autosave fires after the debounce,
+      // so the instructor only edits once the TA's save has landed.
       await taPage.getByLabel("Comment").fill(taNote);
-      await taPage.getByRole("button", { name: "Save", exact: true }).click();
       await expect(taPage.getByTestId("save-state")).toHaveAttribute(
         "data-state",
         "saved",
@@ -373,9 +370,6 @@ test.describe("grading conflict resolution", () => {
       // Instructor's stale save must NOT silently overwrite: 409 →
       // comparison panel showing both versions.
       await instPage.getByLabel("Comment").fill(instNote);
-      await instPage
-        .getByRole("button", { name: "Save", exact: true })
-        .click();
       const panel = instPage.getByTestId("conflict-panel");
       await expect(panel).toBeVisible({ timeout: 15_000 });
       await expect(panel).toContainText(instNote);
@@ -425,11 +419,21 @@ test.describe("grading conflict resolution", () => {
       await login(probe, TA);
       const versions = await gradingQueue(probe);
       expect(versions.length, "gradable queue entries").toBeGreaterThan(0);
-      const target = versions[0];
+      // Pick a version+leaf with no graded result yet: the TA's first
+      // autosave then creates a graded result and moves the aggregate.
+      const target = versions.find(
+        (v) =>
+          !v.graded_question_ids.includes(leafAId) ||
+          !v.graded_question_ids.includes(leafBId),
+      );
+      expect(target, "a version with ungraded leaf work").toBeTruthy();
+      const leaf = !target!.graded_question_ids.includes(leafAId)
+        ? leafAId
+        : leafBId;
       await probeContext.close();
 
       // Instructor's workspace shows the progress strip with a refresh time.
-      await instPage.goto(gradingUrl(target.version_id, leafAId));
+      await instPage.goto(gradingUrl(target!.version_id, leaf));
       const progressText = instPage.getByText(/Progress: /);
       await expect(progressText).toBeVisible({ timeout: 30_000 });
       await expect(instPage.getByText(/updated/)).toBeVisible();
@@ -441,22 +445,15 @@ test.describe("grading conflict resolution", () => {
       const baseline = progressRequests.length;
       expect(baseline).toBeGreaterThan(0);
 
-      // TA changes grading STATUS (graded <-> draft) on the same question
-      // in a separate session — the progress aggregate counts graded
-      // results, so this must move the displayed percentage/count.
-      await taPage.goto(gradingUrl(target.version_id, leafAId));
+      // TA grades the ungraded leaf in a separate session — every saved
+      // result is graded, so the first autosave moves the aggregate.
+      await taPage.goto(gradingUrl(target!.version_id, leaf));
       await expect(taPage.getByRole("checkbox").first()).toBeVisible({
         timeout: 30_000,
       });
-      const statusButton = taPage.getByRole("button", {
-        name: /Mark graded|Reopen/,
-      });
-      const statusLabel = (await statusButton.textContent()) ?? "";
-      expect(
-        /Mark graded|Reopen/.test(statusLabel),
-        "status toggle available",
-      ).toBe(true);
-      await statusButton.click();
+      await taPage
+        .getByLabel("Comment")
+        .fill(`TA progress note ${Date.now()}`);
       await expect(taPage.getByTestId("save-state")).toHaveAttribute(
         "data-state",
         "saved",
@@ -464,7 +461,7 @@ test.describe("grading conflict resolution", () => {
       );
 
       // Window focus triggers a progress refetch; the instructor's
-      // displayed aggregate must reflect the TA's status change.
+      // displayed aggregate must reflect the TA's grade.
       await instPage.evaluate(() => window.dispatchEvent(new Event("focus")));
       await expect
         .poll(() => progressRequests.length, { timeout: 10_000 })

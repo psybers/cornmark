@@ -73,7 +73,7 @@ const WORKSPACE = {
     { id: 103, filename: "bad.pdf", position: 2, page_count: null, status: "failed" },
   ],
   results: [
-    { question_id: 2, status: "draft" },
+    { question_id: 2, status: "graded" },
     { question_id: 3, status: "graded" },
   ],
 };
@@ -82,7 +82,8 @@ const RESULT = {
   id: 77,
   submission_version_id: 11,
   question_id: 2,
-  status: "draft",
+  status: "graded",
+  graded_at: "2026-01-01T00:00:00Z",
   score: "0.00",
   max_points: "5.00",
   selected_item_ids: [],
@@ -456,7 +457,7 @@ describe("GradingPage", () => {
     renderApp();
     expect(await screen.findByText(/Stu Dent/)).toBeInTheDocument();
     const group = screen.getByRole("group", { name: /per-question grading status/i });
-    expect(group).toHaveTextContent("Question 1: Draft");
+    expect(group).toHaveTextContent("Question 1: Graded");
     expect(group).toHaveTextContent("Question 2: Graded");
   });
 
@@ -497,35 +498,21 @@ describe("GradingPage", () => {
     expect(screen.getByLabelText("Comment")).toHaveValue("note");
   });
 
-  it("refreshes the status strip after Mark graded", async () => {
-    stubApi();
+  it("refreshes the status strip after an autosave", async () => {
+    // Question 1 has no result yet; the first autosave creates one and
+    // the strip flips from "—" to "Graded" with no explicit save action.
+    stubApi({ results: [{ question_id: 3, status: "graded" }] });
     const user = userEvent.setup();
     renderApp();
     await screen.findByText(/Stu Dent/);
     const group = screen.getByRole("group", { name: /per-question grading status/i });
-    expect(group).toHaveTextContent("Question 1: Draft");
+    expect(group).toHaveTextContent("Question 1: —");
 
-    await user.click(await screen.findByRole("button", { name: "Mark graded" }));
-    await waitFor(() => expect(group).toHaveTextContent("Question 1: Graded"));
-  });
-
-  it("refreshes the status strip after Reopen", async () => {
-    stubApi({
-      result: { ...RESULT, status: "graded" },
-      results: [
-        { question_id: 2, status: "graded" },
-        { question_id: 3, status: "graded" },
-      ],
+    const comment = await screen.findByLabelText("Comment");
+    await user.type(comment, "note");
+    await waitFor(() => expect(group).toHaveTextContent("Question 1: Graded"), {
+      timeout: 4000,
     });
-    const user = userEvent.setup();
-    renderApp();
-    await screen.findByText(/Stu Dent/);
-    const group = screen.getByRole("group", { name: /per-question grading status/i });
-    expect(group).toHaveTextContent("Question 1: Graded");
-
-    await user.click(await screen.findByRole("button", { name: "Reopen" }));
-    await waitFor(() => expect(group).toHaveTextContent("Question 1: Draft"));
-    expect(group).not.toHaveTextContent("Question 1: Graded");
   });
 
   it("navigates submissions with arrow keys and announces the action", async () => {
