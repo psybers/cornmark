@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -274,23 +274,20 @@ describe("GradingMatrixPage", () => {
     );
   });
 
-  it("lets an instructor exclude a submission with a reason", async () => {
+  it("lets an instructor reinstate an excluded submission", async () => {
     const { calls } = stubApi();
     renderApp();
-    await screen.findByText("Amy First");
-    await userEvent.click(screen.getAllByRole("button", { name: "Exclude…" })[0]);
-    await userEvent.type(
-      screen.getByLabelText("Exclusion reason for Amy First"),
-      "duplicate",
+    await screen.findByText("Excluded Erin");
+    const erinRow = screen.getByText("Excluded Erin").closest("tr")!;
+    await userEvent.click(
+      within(erinRow).getByRole("button", { name: "Reinstate" }),
     );
-    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() =>
       expect(
         calls.some(
           (c) =>
-            c.method === "POST" &&
-            c.url.includes("/submissions/5/exclusion/") &&
-            (c.body as { reason: string }).reason === "duplicate",
+            c.method === "DELETE" &&
+            c.url.includes("/submissions/7/exclusion/"),
         ),
       ).toBe(true),
     );
@@ -301,7 +298,10 @@ describe("GradingMatrixPage", () => {
     renderApp();
     await screen.findByText("Amy First");
     expect(
-      screen.queryByRole("button", { name: "Exclude…" }),
+      screen.queryByRole("button", { name: "Reinstate" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: "Manage" }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Next ungraded for Part A" }),

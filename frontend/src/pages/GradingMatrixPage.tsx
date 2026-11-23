@@ -4,7 +4,6 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import {
   acknowledgeAttempt,
   ApiError,
-  excludeSubmission,
   getCourse,
   getGradingMatrix,
   getNextUngraded,
@@ -81,8 +80,6 @@ export function GradingMatrixPage() {
     setNotice((a) => ({ n: a.n + 1, text }));
   }, []);
 
-  const [excludeFor, setExcludeFor] = useState<number | null>(null);
-  const [excludeReason, setExcludeReason] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -147,16 +144,12 @@ export function GradingMatrixPage() {
     }
   }
 
-  async function mutate(row: MatrixRow, action: "exclude" | "reinstate" | "acknowledge") {
+  async function mutate(row: MatrixRow, action: "reinstate" | "acknowledge") {
     if (!courseId || !aid) return;
     setBusyId(row.submission_id);
     setActionError(null);
     try {
-      if (action === "exclude") {
-        await excludeSubmission(courseId, aid, row.submission_id, excludeReason.trim());
-        setExcludeFor(null);
-        setExcludeReason("");
-      } else if (action === "reinstate") {
+      if (action === "reinstate") {
         await reinstateSubmission(courseId, aid, row.submission_id);
       } else {
         await acknowledgeAttempt(courseId, aid, row.submission_id);
@@ -276,11 +269,6 @@ export function GradingMatrixPage() {
                     </div>
                   </th>
                 ))}
-                {canManage ? (
-                  <th scope="col" className="px-3 py-2 font-semibold">
-                    Manage
-                  </th>
-                ) : null}
               </tr>
             </thead>
             <tbody>
@@ -293,15 +281,6 @@ export function GradingMatrixPage() {
                   aid={aid}
                   canManage={canManage}
                   busy={busyId === row.submission_id}
-                  excludeOpen={excludeFor === row.submission_id}
-                  excludeReason={excludeReason}
-                  onExcludeReason={setExcludeReason}
-                  onToggleExclude={() => {
-                    setExcludeFor(
-                      excludeFor === row.submission_id ? null : row.submission_id,
-                    );
-                    setExcludeReason("");
-                  }}
                   onAction={(action) => void mutate(row, action)}
                 />
               ))}
@@ -342,10 +321,6 @@ function MatrixRowView({
   aid,
   canManage,
   busy,
-  excludeOpen,
-  excludeReason,
-  onExcludeReason,
-  onToggleExclude,
   onAction,
 }: {
   row: MatrixRow;
@@ -354,11 +329,7 @@ function MatrixRowView({
   aid: number;
   canManage: boolean;
   busy: boolean;
-  excludeOpen: boolean;
-  excludeReason: string;
-  onExcludeReason: (v: string) => void;
-  onToggleExclude: () => void;
-  onAction: (action: "exclude" | "reinstate" | "acknowledge") => void;
+  onAction: (action: "reinstate" | "acknowledge") => void;
 }) {
   const badges: string[] = [];
   if (row.state === "missing") badges.push("Missing");
@@ -395,6 +366,31 @@ function MatrixRowView({
         {row.import_error ? (
           <div className="text-xs text-red-700">{row.import_error}</div>
         ) : null}
+        {canManage &&
+        (row.pending_replacement || row.state === "excluded") ? (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {row.pending_replacement ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onAction("acknowledge")}
+                className="rounded border border-sky-300 px-2 py-0.5 text-xs text-sky-800 hover:bg-sky-50 disabled:opacity-40"
+              >
+                Acknowledge attempt
+              </button>
+            ) : null}
+            {row.state === "excluded" ? (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onAction("reinstate")}
+                className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50 disabled:opacity-40"
+              >
+                Reinstate
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </td>
       {questions.map((q) => {
         const cell = row.cells[String(q.id)];
@@ -430,63 +426,6 @@ function MatrixRowView({
           </td>
         );
       })}
-      {canManage ? (
-        <td className="px-3 py-2">
-          <div className="flex flex-col gap-1">
-            {row.pending_replacement ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onAction("acknowledge")}
-                className="rounded border border-sky-300 px-2 py-0.5 text-xs text-sky-800 hover:bg-sky-50 disabled:opacity-40"
-              >
-                Acknowledge attempt
-              </button>
-            ) : null}
-            {row.state === "excluded" ? (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onAction("reinstate")}
-                className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50 disabled:opacity-40"
-              >
-                Reinstate
-              </button>
-            ) : row.state === "submitted" ? (
-              <>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={onToggleExclude}
-                  className="rounded border border-slate-300 px-2 py-0.5 text-xs hover:bg-slate-50 disabled:opacity-40"
-                >
-                  Exclude…
-                </button>
-                {excludeOpen ? (
-                  <span className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      value={excludeReason}
-                      onChange={(e) => onExcludeReason(e.target.value)}
-                      placeholder="Reason (required)"
-                      aria-label={`Exclusion reason for ${row.student_name}`}
-                      className="w-36 rounded border border-slate-300 px-1.5 py-0.5 text-xs"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy || !excludeReason.trim()}
-                      onClick={() => onAction("exclude")}
-                      className="rounded bg-red-700 px-2 py-0.5 text-xs text-white disabled:opacity-40"
-                    >
-                      Confirm
-                    </button>
-                  </span>
-                ) : null}
-              </>
-            ) : null}
-          </div>
-        </td>
-      ) : null}
     </tr>
   );
 }
