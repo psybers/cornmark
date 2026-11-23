@@ -54,7 +54,7 @@ def _error_code(exc: exceptions.APIException) -> str:
 
 
 def _error_detail(exc: exceptions.APIException) -> str:
-    detail = exc.detail
+    detail: Any = exc.detail
     if isinstance(detail, dict):
         # {"detail": "..."} is DRF's non-field-error convention; surface
         # the message instead of the generic fallback. Other dict keys
