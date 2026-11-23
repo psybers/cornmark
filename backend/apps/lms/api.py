@@ -41,6 +41,7 @@ class LmsConnectionSerializer(serializers.ModelSerializer[LmsConnection]):
             "provider",
             "base_url",
             "status",
+            "last_synced_at",
             "created_at",
         ]
         read_only_fields: ClassVar[list[str]] = fields

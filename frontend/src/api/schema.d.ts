@@ -1876,6 +1876,8 @@ export interface components {
              */
             readonly status: "active" | "error" | "revoked";
             /** Format: date-time */
+            readonly last_synced_at: string | null;
+            /** Format: date-time */
             readonly created_at: string;
         };
         Login: {
