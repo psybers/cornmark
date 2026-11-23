@@ -8,7 +8,14 @@
  * callbacks; this component stays presentation + interaction only.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
@@ -45,11 +52,36 @@ export interface PdfPaneProps {
   toolbarActions?: ReactNode;
   /** Extra controls pinned to the right end of the toolbar. */
   toolbarEnd?: ReactNode;
+  /**
+   * Optional ref receiving the inner PDF viewport element (the area
+   * below the toolbar). Parents that centre or fit content must measure
+   * this — not the pane wrapper, which includes the toolbar.
+   */
+  innerViewportRef?: RefObject<HTMLDivElement | null>;
 }
 
 export const MIN_ZOOM = 0.5;
 export const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
+
+type RegionRect = readonly [number, number, number, number];
+
+// Region rects are stored in unrotated page space; the page canvas is
+// rotated clockwise by pdf.js, so map the normalized rect into the
+// displayed (rotated) space. 90/270 also swap width and height.
+function rotateRegionRect(rect: RegionRect, rotation: number): RegionRect {
+  const [x, y, w, h] = rect;
+  switch (((rotation % 360) + 360) % 360) {
+    case 90:
+      return [1 - y - h, x, h, w];
+    case 180:
+      return [1 - x - w, 1 - y - h, w, h];
+    case 270:
+      return [y, 1 - x - w, h, w];
+    default:
+      return rect;
+  }
+}
 
 export function PdfPane({
   url,
@@ -71,6 +103,7 @@ export function PdfPane({
   regionRects,
   toolbarActions,
   toolbarEnd,
+  innerViewportRef,
 }: PdfPaneProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
@@ -629,7 +662,10 @@ export function PdfPane({
       </div>
 
       <div
-        ref={viewportRef}
+        ref={(el) => {
+          viewportRef.current = el;
+          if (innerViewportRef) innerViewportRef.current = el;
+        }}
         className="relative min-h-0 flex-1 touch-none overflow-hidden bg-slate-100"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -704,20 +740,23 @@ export function PdfPane({
                   />
                 );
               })}
-              {regionRects && regionRects.length > 0 && rotation === 0 && pageSize && pageSize.key === renderKey
-                ? regionRects.map((rect, i) => (
-                    <div
-                      key={i}
-                      data-testid="region-rect"
-                      className="pointer-events-none absolute border-2 border-dashed border-sky-500 bg-sky-400/10"
-                      style={{
-                        left: rect[0] * pageSize.w,
-                        top: rect[1] * pageSize.h,
-                        width: rect[2] * pageSize.w,
-                        height: rect[3] * pageSize.h,
-                      }}
-                    />
-                  ))
+              {regionRects && regionRects.length > 0 && pageSize && pageSize.key === renderKey
+                ? regionRects.map((rect, i) => {
+                    const [rx, ry, rw, rh] = rotateRegionRect(rect, rotation);
+                    return (
+                      <div
+                        key={i}
+                        data-testid="region-rect"
+                        className="pointer-events-none absolute border-2 border-dashed border-sky-500 bg-sky-400/10"
+                        style={{
+                          left: rx * pageSize.w,
+                          top: ry * pageSize.h,
+                          width: rw * pageSize.w,
+                          height: rh * pageSize.h,
+                        }}
+                      />
+                    );
+                  })
                 : null}
             </div>
           </Document>

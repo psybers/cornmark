@@ -605,15 +605,9 @@ export function GradingControls({
             {maxDisplay !== null ? ` / ${maxDisplay}` : ""}
           </span>
         </div>
-        {result && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-            <span>Graded · rev {result.revision}</span>
-            {result.first_grader_email && (
-              <span>· first: {result.first_grader_email}</span>
-            )}
-            {result.last_grader_email && (
-              <span>· last: {result.last_grader_email}</span>
-            )}
+        {result?.last_grader_email && (
+          <div className="mt-1 text-xs text-slate-500">
+            Graded last by {result.last_grader_email}
           </div>
         )}
         {result && (
