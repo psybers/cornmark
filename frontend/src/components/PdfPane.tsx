@@ -69,7 +69,7 @@ type RegionRect = readonly [number, number, number, number];
 // Region rects are stored in unrotated page space; the page canvas is
 // rotated clockwise by pdf.js, so map the normalized rect into the
 // displayed (rotated) space. 90/270 also swap width and height.
-function rotateRegionRect(rect: RegionRect, rotation: number): RegionRect {
+export function rotateRegionRect(rect: RegionRect, rotation: number): RegionRect {
   const [x, y, w, h] = rect;
   switch (((rotation % 360) + 360) % 360) {
     case 90:
@@ -240,10 +240,12 @@ export function PdfPane({
   // every pan/zoom change.
   const zoomRef = useRef(zoom);
   const panRef = useRef(pan);
+  const disabledRef = useRef(disabled);
   const zoomAtPointRef = useRef(zoomAtPoint);
   useEffect(() => {
     zoomRef.current = zoom;
     panRef.current = pan;
+    disabledRef.current = disabled;
     zoomAtPointRef.current = zoomAtPoint;
     bufFrontRef.current = bufFront;
     bufScaleRef.current = bufScale;
@@ -376,13 +378,23 @@ export function PdfPane({
     const el = viewportRef.current?.closest<HTMLElement>('[data-testid="pdf-pane"]');
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      const g = beginZoomGesture();
-      if (!g) return;
-      g.wheelDelta += e.deltaY;
-      g.target = g.startZoom * Math.exp(-g.wheelDelta * 0.01);
-      showZoomPreview(g);
+      if (e.ctrlKey || e.metaKey) {
+        // Trackpad pinch → zoom gesture (see comment above).
+        const g = beginZoomGesture();
+        if (!g) return;
+        g.wheelDelta += e.deltaY;
+        g.target = g.startZoom * Math.exp(-g.wheelDelta * 0.01);
+        showZoomPreview(g);
+        return;
+      }
+      if (disabledRef.current) return;
+      // Plain wheel / two-finger trackpad scroll pans the page.
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 800 : 1;
+      onPanChangeRef.current({
+        x: panRef.current.x + e.deltaX * unit,
+        y: panRef.current.y + e.deltaY * unit,
+      });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => {

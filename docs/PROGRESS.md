@@ -1250,3 +1250,9 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Region outlines** — `PdfPane` maps unrotated region rects into the rotated view for all four rotations (previously hidden unless rotation was 0); 90/270 swap width/height.
 - **Graded status** — `GradingControls` summary line simplified to "Graded last by <email>" (revision and first/last detail removed; history panel unchanged).
 - **Tests** — `GradingPage.test.tsx`: viewport-centre assertion with mocked clientWidth/Height, Full page 100%+centre, region-rect positions at 0/90/180/270, and pan+zoom restoration on page return. `GradingControls.test.tsx`: updated for the simplified status line. Frontend suite: 141 passed; tsc/ESLint clean. Live-verified via Playwright: page nav centres at offset (0,0), return restores the framed view exactly, Full page = 100% centred, region outline tracks through rotations.
+
+### Post-gate change — rotated region framing and wheel/trackpad pan (user-requested)
+
+- **Rotated framing** — `applyPendingFrame` no longer drops the frame when the view is rotated; it maps the unrotated region rect into displayed space via the shared `rotateRegionRect` helper (exported from `PdfPane`), so Zoom question and no-saved-view framing work at 0/90/180/270.
+- **Wheel pan** — the native non-passive wheel listener now pans on plain wheel events (two-finger trackpad scroll and mouse wheel), with `deltaMode` line/page scaling; Ctrl/Cmd+wheel pinch zoom is unchanged.
+- **Tests** — `GradingPage.test.tsx`: region framing at saved rotation 90 asserts the transformed pan; plain-wheel pan asserts translate delta and unchanged zoom. Frontend suite: 143 passed; tsc/ESLint clean. Live-verified: Zoom question re-centres the region at 90°, wheel deltas pan 1:1.
