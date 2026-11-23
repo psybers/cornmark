@@ -12,7 +12,7 @@ from typing import Any, ClassVar, cast
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Exists, OuterRef, Prefetch, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -26,6 +26,14 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services
 from apps.courses.models import Course, CourseMember
+from apps.exams.models import (
+    BatchStatus,
+    ExamPacket,
+    ExamTemplate,
+    PacketStatus,
+    ScanBatch,
+)
+from apps.grading.models import GradingResult
 from apps.lms.models import Assignment, Enrollment
 
 
@@ -150,6 +158,12 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
     """Cached LMS assignment metadata for the assignment table (P02-03)."""
 
     id = serializers.CharField(read_only=True)
+    # Phase-readiness flags (annotated on the list queryset) so the UI can
+    # disable links for phases that cannot succeed yet.
+    has_template = serializers.BooleanField(read_only=True)
+    has_batches = serializers.BooleanField(read_only=True)
+    has_confirmed_matches = serializers.BooleanField(read_only=True)
+    has_grades = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Assignment
@@ -159,6 +173,10 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "points_possible",
             "published",
             "external_assignment_id",
+            "has_template",
+            "has_batches",
+            "has_confirmed_matches",
+            "has_grades",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
@@ -223,7 +241,22 @@ class CourseAssignmentListView(ListAPIView[Assignment]):
         self.course, _membership = _course_and_member(request, str(kwargs["course_id"]))
 
     def get_queryset(self) -> QuerySet[Assignment]:
-        return Assignment.objects.filter(course=self.course)
+        return Assignment.objects.filter(course=self.course).annotate(
+            has_template=Exists(ExamTemplate.objects.filter(assignment=OuterRef("pk"))),
+            # Only a fully split (ready) batch yields matchable packets.
+            has_batches=Exists(
+                ScanBatch.objects.filter(
+                    template__assignment=OuterRef("pk"),
+                    status=BatchStatus.READY,
+                )
+            ),
+            has_confirmed_matches=Exists(
+                ExamPacket.objects.filter(assignment=OuterRef("pk"), status=PacketStatus.CONFIRMED)
+            ),
+            has_grades=Exists(
+                GradingResult.objects.filter(version__submission__assignment=OuterRef("pk"))
+            ),
+        )
 
 
 class CourseMemberListView(ListAPIView[CourseMember]):

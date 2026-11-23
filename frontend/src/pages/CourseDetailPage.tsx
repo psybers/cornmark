@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -146,48 +146,50 @@ export function CourseDetailPage() {
                   </td>
                   <td className="px-4 py-3">
                     <span className="flex gap-3">
-                      <Link
+                      <PhaseLink
                         to={`/courses/${courseId}/assignments/${a.id}/outline`}
-                        className="text-sky-700 hover:underline"
                       >
                         Outline
-                      </Link>
+                      </PhaseLink>
                       {canSync ? (
-                        <Link
+                        <PhaseLink
                           to={`/courses/${courseId}/assignments/${a.id}/exam-template`}
-                          className="text-sky-700 hover:underline"
                         >
                           Template
-                        </Link>
+                        </PhaseLink>
                       ) : null}
                       {canSync ? (
-                        <Link
+                        <PhaseLink
                           to={`/courses/${courseId}/assignments/${a.id}/scan-batches`}
-                          className="text-sky-700 hover:underline"
+                          enabled={a.has_template}
+                          hint="Upload an exam template first"
                         >
                           Batches
-                        </Link>
+                        </PhaseLink>
                       ) : null}
                       {canSync ? (
-                        <Link
+                        <PhaseLink
                           to={`/courses/${courseId}/assignments/${a.id}/verify-matches`}
-                          className="text-sky-700 hover:underline"
+                          enabled={a.has_batches}
+                          hint="Upload and split a scan batch first"
                         >
                           Matches
-                        </Link>
+                        </PhaseLink>
                       ) : null}
-                      <Link
+                      <PhaseLink
                         to={`/courses/${courseId}/assignments/${a.id}/grading-matrix`}
-                        className="text-sky-700 hover:underline"
+                        enabled={a.has_confirmed_matches}
+                        hint="Confirm at least one packet match first"
                       >
                         Grading
-                      </Link>
-                      <Link
+                      </PhaseLink>
+                      <PhaseLink
                         to={`/courses/${courseId}/assignments/${a.id}/review`}
-                        className="text-sky-700 hover:underline"
+                        enabled={a.has_grades}
+                        hint="Save at least one grade first"
                       >
                         Review
-                      </Link>
+                      </PhaseLink>
                     </span>
                   </td>
                 </tr>
@@ -197,5 +199,34 @@ export function CourseDetailPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function PhaseLink({
+  to,
+  enabled = true,
+  hint,
+  children,
+}: {
+  to: string;
+  enabled?: boolean;
+  hint?: string;
+  children: ReactNode;
+}) {
+  if (!enabled) {
+    return (
+      <span
+        className="cursor-not-allowed text-slate-400"
+        title={hint}
+        aria-disabled="true"
+      >
+        {children}
+      </span>
+    );
+  }
+  return (
+    <Link to={to} className="text-sky-700 hover:underline">
+      {children}
+    </Link>
   );
 }

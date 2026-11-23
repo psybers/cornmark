@@ -10724,10 +10724,30 @@
                     "external_assignment_id": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "has_template": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "has_batches": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "has_confirmed_matches": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "has_grades": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "external_assignment_id",
+                    "has_batches",
+                    "has_confirmed_matches",
+                    "has_grades",
+                    "has_template",
                     "id",
                     "name",
                     "points_possible",
