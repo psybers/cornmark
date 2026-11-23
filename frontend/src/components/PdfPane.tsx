@@ -112,6 +112,24 @@ export function PdfPane({
     w: number;
     h: number;
   } | null>(null);
+  // CSS-scale preview of an in-progress zoom gesture (wheel pinch or
+  // repeated button clicks): gives live feedback without a pdf.js
+  // re-render per event; the real zoom commits once the gesture
+  // pauses. ox/oy is the page point under the viewport centre, in
+  // rendered-page pixels, used as the transform origin.
+  const [zoomPreview, setZoomPreview] = useState<{
+    s: number;
+    ox: number;
+    oy: number;
+  } | null>(null);
+  const zoomGesture = useRef<{
+    startZoom: number;
+    wheelDelta: number;
+    target: number;
+    ox: number;
+    oy: number;
+    timer: ReturnType<typeof setTimeout> | null;
+  } | null>(null);
 
   // Apply a normalized anchor once per request: center the saved page
   // point in the viewport regardless of current pane size.
@@ -148,46 +166,126 @@ export function PdfPane({
           y: vy - anchorY * base.h * z,
         });
       }
+      // A committed zoom supersedes any in-progress zoom preview.
+      const g = zoomGesture.current;
+      if (g?.timer) clearTimeout(g.timer);
+      zoomGesture.current = null;
+      setZoomPreview(null);
       onZoomChange(z);
     },
     [clampZoom, pageBase, baseKey, zoom, pan, onPanChange, onZoomChange],
   );
 
+  // Latest-value refs so the native wheel listener can stay mounted
+  // once instead of resubscribing (and dropping its commit timer) on
+  // every pan/zoom change.
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
+  const zoomAtPointRef = useRef(zoomAtPoint);
+  useEffect(() => {
+    zoomRef.current = zoom;
+    panRef.current = pan;
+    zoomAtPointRef.current = zoomAtPoint;
+  });
+
+  const commitZoomGesture = useCallback(() => {
+    const g = zoomGesture.current;
+    zoomGesture.current = null;
+    if (!g) return;
+    setZoomPreview(null);
+    // If the zoom changed through another path (saved view, Full
+    // page, Zoom question, pinch) while previewing, that wins.
+    if (g.startZoom !== zoomRef.current) return;
+    const vp = viewportRef.current;
+    zoomAtPointRef.current(
+      clampZoom(g.target),
+      vp ? vp.clientWidth / 2 : 0,
+      vp ? vp.clientHeight / 2 : 0,
+    );
+  }, [clampZoom]);
+
+  const showZoomPreview = useCallback(
+    (g: NonNullable<typeof zoomGesture.current>) => {
+      const t = clampZoom(g.target);
+      setZoomPreview({ s: t / g.startZoom, ox: g.ox, oy: g.oy });
+      if (g.timer) clearTimeout(g.timer);
+      g.timer = setTimeout(commitZoomGesture, 120);
+    },
+    [clampZoom, commitZoomGesture],
+  );
+
+  // Begin a centre-anchored zoom gesture if none is in flight,
+  // returning it for the caller to update. The gesture anchors on the
+  // page point under the viewport centre at gesture start.
+  const beginZoomGesture = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp) return null;
+    let g = zoomGesture.current;
+    if (!g || g.startZoom !== zoomRef.current) {
+      g = {
+        startZoom: zoomRef.current,
+        wheelDelta: 0,
+        target: zoomRef.current,
+        ox: vp.clientWidth / 2 - panRef.current.x,
+        oy: vp.clientHeight / 2 - panRef.current.y,
+        timer: null,
+      };
+      zoomGesture.current = g;
+    }
+    return g;
+  }, []);
+
   // Step zoom keeping the viewport centre stationary — the page
   // content under the middle of the screen stays put while the page
-  // grows or shrinks around it.
+  // grows or shrinks around it. Rapid clicks accumulate into one
+  // previewed gesture instead of re-rendering per click.
   const zoomStep = useCallback(
     (delta: number) => {
-      const vp = viewportRef.current;
-      zoomAtPoint(
-        zoom + delta,
-        vp ? vp.clientWidth / 2 : 0,
-        vp ? vp.clientHeight / 2 : 0,
-      );
+      const g = beginZoomGesture();
+      if (!g) {
+        const vp = viewportRef.current;
+        zoomAtPointRef.current(
+          zoomRef.current + delta,
+          vp ? vp.clientWidth / 2 : 0,
+          vp ? vp.clientHeight / 2 : 0,
+        );
+        return;
+      }
+      g.target += delta;
+      showZoomPreview(g);
     },
-    [zoom, zoomAtPoint],
+    [beginZoomGesture, showZoomPreview],
   );
 
   // Trackpad pinch arrives as Ctrl+wheel, which the browser would
   // otherwise treat as page zoom. React's synthetic onWheel is passive
-  // and cannot preventDefault, so listen natively. Like the buttons,
-  // zoom anchors on the viewport centre.
+  // and cannot preventDefault, so listen natively. Zoom anchors on the
+  // viewport centre. During the gesture only a CSS-scale preview is
+  // shown — committing every wheel event would trigger a pdf.js
+  // re-render per event and flicker — and the real zoom is applied
+  // once the events pause.
   useEffect(() => {
     const el = viewportRef.current?.closest<HTMLElement>('[data-testid="pdf-pane"]');
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      const vp = viewportRef.current;
-      zoomAtPoint(
-        zoom * Math.exp(-e.deltaY * 0.01),
-        vp ? vp.clientWidth / 2 : 0,
-        vp ? vp.clientHeight / 2 : 0,
-      );
+      const g = beginZoomGesture();
+      if (!g) return;
+      g.wheelDelta += e.deltaY;
+      g.target = g.startZoom * Math.exp(-g.wheelDelta * 0.01);
+      showZoomPreview(g);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [zoom, zoomAtPoint]);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      const g = zoomGesture.current;
+      if (g?.timer) clearTimeout(g.timer);
+    };
+    // Mount-once: all mutable inputs are read through refs or stable
+    // callbacks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const onRenderSuccess = useCallback(
     (pageObj: { width: number; height: number }) => {
@@ -290,6 +388,10 @@ export function PdfPane({
           y: pinch.panY + (midY - pinch.startMidY),
         });
       }
+      const pending = zoomGesture.current;
+      if (pending?.timer) clearTimeout(pending.timer);
+      zoomGesture.current = null;
+      setZoomPreview(null);
       onZoomChange(newZoom);
       return;
     }
@@ -434,7 +536,14 @@ export function PdfPane({
             <div
               className="absolute left-0 top-0 will-change-transform"
               data-testid="pdf-transform"
-              style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}
+              style={{
+                transform: `translate(${pan.x}px, ${pan.y}px)${
+                  zoomPreview ? ` scale(${zoomPreview.s})` : ""
+                }`,
+                transformOrigin: zoomPreview
+                  ? `${zoomPreview.ox}px ${zoomPreview.oy}px`
+                  : undefined,
+              }}
             >
               <Page
                 pageNumber={page}

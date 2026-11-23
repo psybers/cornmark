@@ -337,7 +337,11 @@ describe("GradingPage", () => {
     expect(pageInput).toHaveValue(1);
 
     await user.click(screen.getByLabelText("Zoom in"));
-    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.25");
+    // Zoom commits after a short debounce so rapid clicks don't
+    // re-render the PDF per click.
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.25"),
+    );
   });
 
   it("rotates the page and persists the per-file preference", async () => {
