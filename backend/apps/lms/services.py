@@ -9,7 +9,7 @@ loss"). Demo mode refuses live providers outright.
 """
 
 from django.conf import settings
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from rest_framework import exceptions
 
 from apps.accounts.models import User
@@ -87,12 +87,15 @@ def create_connection(
     credentials = _encrypt_token(token) if token else ""
 
     try:
-        connection = LmsConnection.objects.create(
-            owner=owner,
-            provider=provider,
-            base_url=normalized,
-            credentials_encrypted=credentials,
-        )
+        # Savepoint: a duplicate-key IntegrityError must not poison an
+        # enclosing transaction (e.g. pytest-django's per-test atomic).
+        with transaction.atomic():
+            connection = LmsConnection.objects.create(
+                owner=owner,
+                provider=provider,
+                base_url=normalized,
+                credentials_encrypted=credentials,
+            )
     except IntegrityError as exc:
         raise ConflictError("A connection with these details already exists.") from exc
 
