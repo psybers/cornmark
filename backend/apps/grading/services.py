@@ -3,8 +3,8 @@
 P06-01 owns the pure scoring math used by the score-preview API;
 P06-02 adds the transactional result-save path: one current
 ``GradingResult`` per (submission version, question), optimistic
-``expected_revision`` checks, atomic input/score/audit writes, explicit
-draft/graded states, and the first-save ``grading_started_at``
+``expected_revision`` checks, atomic input/score/audit writes,
+graded-on-save results, and the first-save ``grading_started_at``
 configuration lock (ADR 0029). All inputs are bounded to two decimal
 places and rejected rather than rounded; calculated values quantize
 half-up to two decimals (PLAN.md §3 invariants 2-8).
@@ -261,7 +261,6 @@ def _save_result(
     manual_score: Any = _UNSET,
     adjustment: Any = _UNSET,
     comment: Any = _UNSET,
-    status: Any = _UNSET,
 ) -> GradingResult:
     """Shared transactional save for create and update paths.
 
@@ -336,11 +335,6 @@ def _save_result(
         eff_comment = result.comment if comment is _UNSET and not create else comment
         if comment is _UNSET and create:
             eff_comment = ""
-        eff_status = result.status if status is _UNSET and not create else status
-        if status is _UNSET and create:
-            eff_status = GradingResult.Status.DRAFT
-        if eff_status not in GradingResult.Status.values:
-            raise exceptions.ValidationError({"status": "Status must be 'draft' or 'graded'."})
         if not isinstance(eff_comment, str):
             raise exceptions.ValidationError({"comment": "Comment must be text."})
 
@@ -352,8 +346,9 @@ def _save_result(
         )
 
         before = None if create else _result_snapshot(result)
-        was_graded = result.status == GradingResult.Status.GRADED
-        result.status = eff_status
+        # Every persisted result is graded: there is no draft state
+        # (PLAN.md invariant 7). graded_at records the first save.
+        result.status = GradingResult.Status.GRADED
         result.manual_score = (
             _decimal_input(eff_manual, "manual_score") if eff_manual is not None else None
         )
@@ -366,10 +361,8 @@ def _save_result(
         result.last_grader = actor
         if create:
             result.first_grader = actor
-        if eff_status == GradingResult.Status.GRADED and not was_graded:
+        if result.graded_at is None:
             result.graded_at = timezone.now()
-        elif eff_status == GradingResult.Status.DRAFT:
-            result.graded_at = None
         result.save()
 
         # Rewrite the selection from the authoritative computation so
@@ -425,7 +418,6 @@ def create_result(
     manual_score: Any = None,
     adjustment: Any = None,
     comment: str = "",
-    status: str = GradingResult.Status.DRAFT,
 ) -> GradingResult:
     """Create the current result for (version, question); 409 if present."""
     return _save_result(
@@ -438,7 +430,6 @@ def create_result(
         manual_score=manual_score,
         adjustment=adjustment,
         comment=comment,
-        status=status,
     )
 
 
@@ -451,7 +442,6 @@ def update_result(
     manual_score: Any = _UNSET,
     adjustment: Any = _UNSET,
     comment: Any = _UNSET,
-    status: Any = _UNSET,
 ) -> GradingResult:
     """Update a result under expected-revision CAS; 409 on stale revision."""
     return _save_result(
@@ -465,7 +455,6 @@ def update_result(
         manual_score=manual_score,
         adjustment=adjustment,
         comment=comment,
-        status=status,
     )
 
 

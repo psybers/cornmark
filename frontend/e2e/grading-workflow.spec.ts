@@ -283,24 +283,14 @@ test.describe("grading workflow", () => {
     await expect(page.getByRole("checkbox").first()).toBeVisible();
 
     // Zero points: no rubric items selected, comment records the attempt.
+    // Autosave persists the result as graded — there is no draft state.
     const comment = page.getByLabel("Comment");
     await comment.fill("Gate check: attempted but earns zero credit.");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByTestId("save-state")).toHaveAttribute(
       "data-state",
       "saved",
-      { timeout: 10_000 },
+      { timeout: 15_000 },
     );
-    // Idempotent across reruns: the result may already be graded.
-    const markGraded = page.getByRole("button", { name: "Mark graded" });
-    if ((await markGraded.count()) > 0) {
-      await markGraded.click();
-      await expect(page.getByTestId("save-state")).toHaveAttribute(
-        "data-state",
-        "saved",
-        { timeout: 10_000 },
-      );
-    }
     const zeroScore = page.getByText(/0\.00\s*\/\s*\d+\.\d+/);
     await expect(zeroScore).toBeVisible();
 
@@ -334,20 +324,20 @@ test.describe("grading workflow", () => {
     await expect(page.getByRole("checkbox").first()).toBeVisible();
 
     const firstItem = page.getByRole("checkbox").first();
-    await firstItem.check();
     const adjustment = page.getByLabel("Adjustment");
-    await adjustment.fill("1.25");
     const comment = page.getByLabel("Comment");
-    await comment.fill("Inputs that must survive a failed save.");
 
-    // Force the result write to fail, then retry after unroute.
+    // Force the result write to fail before autosave fires, then verify
+    // the inputs survive and the retry button appears.
     await page.route(/\/grading\/results\//, (route) =>
       route.request().method() === "GET" ? route.continue() : route.abort(),
     );
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await firstItem.check();
+    await adjustment.fill("1.25");
+    await comment.fill("Inputs that must survive a failed save.");
     await expect(
       page.getByRole("alert").filter({ hasText: /save failed/i }),
-    ).toBeVisible({ timeout: 10_000 });
+    ).toBeVisible({ timeout: 15_000 });
     await page.unroute(/\/grading\/results\//);
 
     await expect(firstItem).toBeChecked();

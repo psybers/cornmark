@@ -55,7 +55,8 @@ const RESULT = {
   id: 77,
   submission_version_id: 11,
   question_id: 2,
-  status: "draft",
+  status: "graded",
+  graded_at: "2026-01-01T00:00:00Z",
   score: "3.00",
   max_points: "5.00",
   selected_item_ids: [502],
@@ -261,8 +262,11 @@ describe("GradingControls", () => {
     await screen.findByText("Method");
 
     await user.click(screen.getByRole("checkbox", { name: /Final answer/ }));
-    await user.click(screen.getByRole("button", { name: "Save" }));
 
+    await waitFor(
+      () => expect(calls.some((c) => c.method === "PATCH")).toBe(true),
+      { timeout: 4000 },
+    );
     await waitFor(() =>
       expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
     );
@@ -282,11 +286,13 @@ describe("GradingControls", () => {
     const user = userEvent.setup();
     renderControls();
     await screen.findByText("Method");
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled(),
-    );
 
-    await user.click(screen.getByRole("button", { name: "Save" }));
+    // No Save button: an edit triggers the debounced autosave POST.
+    await user.click(screen.getByRole("checkbox", { name: /Final answer/ }));
+    await waitFor(
+      () => expect(calls.some((c) => c.method === "POST")).toBe(true),
+      { timeout: 4000 },
+    );
     await waitFor(() =>
       expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
     );
@@ -315,8 +321,16 @@ describe("GradingControls", () => {
     await user.clear(commentBox);
     await user.type(commentBox, "edited note");
 
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/conflict/i);
+    // Autosave fires after the debounce and hits the 409.
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("save-state")).toHaveAttribute(
+          "data-state",
+          "conflict",
+        ),
+      { timeout: 4000 },
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(/conflict/i);
     expect(commentBox).toHaveValue("edited note");
     expect(screen.getByTestId("save-state")).not.toHaveAttribute("data-state", "saved");
   });
@@ -336,9 +350,10 @@ describe("GradingControls", () => {
     const commentBox = screen.getByLabelText("Comment");
     await user.clear(commentBox);
     await user.type(commentBox, "my edited note");
-    await user.click(screen.getByRole("button", { name: "Save" }));
 
-    const panel = await screen.findByTestId("conflict-panel");
+    const panel = await screen.findByTestId("conflict-panel", undefined, {
+      timeout: 4000,
+    });
     // Side-by-side comparison: local edits vs the fetched server doc.
     expect(panel).toHaveTextContent("Server rev 5");
     expect(panel).toHaveTextContent("ta@example.com");
@@ -383,9 +398,8 @@ describe("GradingControls", () => {
     const commentBox = screen.getByLabelText("Comment");
     await user.clear(commentBox);
     await user.type(commentBox, "my edited note");
-    await user.click(screen.getByRole("button", { name: "Save" }));
 
-    await screen.findByTestId("conflict-panel");
+    await screen.findByTestId("conflict-panel", undefined, { timeout: 4000 });
     await user.click(screen.getByRole("button", { name: "Reapply my edits" }));
 
     await waitFor(() =>
@@ -414,9 +428,10 @@ describe("GradingControls", () => {
     const commentBox = screen.getByLabelText("Comment");
     await user.clear(commentBox);
     await user.type(commentBox, "still mine");
-    await user.click(screen.getByRole("button", { name: "Save" }));
 
-    const panel = await screen.findByTestId("conflict-panel");
+    const panel = await screen.findByTestId("conflict-panel", undefined, {
+      timeout: 4000,
+    });
     // Explicit unavailable state — not an endless "Loading…".
     await waitFor(() =>
       expect(panel).toHaveTextContent("current server result is unavailable"),
@@ -442,8 +457,7 @@ describe("GradingControls", () => {
     const commentBox = screen.getByLabelText("Comment");
     await user.clear(commentBox);
     await user.type(commentBox, "still mine");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await screen.findByTestId("conflict-panel");
+    await screen.findByTestId("conflict-panel", undefined, { timeout: 4000 });
 
     await user.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(screen.queryByTestId("conflict-panel")).not.toBeInTheDocument();
@@ -587,10 +601,11 @@ describe("GradingControls", () => {
     renderControls();
     await screen.findByText("Method");
 
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("nope");
+    await user.type(screen.getByLabelText("Comment"), "x");
+    expect(await screen.findByRole("alert", undefined, { timeout: 4000 }))
+      .toHaveTextContent("nope");
     expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed");
-    expect(screen.getByLabelText("Comment")).toHaveValue("prior note");
+    expect(screen.getByLabelText("Comment")).toHaveValue("prior notex");
     expect(screen.getByRole("button", { name: "Retry save" })).toBeInTheDocument();
   });
 
@@ -600,38 +615,30 @@ describe("GradingControls", () => {
     renderControls();
     await screen.findByText("Method");
 
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/session expired/i);
-    expect(screen.getByLabelText("Comment")).toHaveValue("prior note");
+    await user.type(screen.getByLabelText("Comment"), "x");
+    expect(await screen.findByRole("alert", undefined, { timeout: 4000 }))
+      .toHaveTextContent(/session expired/i);
+    expect(screen.getByLabelText("Comment")).toHaveValue("prior notex");
     expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed");
   });
 
-  it("marks a graded result and reopens it via status override", async () => {
-    const { calls } = stubApi({ result: { ...RESULT, status: "graded" } });
+  it("never sends a status field — results are graded on save", async () => {
+    const { calls } = stubApi();
     const user = userEvent.setup();
     renderControls();
     await screen.findByText("Method");
 
-    await user.click(screen.getByRole("button", { name: "Reopen" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    await user.click(screen.getByRole("checkbox", { name: /Final answer/ }));
+    await waitFor(
+      () => expect(calls.some((c) => c.method === "PATCH")).toBe(true),
+      { timeout: 4000 },
     );
-    const patch = calls.find((c) => c.method === "PATCH");
-    expect(patch!.body).toMatchObject({ status: "draft", expected_revision: 3 });
-  });
-
-  it("creates a graded result via POST with status override", async () => {
-    const { calls } = stubApi({ result: null });
-    const user = userEvent.setup();
-    renderControls();
-    await screen.findByText("Method");
-
-    await user.click(screen.getByRole("button", { name: "Mark graded" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
-    );
-    const post = calls.find((c) => c.method === "POST");
-    expect(post!.body).toMatchObject({ status: "graded", expected_revision: 0 });
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.body).not.toHaveProperty("status");
+    // No draft/finalise controls remain.
+    expect(screen.queryByRole("button", { name: "Mark graded" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reopen" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("keeps edits made during an in-flight save dirty and resaves", async () => {
@@ -676,8 +683,8 @@ describe("GradingControls", () => {
     const comment = screen.getByLabelText("Comment");
     await user.clear(comment);
     await user.type(comment, "first");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+    // Autosave fires after the debounce; the PATCH stays in flight.
+    await waitFor(() => expect(patchResolvers).toHaveLength(1), { timeout: 4000 });
 
     // Edit again while the first PATCH is still in flight.
     await user.type(comment, "-more");
@@ -685,10 +692,12 @@ describe("GradingControls", () => {
       patchResolvers[0](jsonResponse({ ...RESULT, revision: 4 }));
     });
 
-    // The stale response must not report saved — the newer edit is dirty.
-    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "dirty");
-    // A follow-up save is scheduled for the newer inputs.
+    // The stale response must not report saved — the newer edit stays
+    // dirty and a follow-up save is scheduled for it. (Autosave may
+    // already show "saving" for that follow-up by the time we poll, so
+    // assert the resave itself rather than the transient dirty label.)
     await waitFor(() => expect(patchResolvers).toHaveLength(2), { timeout: 4000 });
+    expect(screen.getByTestId("save-state")).not.toHaveAttribute("data-state", "saved");
     await act(async () => {
       patchResolvers[1](jsonResponse({ ...RESULT, revision: 5 }));
     });
@@ -698,20 +707,23 @@ describe("GradingControls", () => {
     expect((patchBodies[1] as { comment: string }).comment).toBe("first-more");
   });
 
-  it("retries a failed status change with the same override", async () => {
-    const { calls } = stubApi({ result: null, saveStatus: 500 });
+  it("retries a failed autosave with the retry button", async () => {
+    const { calls } = stubApi({ result: null, saveStatuses: [500] });
     const user = userEvent.setup();
     renderControls();
     await screen.findByText("Method");
 
-    await user.click(screen.getByRole("button", { name: "Mark graded" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed"),
+    await user.click(screen.getByRole("checkbox", { name: /Final answer/ }));
+    await waitFor(
+      () => expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed"),
+      { timeout: 4000 },
     );
     await user.click(screen.getByRole("button", { name: "Retry save" }));
-    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+    await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2), {
+      timeout: 4000,
+    });
     for (const post of calls.filter((c) => c.method === "POST")) {
-      expect(post.body).toMatchObject({ status: "graded" });
+      expect(post.body).not.toHaveProperty("status");
     }
   });
 
@@ -754,8 +766,8 @@ describe("GradingControls", () => {
     await screen.findByText("Method");
 
     await user.type(screen.getByLabelText("Comment"), "x");
-    await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+    // Autosave debounce starts the PATCH; it stays in flight.
+    await waitFor(() => expect(patchResolvers).toHaveLength(1), { timeout: 4000 });
 
     // Flush while the PATCH is still in flight: it must await the same
     // request and resolve true — not fail because a save is running.
@@ -773,9 +785,9 @@ describe("GradingControls", () => {
     );
   });
 
-  it("arms the navigation guard after a failed status change on a clean form", async () => {
+  it("arms the navigation guard after a failed autosave", async () => {
     const dirtyCalls: boolean[] = [];
-    const { calls } = stubApi({ result: null, saveStatuses: [500] });
+    const { calls } = stubApi({ saveStatuses: [500] });
     let flushFn: (() => Promise<boolean>) | null = null;
     const user = userEvent.setup();
     renderControls({
@@ -784,25 +796,25 @@ describe("GradingControls", () => {
     });
     await screen.findByText("Method");
 
-    // No edits — the form is clean; only the status change is pending.
-    await user.click(screen.getByRole("button", { name: "Mark graded" }));
-    await waitFor(() =>
-      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed"),
+    await user.type(screen.getByLabelText("Comment"), "x");
+    await waitFor(
+      () => expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "failed"),
+      { timeout: 4000 },
     );
-    // The pending override counts as unsaved work for the nav guard.
+    // The failed save keeps the edits dirty for the nav guard.
     expect(dirtyCalls).toContain(true);
 
-    // Flush retries the pending override; second attempt succeeds.
+    // Flush retries the pending save; second attempt succeeds.
     await expect(flushFn!()).resolves.toBe(true);
-    const posts = calls.filter((c) => c.method === "POST");
-    expect(posts).toHaveLength(2);
-    for (const post of posts) {
-      expect(post.body).toMatchObject({ status: "graded" });
+    const patches = calls.filter((c) => c.method === "PATCH");
+    expect(patches).toHaveLength(2);
+    for (const patch of patches) {
+      expect(patch.body).not.toHaveProperty("status");
     }
     expect(dirtyCalls[dirtyCalls.length - 1]).toBe(false);
   });
 
-  it("arms the navigation guard during a delayed failing status request", async () => {
+  it("arms the navigation guard during a delayed failing save", async () => {
     const base = "/api/v1/courses/c1/assignments/7";
     const patchResolvers: Array<(r: Response) => void> = [];
     vi.stubGlobal(
@@ -844,10 +856,11 @@ describe("GradingControls", () => {
     });
     await screen.findByText("Method");
 
-    // Clean form; only the status change is pending. Guard must arm
-    // before the request resolves, not after it fails.
-    await user.click(screen.getByRole("button", { name: "Mark graded" }));
-    await waitFor(() => expect(patchResolvers).toHaveLength(1));
+    // An edit schedules an autosave PATCH that stays in flight. The
+    // guard must stay armed before the request resolves, not after it
+    // fails.
+    await user.type(screen.getByLabelText("Comment"), "x");
+    await waitFor(() => expect(patchResolvers).toHaveLength(1), { timeout: 4000 });
     expect(dirtyCalls).toContain(true);
 
     // A navigation flush during the flight awaits it; the delayed 500

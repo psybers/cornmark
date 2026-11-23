@@ -67,11 +67,11 @@ Use independent expected values rather than calling the production calculation t
 
 | Case | Expected behavior |
 |---|---|
-| Additive, maximum 10, nothing selected | Score 0; status depends on explicit draft/graded state |
+| Additive, maximum 10, nothing selected | Score 0; result is graded on save |
 | Deductive, maximum 10, nothing selected | Score 10 |
 | Deductive, penalties -2 and -1, adjustment +0.50 | Score 7.50 |
 | Additive awards 12, maximum 10 | Score 10 by default; 12 only with over-max policy |
-| Manual 0 | Valid numeric score; can be marked graded |
+| Manual 0 | Valid numeric score; result is graded on save |
 | Input 1.235 | Reject as more than two decimal places; do not silently round grading input |
 | Calculated value 1.235 requiring rounding | 1.24 with half-up rounding to two decimals |
 | Empty eligible population | Show no submissions; never 100% completion or misleading statistics |

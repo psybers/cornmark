@@ -104,10 +104,6 @@ export function GradingControls({
   // explicit reload or reapply — never a silent overwrite (P08-02).
   const [serverResult, setServerResult] = useState<VersionResult | null>(null);
   const [serverResultError, setServerResultError] = useState(false);
-  // Render-safe mirror of statusOverrideRef for the conflict panel.
-  const [pendingStatus, setPendingStatus] = useState<
-    "draft" | "graded" | undefined
-  >(undefined);
   // The conflict refresh can legitimately 404 (result removed or the
   // question/version no longer readable) — surface that explicitly
   // instead of an endless "loading" state.
@@ -131,10 +127,6 @@ export function GradingControls({
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const inFlightRef = useRef<Promise<boolean> | null>(null);
-  // A failed Mark graded/Reopen keeps its status override so Retry (and
-  // any later autosave/flush) repeats the same operation instead of
-  // silently saving without it. Cleared only on server acknowledgment.
-  const statusOverrideRef = useRef<"draft" | "graded" | undefined>(undefined);
   const saveRef = useRef<() => Promise<boolean>>(async () => false);
   const mountedRef = useRef(true);
   // Latest form values, refreshed every render — used to detect edits
@@ -175,8 +167,6 @@ export function GradingControls({
       setPreview(null);
       setSaveState("clean");
       dirtyRef.current = false;
-      statusOverrideRef.current = undefined;
-      setPendingStatus(undefined);
       setServerResult(null);
       setServerResultError(false);
       setServerResultMissing(false);
@@ -352,20 +342,13 @@ export function GradingControls({
   }, [courseId, assignmentId, versionId, questionId]);
 
   /**
-   * Perform one save request with the current inputs and any pending
-   * status override. Resolves true only after server acknowledgment.
+   * Perform one save request with the current inputs. Resolves true
+   * only after server acknowledgment.
    */
   const doSave = useCallback(async (): Promise<boolean> => {
-    const override = statusOverrideRef.current;
     savingRef.current = true;
     setSaveState("saving");
     setSaveMessage(null);
-    if (override !== undefined) {
-      // A pending status change is unsaved work for the whole request —
-      // arm the navigation guard before it starts, not only on failure,
-      // so navigating mid-flight still prompts and surfaces the result.
-      setDirty(true);
-    }
     const body = {
         selected_item_ids: [...selected],
         adjustment: adjustment.trim() === "" ? "0.00" : adjustment.trim(),
@@ -373,7 +356,6 @@ export function GradingControls({
         ...(isManual
           ? { manual_score: manualScore.trim() === "" ? null : manualScore.trim() }
           : {}),
-        ...(override ? { status: override } : {}),
       };
       // Snapshot the exact inputs sent so a successful response only
       // clears dirty state when nothing newer was typed mid-flight.
@@ -398,8 +380,6 @@ export function GradingControls({
             });
         if (!mountedRef.current) return true;
         setResult(saved as unknown as VersionResult);
-        statusOverrideRef.current = undefined;
-        setPendingStatus(undefined);
         onSaved?.(saved as unknown as VersionResult);
         const l = latestRef.current;
         const unchanged =
@@ -459,29 +439,21 @@ export function GradingControls({
   );
 
   /**
-   * Save current inputs. ``statusOverride`` is used by Mark graded/Reopen;
-   * otherwise the pending override (if any) is retried. Concurrent calls
-   * share the in-flight request instead of failing, so a navigation flush
-   * awaits a running autosave rather than reporting a false failure.
-   * Resolves true only after server acknowledgment.
+   * Save current inputs. Concurrent calls share the in-flight request
+   * instead of failing, so a navigation flush awaits a running autosave
+   * rather than reporting a false failure. Resolves true only after
+   * server acknowledgment.
    */
-  const save = useCallback(
-    (statusOverride?: "draft" | "graded"): Promise<boolean> => {
-      if (inFlightRef.current) return inFlightRef.current;
-      if (statusOverride) {
-        statusOverrideRef.current = statusOverride;
-        setPendingStatus(statusOverride);
-      }
-      const run = doSave();
-      inFlightRef.current = run;
-      const clear = () => {
-        if (inFlightRef.current === run) inFlightRef.current = null;
-      };
-      run.then(clear, clear);
-      return run;
-    },
-    [doSave],
-  );
+  const save = useCallback((): Promise<boolean> => {
+    if (inFlightRef.current) return inFlightRef.current;
+    const run = doSave();
+    inFlightRef.current = run;
+    const clear = () => {
+      if (inFlightRef.current === run) inFlightRef.current = null;
+    };
+    run.then(clear, clear);
+    return run;
+  }, [doSave]);
 
   /**
    * Adopt the fetched server result as both baseline and form values —
@@ -497,8 +469,6 @@ export function GradingControls({
     setComment(latest.comment ?? "");
     resultRef.current = latest;
     setResult(latest);
-    statusOverrideRef.current = undefined;
-    setPendingStatus(undefined);
     setServerResult(null);
     setServerResultError(false);
     setServerResultMissing(false);
@@ -508,8 +478,7 @@ export function GradingControls({
 
   /**
    * Reapply the preserved local edits against the fetched server
-   * revision — the explicit "reapply" path. The pending status
-   * override (if any) is retried with them.
+   * revision — the explicit "reapply" path.
    */
   const reapplyEdits = useCallback(async () => {
     const latest = serverResult;
@@ -537,10 +506,14 @@ export function GradingControls({
   // awaits any in-flight save and keeps saving while edits remain dirty
   // (e.g. typed mid-flight), so navigation never proceeds on a false
   // "everything persisted" — bounded to avoid spinning on continuous input.
+  // Retries must go through the *latest* save closure: a stale one would
+  // resend pre-edit inputs (and a stale CAS revision) over newer edits.
+  const latestSaveRef = useRef<() => Promise<boolean>>(async () => false);
   useEffect(() => {
+    latestSaveRef.current = save;
     saveRef.current = async () => {
       for (let attempt = 0; attempt < 5 && dirtyRef.current; attempt += 1) {
-        if (!(await save())) return false;
+        if (!(await latestSaveRef.current())) return false;
       }
       return !dirtyRef.current;
     };
@@ -563,7 +536,6 @@ export function GradingControls({
 
   const scoreDisplay = preview?.score ?? result?.score ?? null;
   const maxDisplay = preview?.max_points ?? result?.max_points ?? maxPoints;
-  const isGraded = result?.status === "graded";
 
   // Conflict comparison rows (P08-02): local preserved edits vs the
   // fetched current server result. ``differs`` flags rows for emphasis.
@@ -607,14 +579,6 @@ export function GradingControls({
             server: serverResult.comment || "—",
             differs: comment !== serverResult.comment,
           },
-          {
-            label: "Status",
-            local: pendingStatus ?? result?.status ?? "draft",
-            server: serverResult.status,
-            differs:
-              (pendingStatus ?? result?.status ?? "draft") !==
-              serverResult.status,
-          },
         ]
       : [];
 
@@ -643,9 +607,7 @@ export function GradingControls({
         </div>
         {result && (
           <div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-slate-500">
-            <span>
-              {result.status === "graded" ? "Graded" : "Draft"} · rev {result.revision}
-            </span>
+            <span>Graded · rev {result.revision}</span>
             {result.first_grader_email && (
               <span>· first: {result.first_grader_email}</span>
             )}
@@ -958,22 +920,16 @@ export function GradingControls({
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void save()}
-            disabled={saveState === "saving" || rubric === null}
-            className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-          >
-            {saveState === "saving" ? "Saving…" : saveState === "failed" ? "Retry save" : "Save"}
-          </button>
-          <button
-            type="button"
-            onClick={() => void save(isGraded ? "draft" : "graded")}
-            disabled={saveState === "saving" || rubric === null}
-            className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
-          >
-            {isGraded ? "Reopen" : "Mark graded"}
-          </button>
+          {saveState === "failed" ? (
+            <button
+              type="button"
+              onClick={() => void save()}
+              disabled={rubric === null}
+              className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              Retry save
+            </button>
+          ) : null}
           <span
             className="text-sm"
             aria-live="polite"

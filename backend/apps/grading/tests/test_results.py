@@ -110,12 +110,12 @@ def test_create_result_persists_score_and_audit(
     result = _create(version, leaf, instructor, selected_item_ids=[entry.pk], adjustment="0.50")
     assert result.revision == 1
     assert result.score == Decimal("2.50")
-    assert result.status == "draft"
+    assert result.status == "graded" and result.graded_at is not None
     assert result.first_grader == instructor and result.last_grader == instructor
     audit = GradingResultEntry.objects.get(result=result)
     assert audit.revision == 1 and audit.before is None
     assert audit.after is not None
-    assert audit.after["score"] == "2.50" and audit.after["status"] == "draft"
+    assert audit.after["score"] == "2.50" and audit.after["status"] == "graded"
     assignment.refresh_from_db()
     assert assignment.grading_started_at is not None
 
@@ -203,10 +203,10 @@ def test_different_questions_save_independently(
     assert r1.pk != r2.pk and r2.score == Decimal("0.00")
 
 
-# --- status transitions ---
+# --- status: graded on save ---
 
 
-def test_mark_graded_then_edit_preserves_status(
+def test_edits_preserve_graded_status_and_graded_at(
     version: SubmissionVersion,
     leaf: Question,
     instructor: User,
@@ -214,18 +214,11 @@ def test_mark_graded_then_edit_preserves_status(
     assignment: Assignment,
 ) -> None:
     _publish(assignment, instructor, leaf)
-    result = _create(version, leaf, instructor, status="graded")
+    result = _create(version, leaf, instructor)
     assert result.status == "graded" and result.graded_at is not None
+    graded_at = result.graded_at
     updated = services.update_result(result=result, actor=ta, expected_revision=1, comment="note")
-    assert updated.status == "graded" and updated.graded_at is not None
-    reopened = services.update_result(
-        result=updated, actor=instructor, expected_revision=2, status="draft"
-    )
-    assert reopened.status == "draft" and reopened.graded_at is None
-    regraded = services.update_result(
-        result=reopened, actor=ta, expected_revision=3, status="graded"
-    )
-    assert regraded.status == "graded" and regraded.graded_at is not None
+    assert updated.status == "graded" and updated.graded_at == graded_at
 
 
 # --- partial updates / manual score clearing ---
@@ -452,12 +445,12 @@ def test_api_create_and_patch(
             "submission_version_id": version.pk,
             "question_id": published.pk,
             "selected_item_ids": [entry.pk],
-            "status": "graded",
         },
     )
     assert resp.status_code == 201
     body = resp.json()
     assert body["score"] == "2.00" and body["status"] == "graded"
+    assert body["graded_at"] is not None
     assert body["revision"] == 1 and isinstance(body["score"], str)
     result_id = body["id"]
 
@@ -468,12 +461,11 @@ def test_api_create_and_patch(
         {
             "expected_revision": 1,
             "adjustment": "0.50",
-            "status": "draft",
         },
     )
     assert patch.status_code == 200
     assert patch.json()["revision"] == 2
-    assert patch.json()["status"] == "draft" and patch.json()["score"] == "2.50"
+    assert patch.json()["status"] == "graded" and patch.json()["score"] == "2.50"
 
 
 def test_api_stale_revision_409(

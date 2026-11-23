@@ -131,7 +131,6 @@ def _grade(version: SubmissionVersion, question: Question, actor: User, score: s
             version=version,
             question=question,
             actor=actor,
-            status=GradingResult.Status.GRADED,
             adjustment=score,
         )
     else:
@@ -139,7 +138,6 @@ def _grade(version: SubmissionVersion, question: Question, actor: User, score: s
             result=existing,
             actor=actor,
             expected_revision=existing.revision,
-            status=GradingResult.Status.GRADED,
             adjustment=score,
         )
 

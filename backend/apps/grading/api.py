@@ -4,8 +4,8 @@
 a candidate input set without persisting anything. ``POST/PATCH
 .../grading/results/`` are the transactional save path: one current
 result per (submission version, question), expected-revision
-compare-and-swap, atomic input/score/audit writes, and explicit
-draft/graded states. Scores are always recomputed server-side; clients
+compare-and-swap, atomic input/score/audit writes, and graded-on-save
+results. Scores are always recomputed server-side; clients
 cannot submit one. Any course member may grade; non-members get 404.
 """
 
@@ -128,7 +128,6 @@ class GradingResultCreateSerializer(_StrictSerializer):
     )
     adjustment = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
     comment = serializers.CharField(allow_blank=True, required=False)
-    status = serializers.ChoiceField(choices=GradingResult.Status.choices, required=False)
 
 
 class GradingResultUpdateSerializer(_StrictSerializer):
@@ -141,7 +140,6 @@ class GradingResultUpdateSerializer(_StrictSerializer):
     )
     adjustment = serializers.DecimalField(max_digits=8, decimal_places=2, required=False)
     comment = serializers.CharField(allow_blank=True, required=False)
-    status = serializers.ChoiceField(choices=GradingResult.Status.choices, required=False)
 
 
 class GradingResultSerializer(serializers.Serializer[dict[str, Any]]):
@@ -216,7 +214,6 @@ class GradingResultCreateView(APIView):
             manual_score=data.get("manual_score"),
             adjustment=data.get("adjustment"),
             comment=data.get("comment", ""),
-            status=data.get("status", GradingResult.Status.DRAFT),
         )
         return Response(
             GradingResultSerializer(services.result_document(result)).data,
@@ -281,7 +278,6 @@ class GradingResultDetailView(APIView):
             manual_score=data.get("manual_score", services._UNSET),
             adjustment=data.get("adjustment", services._UNSET),
             comment=data.get("comment", services._UNSET),
-            status=data.get("status", services._UNSET),
         )
         return _result_response(updated)
 

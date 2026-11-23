@@ -382,7 +382,7 @@ def test_result_item_and_entry_models(version: SubmissionVersion, leaf: Question
         actor=None,
         revision=0,
         before=None,
-        after={"score": "2.00", "status": "draft"},
+        after={"score": "2.00", "status": "graded"},
     )
     assert audit.result_id == result.pk and audit.revision == 0
 

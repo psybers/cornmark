@@ -47,7 +47,7 @@ Use PLAN.md §3 for complete rules; these are high-risk reminders:
 - OCR only suggests identity. Instructors verify all matches, can override, and resolve unmatched packets. Unconfirmed packets are not gradable.
 - Confirmed packets can be graded while other candidates await verification, but unresolved/unverified/conflicting candidates block assignment-wide review approval/export until confirmed or explicitly excluded.
 - Scores follow the packet after an audited instructor identity correction. Block unresolved student collisions; preserve history and invalidate review/export. Do not reassign through generic record editing.
-- Only leaf questions score. Enforce publication totals and lock setup after grading begins. Draft, graded zero, missing, and excluded are distinct.
+- Only leaf questions score. Enforce publication totals and lock setup after grading begins. Every persisted result is graded on save; graded zero, missing, and excluded are distinct.
 - Save results and audit entries atomically with revision checks; stale same-question edits return conflicts. Preserve local edits for explicit resolution; never silently overwrite.
 - Export only approved current totals on explicit instructor action to the selected existing Canvas assignment. Recheck eligibility before writes; record partial/uncertain outcomes. Do not silently zero missing work or retry potentially accepted writes without reconciliation.
 

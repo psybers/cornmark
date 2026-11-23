@@ -629,7 +629,7 @@ export function GradingPage() {
         <span key={announcement.n}>{announcement.text}</span>
       </div>
 
-      {/* Per-leaf status strip (P07-03): draft/graded/none per question. */}
+      {/* Per-leaf status strip (P07-03): graded/none per question. */}
       <div
         className="flex flex-wrap items-center gap-1.5"
         role="group"
@@ -641,9 +641,7 @@ export function GradingPage() {
           const cls =
             status === "graded"
               ? "border-emerald-300 bg-emerald-50 text-emerald-800"
-              : status === "draft"
-                ? "border-sky-300 bg-sky-50 text-sky-800"
-                : "border-slate-200 bg-white text-slate-500";
+              : "border-slate-200 bg-white text-slate-500";
           return (
             <button
               key={q.id}
@@ -654,7 +652,7 @@ export function GradingPage() {
                 q.id === questionId ? "ring-2 ring-sky-500" : ""
               } hover:opacity-80 focus-visible:outline-2 focus-visible:outline-sky-600`}
             >
-              {q.title}: {status === "graded" ? "Graded" : status === "draft" ? "Draft" : "—"}
+              {q.title}: {status === "graded" ? "Graded" : "—"}
             </button>
           );
         })}

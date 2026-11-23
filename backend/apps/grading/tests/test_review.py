@@ -119,14 +119,12 @@ def _grade(
     actor: User,
     *,
     adjustment: str,
-    status: str = GradingResult.Status.GRADED,
 ) -> GradingResult:
     """Score = 0 base + adjustment (no items selected)."""
     return services.create_result(
         version=version,
         question=question,
         actor=actor,
-        status=status,
         adjustment=adjustment,
     )
 
@@ -161,7 +159,6 @@ def test_review_totals_match_independent_calculation(
     # Cid: only leaf A graded -> incomplete, never contributes a total.
     _s3, v3 = _submission(assignment, course, instructor, name="Cid")
     _grade(v3, leaf_a, instructor, adjustment="9.00")
-    _grade(v3, leaf_b, instructor, adjustment="1.00", status=GradingResult.Status.DRAFT)
     # Missing roster row + excluded row stay out of the statistics.
     _submission(assignment, course, instructor, name="Dee", state=Submission.State.MISSING)
     _submission(assignment, course, instructor, name="Eve", state=Submission.State.EXCLUDED)

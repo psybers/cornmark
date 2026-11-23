@@ -406,7 +406,6 @@ test.describe("LMS import golden path", () => {
               {
                 expected_revision: doc.revision,
                 ...(already ? {} : { selected_item_ids: [itemId] }),
-                status: "graded",
               },
             );
             expect(res.status(), `TA grade ${v.student_name}/${qid}`).toBe(200);
@@ -417,7 +416,6 @@ test.describe("LMS import golden path", () => {
               submission_version_id: v.version_id,
               question_id: qid,
               selected_item_ids: [itemId],
-              status: "graded",
             });
             expect(res.status(), `TA create grade ${v.student_name}/${qid}`).toBe(
               201,

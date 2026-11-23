@@ -289,7 +289,6 @@ def test_workspace_reports_per_leaf_statuses(
         version=version,
         question=question,
         actor=instructor,
-        status="graded",
     )
     resp = client.get(WS_URL.format(course=course.pk, assignment=assignment.pk, version=version.pk))
     assert resp.status_code == 200
@@ -332,9 +331,7 @@ def test_grading_queue_orders_versions_and_reports_graded(
         question=question, kind="item", title="Part", points=Decimal("2.00")
     )
     outline_services.publish_outline(assignment=assignment, actor=instructor)
-    grading_services.create_result(
-        version=version, question=question, actor=instructor, status="graded"
-    )
+    grading_services.create_result(version=version, question=question, actor=instructor)
 
     client.force_login(instructor)
     resp = client.get(QUEUE_URL.format(course=course.pk, assignment=assignment.pk))

@@ -171,7 +171,7 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 4. Each leaf uses one explicit mode: **additive** starts at zero with nonnegative rubric awards; **deductive** starts at the leaf maximum with nonpositive penalties. Groups organize items only; they do not score or enforce exclusivity. An empty selection is valid in both modes.
 5. A leaf must have at least one rubric item or be explicitly configured for manual scoring. Manual mode requires a numeric base score and disables rubric selection for that result.
 6. Score = mode base plus selected item values (or manual base) plus signed adjustment. Clamp to `[0, leaf maximum]` by default. Separate instructor-configured `allowNegative` and `allowOverMax` policies relax the corresponding bound.
-7. A zero score is not an ungraded result. `draft` and `graded` are explicit states. Autosave persists drafts; **Mark graded** validates and finalizes the question. Later edits to a graded result preserve its status after successful validation. **Reopen** returns it to draft.
+7. A zero score is not an ungraded result. There is no draft state: every persisted result is `graded` on save, and `graded_at` records the first save. Autosave finalizes each result; later edits preserve the graded status and the original `graded_at`.
 8. Persist score inputs, computed score, and audit entry atomically. The server recomputes scores; reject unknown items, invalid decimals, stale revisions, and unauthorized fields.
 
 ### Configuration and submission versioning
@@ -189,7 +189,7 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 - Different questions can save independently. On a same-question conflict, preserve local input and offer comparison with the current server state, reload, or explicit reapplication against its latest revision.
 - Update progress after saves and on focus/periodic refresh; live push is unnecessary. Progress responses include when they were refreshed.
 - Define the grading denominator as eligible active submitted versions × published leaf questions. Missing submissions are shown separately and never silently receive zero. Instructor exclusions require a recorded reason and are visible in review/export.
-- Counts distinguish draft, graded, missing, excluded, import failed, and pending replacement. Zero eligible submissions displays “No submissions,” never a misleading 100% complete.
+- Counts distinguish graded, missing, excluded, import failed, and pending replacement. Zero eligible submissions displays “No submissions,” never a misleading 100% complete.
 
 ## 4. Security, privacy, and usability requirements
 
@@ -219,7 +219,7 @@ Global navigation contains Courses, Settings, and account controls. Assignment n
 | Create Rubric | All leaves configured and grading setup published |
 | Manage Submissions | At least one PDF/complete exam packet imported; no unresolved file-import, splitting, or attempt issues unless explicitly excluded with a recorded reason |
 | Verify Matches (uploaded exams only) | At least one confirmed student packet; every candidate across all batches is instructor-confirmed or explicitly excluded with a recorded reason; no unresolved duplicate-student conflicts |
-| Grade Submissions | Every eligible leaf result marked graded; nonempty denominator |
+| Grade Submissions | Every eligible leaf result saved (graded); nonempty denominator |
 | Review Grades | Instructor reviewed the current results revision; any later score/attempt change invalidates review |
 
 For uploaded exams, unresolved, unverified, or conflicting match candidates block instructor review approval and all grade export for the assignment until confirmed or explicitly excluded with a recorded reason. Read-only review remains available; confirmed packets can still be graded. A new batch or corrected identity invalidates review approval and pending export eligibility. Export status is separate from review completion. Show numerical progress and blockers; allow useful navigation to incomplete steps without enabling invalid mutations.
@@ -233,7 +233,7 @@ For uploaded exams, unresolved, unverified, or conflicting match candidates bloc
 
 ### Grading workspace
 
-- Header: course/assignment breadcrumb, student/submission position, current question, save state, help, previous/next submission, next ungraded, and **Mark graded**.
+- Header: course/assignment breadcrumb, student/submission position, current question, save state, help, previous/next submission, and next ungraded.
 - Left pane: one PDF page at a time, file picker, page controls, zoom, pan, rotate, and **Save view**. Maintain a useful minimum pane width; stack panes on narrow screens.
 - Right pane: leaf-question picker, authoritative score/max, rubric groups/items, manual score when configured, adjustment, comment, and recent comment suggestions.
 - Status strip: per-leaf grading status and progress. Instructor-only configuration controls respect the published-configuration lock; TAs never receive editable rubric controls.
@@ -337,7 +337,7 @@ Tasks:
 - Add submission-version eligibility and explicit acknowledgment of replacement attempts.
 - Lock published configuration after the first saved grading result.
 
-**Gate:** Domain tests cover additive/deductive empty selections, manual zero, adjustments, decimal bounds, draft vs graded, exclusions/missing work, unmatched exam candidates, confirmed scan submissions without external submission IDs, and replacement attempts. PostgreSQL transaction tests using independent connections prove atomic audit writes, safe first-result creation, and that two same-revision writes yield one success/one HTTP 409 conflict; different-question writes both succeed. Do not substitute SQLite or transaction-wrapped tests that mask real concurrency.
+**Gate:** Domain tests cover additive/deductive empty selections, manual zero, adjustments, decimal bounds, graded-on-save results, exclusions/missing work, unmatched exam candidates, confirmed scan submissions without external submission IDs, and replacement attempts. PostgreSQL transaction tests using independent connections prove atomic audit writes, safe first-result creation, and that two same-revision writes yield one success/one HTTP 409 conflict; different-question writes both succeed. Do not substitute SQLite or transaction-wrapped tests that mask real concurrency.
 
 ### Phase 7 — PDF grading interface
 
@@ -345,7 +345,7 @@ Tasks:
 
 Tasks:
 - Build the React grading route and split panes, file/page navigation, zoom/pan/rotation, saved views, question picker, rubric controls, comments, adjustments, and manual scoring, integrated with the Django API and private PDF endpoints.
-- Add debounced save states, explicit retry, **Mark graded**, **Reopen**, and navigation protection.
+- Add debounced autosave with graded-on-save results, explicit retry, and navigation protection.
 - Implement keyboard map/help and permission-aware controls.
 
 **Gate:** A TA grades an answer including zero points, reloads, and sees identical inputs and status. Multi-file/multi-page navigation and saved views work. Network/save failures retain input. Typing shortcuts in comments does not navigate or toggle items. A core workflow is operable by keyboard.

@@ -114,7 +114,13 @@ def _submission(
 def _result(
     version: SubmissionVersion, question: Question, actor: User, status: str
 ) -> GradingResult:
-    return services.create_result(version=version, question=question, actor=actor, status=status)
+    # The service always persists ``graded``; tests exercising draft cells
+    # downgrade the row directly to cover legacy/migrated data.
+    result = services.create_result(version=version, question=question, actor=actor)
+    if status != GradingResult.Status.GRADED:
+        GradingResult.objects.filter(pk=result.pk).update(status=status, graded_at=None)
+        result.refresh_from_db()
+    return result
 
 
 def _url(course: Course, assignment: Assignment) -> str:

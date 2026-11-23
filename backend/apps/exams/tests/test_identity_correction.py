@@ -187,7 +187,7 @@ def test_preview_reports_impact(
     packets[0].refresh_from_db()
     version = _packet_version(packets[0])
     grading_services.create_result(
-        version=version, question=leaf, actor=instructor, status="graded", manual_score="7.50"
+        version=version, question=leaf, actor=instructor, manual_score="7.50"
     )
 
     preview = identity.preview_identity_correction(packet=packets[0], enrollment_id=enr_b.pk)
@@ -244,7 +244,6 @@ def test_correction_moves_scores_and_preserves_history(
         version=old_version,
         question=leaf,
         actor=instructor,
-        status="graded",
         manual_score="7.50",
         comment="solid",
     )
@@ -367,9 +366,7 @@ def test_correction_target_graded_work_requires_acknowledgement(
         attempt=1,
         provider_submission_id="bob-own-1",
     )
-    grading_services.create_result(
-        version=bob_version, question=leaf, actor=instructor, status="graded"
-    )
+    grading_services.create_result(version=bob_version, question=leaf, actor=instructor)
 
     packets[0].refresh_from_db()
     with pytest.raises(ConflictError, match="acknowledge") as exc_info:

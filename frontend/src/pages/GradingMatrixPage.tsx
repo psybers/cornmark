@@ -34,7 +34,6 @@ const STATE_FILTERS = [
 const RESULT_FILTERS = [
   { value: "all", label: "Any grading state" },
   { value: "ungraded", label: "Has ungraded work" },
-  { value: "draft", label: "Has drafts" },
   { value: "graded", label: "Has graded" },
   { value: "complete", label: "Fully graded" },
 ];

@@ -285,7 +285,7 @@ def test_progress_counts_states_and_cells(
     # 1 cell per eligible version).
     sub = _submission(assignment, course, instructor, state=Submission.State.SUBMITTED)
     v = _version(sub)
-    services.create_result(version=v, question=leaf, actor=instructor, status="graded")
+    services.create_result(version=v, question=leaf, actor=instructor)
 
     _submission(assignment, course, instructor, state=Submission.State.MISSING)
     _submission(assignment, course, instructor, state=Submission.State.EXCLUDED)
