@@ -709,10 +709,14 @@ export function GradingPage() {
         <h1 className="text-lg font-semibold text-slate-900">
           Grading — {workspace.version.student_name}
         </h1>
-        <span className="text-sm text-slate-500">
-          attempt {workspace.version.attempt}
-          {workspace.version.superseded ? " (superseded)" : ""}
-        </span>
+        {workspace.version.attempt > 1 || workspace.version.superseded ? (
+          <span className="text-sm text-slate-500">
+            {workspace.version.attempt > 1
+              ? `attempt ${workspace.version.attempt}`
+              : ""}
+            {workspace.version.superseded ? " (superseded)" : ""}
+          </span>
+        ) : null}
         {progress && (
           <span
             className="text-xs text-slate-500"
