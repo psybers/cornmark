@@ -41,6 +41,8 @@ export interface PdfPaneProps {
   rotateDisabled?: boolean;
   /** Normalized page-space rectangles to outline on the current page. */
   regionRects?: readonly (readonly [number, number, number, number])[];
+  /** Extra controls between the zoom controls and Rotate. */
+  toolbarActions?: ReactNode;
   /** Extra controls pinned to the right end of the toolbar. */
   toolbarEnd?: ReactNode;
 }
@@ -67,6 +69,7 @@ export function PdfPane({
   disabled = false,
   rotateDisabled = false,
   regionRects,
+  toolbarActions,
   toolbarEnd,
 }: PdfPaneProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -201,6 +204,7 @@ export function PdfPane({
         >
           +
         </button>
+        {toolbarActions}
         <button
           type="button"
           aria-label="Rotate 90 degrees"

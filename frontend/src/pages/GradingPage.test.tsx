@@ -477,6 +477,51 @@ describe("GradingPage", () => {
     await waitFor(() => expect(pageInput).toHaveValue(3));
   });
 
+  it("Zoom question re-frames the region over a saved view", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      savedView: {
+        file_id: 101,
+        page: 3,
+        zoom: "1.00",
+        anchor_x: "0.5000",
+        anchor_y: "0.5000",
+      },
+      questionRegions: { "2": [{ page: 0, rect: [0.1, 0.2, 0.5, 0.4] }] },
+    });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(3));
+
+    await user.click(screen.getByRole("button", { name: "Zoom question" }));
+    await waitFor(() => expect(pageInput).toHaveValue(1));
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.5"),
+    );
+  });
+
+  it("Zoom question is disabled without a marked region", async () => {
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const button = await screen.findByRole("button", { name: "Zoom question" });
+    expect(button).toBeDisabled();
+  });
+
+  it("Full page zooms to fit the page", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1"),
+    );
+    await user.click(screen.getByRole("button", { name: "Full page" }));
+    // jsdom's 0x0 viewport clamps the fit to the pane minimum.
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.5"),
+    );
+  });
+
   it("switches files via the picker and resets the page", async () => {
     const user = userEvent.setup();
     renderApp();
