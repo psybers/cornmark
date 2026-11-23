@@ -7,7 +7,6 @@ import {
   confirmExamPacket,
   examPacketCrops,
   examPacketFileUrl,
-  excludeExamPacket,
   getCourse,
   getExamVerification,
   getPacketMatchSuggestion,
@@ -66,11 +65,10 @@ export function VerifyMatchesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [bulkMode, setBulkMode] = useState<"confirm" | "exclude" | null>(null);
+  const [bulkMode, setBulkMode] = useState<"confirm" | null>(null);
   const [bulkPicks, setBulkPicks] = useState<Map<number, RosterEnrollment>>(
     new Map(),
   );
-  const [bulkReason, setBulkReason] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<string | null>(null);
   const [bulkDetails, setBulkDetails] = useState<
@@ -160,7 +158,6 @@ export function VerifyMatchesPage() {
       } else {
         setBulkPicks(new Map());
         setBulkMode(null);
-        setBulkReason("");
       }
       await load();
     } catch (e) {
@@ -184,8 +181,7 @@ export function VerifyMatchesPage() {
         <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
         <p className="mt-1 text-sm text-slate-600">
           Review every exam packet across all batches. Confirm each packet
-          to a roster student or exclude it with a reason — unconfirmed
-          packets cannot be graded.
+          to a roster student — unconfirmed packets cannot be graded.
         </p>
       </div>
 
@@ -341,23 +337,12 @@ export function VerifyMatchesPage() {
             >
               Confirm selected…
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setBulkMode("exclude");
-                setBulkResult(null);
-              }}
-              className="rounded bg-slate-600 px-3 py-1 text-white"
-            >
-              Exclude selected…
-            </button>
             {bulkMode ? (
               <button
                 type="button"
                 onClick={() => {
                   setBulkMode(null);
                   setBulkPicks(new Map());
-                  setBulkReason("");
                 }}
                 className="rounded border px-3 py-1"
               >
@@ -449,36 +434,6 @@ export function VerifyMatchesPage() {
             </div>
           ) : null}
 
-          {bulkMode === "exclude" ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                placeholder="Reason for excluding selected…"
-                value={bulkReason}
-                onChange={(e) => setBulkReason(e.target.value)}
-                className="rounded border border-slate-300 px-2 py-1"
-                aria-label="Bulk exclusion reason"
-              />
-              <button
-                type="button"
-                disabled={bulkBusy || !bulkReason.trim()}
-                onClick={() => {
-                  void runBulk(
-                    selectedPackets.map((p) => ({
-                      packet_id: p.id,
-                      action: "exclude" as const,
-                      reason: bulkReason.trim(),
-                      expected_match_version: p.match_version,
-                    })),
-                  );
-                }}
-                className="rounded bg-slate-600 px-3 py-1 text-white disabled:opacity-50"
-              >
-                Exclude {selectedPackets.length} packet
-                {selectedPackets.length === 1 ? "" : "s"}
-              </button>
-            </div>
-          ) : null}
         </div>
       ) : null}
 
@@ -663,7 +618,6 @@ function PacketCard({
 }) {
   const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
   const [showPages, setShowPages] = useState(false);
-  const [excludeReason, setExcludeReason] = useState("");
   const [ocrDetail, setOcrDetail] = useState<PacketMatchSuggestion | null>(null);
   const [ocrDetailLoading, setOcrDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -715,29 +669,6 @@ function PacketCard({
       onChanged();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Confirm failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const exclude = async () => {
-    if (!excludeReason.trim()) {
-      setError("A reason is required to exclude a packet.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await excludeExamPacket(
-        courseId,
-        aid,
-        packet.id,
-        excludeReason.trim(),
-        packet.match_version,
-      );
-      onChanged();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Exclude failed.");
     } finally {
       setBusy(false);
     }
@@ -970,24 +901,6 @@ function PacketCard({
             disabled={busy}
             onPick={(e) => void confirm(Number(e.id))}
           />
-          <div className="flex gap-2">
-            <input
-              type="text"
-              placeholder="Exclusion reason…"
-              value={excludeReason}
-              onChange={(e) => setExcludeReason(e.target.value)}
-              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
-              aria-label="Exclusion reason"
-            />
-            <button
-              type="button"
-              disabled={busy || !excludeReason.trim()}
-              onClick={() => void exclude()}
-              className="rounded bg-slate-600 px-3 py-1 text-sm text-white disabled:opacity-50"
-            >
-              Exclude
-            </button>
-          </div>
         </div>
       ) : null}
     </section>
