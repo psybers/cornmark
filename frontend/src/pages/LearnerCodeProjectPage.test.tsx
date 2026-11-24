@@ -1,0 +1,219 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { LearnerCodeProjectPage } from "./LearnerCodeProjectPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const PROJECT = {
+  id: 7,
+  assignment_id: 5,
+  assignment_name: "Build a parser",
+  points_possible: "20.00",
+  state: "published",
+  published: true,
+  open_at: null,
+  due_at: null,
+  attempt_limit: 3,
+  revision: 2,
+  active_version: { id: 11, version: 1 },
+};
+
+const ATTEMPT = {
+  id: 42,
+  attempt_number: 1,
+  state: "completed",
+  failure_kind: null,
+  submitted_at: "2026-11-20T10:00:00Z",
+  finished_at: "2026-11-20T10:05:00Z",
+};
+
+const RESULTS = {
+  attempt_id: 42,
+  attempt_number: 1,
+  state: "completed",
+  failure_kind: null,
+  version: 1,
+  tests: [
+    {
+      name: "unit suite",
+      score: "12.00",
+      passed: true,
+      kind: "unit_test",
+      points: "12.00",
+      status: "passed",
+      exit_code: 0,
+      stdout: "3 passed",
+      stderr: "",
+      truncated: false,
+      cases: [],
+    },
+  ],
+  manual: [
+    {
+      stable_key: "k1",
+      name: "style",
+      max_points: "8.00",
+      score: "8.00",
+      comment: "Clean",
+    },
+  ],
+  automated_total: "12.00",
+  manual_total: "8.00",
+  combined_total: "20.00",
+  complete: true,
+  selected_attempt_id: 42,
+  submitted_at: "2026-11-20T10:00:00Z",
+  finished_at: "2026-11-20T10:05:00Z",
+};
+
+const FILES = {
+  files: [{ path: "solution.py", size: 20, text: "def main():\n    return 1\n" }],
+};
+
+interface StubOptions {
+  attempts?: unknown[];
+  resultsStatus?: number;
+}
+
+function stubFetch(opts: StubOptions = {}) {
+  const attempts = opts.attempts ?? [ATTEMPT];
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
+    }
+    const method = init?.method ?? "GET";
+    requests.push({ url, method, body: init?.body });
+    if (url === "/api/v1/learner/courses/1/code-projects/") {
+      return Promise.resolve(jsonResponse([PROJECT]));
+    }
+    if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/" && method === "GET") {
+      return Promise.resolve(jsonResponse(attempts));
+    }
+    if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ ...ATTEMPT, id: 43, state: "pending" }, 201));
+    }
+    if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/results/") {
+      return Promise.resolve(
+        opts.resultsStatus === 404
+          ? jsonResponse({ detail: "not released" }, 404)
+          : jsonResponse(RESULTS),
+      );
+    }
+    if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/annotations/") {
+      return Promise.resolve(
+        jsonResponse([
+          {
+            id: 5,
+            attempt_id: 42,
+            file_path: "solution.py",
+            start_offset: 0,
+            end_offset: 3,
+            body: "Nice start.",
+          },
+        ]),
+      );
+    }
+    if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/files/") {
+      return Promise.resolve(jsonResponse(FILES));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/learner/courses/1/code-projects/7"]}>
+      <Routes>
+        <Route
+          path="/learner/courses/:courseId/code-projects/:projectId"
+          element={<LearnerCodeProjectPage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("LearnerCodeProjectPage", () => {
+  it("renders project, attempts, and loads released results on selection", async () => {
+    stubFetch();
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
+    const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
+    expect(attemptButton).toHaveAttribute("aria-expanded", "false");
+
+    await userEvent.click(attemptButton);
+    expect(attemptButton).toHaveAttribute("aria-expanded", "true");
+    // Results summary + manual table + annotation + source file all load.
+    expect(await screen.findByText(/Automated:/)).toBeInTheDocument();
+    expect(screen.getAllByText("20.00").length).toBeGreaterThan(0);
+    expect(screen.getByText("Best attempt — selected for your grade")).toBeInTheDocument();
+    expect(screen.getByText("Nice start.")).toBeInTheDocument();
+    expect((await screen.findAllByText("solution.py")).length).toBeGreaterThan(0);
+  });
+
+  it("keeps results collapsed and shows failure copy for failed attempts", async () => {
+    stubFetch({
+      attempts: [
+        {
+          ...ATTEMPT,
+          id: 44,
+          state: "failed",
+          failure_kind: "dependency_resolution",
+        },
+      ],
+      resultsStatus: 404,
+    });
+    renderPage();
+    const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
+    await userEvent.click(attemptButton);
+    expect(
+      await screen.findByText(/Dependencies for this submission could not be resolved/),
+    ).toBeInTheDocument();
+    // Results fetch 404s (not released) — the failure banner still shows
+    // and no crash occurs.
+    await waitFor(() =>
+      expect(
+        screen.queryByText("Best attempt — selected for your grade"),
+      ).not.toBeInTheDocument(),
+    );
+  });
+
+  it("submits a source archive and refreshes the attempt list", async () => {
+    const requests = stubFetch({ attempts: [] });
+    renderPage();
+    expect(await screen.findByText("No submissions yet")).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText("Source archive (.zip)");
+    const file = new File(["zip-bytes"], "project.zip", { type: "application/zip" });
+    await userEvent.upload(fileInput, file);
+    await userEvent.type(screen.getByLabelText("Requirements notes (optional)"), "requests>=2");
+    // jsdom does not perform implicit form submission on button click.
+    fireEvent.submit(fileInput.closest("form")!);
+
+    await waitFor(() => {
+      const post = requests.find(
+        (r) => r.url.endsWith("/submissions/") && r.method === "POST",
+      );
+      expect(post).toBeDefined();
+      expect(post?.body).toBeInstanceOf(FormData);
+      const form = post?.body as FormData;
+      expect(form.get("file")).toBeInstanceOf(File);
+      expect(form.get("requirements")).toBe("requests>=2");
+    });
+  });
+});
