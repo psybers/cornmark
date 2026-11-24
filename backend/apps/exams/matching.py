@@ -449,6 +449,7 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
     basis: str | None = None
     chosen: Enrollment | None = None
 
+    name_tie = False
     if id_candidates:
         if len(id_candidates) == 1:
             only = next(iter(id_candidates.values()))
@@ -492,15 +493,25 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
             chosen = only
             reasons.append("Unique name match; no institutional-ID evidence.")
         else:
-            status = "ambiguous"
-            reasons.append(
-                f"Recognized name matches {len(name_candidates)} students on the roster."
-            )
-    else:
-        # No exact evidence: rank roster enrollments by combined
-        # name+ID similarity and suggest only a clear unique best
-        # (ADR 0023). Ambiguous/conflicting exact outcomes above are
-        # never fuzzy-resolved.
+            distinct_names = {
+                ocr.normalize_name(enr.student.name) for enr in name_candidates.values()
+            }
+            if len(distinct_names) == 1:
+                # Duplicate roster names: consistent but
+                # non-discriminating — ID similarity in the
+                # approximate pass may still break the tie.
+                name_tie = True
+            else:
+                status = "ambiguous"
+                reasons.append(
+                    "Recognized name matches students with different names on the roster."
+                )
+    if status == "unresolved":
+        # No decisive exact evidence: rank roster enrollments by
+        # combined name+ID similarity and suggest only a clear unique
+        # best (ADR 0023). Ambiguous/conflicting exact outcomes above
+        # are never fuzzy-resolved; same-name duplicates reach here so
+        # a strong ID read can discriminate them.
         scored: list[tuple[float, float, float, Enrollment]] = []
         for enr in enrollments:
             st = enr.student
@@ -525,6 +536,24 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
                 f"(ID {id_sim:.2f}, name {name_sim:.2f}), "
                 f"runner-up margin {margin:.2f}."
             )
+            if name_tie:
+                reasons.append(
+                    f"{len(name_candidates)} roster students share this "
+                    "name; ID similarity discriminated between them."
+                )
+        elif name_tie:
+            status = "ambiguous"
+            reasons.append(
+                f"Recognized name matches {len(name_candidates)} students "
+                "who share this name; ID evidence could not discriminate "
+                "between them."
+            )
+            if scored and best_score > 0:
+                reasons.append(
+                    "Best approximate candidate scored "
+                    f"{best_score:.2f} (margin {margin:.2f}); below the "
+                    "suggestion threshold."
+                )
         else:
             reasons.append("No roster student matches the recognized identity text.")
             if scored and best_score > 0:

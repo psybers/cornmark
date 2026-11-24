@@ -689,6 +689,34 @@ def test_duplicate_names_without_id_stay_ambiguous(
 
 
 @pytest.mark.django_db
+def test_duplicate_names_can_be_broken_by_approximate_id(
+    packets: list[ExamPacket],
+    student_a: Student,
+    connection: LmsConnection,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Same-name duplicates fall through to approximate scoring: a strong
+    (non-exact) ID read still discriminates between them."""
+    twin = Student.objects.create(
+        connection=connection,
+        provider_user_id="u-a-twin3",
+        name="Alice A",
+        sis_user_id="00777",
+    )
+    Enrollment.objects.create(course=course, student=twin)
+    packet = packets[0]
+    # "00128" is one digit off student_a's "00123"; far from the twin.
+    _stub_ocr(monkeypatch, ["Alice A", "00128"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggestion["basis"] == "approximate"
+    assert packet.suggested_enrollment_id == _enrollment(student_a, course).pk
+    assert any("discriminated" in r for r in packet.suggestion["reasons"])
+
+
+@pytest.mark.django_db
 def test_approximate_id_match_uses_raw_text_for_confusables(
     packets: list[ExamPacket],
     connection: LmsConnection,
