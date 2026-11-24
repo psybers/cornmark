@@ -214,6 +214,48 @@ assign equivalence classes). Until labels exist, Phases 12–13 may
 proceed on the *contract* but no recognizer quality claim may be made,
 and the Phase 11 gate remains open on this item.
 
+## Labeling the pending crops
+
+`scripts/answer-grouping/label_crops.py` is a local, stdlib-only labeling
+UI for the pending manifest rows (issue #129). It serves the gitignored
+crops over localhost and writes `answer-labels.csv` plus the manifest
+verdict columns incrementally — no machine output fills labels.
+
+```sh
+# from the repo root, in the checkout that has out/crops/ (gitignored)
+python3 scripts/answer-grouping/label_crops.py --labeler <initials>
+# open http://127.0.0.1:8777/
+```
+
+Options: `--dataset <dir>` (default
+`benchmarks/answer-grouping/datasets/v2025-11-unlabeled`),
+`--crops-root <dir>` (default `benchmarks/answer-grouping/out` — the dir
+that `crop_path` values like `crops/32/q12.png` are relative to),
+`--port`, `--host`. If `out/crops/` is missing, regenerate it per
+"Crop images — intentionally not committed" above.
+
+Workflow per crop: set `answer_kind` (`mc` / `short_answer` /
+`unknown`), the verdict (`readable` / `blank` / `unreadable` /
+`unsupported`), and for readable answers the `normalized_text` /
+`option_set` plus an `equivalence_class` id. Class ids are namespaced
+per question (`q<question_id>-c<n>`); the UI lists existing classes for
+the question with member counts and offers the next free id — answers a
+human judges equivalent under the contract rules share a class.
+Blank/unreadable/unsupported crops get a labels row with no class,
+matching "Blank/unreadable/unsupported rows carry no class" above.
+
+Every save rewrites `answer-labels.csv` (schema columns only) and the
+manifest row's `answer_kind`/`label_status`/`blank`/`verdict` fields;
+restarting the server resumes from those files. Held-out split rows are
+labelable like any other — their split badge is shown and held-out
+labels are required for the gate metrics. The tool never writes crop
+images and stores no student identifiers (writer keys are the
+pseudonymous manifest keys). Keyboard shortcuts are listed at the bottom
+of the page (`[`/`]` switch questions, `h`/`j` or arrows move between
+crops, `b`/`u`/`x`/`r` set verdicts, `1`/`2`/`3` set answer kind,
+`Enter` assigns the class and jumps to the next pending crop, `n`
+assigns a fresh class, `p` marks the crop pending again).
+
 ## Adding labeled data
 
 1. For each `pending` manifest row, a human reviews the crop at
