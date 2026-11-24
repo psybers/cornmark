@@ -324,6 +324,12 @@ export function CodeProjectPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <Link
+              to={`/courses/${courseId}/code-projects/${pid}/submissions`}
+              className="rounded bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Submissions &amp; review
+            </Link>
             {project.state === "published" ? (
               confirmingUnpublish ? (
                 <span className="flex items-center gap-2 text-sm">

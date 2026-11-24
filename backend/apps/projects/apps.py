@@ -7,6 +7,9 @@ class ProjectsConfig(AppConfig):
     label = "projects"
 
     def ready(self) -> None:
-        # Registers the attempt-execution job kind (P16-02) on the
-        # dedicated runner queue with apps.jobs.registry.
+        # Registers job kinds on dedicated queues with apps.jobs.registry:
+        # attempt execution (P16-02), publish-triggered regrades and
+        # instructor-approved Canvas export (P17-02) — all on ``runner``.
+        import apps.projects.export
+        import apps.projects.regrade
         import apps.projects.submissions  # noqa: F401

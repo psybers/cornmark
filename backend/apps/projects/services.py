@@ -703,7 +703,14 @@ def publish_project(
         )
         locked.state = CodeProject.State.PUBLISHED
         locked.active_version = version
-        _bump(locked, ["state", "active_version"])
+        locked.results_revision += 1
+        _bump(locked, ["state", "active_version", "results_revision"])
+        # P17-02: publishing a new version automatically regrades every
+        # retained eligible attempt. The durable job + items commit with
+        # the publish and dispatch only after commit.
+        from apps.projects import regrade
+
+        regrade.enqueue_regrade(locked, actor=actor)
     return version
 
 
@@ -721,7 +728,8 @@ def unpublish_project(*, project: CodeProject, expected_revision: int | None = N
         _check_revision(locked, expected_revision)
         locked.state = CodeProject.State.DRAFT
         locked.active_version = None
-        _bump(locked, ["state", "active_version"])
+        locked.results_revision += 1
+        _bump(locked, ["state", "active_version", "results_revision"])
 
 
 def versions_for(project: CodeProject) -> Any:
