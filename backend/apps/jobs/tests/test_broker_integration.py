@@ -19,11 +19,13 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import timedelta
 from decimal import Decimal
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, urlparse
@@ -33,7 +35,7 @@ from django.conf import settings
 from django.db import connections, transaction
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts.models import StudentRegistration, User
 from apps.courses.models import Course, CourseMember
 from apps.exams import services as exam_services
 from apps.exams.models import ExamPacket, PacketStatus
@@ -51,6 +53,9 @@ from apps.lms.models import (
     SubmissionVersion,
 )
 from apps.lms.pdf_fixtures import PdfPage, build_pdf
+from apps.projects import services as project_services
+from apps.projects import submissions as project_submissions
+from apps.projects.models import CodeAttempt, CodeProject, ProjectTest, TestRun
 from apps.storage import default_store
 
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
@@ -757,3 +762,282 @@ class TestExamJobRecovery:
         assert not Submission.objects.filter(assignment=assignment).exists()
         # With the job terminal, the sweeper has nothing left to publish.
         assert sweep_dispatch() == 0
+
+
+# --- runner-queue end-to-end (P18-01, issue #149) -----------------------------
+#
+# P16-GATE noted no real-broker test drove a job onto the ``runner``
+# queue end-to-end (routing was unit-asserted only). These tests close
+# that gap: a real Celery worker consumes the ``runner`` queue and the
+# job handler performs a real HTTP ``POST /v1/runs`` against a stub
+# runner service — genuine RabbitMQ → queue routing → worker → HTTP →
+# PostgreSQL persistence, with only the gVisor sandbox itself stubbed
+# (covered by ``tests/runner/test_live.py`` on the Linux runsc host).
+
+
+class _StubRunnerService:
+    """Minimal stand-in for the runner HTTP contract (``POST /v1/runs``).
+
+    Returns an all-pass ``evaluate`` response keyed on the request's
+    test specs and records every payload so tests can assert on the
+    exact contract document the worker sent.
+    """
+
+    def __init__(self) -> None:
+        self.requests: list[dict[str, Any]] = []
+        self.url = ""
+        self._server: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *args: Any) -> None:  # keep test output clean
+                return
+
+            def do_GET(self) -> None:
+                if self.path == "/healthz":
+                    self._reply(200, {"status": "ok"})
+                else:
+                    self._reply(404, {"error": {"code": "nf", "message": "nf"}})
+
+            def do_POST(self) -> None:
+                if self.path != "/v1/runs":
+                    self._reply(404, {"error": {"code": "nf", "message": "nf"}})
+                    return
+                length = int(self.headers.get("Content-Length") or 0)
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                outer.requests.append(payload)
+                tests = [
+                    {
+                        "id": str(spec.get("id")),
+                        "kind": spec.get("kind"),
+                        "status": "passed",
+                        "exit_code": 0,
+                        "stdout": "ok",
+                        "stderr": "",
+                    }
+                    for spec in payload.get("tests") or []
+                ]
+                self._reply(
+                    200,
+                    {
+                        "request_id": payload.get("request_id", ""),
+                        "status": "ok",
+                        "resolved_requirements": "numpy==1.26.4\n",
+                        "tests": tests,
+                        "timing": {},
+                    },
+                )
+
+            def _reply(self, code: int, body: dict[str, Any]) -> None:
+                data = json.dumps(body).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        self._handler_class: type[BaseHTTPRequestHandler] = Handler
+
+    def start(self) -> str:
+        assert self._server is None
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler_class)
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+        host, port = self._server.server_address[:2]
+        self.url = f"http://{host!s}:{port}"
+        return self.url
+
+    def stop(self) -> None:
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+
+
+@pytest.fixture
+def runner_stub(tmp_path: Path) -> Iterator[_StubRunnerService]:
+    stub = _StubRunnerService()
+    stub.start()
+    try:
+        yield stub
+    finally:
+        stub.stop()
+
+
+@pytest.fixture
+def runner_worker(
+    broker: _Broker, runner_stub: _StubRunnerService, tmp_path: Path
+) -> Iterator[_Worker]:
+    """A real ``celery worker`` consuming only the ``runner`` queue,
+    with ``GRADELY_CODE_RUNNER_URL`` pointed at the stub service."""
+    env = dict(broker.env)
+    env["GRADELY_CODE_RUNNER_URL"] = runner_stub.url
+    worker = _Worker(env, tmp_path / "runner-worker.log")
+    worker.start("runner", nodename="runner-e2e@%h")
+    try:
+        yield worker
+    finally:
+        worker.stop()
+
+
+def _code_project_fixture(course: Course, assignment: Any, owner: User) -> CodeProject:
+    project = project_services.create_project(course=course, assignment=assignment)
+    project_services.create_test(
+        project=project,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=__import__("decimal").Decimal("10.00"),
+        source="def test_x(): pass",
+    )
+    project_services.create_criterion(
+        project=project, name="style", max_points=__import__("decimal").Decimal("10.00")
+    )
+    project_services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
+    return project
+
+
+def _approved_learner_for_project(
+    course: Course, lms_connection: LmsConnection
+) -> tuple[User, Any]:
+    student = __import__("apps.lms.models", fromlist=["Student"]).Student.objects.create(
+        connection=lms_connection, provider_user_id="s-e2e", name="E2E Learner"
+    )
+    enrollment = __import__("apps.lms.models", fromlist=["Enrollment"]).Enrollment.objects.create(
+        course=course, student=student
+    )
+    user = User.objects.create_user(email=f"e2e-{uuid.uuid4().hex[:8]}@example.com", password="pw")
+    StudentRegistration.objects.create(
+        email=user.email,
+        name="E2E Learner",
+        password_hash="x",
+        status=StudentRegistration.Status.APPROVED,
+        user=user,
+        enrollment=enrollment,
+    )
+    return user, enrollment
+
+
+class TestRunnerQueueEndToEnd:
+    def test_attempt_run_executes_over_real_broker_and_runner_http(
+        self,
+        broker: _Broker,
+        runner_worker: _Worker,
+        runner_stub: _StubRunnerService,
+        settings: Any,
+    ) -> None:
+        """submit_attempt → RabbitMQ ``runner`` queue → real worker →
+        HTTP /v1/runs → TestRun rows + completed attempt in PostgreSQL."""
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        owner = User.objects.create_user(
+            email=f"owner-{uuid.uuid4().hex[:8]}@example.com", password="pw"
+        )
+        course = Course.objects.create(name="Runner E2E")
+        CourseMember.objects.create(course=course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+        connection = LmsConnection.objects.create(
+            owner=owner,
+            provider=LmsConnection.Provider.FAKE,
+            base_url="https://runner-e2e.fake.invalid",
+        )
+        course.lms_connection = connection
+        course.external_course_id = "runner-e2e-course"
+        course.save()
+        assignment = Assignment.objects.create(
+            course=course,
+            external_assignment_id="ext-runner-e2e",
+            name="Runner Project",
+            points_possible=Decimal("20"),
+        )
+        project = _code_project_fixture(course, assignment, owner)
+        user, _enrollment = _approved_learner_for_project(course, connection)
+
+        prepared = project_submissions.prepare_submission(
+            project=project, filename="solution.py", data=b"def main():\n    return 1\n"
+        )
+        attempt, created = project_submissions.submit_attempt(
+            user=user, project=project, prepared=prepared
+        )
+        assert created
+        assert attempt.job_id is not None
+
+        done = _wait_job(attempt.job_id, timeout=120)
+        assert done.status == Job.Status.SUCCEEDED
+
+        attempt.refresh_from_db()
+        assert attempt.state == CodeAttempt.State.COMPLETED
+        assert attempt.resolved_requirements == "numpy==1.26.4\n"
+        runs = TestRun.objects.filter(attempt=attempt)
+        assert runs.count() == 1
+        assert runs.get().status == "passed"
+        # The worker really called the runner HTTP contract once.
+        assert len(runner_stub.requests) == 1
+        assert runner_stub.requests[0]["request_id"] == f"attempt-{attempt.pk}"
+        assert runner_stub.requests[0]["kind"] == "evaluate"
+
+    def test_publish_regrade_executes_over_real_broker_and_runner_http(
+        self,
+        broker: _Broker,
+        runner_worker: _Worker,
+        runner_stub: _StubRunnerService,
+        settings: Any,
+    ) -> None:
+        """A publish-triggered regrade job also rides the real ``runner``
+        queue: durable Job/JobItem → worker → /v1/runs → version-pinned
+        TestRun rows, with the attempt state untouched."""
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        owner = User.objects.create_user(
+            email=f"owner-{uuid.uuid4().hex[:8]}@example.com", password="pw"
+        )
+        course = Course.objects.create(name="Regrade E2E")
+        CourseMember.objects.create(course=course, user=owner, role=CourseMember.Role.INSTRUCTOR)
+        connection = LmsConnection.objects.create(
+            owner=owner,
+            provider=LmsConnection.Provider.FAKE,
+            base_url="https://regrade-e2e.fake.invalid",
+        )
+        course.lms_connection = connection
+        course.external_course_id = "regrade-e2e-course"
+        course.save()
+        assignment = Assignment.objects.create(
+            course=course,
+            external_assignment_id="ext-regrade-e2e",
+            name="Regrade Project",
+            points_possible=Decimal("20"),
+        )
+        project = _code_project_fixture(course, assignment, owner)
+        user, _enrollment = _approved_learner_for_project(course, connection)
+
+        prepared = project_submissions.prepare_submission(
+            project=project, filename="solution.py", data=b"x = 1\n"
+        )
+        attempt, _created = project_submissions.submit_attempt(
+            user=user, project=project, prepared=prepared
+        )
+        assert attempt.job_id is not None
+        assert _wait_job(attempt.job_id, timeout=120).status == Job.Status.SUCCEEDED
+        attempt.refresh_from_db()
+        assert attempt.state == CodeAttempt.State.COMPLETED
+        runner_stub.requests.clear()
+
+        # Publish v2 (timeout-only change) → durable regrade job.
+        unit = project.tests.get(name="unit")
+        project_services.update_test(test=unit, timeout_seconds=30)
+        project_services.publish_project(project=project, actor=owner)
+        project.refresh_from_db()
+        version2 = project.active_version
+        assert version2 is not None and version2.version == 2
+
+        regrade_job = Job.objects.get(course=course, kind="projects.regrade")
+        done = _wait_job(regrade_job.pk, timeout=120)
+        assert done.status == Job.Status.SUCCEEDED, list(
+            JobItem.objects.filter(job=regrade_job).values("status", "error")
+        )
+
+        v2_runs = TestRun.objects.filter(attempt=attempt, project_version=version2)
+        assert v2_runs.count() == 1
+        assert v2_runs.get().status == "passed"
+        attempt.refresh_from_db()
+        assert attempt.state == CodeAttempt.State.COMPLETED
+        # The regrade hit the runner over HTTP exactly once more.
+        assert len(runner_stub.requests) == 1
+        assert runner_stub.requests[0]["request_id"] == f"attempt-{attempt.pk}"
