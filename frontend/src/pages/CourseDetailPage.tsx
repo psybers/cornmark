@@ -20,6 +20,7 @@ export function CourseDetailPage() {
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [canSync, setCanSync] = useState(false);
+  const [isCourseStaff, setIsCourseStaff] = useState(false);
   const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -34,6 +35,7 @@ export function CourseDetailPage() {
       setAssignments(a.results);
       setJobs(j.results);
       setCanSync(course.role === "instructor");
+      setIsCourseStaff(course.role === "instructor" || course.role === "ta");
       setCourseName(course.name);
       setError(null);
     } catch (e) {
@@ -81,12 +83,22 @@ export function CourseDetailPage() {
           <h1 className="text-2xl font-bold">
             {courseName ? `${courseName} Assignments` : "Assignments"}
           </h1>
-          <Link
-            to={`/courses/${courseId}/roster`}
-            className="text-sm text-sky-700 hover:underline"
-          >
-            View roster →
-          </Link>
+          <span className="flex gap-4">
+            <Link
+              to={`/courses/${courseId}/roster`}
+              className="text-sm text-sky-700 hover:underline"
+            >
+              View roster →
+            </Link>
+            {isCourseStaff ? (
+              <Link
+                to={`/courses/${courseId}/code-projects`}
+                className="text-sm text-sky-700 hover:underline"
+              >
+                Code projects →
+              </Link>
+            ) : null}
+          </span>
           {canSync ? (
             <button
               type="button"

@@ -198,13 +198,14 @@ def test_test_kind_rules(project: CodeProject) -> None:
             show_actual=True,
         )
     # Function tests require a valid target function name.
+    fn_case = [{"arguments": [{"literal": "1"}], "expected": {"literal": "2"}}]
     with pytest.raises(exceptions.ValidationError):
         services.create_test(
             project=project,
             name="fn",
             kind=ProjectTest.Kind.FUNCTION,
             points=Decimal("2"),
-            cases=[{"args": ["1"], "expected": "2"}],
+            cases=fn_case,
         )
     with pytest.raises(exceptions.ValidationError):
         services.create_test(
@@ -212,7 +213,7 @@ def test_test_kind_rules(project: CodeProject) -> None:
             name="fn",
             kind=ProjectTest.Kind.FUNCTION,
             points=Decimal("2"),
-            cases=[{"args": ["1"], "expected": "2"}],
+            cases=fn_case,
             target_function="not an identifier!",
         )
     # Non-function kinds must not carry a target function.
@@ -230,7 +231,7 @@ def test_test_kind_rules(project: CodeProject) -> None:
         name="fn",
         kind=ProjectTest.Kind.FUNCTION,
         points=Decimal("2"),
-        cases=[{"args": ["1"], "expected": "2"}],
+        cases=fn_case,
         target_function="add",
         show_arguments=True,
         show_expected=True,
