@@ -19,9 +19,11 @@ import {
   type ExamPacketMatch,
   type ExamVerification,
   type IdentityCrop,
+  type InkVariant,
   type PacketMatchSuggestion,
   type RosterEnrollment,
 } from "../api/client";
+import { InkToggle } from "../components/InkToggle";
 import { EmptyState, LoadingState } from "../components/states";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -626,6 +628,7 @@ function PacketCard({
   onChanged: () => void;
 }) {
   const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
+  const [ink, setInk] = useState<InkVariant>("");
   const [showPages, setShowPages] = useState(false);
   const [ocrDetail, setOcrDetail] = useState<PacketMatchSuggestion | null>(null);
   const [ocrDetailLoading, setOcrDetailLoading] = useState(false);
@@ -637,7 +640,7 @@ function PacketCard({
     let cancelled = false;
     void (async () => {
       try {
-        const res = await examPacketCrops(courseId, aid, packet.id);
+        const res = await examPacketCrops(courseId, aid, packet.id, ink);
         if (!cancelled) setCrops(res.crops);
       } catch (e) {
         if (!cancelled) {
@@ -648,7 +651,7 @@ function PacketCard({
     return () => {
       cancelled = true;
     };
-  }, [courseId, aid, packet.id]);
+  }, [courseId, aid, packet.id, ink]);
 
   const toggleOcrDetail = async () => {
     if (ocrDetail !== null) {
@@ -840,6 +843,9 @@ function PacketCard({
         </div>
       ) : null}
 
+      <div className="mt-2 flex items-center gap-2">
+        <InkToggle value={ink} onChange={setInk} />
+      </div>
       <div className="mt-2">
         {crops === null ? (
           <p className="text-xs text-slate-500">Loading identity crops…</p>
@@ -895,6 +901,7 @@ function PacketCard({
                 packet.id,
                 i,
                 packet.page_order_version,
+                ink,
               )}
               alt={`Packet ${packet.packet_index + 1} page ${i + 1}`}
               className="h-20 rounded border border-slate-200"

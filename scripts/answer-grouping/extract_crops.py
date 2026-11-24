@@ -12,7 +12,10 @@ Produces, under the output dir:
 - ``crops/<packet_id>/q<question_id>.png`` — one PNG per marked
   question region per confirmed packet, cut with the production
   ``apps.exams.render.extract_crops`` path (150 dpi, template rotation,
-  scan→template page alignment).
+  scan→template page alignment). When the student-ink enhancer
+  produces a variant, ``q<question_id>.ink.png`` sits beside it
+  (handwriting tinted dark red) for the labeling UI's ink toggle —
+  crop ids and manifest rows are unchanged.
 - ``packets.json`` — per-packet metadata: ids, enrollment/student,
   detected exam version, page map, revision pin.
 - ``manifest.csv`` — ``answer-crops-manifest.csv`` schema rows, all
@@ -141,15 +144,19 @@ def main() -> None:
                 rotation_degrees=float((revision.settings or {}).get("rotation_degrees", 0.0)),
                 align_pdf=template_pdf,
                 align_page=page_index,
+                with_ink=True,
             )
-            # extract_crops returns (kind, png) in the order of the
-            # regions passed on that page; page_regions preserves the
-            # revision's region order, so zip is aligned.
-            for region, (_kind, png) in zip(page_regions, pairs, strict=True):
+            # extract_crops returns {kind, png, ink_png} dicts in the
+            # order of the regions passed on that page; page_regions
+            # preserves the revision's region order, so zip is aligned.
+            for region, item in zip(page_regions, pairs, strict=True):
                 qid = int(region["question_id"])
                 filename = f"q{qid}.png"
                 with open(os.path.join(packet_dir, filename), "wb") as fh:
-                    fh.write(png)
+                    fh.write(item["png"])
+                if item.get("ink_png"):
+                    with open(os.path.join(packet_dir, f"q{qid}.ink.png"), "wb") as fh:
+                        fh.write(item["ink_png"])
                 question = questions.get(qid)
                 manifest_rows.append(
                     {

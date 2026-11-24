@@ -7,7 +7,10 @@ get 403.
 """
 
 import base64
+import contextlib
+import hashlib
 import json
+from collections.abc import Callable
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
@@ -24,7 +27,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
-from apps.exams import services
+from apps.exams import ink_core, services
 from apps.exams.identity import correct_packet_identity, preview_identity_correction
 from apps.exams.matching import (
     bulk_apply_matches,
@@ -41,7 +44,12 @@ from apps.exams.models import (
     ScanBatch,
     TemplateRevision,
 )
-from apps.exams.render import RenderError, extract_crops, render_page_png
+from apps.exams.render import (
+    RenderError,
+    extract_crops,
+    render_enhanced_pdf,
+    render_page_png,
+)
 from apps.jobs.api import JobSerializer
 from apps.lms.models import Assignment, Enrollment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
@@ -52,6 +60,35 @@ from apps.storage import default_store
 # exactly by _read_pdf_upload_bounded. This allowance only bounds the
 # whole-request size checked before parsing begins.
 _UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
+
+# Student-ink enhancement is an opt-in per-view variant: ``?ink=enhance``
+# (or the ``ink`` form field on the crop-preview POST) returns the
+# dark-red-tinted render; omitting it serves the original bytes. The
+# original is never replaced.
+_INK_QUERY_VALUES = ("", "enhance")
+
+
+def _ink_variant(request: Request) -> str:
+    """Validated ``ink`` query param: ``""`` (plain) or ``"enhance"``."""
+    ink = request.query_params.get("ink", "")
+    if ink not in _INK_QUERY_VALUES:
+        raise exceptions.ValidationError({"ink": "Must be 'enhance' or omitted."})
+    return ink
+
+
+def _cached_bytes(key: str, produce: Callable[[], bytes]) -> bytes:
+    """Content-addressed private PNG cache: read, else render+store."""
+    if default_store.exists(key):
+        return default_store.open(key).read()
+    data = produce()
+    with contextlib.suppress(OSError):
+        default_store.put(key, data)
+    return data
+
+
+def _render_cache_key(prefix: str, material: list[str], suffix: str = ".png") -> str:
+    digest = hashlib.sha256("|".join(material).encode()).hexdigest()
+    return f"{prefix}/{digest[:32]}{suffix}"
 
 
 def _reject_oversized_upload_request(request: Request) -> None:
@@ -294,6 +331,7 @@ class CropPreviewView(APIView):
                 "properties": {
                     "file": {"type": "string", "format": "binary"},
                     "page": {"type": "integer"},
+                    "ink": {"type": "string", "enum": ["", "enhance", "both"]},
                 },
                 "required": ["file"],
             }
@@ -327,28 +365,38 @@ class CropPreviewView(APIView):
             template_bytes = default_store.open(rev.object_key).read()
         except Exception:
             raise Http404 from None
+        # ``ink`` form field: "" plain, "enhance" enhanced-only images,
+        # "both" returns ``image`` plus ``image_enhanced`` per crop.
+        ink = str(cast(dict[str, Any], request.data).get("ink", "") or "")
+        if ink not in ("", "enhance", "both"):
+            raise exceptions.ValidationError({"ink": "Must be 'enhance', 'both', or omitted."})
         try:
-            crops = extract_crops(
+            items = extract_crops(
                 scan_bytes,
                 page_index=page,
                 regions=services.identity_regions(rev.regions),
                 rotation_degrees=rotation,
                 align_pdf=template_bytes,
                 align_page=page,
+                with_ink=ink in ("enhance", "both"),
             )
         except RenderError as exc:
             raise exceptions.ValidationError({"detail": str(exc)}) from exc
-        return Response(
-            {
-                "crops": [
-                    {
-                        "kind": kind,
-                        "image": "data:image/png;base64," + base64.b64encode(png).decode("ascii"),
-                    }
-                    for kind, png in crops
-                ]
+
+        def _data_uri(png: bytes) -> str:
+            return "data:image/png;base64," + base64.b64encode(png).decode("ascii")
+
+        out = []
+        for item in items:
+            ink_png = item.get("ink_png")
+            entry: dict[str, str] = {
+                "kind": item["kind"],
+                "image": _data_uri(ink_png if ink == "enhance" and ink_png else item["png"]),
             }
-        )
+            if ink == "both" and ink_png:
+                entry["image_enhanced"] = _data_uri(ink_png)
+            out.append(entry)
+        return Response({"crops": out})
 
 
 # --- Scan batches and packets (P03-03) ----------------------------------
@@ -573,7 +621,10 @@ class ScanBatchPageRenderView(APIView):
     """GET a rendered PNG of one page of the stored batch scan PDF."""
 
     @extend_schema(
-        parameters=[OpenApiParameter("page", int, OpenApiParameter.PATH)],
+        parameters=[
+            OpenApiParameter("page", int, OpenApiParameter.PATH),
+            OpenApiParameter("ink", str, OpenApiParameter.QUERY, required=False),
+        ],
         responses={200: OpenApiTypes.BINARY},
     )
     def get(
@@ -589,9 +640,55 @@ class ScanBatchPageRenderView(APIView):
         batch = get_object_or_404(ScanBatch, pk=batch_id, template=template)
         if page < 0 or page >= batch.page_count:
             raise Http404
+        ink = _ink_variant(request)
+        # Batch pages are raw scan order; for the enhanced variant map
+        # the page's position in the effective page order to its
+        # template page (position % packet size) so the ink mask is
+        # computed against the right printed form.
+        align_pdf = None
+        align_page = 0
+        revision_pk = 0
+        if ink:
+            revision = template.current_revision
+            if revision is not None:
+                revision_pk = revision.pk
+                order = batch.effective_page_order()
+                packet_size = batch.packet_size or revision.page_count
+                if packet_size and page in order:
+                    align_page = order.index(page) % packet_size
+                    try:
+                        align_pdf = default_store.open(revision.object_key).read()
+                    except Exception:
+                        align_pdf = None
         try:
             pdf_bytes = default_store.open(batch.object_key).read()
-            png = render_page_png(pdf_bytes, page)
+        except Exception:
+            raise Http404 from None
+        key = _render_cache_key(
+            f"batch-pages/{course_id}/{assignment_id}/{batch.pk}",
+            [
+                batch.sha256,
+                str(page),
+                ink or "plain",
+                str(revision_pk),
+                str(align_page),
+                str(batch.page_order_version) if ink else "-",
+                services._ALIGN_PIPELINE_VERSION,
+                ink_core.INK_PIPELINE_VERSION if ink else "-",
+            ],
+        )
+
+        def _produce() -> bytes:
+            return render_page_png(
+                pdf_bytes,
+                page,
+                align_pdf=align_pdf,
+                align_page=align_page,
+                ink=ink or None,
+            )
+
+        try:
+            png = _cached_bytes(key, _produce)
         except RenderError as exc:
             raise exceptions.ValidationError({"page": str(exc)}) from exc
         return _png_response(png)
@@ -601,7 +698,10 @@ class PacketPageRenderView(APIView):
     """GET a rendered PNG of one page of a packet's stored PDF."""
 
     @extend_schema(
-        parameters=[OpenApiParameter("page", int, OpenApiParameter.PATH)],
+        parameters=[
+            OpenApiParameter("page", int, OpenApiParameter.PATH),
+            OpenApiParameter("ink", str, OpenApiParameter.QUERY, required=False),
+        ],
         responses={200: OpenApiTypes.BINARY},
     )
     def get(
@@ -619,6 +719,7 @@ class PacketPageRenderView(APIView):
         )
         if page < 0 or page >= len(packet.page_map):
             raise Http404
+        ink = _ink_variant(request)
         # Packet scans are warped into the template's coordinate space so
         # region overlays (drawn at template-normalized rects) track the
         # printed content rather than raw scan drift. The transform
@@ -632,7 +733,31 @@ class PacketPageRenderView(APIView):
                 align_pdf = None
         try:
             pdf_bytes = default_store.open(packet.object_key).read()
-            png = render_page_png(pdf_bytes, page, align_pdf=align_pdf, align_page=page)
+        except Exception:
+            raise Http404 from None
+        # Renders are deterministic per (packet PDF, page, template
+        # revision, pipeline versions, ink variant) — cache both
+        # variants content-addressed in private storage instead of
+        # re-rendering per request.
+        key = _render_cache_key(
+            f"packet-pages/{course_id}/{assignment_id}/{packet.pk}",
+            [
+                packet.sha256,
+                str(page),
+                ink or "plain",
+                str(revision.pk) if revision is not None else "-",
+                services._ALIGN_PIPELINE_VERSION,
+                ink_core.INK_PIPELINE_VERSION if ink else "-",
+            ],
+        )
+
+        def _produce() -> bytes:
+            return render_page_png(
+                pdf_bytes, page, align_pdf=align_pdf, align_page=page, ink=ink or None
+            )
+
+        try:
+            png = _cached_bytes(key, _produce)
         except RenderError as exc:
             raise exceptions.ValidationError({"page": str(exc)}) from exc
         return _png_response(png)
@@ -1008,17 +1133,61 @@ class ExamPacketIdentityCorrectionView(APIView):
 
 
 class ExamPacketFileView(APIView):
-    """GET the packet PDF inline for full-packet preview (private)."""
+    """GET the packet PDF inline for full-packet preview (private).
 
-    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    ``?ink=enhance`` returns an image-only PDF with detected student
+    handwriting tinted dark red — the grading workspace consumes it
+    through the same PDF viewer. The original PDF is never replaced;
+    the enhanced variant is cached content-addressed.
+    """
+
+    @extend_schema(
+        parameters=[OpenApiParameter("ink", str, OpenApiParameter.QUERY, required=False)],
+        responses={200: OpenApiTypes.BINARY},
+    )
     def get(
         self, request: Request, course_id: str, assignment_id: int, packet_id: int
     ) -> HttpResponse:
         packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        ink = _ink_variant(request)
         try:
             data = default_store.open(packet.object_key).read()
         except Exception:
             raise Http404 from None
+        if ink == "enhance":
+            revision = packet.template.current_revision
+            align_pdf = None
+            revision_pk = 0
+            if revision is not None:
+                revision_pk = revision.pk
+                try:
+                    align_pdf = default_store.open(revision.object_key).read()
+                except Exception:
+                    align_pdf = None
+            key = _render_cache_key(
+                f"packet-enhanced/{course_id}/{assignment_id}/{packet.pk}",
+                [
+                    packet.sha256,
+                    str(len(packet.page_map)),
+                    ink,
+                    str(revision_pk),
+                    services._ALIGN_PIPELINE_VERSION,
+                    ink_core.INK_PIPELINE_VERSION,
+                ],
+                suffix=".pdf",
+            )
+
+            def _produce_pdf() -> bytes:
+                return render_enhanced_pdf(
+                    data,
+                    page_count=len(packet.page_map),
+                    align_pdf=align_pdf,
+                )
+
+            try:
+                data = _cached_bytes(key, _produce_pdf)
+            except RenderError as exc:
+                raise exceptions.ValidationError({"detail": str(exc)}) from exc
         response = HttpResponse(data, content_type="application/pdf")
         response["Content-Disposition"] = (
             f'inline; filename="packet-{packet.batch_id}-{packet.packet_index}.pdf"'
@@ -1035,11 +1204,15 @@ class ExamPacketCropsView(APIView):
     PNGs — the same evidence OCR will consume in P03-05.
     """
 
-    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(
+        parameters=[OpenApiParameter("ink", str, OpenApiParameter.QUERY, required=False)],
+        responses={200: OpenApiTypes.OBJECT},
+    )
     def get(self, request: Request, course_id: str, assignment_id: int, packet_id: int) -> Response:
         packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        ink = _ink_variant(request)
         try:
-            crops = services.packet_identity_crops(packet=packet)
+            crops = services.packet_identity_crops(packet=packet, ink=ink)
         except RenderError as exc:
             raise exceptions.ValidationError({"detail": str(exc)}) from exc
         except Exception:

@@ -13,9 +13,11 @@ import {
   reorderPacketPages,
   uploadScanBatch,
   type ExamPacket,
+  type InkVariant,
   type ScanBatch,
   type ScanBatchDetail,
 } from "../api/client";
+import { InkToggle } from "../components/InkToggle";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -241,6 +243,7 @@ function BatchDetail({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ink, setInk] = useState<InkVariant>("");
 
   const remove = async () => {
     setDeleting(true);
@@ -278,6 +281,9 @@ function BatchDetail({
         <h3 className="font-medium">
           Batch {detail.id}
           {detail.original_filename ? ` — ${detail.original_filename}` : ""}
+          <span className="ml-2 inline-block align-middle">
+            <InkToggle value={ink} onChange={setInk} />
+          </span>
         </h3>
         {canEdit ? (
           confirmDelete ? (
@@ -328,6 +334,7 @@ function BatchDetail({
         aid={aid}
         detail={detail}
         canEdit={canEdit}
+        ink={ink}
         onChanged={onChanged}
       />
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
@@ -337,6 +344,7 @@ function BatchDetail({
             courseId={courseId}
             aid={aid}
             packet={p}
+            ink={ink}
             canEdit={canEdit}
             busy={busy === p.id}
             onMove={(from, to) => void move(p, from, to)}
@@ -351,6 +359,7 @@ function PacketCard({
   courseId,
   aid,
   packet,
+  ink,
   canEdit,
   busy,
   onMove,
@@ -358,6 +367,7 @@ function PacketCard({
   courseId: string;
   aid: number;
   packet: ExamPacket;
+  ink: InkVariant;
   canEdit: boolean;
   busy: boolean;
   onMove: (from: number, to: number) => void;
@@ -388,7 +398,7 @@ function PacketCard({
         {packet.page_map.map((srcPage, i) => (
           <figure key={i} className="w-28">
             <img
-              src={packetPageImageUrl(courseId, aid, packet.id, i, packet.page_order_version)}
+              src={packetPageImageUrl(courseId, aid, packet.id, i, packet.page_order_version, ink)}
               alt={`Packet ${packet.packet_index + 1} page ${i + 1} (source page ${srcPage + 1})`}
               className="w-full rounded border border-slate-200"
             />
@@ -431,12 +441,14 @@ function BatchPageOrderStrip({
   aid,
   detail,
   canEdit,
+  ink,
   onChanged,
 }: {
   courseId: string;
   aid: number;
   detail: ScanBatchDetail;
   canEdit: boolean;
+  ink: InkVariant;
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -492,7 +504,7 @@ function BatchPageOrderStrip({
         {order.map((srcPage, i) => (
           <figure key={i} className="w-20">
             <img
-              src={batchPageImageUrl(courseId, aid, detail.id, srcPage)}
+              src={batchPageImageUrl(courseId, aid, detail.id, srcPage, ink)}
               alt={`Batch page position ${i + 1} (source page ${srcPage + 1})`}
               className="w-full rounded border border-slate-200"
             />

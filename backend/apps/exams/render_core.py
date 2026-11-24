@@ -13,7 +13,7 @@ import pypdfium2 as pdfium
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
-from apps.exams import align_core
+from apps.exams import align_core, ink_core
 
 MAX_RENDER_PIXELS = 4_000_000
 MIN_DPI = 36.0
@@ -74,23 +74,25 @@ def _align_to_template(
     align_pdf_b64: str | None,
     align_page: int,
     dpi: float,
-) -> Image.Image:
+) -> tuple[Image.Image, Image.Image | None, align_core.AlignmentEstimate | None]:
     """Warp a scan-page render into template coordinate space.
 
     Renders the referenced template page at the same DPI, estimates the
     scan→template transform (rotation + translation; identity when
-    confidence is low), and returns the scan warped to the template
-    pixel size. ``align_pdf_b64=None`` returns the scan unchanged.
+    confidence is low), and returns ``(image, template_img, estimate)``
+    where ``image`` is the scan warped to the template pixel size (or
+    the untouched scan when the estimate is not applied / unavailable).
+    ``align_pdf_b64=None`` returns ``(scan_img, None, None)``.
     """
     if not align_pdf_b64:
-        return scan_img
+        return scan_img, None, None
     template_pdf = pdfium.PdfDocument(base64.b64decode(align_pdf_b64))
     try:
         # A template revision can be replaced after packets were split;
         # if the referenced page no longer exists, degrade to the
         # unaligned scan (status quo) rather than failing the render.
         if align_page < 0 or align_page >= len(template_pdf):
-            return scan_img
+            return scan_img, None, None
         template_img = _render_page(template_pdf, align_page, dpi)
     finally:
         template_pdf.close()
@@ -98,8 +100,32 @@ def _align_to_template(
     if not estimate.applied:
         # Low confidence: keep the scan exactly as rendered (status
         # quo) rather than resampling it into template space.
-        return scan_img
-    return align_core.apply_alignment(scan_img, estimate, template_img.size)
+        return scan_img, template_img, estimate
+    return (
+        align_core.apply_alignment(scan_img, estimate, template_img.size),
+        template_img,
+        estimate,
+    )
+
+
+def _enhance_ink(
+    img: Image.Image,
+    template_img: Image.Image | None,
+    estimate: align_core.AlignmentEstimate | None,
+) -> Image.Image | None:
+    """Student-ink enhanced variant, or ``None`` when not trustworthy.
+
+    Enhancement requires the alignment estimate to have cleared the
+    confidence floor — below it the scan↔template difference is
+    dominated by misalignment, not handwriting, and tinting would hit
+    printed text. ``ink_core`` adds its own sanity guards (paper level,
+    mask coverage) and may still return ``None``.
+    """
+    if template_img is None or estimate is None:
+        return None
+    if estimate.confidence < align_core.MIN_CONFIDENCE:
+        return None
+    return ink_core.enhance_ink(img, template_img)
 
 
 def render_page_png(
@@ -108,15 +134,28 @@ def render_page_png(
     dpi: float,
     align_pdf_b64: str | None = None,
     align_page: int = 0,
+    ink: str | None = None,
 ) -> str:
-    """Return base64 PNG for one rendered page."""
+    """Return base64 PNG for one rendered page.
+
+    ``ink="enhance"`` returns the student-ink enhanced variant (dark-red
+    tint on handwriting) instead of the plain render; the original is
+    never replaced — callers that want both render twice or use the
+    crops op which returns both variants.
+    """
     pdf = pdfium.PdfDocument(pdf_bytes)
     try:
         img = _render_page(pdf, page_index, dpi)
     finally:
         pdf.close()
+    template_img = None
+    estimate = None
     if align_pdf_b64:
-        img = _align_to_template(img, align_pdf_b64, align_page, dpi)
+        img, template_img, estimate = _align_to_template(img, align_pdf_b64, align_page, dpi)
+    if ink == "enhance":
+        enhanced = _enhance_ink(img, template_img, estimate)
+        if enhanced is not None:
+            img = enhanced
     return _png_b64(img)
 
 
@@ -129,8 +168,15 @@ def extract_crops(
     dpi: float,
     align_pdf_b64: str | None = None,
     align_page: int = 0,
-) -> list[dict[str, str]]:
-    """Cut normalized regions from one rendered page → [{kind, png_b64}]."""
+    with_ink: bool = False,
+) -> list[dict[str, Any]]:
+    """Cut normalized regions from one rendered page.
+
+    Returns ``[{kind, png_b64}]`` in region order; with ``with_ink``
+    each entry also carries ``ink_png_b64`` — the student-ink enhanced
+    variant of the same crop (absent when enhancement is unavailable,
+    e.g. no template reference or failed sanity checks).
+    """
     targets = [r for r in regions if int(r.get("page", -1)) == page_index]
     if not targets:
         return []
@@ -151,10 +197,13 @@ def extract_crops(
             resample=Image.Resampling.BICUBIC,
             fillcolor=(255, 255, 255),
         )
+    template_img = None
+    estimate = None
     if align_pdf_b64:
-        img = _align_to_template(img, align_pdf_b64, align_page, dpi)
+        img, template_img, estimate = _align_to_template(img, align_pdf_b64, align_page, dpi)
+    enhanced = _enhance_ink(img, template_img, estimate) if with_ink else None
     px_w, px_h = img.size
-    crops: list[dict[str, str]] = []
+    crops: list[dict[str, Any]] = []
     for region in targets:
         x, y, w, h = (float(v) for v in region["rect"])
         box = (
@@ -165,13 +214,45 @@ def extract_crops(
         )
         if box[2] <= box[0] or box[3] <= box[1]:
             raise RenderCoreError("Region resolves to an empty crop.")
-        crops.append(
-            {
-                "kind": str(region.get("kind", "region")),
-                "png_b64": _png_b64(img.crop(box)),
-            }
-        )
+        entry: dict[str, Any] = {
+            "kind": str(region.get("kind", "region")),
+            "png_b64": _png_b64(img.crop(box)),
+        }
+        if with_ink:
+            entry["ink_png_b64"] = _png_b64(enhanced.crop(box)) if enhanced is not None else None
+        crops.append(entry)
     return crops
+
+
+def enhanced_pdf(
+    pdf_bytes: bytes,
+    dpi: float,
+    align_pdf_b64: str | None,
+    page_count: int,
+) -> str:
+    """Rasterize every page with student-ink enhancement; returns b64 PDF.
+
+    Each page is aligned to the same-index template page and enhanced
+    where trustworthy, then re-encoded as an image-only PDF so PDF
+    viewers (e.g. the grading workspace) consume it like the original
+    scan. Pages the enhancer refuses stay as the aligned plain render.
+    """
+    pdf = pdfium.PdfDocument(pdf_bytes)
+    images: list[Image.Image] = []
+    try:
+        n = len(pdf) if page_count <= 0 else min(len(pdf), page_count)
+        for i in range(n):
+            img = _render_page(pdf, i, dpi)
+            aligned, template_img, estimate = _align_to_template(img, align_pdf_b64, i, dpi)
+            enhanced = _enhance_ink(aligned, template_img, estimate)
+            images.append(enhanced if enhanced is not None else aligned)
+    finally:
+        pdf.close()
+    if not images:
+        raise RenderCoreError("PDF has no pages to enhance.")
+    buf = io.BytesIO()
+    images[0].save(buf, format="PDF", save_all=True, append_images=images[1:], resolution=dpi)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 def extract_packets(pdf_bytes: bytes, orders: list[list[int]]) -> list[str]:
@@ -207,6 +288,7 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
         return {"sizes": page_sizes(pdf_bytes)}
     align_pdf_b64 = request.get("align_pdf_b64")
     align_page = int(request.get("align_page", 0))
+    ink = request.get("ink")
     if op == "render":
         return {
             "png_b64": render_page_png(
@@ -215,6 +297,7 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
                 float(request.get("dpi", 150.0)),
                 align_pdf_b64=align_pdf_b64 if isinstance(align_pdf_b64, str) else None,
                 align_page=align_page,
+                ink=ink if isinstance(ink, str) else None,
             )
         }
     if op == "crops":
@@ -227,6 +310,16 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
                 dpi=float(request.get("dpi", 150.0)),
                 align_pdf_b64=align_pdf_b64 if isinstance(align_pdf_b64, str) else None,
                 align_page=align_page,
+                with_ink=bool(request.get("with_ink")),
+            )
+        }
+    if op == "enhanced_pdf":
+        return {
+            "pdf_b64": enhanced_pdf(
+                pdf_bytes,
+                float(request.get("dpi", 150.0)),
+                align_pdf_b64=align_pdf_b64 if isinstance(align_pdf_b64, str) else None,
+                page_count=int(request.get("page_count", 0)),
             )
         }
     if op == "extract_packets":

@@ -2103,6 +2103,8 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
     # up. Canvas-imported versions have no packet and get an empty map.
     question_regions: dict[str, list[dict[str, Any]]] = {}
     packet = version.exam_packet
+    packet_id = packet.pk if packet is not None else None
+    packet_page_count = len(packet.page_map) if packet is not None else None
     if packet is not None:
         revision = packet.template.current_revision
         packet_pages = len(packet.page_map)
@@ -2129,6 +2131,10 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
         },
         "files": files,
         "question_regions": question_regions,
+        # Packet-backed versions can offer the student-ink enhanced
+        # scan render (per-view toggle) via the packet page endpoint.
+        "packet_id": packet_id,
+        "packet_page_count": packet_page_count,
         "results": [
             {"question_id": q.pk, "status": statuses.get(q.pk)}
             for q in leaves.order_by("position", "id")
