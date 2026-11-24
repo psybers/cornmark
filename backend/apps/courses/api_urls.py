@@ -14,6 +14,7 @@ from apps.courses.api import (
     CourseRegistrationRevokeView,
     CourseRosterView,
     LearnerEnrollmentListView,
+    LearnerRegistrationView,
 )
 
 urlpatterns = [
@@ -63,5 +64,10 @@ urlpatterns = [
         "learner/enrollments/",
         LearnerEnrollmentListView.as_view(),
         name="learner-enrollment-list",
+    ),
+    path(
+        "learner/registration/",
+        LearnerRegistrationView.as_view(),
+        name="learner-registration",
     ),
 ]

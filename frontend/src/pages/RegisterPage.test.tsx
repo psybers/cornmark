@@ -1,0 +1,169 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { RegisterPage } from "./RegisterPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function renderRegister() {
+  return render(
+    <MemoryRouter initialEntries={["/register"]}>
+      <Routes>
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/login" element={<div>Login page</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+function fillForm(overrides: { password?: string; confirm?: string } = {}) {
+  fireEvent.change(screen.getByLabelText("Email address"), {
+    target: { value: "student@example.com" },
+  });
+  fireEvent.change(screen.getByLabelText("Name"), {
+    target: { value: "Claimed Student" },
+  });
+  fireEvent.change(screen.getByLabelText("Password", { exact: true }), {
+    target: { value: overrides.password ?? "a-good-passphrase" },
+  });
+  fireEvent.change(screen.getByLabelText("Confirm password"), {
+    target: { value: overrides.confirm ?? overrides.password ?? "a-good-passphrase" },
+  });
+}
+
+function stubRegistrationFetch(
+  handler?: (body: unknown) => Response,
+): ReturnType<typeof vi.fn> {
+  const posts: unknown[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/registrations/" && init?.method === "POST") {
+      posts.push(JSON.parse(String(init.body)));
+      return Promise.resolve(
+        handler
+          ? handler(JSON.parse(String(init.body)))
+          : jsonResponse({ status: "pending" }, 201),
+      );
+    }
+    return Promise.resolve(
+      jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("RegisterPage", () => {
+  it("submits registration and shows the uniform pending state", async () => {
+    const fetchMock = stubRegistrationFetch();
+    renderRegister();
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Registration received" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/pending instructor approval/i),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+
+    const post = (fetchMock.mock.calls as unknown as [string, RequestInit?][]).find(
+      ([url, init]) => url === "/api/v1/registrations/" && init?.method === "POST",
+    );
+    expect(post).toBeDefined();
+    // The confirm-password field is client-side only and never sent.
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      email: "student@example.com",
+      name: "Claimed Student",
+      password: "a-good-passphrase",
+    });
+  });
+
+  it("shows an API error and preserves input on failure", async () => {
+    stubRegistrationFetch(() =>
+      jsonResponse(
+        {
+          code: "throttled",
+          detail: "Request was throttled. Try again later.",
+          request_id: "r1",
+        },
+        429,
+      ),
+    );
+    renderRegister();
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Request was throttled. Try again later.",
+    );
+    expect(screen.getByLabelText("Email address")).toHaveValue(
+      "student@example.com",
+    );
+    expect(screen.getByLabelText("Name")).toHaveValue("Claimed Student");
+    expect(screen.getByLabelText("Password", { exact: true })).toHaveValue(
+      "a-good-passphrase",
+    );
+    expect(screen.getByRole("button", { name: "Register" })).toBeEnabled();
+  });
+
+  it("shows field errors from the error envelope", async () => {
+    stubRegistrationFetch(() =>
+      jsonResponse(
+        {
+          code: "validation_error",
+          detail: "Invalid input.",
+          field_errors: { password: ["This password is too common."] },
+          request_id: "r2",
+        },
+        400,
+      ),
+    );
+    renderRegister();
+    fillForm({ password: "password123", confirm: "password123" });
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "password: This password is too common.",
+    );
+  });
+
+  it("rejects mismatched passwords without calling the API", async () => {
+    const fetchMock = stubRegistrationFetch();
+    renderRegister();
+    fillForm({ confirm: "different-passphrase" });
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Passwords do not match.",
+    );
+    const post = (fetchMock.mock.calls as unknown as [string, RequestInit?][]).find(
+      ([url]) => url === "/api/v1/registrations/",
+    );
+    expect(post).toBeUndefined();
+  });
+
+  it("links to login for existing accounts", () => {
+    stubRegistrationFetch();
+    renderRegister();
+    expect(
+      screen.getByRole("link", { name: "Log in" }),
+    ).toBeInTheDocument();
+  });
+});

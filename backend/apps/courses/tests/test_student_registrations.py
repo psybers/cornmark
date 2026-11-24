@@ -25,6 +25,7 @@ LOGIN_URL = "/api/v1/auth/login/"
 ME_URL = "/api/v1/auth/me/"
 COURSES_URL = "/api/v1/courses/"
 LEARNER_URL = "/api/v1/learner/enrollments/"
+LEARNER_REGISTRATION_URL = "/api/v1/learner/registration/"
 CSRF_URL = "/api/v1/auth/csrf/"
 PASSWORD = "a-perfectly-good-passphrase"
 
@@ -278,6 +279,48 @@ def test_approved_learner_can_login_but_only_sees_learner_scope(
     # Learners hold no membership, so even the registration queue 404s.
     assert learner.get(f"{COURSES_URL}{course.pk}/registrations/").status_code == 404
     assert learner.get(ME_URL).status_code == 200
+
+
+@pytest.mark.django_db
+def test_learner_registration_status_shows_own_record_only(
+    csrf_client: Client, course: Course, enrollment: Enrollment, outsider: User
+) -> None:
+    registration = _register(csrf_client, name="Claimed Student")
+    _login(csrf_client, "instructor@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(course, registration, "approve"),
+        {"enrollment_id": enrollment.pk},
+    )
+
+    learner = Client(enforce_csrf_checks=True)
+    assert _login(learner, "student@example.com", PASSWORD).status_code == 200
+    response = learner.get(LEARNER_REGISTRATION_URL)
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["status"] == "approved"
+    assert body["email"] == "student@example.com"
+    assert body["name"] == "Claimed Student"
+    assert body["decided_by_email"] == "instructor@example.com"
+    assert body["enrollment"]["course_id"] == str(course.pk)
+    assert body["enrollment"]["course_name"] == "Biology 101"
+    assert body["enrollment"]["student_name"] == "Roster Student"
+    # The self-view never exposes the stored password hash or internals.
+    assert "password" not in json.dumps(body)
+    assert "user" not in body
+
+    # Staff/unrelated accounts hold no registration row: same 404 as any
+    # out-of-scope record, and anonymous callers get 401.
+    staff = Client(enforce_csrf_checks=True)
+    assert _login(staff, "instructor@example.com").status_code == 200
+    assert staff.get(LEARNER_REGISTRATION_URL).status_code == 404
+
+    other = Client(enforce_csrf_checks=True)
+    assert _login(other, "outsider@example.com").status_code == 200
+    assert other.get(LEARNER_REGISTRATION_URL).status_code == 404
+
+    assert Client().get(LEARNER_REGISTRATION_URL).status_code == 401
 
 
 @pytest.mark.django_db

@@ -10546,6 +10546,82 @@
                 }
             }
         },
+        "/api/v1/learner/registration/": {
+            "get": {
+                "operationId": "learner_registration_retrieve",
+                "description": "Return the caller's own student registration, or 404.\n\nPending registrations have no ``User`` (the account is created only at\napproval), so a reachable registration here is approved in practice —\nrevoked rows deactivate the login and rejected rows never get one. If\na user ever accumulates multiple registration rows (revoke →\nre-register → re-approve), the approved row wins; otherwise the most\nrecent row is returned. Users with no registration (staff, unrelated\naccounts) get the same 404 as any out-of-scope record.",
+                "tags": [
+                    "learner"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LearnerRegistration"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/lms/connections/": {
             "get": {
                 "operationId": "lms_connections_list",
@@ -13198,6 +13274,113 @@
             "LearnerEnrollment": {
                 "type": "object",
                 "description": "Minimal learner-scope view of the caller's approved enrollments.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "course_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "course_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "enum": [
+                            "active",
+                            "inactive"
+                        ],
+                        "type": "string",
+                        "description": "* `active` - Active\n* `inactive` - Inactive",
+                        "x-spec-enum-id": "a3e272c4b9d7822a",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "course_id",
+                    "course_name",
+                    "id",
+                    "state",
+                    "student_name"
+                ]
+            },
+            "LearnerRegistration": {
+                "type": "object",
+                "description": "The caller's own registration record for status display (ADR 0038).\n\nExposes only self-asserted fields and the opaque enrollment summary —\nnever ``password_hash`` or staff-side decision internals beyond the\ndeciding instructor's email.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "readOnly": true,
+                        "title": "Email address"
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "title": "Claimed name"
+                    },
+                    "status": {
+                        "enum": [
+                            "pending",
+                            "approved",
+                            "rejected",
+                            "revoked"
+                        ],
+                        "type": "string",
+                        "description": "* `pending` - Pending\n* `approved` - Approved\n* `rejected` - Rejected\n* `revoked` - Revoked",
+                        "x-spec-enum-id": "4fae8e91364da359",
+                        "readOnly": true,
+                        "default": "pending"
+                    },
+                    "enrollment": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LearnerRegistrationEnrollment"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "decided_by_email": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "decided_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "decided_at",
+                    "decided_by_email",
+                    "email",
+                    "enrollment",
+                    "id",
+                    "name",
+                    "status"
+                ]
+            },
+            "LearnerRegistrationEnrollment": {
+                "type": "object",
+                "description": "Learner-scope view of the registration's linked roster enrollment.",
                 "properties": {
                     "id": {
                         "type": "string",

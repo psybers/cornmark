@@ -1,0 +1,280 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { StudentRegistrationQueue } from "./StudentRegistrationQueue";
+import type { RosterEnrollment } from "../api/client";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const ENROLLMENTS: RosterEnrollment[] = [
+  {
+    id: "11",
+    student_name: "Ada Lovelace",
+    provider_user_id: "42",
+    sis_user_id: "00123",
+    login_id: "ada",
+    state: "active",
+    needs_review: false,
+    last_synced_at: "2026-01-01T00:00:00Z",
+  },
+  {
+    id: "12",
+    student_name: "Grace Hopper",
+    provider_user_id: "43",
+    sis_user_id: "00456",
+    login_id: "grace",
+    state: "inactive",
+    needs_review: false,
+    last_synced_at: "2026-01-01T00:00:00Z",
+  },
+];
+
+const PENDING = {
+  id: "5",
+  email: "student@example.com",
+  name: "Claimed Student",
+  status: "pending",
+  enrollment: null,
+  decided_by_email: null,
+  decided_at: null,
+  created_at: "2026-01-03T10:00:00Z",
+};
+
+const APPROVED = {
+  id: "6",
+  email: "approved@example.com",
+  name: "Approved Student",
+  status: "approved",
+  enrollment: {
+    id: "11",
+    student_name: "Ada Lovelace",
+    state: "active",
+  },
+  decided_by_email: "instructor@example.com",
+  decided_at: "2026-01-04T10:00:00Z",
+  created_at: "2026-01-02T10:00:00Z",
+};
+
+const REVOKED = {
+  ...APPROVED,
+  id: "7",
+  email: "revoked@example.com",
+  name: "Revoked Student",
+  status: "revoked",
+};
+
+interface StubOptions {
+  registrations?: unknown[];
+  listStatus?: number;
+  actionStatus?: number;
+}
+
+function stubFetch(options: StubOptions = {}) {
+  const registrations = options.registrations ?? [PENDING];
+  const posts: { url: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/c1/registrations/" && (!init?.method || init.method === "GET")) {
+      if (options.listStatus && options.listStatus !== 200) {
+        return Promise.resolve(
+          jsonResponse(
+            { code: "forbidden", detail: "denied", request_id: "" },
+            options.listStatus,
+          ),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({
+          count: registrations.length,
+          next: null,
+          previous: null,
+          results: registrations,
+        }),
+      );
+    }
+    const action = url.match(
+      /\/api\/v1\/courses\/c1\/registrations\/\d+\/(approve|reject|revoke)\//,
+    );
+    if (action && init?.method === "POST") {
+      posts.push({
+        url,
+        body: init.body ? JSON.parse(String(init.body)) : null,
+      });
+      if (options.actionStatus && options.actionStatus !== 200) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              code: "conflict",
+              detail: "This registration is no longer pending.",
+              request_id: "r1",
+            },
+            options.actionStatus,
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse(registrations[0] ?? PENDING));
+    }
+    return Promise.resolve(
+      jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404),
+    );
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return { fetchMock, posts };
+}
+
+function renderQueue() {
+  return render(
+    <StudentRegistrationQueue courseId="c1" enrollments={ENROLLMENTS} />,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("StudentRegistrationQueue", () => {
+  it("lists pending registrations with claimed name, email, and submitted time", async () => {
+    stubFetch();
+    renderQueue();
+
+    expect(await screen.findByText("Claimed Student")).toBeInTheDocument();
+    expect(screen.getByText("student@example.com")).toBeInTheDocument();
+    expect(screen.getByText("1 pending · 0 decided for this course")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Approve" }),
+    ).toBeDisabled();
+  });
+
+  it("keeps approve disabled until an enrollment is explicitly selected", async () => {
+    const user = userEvent.setup();
+    const { posts } = stubFetch();
+    renderQueue();
+
+    const approve = await screen.findByRole("button", { name: "Approve" });
+    expect(approve).toBeDisabled();
+
+    // Inactive enrollments are not selectable link targets.
+    const select = screen.getByRole("combobox", {
+      name: "Roster enrollment for Claimed Student",
+    });
+    expect(
+      screen.queryByRole("option", { name: /Grace Hopper/ }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(select, "11");
+    expect(approve).toBeEnabled();
+    await user.click(approve);
+
+    await waitFor(() =>
+      expect(
+        posts.some((p) => p.url.endsWith("/registrations/5/approve/")),
+      ).toBe(true),
+    );
+  });
+
+  it("posts the chosen enrollment_id on approve", async () => {
+    const user = userEvent.setup();
+    const { posts } = stubFetch();
+    renderQueue();
+
+    await user.selectOptions(
+      await screen.findByRole("combobox", {
+        name: "Roster enrollment for Claimed Student",
+      }),
+      "11",
+    );
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+
+    await waitFor(() =>
+      expect(
+        posts.some(
+          (p) =>
+            p.url.endsWith("/registrations/5/approve/") &&
+            (p.body as { enrollment_id?: number }).enrollment_id === 11,
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("requires a second click to reject a pending registration", async () => {
+    const user = userEvent.setup();
+    const { posts } = stubFetch();
+    renderQueue();
+
+    await user.click(await screen.findByRole("button", { name: "Reject" }));
+    expect(posts).toHaveLength(0);
+    expect(screen.getByText("Reject this registration?")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Confirm reject" }));
+    await waitFor(() =>
+      expect(posts.some((p) => p.url.endsWith("/registrations/5/reject/"))).toBe(
+        true,
+      ),
+    );
+  });
+
+  it("shows decided registrations and revokes an approved link after confirmation", async () => {
+    const user = userEvent.setup();
+    const { posts } = stubFetch({ registrations: [APPROVED, REVOKED] });
+    renderQueue();
+
+    expect(await screen.findByText("Approved Student")).toBeInTheDocument();
+    expect(screen.getByText("Revoked Student")).toBeInTheDocument();
+    // Approved and revoked rows both show their linked enrollment.
+    expect(screen.getAllByText("Ada Lovelace")).toHaveLength(2);
+
+    // Approved rows offer revoke behind an inline confirmation; revoked rows do not.
+    const revokeButtons = screen.getAllByRole("button", { name: "Revoke" });
+    expect(revokeButtons).toHaveLength(1);
+    await user.click(revokeButtons[0]);
+    expect(posts).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Confirm revoke" }));
+    await waitFor(() =>
+      expect(posts.some((p) => p.url.endsWith("/registrations/6/revoke/"))).toBe(
+        true,
+      ),
+    );
+  });
+
+  it("surfaces action conflicts inline and reloads", async () => {
+    const user = userEvent.setup();
+    stubFetch({ actionStatus: 409 });
+    renderQueue();
+
+    await user.selectOptions(
+      await screen.findByRole("combobox", {
+        name: "Roster enrollment for Claimed Student",
+      }),
+      "11",
+    );
+    await user.click(screen.getByRole("button", { name: "Approve" }));
+
+    expect(
+      await screen.findByText("This registration is no longer pending."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an error state when the list fails to load", async () => {
+    stubFetch({ listStatus: 403 });
+    renderQueue();
+
+    expect(await screen.findByText("denied")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("shows an empty state when there are no registrations", async () => {
+    stubFetch({ registrations: [] });
+    renderQueue();
+
+    expect(await screen.findByText("No student registrations")).toBeInTheDocument();
+  });
+});
