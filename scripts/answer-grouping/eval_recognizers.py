@@ -50,6 +50,7 @@ import sys
 import time
 import unicodedata
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 # Repo backend dir derived from this script's location
@@ -126,6 +127,7 @@ def run_rapidocr(crop_path: Path) -> dict:
     }
 
 
+@lru_cache(maxsize=1)
 def _tesseract_version() -> str:
     out = subprocess.run(["tesseract", "--version"], capture_output=True, text=True, timeout=10)
     first = (out.stdout or out.stderr).splitlines()
@@ -225,21 +227,26 @@ def proxy_stats(rows: list[dict]) -> dict:
 def contract_metrics(rec_rows: list[dict], labels: dict[str, dict]) -> dict:
     """Compute contract §benchmarks metrics when human labels exist.
 
-    Proposed within-group pairs = pairs of labeled, non-blank answers in
-    the same exam x question stratum sharing the candidate's match_key.
-    True pairs = pairs sharing a human equivalence_class.
+    Proposed within-group pairs = pairs of labeled answers in the same
+    exam x question stratum that the candidate recognized (``status``
+    ``ok`` with a non-empty ``match_key``) to the same key — the
+    harness's stand-in for "pairs the system places in the same
+    candidate group" until Phase 12 group formation exists. True pairs
+    = pairs sharing a human ``equivalence_class``, counted over *all*
+    labeled answers carrying a class (recognized or not) so that
+    recognition failures count as recall misses instead of shrinking
+    the denominator. Labeled rows without a class (human `blank` /
+    `unreadable` / `unsupported` verdicts) still join proposed pairs —
+    a recognized blank answer merging into a group is a false merge.
     """
-    labeled_ids = set(labels)
-    eligible = [
-        r
-        for r in rec_rows
-        if r["crop_id"] in labeled_ids
-        and labels[r["crop_id"]].get("equivalence_class")
-        and r["status"] == "ok"
-        and r["match_key"]
-    ]
+    info = {r["crop_id"]: r for r in rec_rows}
+    labeled_ids = {cid for cid in labels if cid in info}
+    labeled_total = len(labeled_ids)
+    labeled_with_class = sum(1 for cid in labeled_ids if labels[cid].get("equivalence_class"))
+
     strata: dict[tuple[str, str], list[dict]] = defaultdict(list)
-    for r in eligible:
+    for cid in labeled_ids:
+        r = info[cid]
         strata[(r["exam_id"], r["question_id"])].append(r)
 
     proposed_pairs: set[tuple[str, str]] = set()
@@ -248,8 +255,11 @@ def contract_metrics(rec_rows: list[dict], labels: dict[str, dict]) -> dict:
         by_key: dict[str, list[str]] = defaultdict(list)
         by_class: dict[str, list[str]] = defaultdict(list)
         for m in members:
-            by_key[m["match_key"]].append(m["crop_id"])
-            by_class[labels[m["crop_id"]]["equivalence_class"]].append(m["crop_id"])
+            if m["status"] == "ok" and m["match_key"]:
+                by_key[m["match_key"]].append(m["crop_id"])
+            equivalence_class = labels[m["crop_id"]].get("equivalence_class")
+            if equivalence_class:
+                by_class[equivalence_class].append(m["crop_id"])
         for ids in by_key.values():
             proposed_pairs.update(_pairs(sorted(ids)))
         for ids in by_class.values():
@@ -260,21 +270,26 @@ def contract_metrics(rec_rows: list[dict], labels: dict[str, dict]) -> dict:
     precision = len(true_proposed) / len(proposed_pairs) if proposed_pairs else None
     recall = len(true_proposed) / len(true_pairs) if true_pairs else None
 
-    labeled_total = sum(1 for cid in labeled_ids if labels[cid].get("equivalence_class"))
     # Contract coverage: fraction of eligible labeled answers receiving
     # any grouping outcome (grouped or explicitly ungrouped) vs.
     # blank/unreadable/unsupported/failed — approximated here as
     # "recognition produced a usable key" until Phase 12 statuses exist.
+    # The denominator is ALL labeled manifest rows (blank/unreadable
+    # labels carry no equivalence_class but are still labeled answers).
     processed = {
-        r["crop_id"] for r in rec_rows if r["crop_id"] in labeled_ids and r["status"] == "ok"
+        cid for cid in labeled_ids if info[cid]["status"] == "ok" and info[cid]["match_key"]
     }
-    abstained = sum(
-        1
-        for r in rec_rows
-        if r["crop_id"] in labeled_ids and (r["status"] != "ok" or not r["match_key"])
-    )
+    abstention_by_status: dict[str, int] = defaultdict(int)
+    for cid in labeled_ids:
+        r = info[cid]
+        if r["status"] != "ok" or not r["match_key"]:
+            abstention_by_status[r["status"] or "unknown"] += 1
     return {
-        "labeled_answers_with_class": labeled_total,
+        "labeled_answers_total": labeled_total,
+        "labeled_answers_with_class": labeled_with_class,
+        # Label rows whose crop_id is absent from the scored row set
+        # (e.g. other split, or a crop missing from the manifest).
+        "label_rows_outside_scored_set": len(labels) - labeled_total,
         "proposed_within_group_pairs": len(proposed_pairs),
         "true_within_group_pairs": len(true_pairs),
         "true_proposed_pairs": len(true_proposed),
@@ -286,9 +301,12 @@ def contract_metrics(rec_rows: list[dict], labels: dict[str, dict]) -> dict:
         "grouping_recall": recall,
         "coverage": len(processed) / labeled_total if labeled_total else None,
         "answers_in_proposed_pairs": len({cid for pair in proposed_pairs for cid in pair}),
-        "abstained_or_empty": abstained,
+        "abstained_or_empty": sum(abstention_by_status.values()),
+        "abstention_by_status": dict(abstention_by_status),
         "caveat": "Exact-match-key proposals only; MC option-set and "
-        "math-equivalence comparators are Phase 12+ work.",
+        "math-equivalence comparators are Phase 12+ work. Coverage and "
+        "abstention approximate Phase 12 statuses with recognition "
+        "outcomes; reviewer effort is not measurable by this harness.",
     }
 
 
@@ -430,10 +448,38 @@ def main() -> None:
             # split assignment fall back to the full set.
             held_out = [r for r in rows if r["split"] == "held_out"]
             tune = [r for r in rows if r["split"] == "tune"]
-            summary["contract_metrics"] = contract_metrics(held_out or rows, labels)
-            summary["contract_metrics"]["split_scope"] = (
+            metric_rows = held_out or rows
+            metrics = contract_metrics(metric_rows, labels)
+            metrics["split_scope"] = (
                 "held_out" if held_out else (args.split if args.split != "all" else "all")
             )
+            # Per-answer-kind and per-modality breakdowns are mandatory —
+            # printed and handwriting strata are never pooled (benchmark
+            # README partitioning rules).
+            groups: dict[tuple[str, str], list[dict]] = defaultdict(list)
+            for r in metric_rows:
+                groups[(r.get("answer_kind") or "unassigned", r.get("modality") or "unknown")].append(r)
+            metrics["breakdowns"] = {
+                f"{kind}/{modality}": {
+                    **contract_metrics(
+                        sub_rows,
+                        {
+                            cid: labels[cid]
+                            for cid in {r["crop_id"] for r in sub_rows}
+                            if cid in labels
+                        },
+                    ),
+                    "split_scope": metrics["split_scope"],
+                }
+                for (kind, modality), sub_rows in sorted(groups.items())
+            }
+            metrics["reviewer_effort"] = {
+                "status": "unverified",
+                "reason": "Reviewer effort is measured during the human "
+                "labeling/review pass per the benchmark README; this "
+                "harness cannot estimate it.",
+            }
+            summary["contract_metrics"] = metrics
             if tune:
                 tune_metrics = contract_metrics(tune, labels)
                 tune_metrics["split_scope"] = "tune"
