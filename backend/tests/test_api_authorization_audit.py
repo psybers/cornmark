@@ -44,6 +44,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.projects.models import CodeProject, ManualCriterion, ProjectTest
 
 API_PREFIX = "/api/v1/"
 
@@ -176,6 +177,18 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
         export_batch = ExportBatch.objects.create(
             assignment=lms_assignment, grading_revision=0, destination={}
         )
+        # Code-project rows so the P15-01 routes resolve real records.
+        project = CodeProject.objects.create(course=lms_course, assignment=lms_assignment)
+        project_test = ProjectTest.objects.create(
+            project=project,
+            name="Audit test",
+            kind=ProjectTest.Kind.UNIT_TEST,
+            points=1,
+            source="def test_audit(): pass",
+        )
+        criterion = ManualCriterion.objects.create(
+            project=project, name="Audit criterion", max_points=1
+        )
         job = Job.objects.create(
             course=lms_course,
             kind="audit",
@@ -209,6 +222,9 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "export_batch_id": str(export_batch.pk),
                 "job_id": str(job.pk),
                 "registration_id": str(registration.pk),
+                "project_id": str(project.pk),
+                "test_id": str(project_test.pk),
+                "criterion_id": str(criterion.pk),
             }
 
         yield {

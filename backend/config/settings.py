@@ -89,6 +89,7 @@ INSTALLED_APPS = [
     "apps.exams",
     "apps.assignments",
     "apps.grading",
+    "apps.projects",
 ]
 
 MIDDLEWARE = [
@@ -361,6 +362,22 @@ EXAM_RENDER_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_RENDER_TIMEOUT_SECONDS", 60
 # onnxruntime working set per packet's crop set.
 EXAM_OCR_MAX_MEMORY_BYTES = _env_int("GRADELY_EXAM_OCR_MAX_MEMORY_BYTES", 1536 * 1024 * 1024)
 EXAM_OCR_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_OCR_TIMEOUT_SECONDS", 120)
+
+# Code projects (M5, Phase 15+): operator-set bounds recorded into each
+# published ProjectVersion's environment snapshot and enforced by the
+# authoring/execution phases that follow.
+CODE_PROJECT_PYTHON_VERSION = _env_str("GRADELY_CODE_PROJECT_PYTHON_VERSION", "3.12")
+CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
+    "GRADELY_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
+)
+CODE_PROJECT_MAX_TEST_TIMEOUT_SECONDS = _env_int(
+    "GRADELY_CODE_PROJECT_MAX_TEST_TIMEOUT_SECONDS", 600
+)
+CODE_PROJECT_MAX_TESTS = _env_int("GRADELY_CODE_PROJECT_MAX_TESTS", 200)
+CODE_PROJECT_MAX_CRITERIA = _env_int("GRADELY_CODE_PROJECT_MAX_CRITERIA", 100)
+CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS = _env_int(
+    "GRADELY_CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS", 50
+)
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
