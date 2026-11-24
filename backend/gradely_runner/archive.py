@@ -121,19 +121,27 @@ def extract_archive(data: bytes, dest: Path) -> list[str]:
     with archive:
         for info in files:
             target = _safe_target(dest, info.filename)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            written = 0
-            with archive.open(info) as src, open(target, "wb") as out:
-                while chunk := src.read(_CHUNK):
-                    written += len(chunk)
-                    total += len(chunk)
-                    if written > info.file_size or written > MAX_FILE_BYTES:
-                        _fail(f"archive member {info.filename!r} size mismatch.")
-                    if total > MAX_TOTAL_BYTES:
-                        _fail("archive exceeds the total uncompressed size limit.")
-                    out.write(chunk)
-            # Read-only for the unprivileged sandbox user; the runner
-            # host user keeps ownership for cleanup.
-            target.chmod(0o644)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                written = 0
+                with archive.open(info) as src, open(target, "wb") as out:
+                    while chunk := src.read(_CHUNK):
+                        written += len(chunk)
+                        total += len(chunk)
+                        if written > info.file_size or written > MAX_FILE_BYTES:
+                            _fail(f"archive member {info.filename!r} size mismatch.")
+                        if total > MAX_TOTAL_BYTES:
+                            _fail("archive exceeds the total uncompressed size limit.")
+                        out.write(chunk)
+                    # Read-only for the unprivileged sandbox user; the
+                    # runner host user keeps ownership for cleanup.
+                    target.chmod(0o644)
+            except ArchiveError:
+                raise
+            except OSError as exc:
+                # Conflicting member paths (e.g. ``a`` as file then
+                # ``a/b.py``) or unwritable destinations must surface as
+                # contract errors, not evaluator crashes.
+                _fail(f"archive member {info.filename!r} cannot be extracted: {exc}")
             names.append(info.filename)
     return names

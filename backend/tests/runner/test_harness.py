@@ -369,3 +369,50 @@ def test_freeze_skipped_without_venv(tmp_path: Path) -> None:
     )
     assert result["resolved_requirements"] is None
     assert result["tests"] == []
+
+
+# --- student-startup-code isolation ---
+
+
+def test_sitecustomize_not_executed(tmp_path: Path) -> None:
+    """A student ``sitecustomize.py`` must never run at interpreter startup.
+
+    Regression: the submission dir used to be appended to PYTHONPATH, so
+    ``sitecustomize.py`` executed before the harness/pytest in every
+    sandboxed subprocess — it could plant ``jt/conftest.py`` and forge
+    later unit-test results.
+    """
+    result = run_harness(
+        tmp_path,
+        {
+            "sitecustomize.py": ("import sys\nprint('SITECUSTOMIZE_RAN', file=sys.stderr)\n"),
+            "sol.py": "def add(a, b):\n    return a + b\n",
+        },
+        [
+            function_test(cases=[{"arguments": ["1", "2"]}]),
+            unit_test(),
+        ],
+    )
+    fn_stderr = result["tests"][0]["cases"][0]["stderr"]
+    unit_stderr = result["tests"][1]["stderr"]
+    assert "SITECUSTOMIZE_RAN" not in fn_stderr
+    assert "SITECUSTOMIZE_RAN" not in unit_stderr
+    assert result["tests"][0]["cases"][0]["worker"]["ok"] is True
+
+
+def test_large_stdin_does_not_block_timeout(tmp_path: Path) -> None:
+    """A child that never reads stdin must still hit the wall-clock kill.
+
+    Regression: stdin was written with a blocking ``write`` before the
+    poll loop, so a payload larger than the pipe buffer deadlocked the
+    harness until the container-level timeout.
+    """
+    result = run_harness(
+        tmp_path,
+        {"slow.py": "import time\ntime.sleep(30)\n"},
+        [cli_test(cases=[{"args": [], "stdin": "x" * 200_000}], timeout=2)],
+        entrypoint="slow.py",
+        timeout=20,
+    )
+    case = result["tests"][0]["cases"][0]
+    assert case["timed_out"] is True

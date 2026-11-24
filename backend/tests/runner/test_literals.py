@@ -94,3 +94,12 @@ def test_decode_rejects_deep_nesting() -> None:
         node = {"t": "list", "v": [node]}
     with pytest.raises(literals.LiteralError):
         literals.decode_result(node)
+
+
+def test_decode_rejects_unhashable_structures() -> None:
+    """Forged tagged docs with unhashable dict keys/set members must be
+    contract errors, not ``TypeError`` crashes in the evaluator."""
+    with pytest.raises(literals.LiteralError):
+        literals.decode_result({"t": "dict", "v": [[{"t": "list", "v": []}, {"t": "int", "v": 1}]]})
+    with pytest.raises(literals.LiteralError):
+        literals.decode_result({"t": "set", "v": [[{"t": "list", "v": []}]]})

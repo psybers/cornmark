@@ -103,3 +103,14 @@ def test_extraction_cannot_escape(tmp_path: Path) -> None:
     # Even if validation were bypassed, _safe_target re-checks.
     with pytest.raises(archive.ArchiveError):
         archive._safe_target(tmp_path, "../escape.py")
+
+
+def test_conflicting_member_paths_rejected(tmp_path: Path) -> None:
+    """``a`` as a file followed by ``a/b.py`` must be an ArchiveError,
+    not an uncaught OSError crashing the request."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("a", "x")
+        zf.writestr("a/b.py", "y=1")
+    with pytest.raises(archive.ArchiveError):
+        archive.extract_archive(buf.getvalue(), tmp_path / "out")

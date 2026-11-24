@@ -26,7 +26,8 @@ build-profile target, not a running service):
 | `worker` | same image | Celery worker, `--concurrency=2`, queues `sync,celery` — routine sync/export job kinds | none |
 | `heavy-worker` | same image | Celery worker, `--concurrency=1`, queue `heavy` — CPU-bound PDF/OCR kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
 | `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period (ADR 0017) | none |
-| `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz` + `POST /v1/runs`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; hosts the allowlisting package proxy | none (internal only) |
+| `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz` + `POST /v1/runs`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
+| `runner-proxy` | same image | Allowlisting HTTP/CONNECT egress proxy for package installs (`python -m gradely_runner.proxy`); sole peer of install containers on the `internal: true` `runner-pkg` network | none |
 | `runner-worker` | same image as `web` | Celery worker, `--concurrency=2`, queue `runner` — code-project job kinds (registered by later P16 issues) so sandbox waits cannot starve routine/heavy work | none |
 | `db` | `postgres:17-alpine` | PostgreSQL — authoritative store for all application records, jobs, progress, audit | none (internal only) |
 | `rabbitmq` | `rabbitmq:3.13-management` | AMQP broker — internal only; management UI on `127.0.0.1:15672` | `127.0.0.1:15672` |
@@ -596,13 +597,28 @@ nothing; there is no fallback runtime.
    `RUNNER_IMAGE_TEMPLATE` (e.g. `gradely-runner-sandbox:py{version}`);
    a missing image yields `image_unavailable`, also fail-closed.
 3. The `runner-pkg` Compose network is `internal: true` — package-install
-   containers have **no external route**. Their only egress is the
-   runner's allowlisting HTTP/CONNECT proxy (`RUNNER_PACKAGE_ALLOWED_HOSTS`,
-   default `pypi.org,files.pythonhosted.org`, ports 80/443 only,
-   `RUNNER_PACKAGE_INDEX_URL` pinned). Requirements lines that try to
+   containers have **no external route** and can reach exactly one peer:
+   the `runner-proxy` service, an allowlisting HTTP/CONNECT proxy
+   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org`,
+   ports 80/443 only, `RUNNER_PACKAGE_INDEX_URL` pinned). The proxy is a
+   separate container precisely so hostile package-build code on
+   `runner-pkg` can never reach the runner's `/v1/runs` API — the `runner`
+   service itself is deliberately not attached to `runner-pkg`. For a
+   co-located (non-Compose) deployment the same in-process proxy can be
+   used, but keep the runner's HTTP port firewalled from the package
+   network or require `RUNNER_AUTH_TOKEN`. Requirements lines that try to
    bypass the index (URLs, VCS, `-e`, `--index-url`, local paths) are
    rejected before install (`invalid_requirements`). Resolved versions
    are frozen via `pip freeze` and returned for reproducible regrading.
+4. `RUNNER_WORK_DIR` must be a host path mounted into the `runner`
+   container at the **identical** path (Compose does this). The Docker
+   daemon resolves bind-mount sources on the host, so per-request
+   workspaces created by the runner must live under a directory the
+   daemon can see; the default `/var/lib/gradely/runner-work` works on
+   Linux hosts, while Docker Desktop operators should point
+   `RUNNER_WORK_DIR` at a shared location (e.g. under `/tmp` or
+   `/Users`). Leaving it unset is only correct when running
+   `gradely_runner.server` directly on the Docker host.
 
 ### Configuration
 
@@ -613,7 +629,8 @@ required for any remotely reachable runner),
 `GRADELY_CODE_RUNNER_TIMEOUT_SECONDS` (must exceed
 `RUNNER_MAX_RUN_SECONDS` + `RUNNER_PACKAGE_TIMEOUT_SECONDS`).
 
-Runner side (`RUNNER_*`, see `.env.example`): concurrency
+Runner side (`RUNNER_*`, see `.env.example`): `RUNNER_WORK_DIR`
+(host-visible workspace root, see prerequisite 4), concurrency
 (`RUNNER_MAX_CONCURRENT`), per-container CPU/memory/PID/tmpfs bounds,
 wall-clock limits for the package stage and whole execution,
 per-test timeout cap, output/archive byte caps, proxy allowlist. The
@@ -642,7 +659,9 @@ run `gradely_runner.server` there (e.g. the `runner` Compose service
 published on a private interface or a VM), install runsc + build the
 sandbox image on that host, set `RUNNER_AUTH_TOKEN`, and point
 `GRADELY_CODE_RUNNER_URL` at it. The package network/proxy topology is
-unchanged — the proxy runs inside the runner service.
+unchanged — run `gradely_runner.proxy` as a separate container on both
+networks (the Compose `runner-proxy` service) and `gradely_runner.server`
+on the API host only.
 
 ### Live verification
 

@@ -42,9 +42,13 @@ from gradely_runner import literals
 
 RESULT_MARKER = "__GRADELY_RESULT__ "
 DEFAULT_MAX_OUTPUT = 65536
-MAX_SPEC_BYTES = 8 * 1024 * 1024
+# Must exceed the largest sanitized spec the service can emit; the run
+# contract caps the request body at 24 MiB and the spec is a strict
+# subset of it (expected outputs/matchers stripped).
+MAX_SPEC_BYTES = 32 * 1024 * 1024
 _POLL_SECONDS = 0.05
 _KILL_GRACE_SECONDS = 0.2
+_STDIN_CHUNK = 4096
 
 
 class HarnessError(Exception):
@@ -211,17 +215,33 @@ def _run_limited(
         except OSError as exc:
             result["spawn_error"] = f"{type(exc).__name__}: {exc}"
             return result
+        stdin_stream = proc.stdin
+        stdin_pending = stdin_bytes is not None and stdin_stream is not None
+        if stdin_pending and stdin_stream is not None:
+            # Non-blocking so a child that never reads stdin cannot
+            # deadlock us before the wall-clock/output checks run.
+            os.set_blocking(stdin_stream.fileno(), False)
+        stdin_view = memoryview(stdin_bytes) if stdin_bytes is not None else None
+        stdin_off = 0
         try:
-            if stdin_bytes is not None and proc.stdin is not None:
-                try:
-                    proc.stdin.write(stdin_bytes)
-                    proc.stdin.close()
-                except (BrokenPipeError, OSError):
-                    pass
             deadline = time.monotonic() + timeout
             killed = False
             while proc.poll() is None:
                 now = time.monotonic()
+                if stdin_pending and stdin_stream is not None and stdin_view is not None:
+                    if stdin_off >= len(stdin_view):
+                        with suppress(OSError):
+                            stdin_stream.close()
+                        stdin_pending = False
+                    else:
+                        try:
+                            written = os.write(
+                                stdin_stream.fileno(),
+                                stdin_view[stdin_off : stdin_off + _STDIN_CHUNK],
+                            )
+                            stdin_off += written
+                        except OSError:
+                            pass
                 out_size = os.fstat(out_f.fileno()).st_size
                 err_size = os.fstat(err_f.fileno()).st_size
                 if out_size > max_output or err_size > max_output:
@@ -252,6 +272,9 @@ def _run_limited(
             if proc.poll() is None:
                 _kill_group(proc.pid)
                 proc.wait()
+            if stdin_stream is not None:
+                with suppress(OSError):
+                    stdin_stream.close()
         out_f.seek(0)
         err_f.seek(0)
         out_bytes = out_f.read()
@@ -277,19 +300,25 @@ def _tail_text(data: bytes, limit: int) -> str:
 
 def _worker_env(spec: dict[str, Any]) -> dict[str, str]:
     env = dict(os.environ)
-    src = spec["src_dir"]
-    # The image's own PYTHONPATH (which provides ``gradely_runner``)
-    # stays FIRST so a student-shipped module can never shadow the
-    # harness; submission paths are appended. Function workers
-    # additionally insert ``src`` at sys.path[0] to match normal
-    # script-directory import semantics.
-    extra = []
+    # The submission directory is deliberately NOT placed on PYTHONPATH:
+    # a student-shipped ``sitecustomize.py``/``usercustomize.py`` at the
+    # project root would otherwise execute at interpreter startup in
+    # every sandboxed subprocess (workers, pytest, CLI, pip freeze) —
+    # before the harness reads its spec — letting student code plant
+    # persistent state (e.g. ``/work/jt/conftest.py``) that forges later
+    # test outcomes. Workers insert ``src`` into ``sys.path`` themselves
+    # after startup; pytest does the same via the ``-c`` shim in
+    # ``_run_unit_test``; CLI entrypoints get their directory from the
+    # script path. Only the image's own trusted ``PYTHONPATH``
+    # (``/opt/gradely``, which provides ``gradely_runner``) is preserved
+    # so student modules can never shadow the harness.
     pylibs = os.path.join(spec["work_dir"], "pylibs")
-    if os.path.isdir(pylibs):
-        extra.append(pylibs)
-    extra.append(src)
-    existing = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = os.pathsep.join(([existing] if existing else []) + extra)
+    extra = [pylibs] if os.path.isdir(pylibs) else []
+    # Drop empty PYTHONPATH elements: an empty entry resolves to the
+    # process cwd (the submission dir for workers), which would put
+    # student ``sitecustomize.py`` back on the startup import path.
+    existing = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
+    env["PYTHONPATH"] = os.pathsep.join(existing + extra)
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     return env
 
@@ -433,11 +462,21 @@ def _run_unit_test(
     jt_dir.mkdir(parents=True, exist_ok=True)
     jt_path = jt_dir / f"{_sanitize_test_id(test['id'])}.py"
     jt_path.write_text(test.get("source") or "", encoding="utf-8")
+    # Run pytest through a ``-c`` shim that puts the submission directory
+    # on ``sys.path`` only AFTER interpreter startup. ``python -m pytest``
+    # with the src dir on PYTHONPATH would let a student ``sitecustomize``
+    # run before pytest — and a planted ``conftest.py`` in the shared
+    # ``jt`` tmpfs could then forge every later unit-test result.
+    shim = (
+        "import sys; sys.path.insert(0, "
+        + repr(str(src_dir))
+        + "); import pytest; raise SystemExit(pytest.main(sys.argv[1:]))"
+    )
     try:
         cmd = [
             _python_for(spec),
-            "-m",
-            "pytest",
+            "-c",
+            shim,
             str(jt_path),
             "-p",
             "no:cacheprovider",

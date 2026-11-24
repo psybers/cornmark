@@ -53,6 +53,13 @@ class RunnerConfig:
     docker_socket: str = "/var/run/docker.sock"
     runtime: str = "runsc"
     image_template: str = "gradely-runner-sandbox:py{version}"
+    # Host-visible directory for per-request workspaces. Bind-mount
+    # sources are resolved by the Docker *daemon* on the host, so when
+    # the runner itself runs containerized this must be a path mounted
+    # into the runner container at the identical host path (Compose does
+    # this). Empty falls back to the system temp dir — correct only
+    # when the runner runs directly on the Docker host.
+    work_dir: str = ""
     package_network: str = "gradely-runner-pkg"
     package_index_url: str = "https://pypi.org/simple"
     package_allowed_hosts: tuple[str, ...] = ("pypi.org", "files.pythonhosted.org")
@@ -101,6 +108,7 @@ class RunnerConfig:
             docker_socket=s("RUNNER_DOCKER_SOCKET", "/var/run/docker.sock"),
             runtime=s("RUNNER_RUNTIME", "runsc"),
             image_template=s("RUNNER_IMAGE_TEMPLATE", "gradely-runner-sandbox:py{version}"),
+            work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "gradely-runner-pkg"),
             package_index_url=s("RUNNER_PACKAGE_INDEX_URL", "https://pypi.org/simple"),
             package_allowed_hosts=hosts,
@@ -238,7 +246,7 @@ class RunnerService:
                 request.request_id, "infrastructure", f"docker error: {exc}"
             )
 
-        workdir = Path(tempfile.mkdtemp(prefix="gradely-run-"))
+        workdir = Path(tempfile.mkdtemp(prefix="gradely-run-", dir=self.config.work_dir or None))
         containers: list[str] = []
         try:
             os.chmod(workdir, 0o777)

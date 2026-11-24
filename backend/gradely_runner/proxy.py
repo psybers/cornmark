@@ -24,6 +24,7 @@ upstream cannot pin a worker thread.
 """
 
 import http.client
+import os
 import select
 import socket
 import socketserver
@@ -218,6 +219,11 @@ class PackageProxy:
         self._thread.start()
         return self.port
 
+    def wait(self) -> None:
+        """Block until the proxy is stopped (serve-forever entry points)."""
+        if self._thread is not None:
+            self._thread.join()
+
     def stop(self) -> None:
         if self._server is not None:
             self._server.shutdown()
@@ -250,3 +256,38 @@ def proxy_env(proxy_port: int, index_url: str, *, proxy_host: str = "runner") ->
         "PIP_CONFIG_FILE": "/work/pip.conf",
         "TMPDIR": "/tmp",
     }
+
+
+def main() -> None:
+    """Standalone proxy service entry point (``python -m gradely_runner.proxy``).
+
+    The proxy runs as its own container attached to the internal package
+    network AND the default egress network. Keeping it out of the runner
+    control-plane container means hostile package-build code on the
+    package network can reach *only* this allowlisting proxy — never the
+    runner's ``/v1/runs`` API on port 8080.
+    """
+    allowed = tuple(
+        h.strip()
+        for h in os.environ.get(
+            "RUNNER_PACKAGE_ALLOWED_HOSTS", "pypi.org,files.pythonhosted.org"
+        ).split(",")
+        if h.strip()
+    )
+    try:
+        port = int(os.environ.get("RUNNER_PROXY_PORT", str(DEFAULT_PROXY_PORT)))
+    except ValueError:
+        port = DEFAULT_PROXY_PORT
+    proxy = PackageProxy(list(allowed), port=port)
+    bound = proxy.start()  # OSError on bind failure aborts startup
+    try:
+        print(f"package proxy listening on :{bound} (allowed hosts: {sorted(allowed)})")
+        proxy.wait()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        proxy.stop()
+
+
+if __name__ == "__main__":
+    main()

@@ -205,7 +205,10 @@ def _decode(node: Any, *, depth: int) -> Any:
             return items
         if tag == "tuple":
             return tuple(items)
-        return set(items)
+        try:
+            return set(items)
+        except TypeError as exc:
+            raise LiteralError("malformed set payload.") from exc
     if tag == "dict":
         if not isinstance(payload, list):
             raise LiteralError("malformed dict payload.")
@@ -215,7 +218,13 @@ def _decode(node: Any, *, depth: int) -> Any:
                 raise LiteralError("malformed dict payload.")
             key = _decode(pair[0], depth=depth + 1)
             item = _decode(pair[1], depth=depth + 1)
-            result[key] = item
+            try:
+                result[key] = item
+            except TypeError as exc:
+                # A hostile sandbox can forge unhashable decoded keys
+                # (e.g. a ``list`` tag); that must be a contract error,
+                # not an evaluator crash.
+                raise LiteralError("malformed dict payload.") from exc
         return result
     raise LiteralError(f"unknown encoded value tag {tag!r}.")
 
