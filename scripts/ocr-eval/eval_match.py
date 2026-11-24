@@ -85,6 +85,7 @@ def main() -> None:
             name_cands.update(name_index.get(t, []))
 
         status, chosen, basis = "unresolved", None, None
+        name_tie = False
         if id_cands:
             if len(id_cands) == 1:
                 only = next(iter(id_cands))
@@ -106,9 +107,15 @@ def main() -> None:
             if len(name_cands) == 1:
                 status, chosen, basis = "suggested", next(iter(name_cands)), "name"
             else:
-                status = "ambiguous"
-        else:
-            # phase 2: approximate
+                distinct = {ocr.normalize_name(roster[i]["name"]) for i in name_cands}
+                if len(distinct) == 1:
+                    # Same-name duplicates: non-discriminating — let
+                    # approximate ID similarity break the tie.
+                    name_tie = True
+                else:
+                    status = "ambiguous"
+        if status == "unresolved":
+            # phase 2: approximate — also reached by same-name ties
             scored = []
             for i, st in enumerate(roster):
                 score, idi, nam = ocr.approximate_score(
@@ -121,12 +128,10 @@ def main() -> None:
             scored.sort(key=lambda x: x[0], reverse=True)
             best = scored[0][0] if scored else 0.0
             margin = best - scored[1][0] if len(scored) > 1 else best
-            if (
-                scored
-                and best >= ocr.APPROX_SCORE_MIN
-                and margin >= ocr.APPROX_MARGIN_MIN
-            ):
+            if scored and best >= ocr.APPROX_SCORE_MIN and margin >= ocr.APPROX_MARGIN_MIN:
                 status, chosen, basis = "suggested", scored[0][3], "approximate"
+            elif name_tie:
+                status = "ambiguous"
             else:
                 status = "unresolved"
 
