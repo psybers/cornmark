@@ -1,0 +1,1007 @@
+"""P16-02 submission intake + durable execution tests.
+
+Covers the upload attack matrix, eligibility enforcement (incl. real
+PostgreSQL concurrency), idempotent submission, the failure taxonomy,
+runner-queue job wiring, and the attempt-execution handler against a
+stubbed runner client. Genuine gVisor-boundary execution remains
+covered by ``tests/runner/test_live.py`` (RUNNER_LIVE=1, Linux host).
+"""
+
+import io
+import stat
+import threading
+import zipfile
+from datetime import timedelta
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.http import Http404
+from django.test import Client
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import StudentRegistration, User
+from apps.courses.models import Course, CourseMember
+from apps.jobs.models import Job, JobItem
+from apps.jobs.registry import get_handler, queue_for_kind
+from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
+from apps.projects import services, submissions
+from apps.projects.models import CodeAttempt, CodeProject, ProjectTest, TestRun
+from apps.projects.submissions import KIND_ATTEMPT_RUN
+from apps.runner.client import RunnerError, RunnerUnavailable
+from config.exceptions import ConflictError
+
+BASE = "/api/v1/courses/{course}/code-projects"
+LEARNER_BASE = "/api/v1/learner/courses/{course}/code-projects"
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None) -> Course:
+    return Course.objects.create(name="Bio 101")
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p1",
+        name="Project 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def members(course: Course, instructor: User) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+
+
+@pytest.fixture
+def learner(db: None, course: Course) -> tuple[User, Enrollment]:
+    """Approved learner login + linked active roster enrollment."""
+    connection_obj = LmsConnection.objects.create(
+        owner=User.objects.create_user(email="conn-owner@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://learner.fake.invalid",
+    )
+    student = Student.objects.create(
+        connection=connection_obj, provider_user_id="s1", name="Learner"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    user = User.objects.create_user(email="learner@example.com", password="pw")
+    StudentRegistration.objects.create(
+        email="learner@example.com",
+        name="Learner",
+        password_hash="x",
+        status=StudentRegistration.Status.APPROVED,
+        user=user,
+        enrollment=enrollment,
+    )
+    return user, enrollment
+
+
+def _published_project(
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    **kwargs: Any,
+) -> CodeProject:
+    project = services.create_project(course=course, assignment=assignment, **kwargs)
+    services.create_test(
+        project=project,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("7.00"),
+        source="def test_x(): pass",
+    )
+    services.create_criterion(project=project, name="style", max_points=Decimal("3.00"))
+    services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
+    return project
+
+
+def _prepare(
+    project: CodeProject, filename: str = "solution.py", data: bytes | None = None
+) -> submissions.PreparedSubmission:
+    return submissions.prepare_submission(
+        project=project, filename=filename, data=data if data is not None else b"print(1)\n"
+    )
+
+
+def _zip_bytes(members: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, content in members.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+def _zip_with_info(name: str, content: bytes, **kwargs: Any) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        info = zipfile.ZipInfo(name)
+        for key, value in kwargs.items():
+            setattr(info, key, value)
+        zf.writestr(info, content)
+    return buf.getvalue()
+
+
+# --- prepare_submission: attack matrix ---
+
+
+def test_prepare_single_py_wraps_canonical_zip(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    prepared = _prepare(project, "solution.py", b"def main():\n    return 1\n")
+    assert prepared.checksum
+    with zipfile.ZipFile(io.BytesIO(prepared.archive_bytes)) as zf:
+        assert zf.namelist() == ["solution.py"]
+        assert zf.read("solution.py") == b"def main():\n    return 1\n"
+
+
+def test_prepare_zip_and_embedded_requirements(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes({"main.py": b"x = 1\n", "requirements.txt": b"requests>=2.0\n# comment\n"})
+    prepared = _prepare(project, "proj.zip", data)
+    assert prepared.archive_bytes == data
+    assert "requests>=2.0" in prepared.requirements_text
+    assert "#" not in prepared.requirements_text
+
+
+def test_prepare_explicit_requirements_override_zip_member(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes({"main.py": b"x=1\n", "requirements.txt": b"requests\n"})
+    prepared = submissions.prepare_submission(
+        project=project,
+        filename="proj.zip",
+        data=data,
+        requirements_text="numpy\n",
+    )
+    assert "numpy" in prepared.requirements_text
+    assert "requests" not in prepared.requirements_text
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["../evil.py", "a/../../evil.py", "/abs/evil.py", "a\\b.py", "..\\evil.py"],
+)
+def test_prepare_zip_rejects_traversal(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, name: str
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes({"ok.py": b"x=1\n", name: b"evil\n"})
+    with pytest.raises(exceptions.ValidationError):
+        _prepare(project, "proj.zip", data)
+
+
+def test_prepare_zip_rejects_symlink(
+    private_root: Path, course: Course, assignment: Assignment, owner: User
+) -> None:
+    project = _published_project(course, assignment, owner)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("main.py", b"x=1\n")
+        info = zipfile.ZipInfo("link.py")
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(info, "main.py")
+    with pytest.raises(exceptions.ValidationError):
+        _prepare(project, "proj.zip", buf.getvalue())
+
+
+def test_prepare_zip_rejects_special_file(
+    private_root: Path, course: Course, assignment: Assignment, owner: User
+) -> None:
+    project = _published_project(course, assignment, owner)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("main.py", b"x=1\n")
+        info = zipfile.ZipInfo("fifo.py")
+        info.external_attr = (stat.S_IFIFO | 0o644) << 16
+        zf.writestr(info, b"x")
+    with pytest.raises(exceptions.ValidationError):
+        _prepare(project, "proj.zip", buf.getvalue())
+
+
+def test_prepare_zip_requires_python_file(
+    private_root: Path, course: Course, assignment: Assignment, owner: User
+) -> None:
+    project = _published_project(course, assignment, owner)
+    with pytest.raises(exceptions.ValidationError):
+        _prepare(project, "proj.zip", _zip_bytes({"readme.txt": b"hi\n"}))
+    with pytest.raises(exceptions.ValidationError):
+        _prepare(project, "proj.zip", b"not a zip at all")
+
+
+def test_prepare_zip_rejects_oversize_and_bomb(
+    private_root: Path, course: Course, assignment: Assignment, owner: User
+) -> None:
+    project = _published_project(course, assignment, owner)
+    # Single .py over the per-file cap.
+    big_py = b"x" * (2 * 1024 * 1024 + 1)
+    with pytest.raises(exceptions.ValidationError):
+        _prepare(project, "big.py", big_py)
+    # ZIP member over the per-file cap.
+    with pytest.raises(exceptions.ValidationError):
+        _prepare(project, "big.zip", _zip_bytes({"big.py": big_py}))
+    # Archive bomb: one member declaring >16 MiB uncompressed.
+    bomb = _zip_bytes({"bomb.py": b"\x00" * (17 * 1024 * 1024)})
+    with pytest.raises(exceptions.ValidationError):
+        _prepare(project, "bomb.zip", bomb)
+
+
+def test_prepare_rejects_unsupported_extension(
+    private_root: Path, course: Course, assignment: Assignment, owner: User
+) -> None:
+    project = _published_project(course, assignment, owner)
+    for name in ("code.txt", "code.py.exe", "noext", "archive.tar.gz"):
+        with pytest.raises(exceptions.ValidationError):
+            _prepare(project, name, b"x")
+
+
+@pytest.mark.parametrize(
+    "req",
+    [
+        "pkg @ https://evil.example.com/x.whl",
+        "https://evil.example.com/x.zip",
+        "git+https://evil.example.com/repo.git",
+        "-e git+https://evil.example.com/repo.git#egg=x",
+        "--index-url https://evil.example.com/simple numpy",
+        "numpy --find-links /tmp/wheels",
+        "./localpkg",
+        "numpy\\==1.0",
+        "numpy $HOME",
+    ],
+)
+def test_prepare_rejects_requirements_policy_violations(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    req: str,
+) -> None:
+    project = _published_project(course, assignment, owner)
+    with pytest.raises(exceptions.ValidationError):
+        submissions.prepare_submission(
+            project=project,
+            filename="solution.py",
+            data=b"x=1\n",
+            requirements_text=req + "\n",
+        )
+
+
+def test_prepare_rejects_instructor_package_conflict(
+    private_root: Path, course: Course, assignment: Assignment, owner: User
+) -> None:
+    project = services.create_project(
+        course=course, assignment=assignment, required_packages=["numpy>=1.0"]
+    )
+    services.create_test(
+        project=project,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("7.00"),
+        source="x",
+    )
+    services.create_criterion(project=project, name="style", max_points=Decimal("3.00"))
+    services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
+    # Naming an instructor-mandated package is an explicit rejection.
+    for req in ("numpy==1.5", "NumPy[all]>=1.0", "numpy"):
+        with pytest.raises(exceptions.ValidationError):
+            submissions.prepare_submission(
+                project=project,
+                filename="solution.py",
+                data=b"x=1\n",
+                requirements_text=req + "\n",
+            )
+    # Adding unrelated packages is fine.
+    prepared = submissions.prepare_submission(
+        project=project,
+        filename="solution.py",
+        data=b"x=1\n",
+        requirements_text="requests>=2.0\n",
+    )
+    assert "requests" in prepared.requirements_text
+
+
+# --- submit_attempt: eligibility + idempotency ---
+
+
+def test_submit_creates_pending_attempt_and_runner_job(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    user, _enrollment = learner
+    project = _published_project(course, assignment, owner)
+    prepared = _prepare(project)
+    attempt, created = submissions.submit_attempt(
+        user=user, project=project, prepared=prepared, submission_key="key-1"
+    )
+    assert created
+    assert attempt.state == CodeAttempt.State.PENDING
+    assert attempt.attempt_number == 1
+    assert attempt.archive_object_key
+    assert attempt.archive_checksum == prepared.checksum
+    assert attempt.project_version_id == project.active_version_id
+    assert default_store_read(attempt.archive_object_key) == prepared.archive_bytes
+    assert attempt.job_id is not None
+    job = Job.objects.get(pk=attempt.job_id)
+    assert job.kind == KIND_ATTEMPT_RUN
+    assert job.course_id == course.id
+    assert job.requested_by_id is None
+    assert job.dispatch_pending is True
+    item = JobItem.objects.get(job=job)
+    assert item.key == f"attempt:{attempt.pk}"
+    # The kind routes to the dedicated runner queue.
+    assert queue_for_kind(KIND_ATTEMPT_RUN) == "runner"
+    assert get_handler(KIND_ATTEMPT_RUN) is submissions.run_attempt_item
+
+
+def default_store_read(key: str) -> bytes:
+    from apps.storage import default_store
+
+    return default_store.open(key).read()
+
+
+def test_submit_requires_approved_learner_enrollment(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    prepared = _prepare(project)
+    # Staff member is not a learner.
+    staff = User.objects.create_user(email="staff@example.com", password="pw")
+    CourseMember.objects.create(course=course, user=staff, role=CourseMember.Role.INSTRUCTOR)
+    with pytest.raises(Http404):
+        submissions.submit_attempt(user=staff, project=project, prepared=prepared)
+    # Unrelated user.
+    other = User.objects.create_user(email="other@example.com", password="pw")
+    with pytest.raises(Http404):
+        submissions.submit_attempt(user=other, project=project, prepared=prepared)
+    # Pending (unapproved) registration does not qualify.
+    pending_user = User.objects.create_user(email="pending@example.com", password="pw")
+    StudentRegistration.objects.create(
+        email="pending@example.com",
+        name="Pending",
+        password_hash="x",
+        status=StudentRegistration.Status.PENDING,
+    )
+    with pytest.raises(Http404):
+        submissions.submit_attempt(user=pending_user, project=project, prepared=prepared)
+
+
+def test_submit_rejects_unpublished_and_schedule(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    user, _e = learner
+    project = services.create_project(course=course, assignment=assignment)
+    prepared = _prepare(project)
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(user=user, project=project, prepared=prepared)
+
+    # Published but not yet open.
+    p2 = services.create_project(
+        course=course,
+        assignment=Assignment.objects.create(
+            course=course,
+            external_assignment_id="ext-p2",
+            name="P2",
+            points_possible=Decimal("10"),
+        ),
+        open_at=timezone.now() + timedelta(days=1),
+    )
+    services.create_test(
+        project=p2,
+        name="t",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("7.00"),
+        source="x",
+    )
+    services.create_criterion(project=p2, name="c", max_points=Decimal("3.00"))
+    services.publish_project(project=p2, actor=owner)
+    p2.refresh_from_db()
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(user=user, project=p2, prepared=_prepare(p2))
+
+    # Published but past due.
+    p3 = services.create_project(
+        course=course,
+        assignment=Assignment.objects.create(
+            course=course,
+            external_assignment_id="ext-p3",
+            name="P3",
+            points_possible=Decimal("10"),
+        ),
+        due_at=timezone.now() - timedelta(hours=1),
+    )
+    services.create_test(
+        project=p3,
+        name="t",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("7.00"),
+        source="x",
+    )
+    services.create_criterion(project=p3, name="c", max_points=Decimal("3.00"))
+    services.publish_project(project=p3, actor=owner)
+    p3.refresh_from_db()
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(user=user, project=p3, prepared=_prepare(p3))
+
+
+def test_attempt_limit_and_infra_failure_refund(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    user, _enrollment = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    prepared = _prepare(project)
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=prepared)
+    # Simulate an infrastructure failure: it must not consume the attempt.
+    CodeAttempt.objects.filter(pk=attempt.pk).update(
+        state=CodeAttempt.State.FAILED,
+        failure_kind=CodeAttempt.FailureKind.INFRASTRUCTURE,
+        finished_at=timezone.now(),
+    )
+    attempt2, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created2 and attempt2.attempt_number == 2
+    # Now a real consuming attempt hits the limit.
+    CodeAttempt.objects.filter(pk=attempt2.pk).update(
+        state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
+    )
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(
+            user=user, project=project, prepared=_prepare(project, "v3.py", b"z=3\n")
+        )
+
+
+def test_cooldown_blocks_then_expires(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner, cooldown=timedelta(hours=1))
+    submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(
+            user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+        )
+    # Age the first attempt past the cooldown.
+    CodeAttempt.objects.update(submitted_at=timezone.now() - timedelta(hours=2))
+    attempt2, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created2 and attempt2.attempt_number == 2
+
+
+def test_submission_key_idempotency(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    user, _e = learner
+    project = _published_project(
+        course, assignment, owner, attempt_limit=1, cooldown=timedelta(days=1)
+    )
+    prepared = _prepare(project)
+    first, created1 = submissions.submit_attempt(
+        user=user, project=project, prepared=prepared, submission_key="abc"
+    )
+    assert created1
+    # Same key + same content replays the original attempt even though
+    # limit/cooldown would now reject a new submission.
+    second, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=prepared, submission_key="abc"
+    )
+    assert not created2 and second.pk == first.pk
+    # Same key + different content conflicts.
+    other = _prepare(project, "other.py", b"different\n")
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(user=user, project=project, prepared=other, submission_key="abc")
+
+
+def test_pending_identical_submission_dedupes(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    prepared = _prepare(project)
+    first, _ = submissions.submit_attempt(user=user, project=project, prepared=prepared)
+    # A second submission of byte-identical content while the first is
+    # still pending returns the in-flight attempt (unique-index race
+    # safety net; sequential path also dedupes via checksum lookup).
+    second, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project)
+    )
+    assert not created2 and second.pk == first.pk
+    assert CodeAttempt.objects.filter(project=project).count() == 1
+
+
+# --- Eligibility race on real PostgreSQL ---
+
+
+@pytest.mark.django_db(transaction=True)
+def test_simultaneous_submissions_respect_attempt_limit(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two concurrent submissions with attempt_limit=1: exactly one wins."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    prepared = _prepare(project)
+    # transaction=True fires on_commit for real; don't hit a broker.
+    monkeypatch.setattr("apps.projects.submissions._publish_attempt_job", lambda job_id: None)
+    barrier = threading.Barrier(2)
+    results: list[Any] = []
+    errors: list[BaseException] = []
+
+    def submit() -> None:
+        try:
+            barrier.wait(timeout=10)
+            attempt, created = submissions.submit_attempt(
+                user=user, project=project, prepared=prepared
+            )
+            results.append((attempt.pk, created))
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=submit) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    # One created; the loser either deduped (same checksum, pending) or hit
+    # the attempt limit — but never two consuming attempts.
+    unexpected = [e for e in errors if not isinstance(e, ConflictError)]
+    assert not unexpected, f"unexpected errors: {unexpected}"
+    assert CodeAttempt.objects.filter(project=project).count() == 1
+    assert sum(1 for _pk, c in results if c) == 1
+
+
+# --- Execution handler ---
+
+
+def _run_attempt(attempt: CodeAttempt) -> tuple[JobItem, Job]:
+    assert attempt.job_id is not None
+    job = Job.objects.get(pk=attempt.job_id)
+    item = JobItem.objects.get(job=job)
+    return item, job
+
+
+def _record_run(calls: list[Any], payload: dict[str, Any]) -> dict[str, Any]:
+    calls.append(payload)
+    return _ok_response()
+
+
+def _ok_response(tests: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    return {
+        "request_id": "x",
+        "status": "ok",
+        "resolved_requirements": "numpy==1.26.4\n",
+        "tests": tests or [],
+        "timing": {},
+    }
+
+
+def _submit_pending(private_root: Path, project: CodeProject, user: User) -> CodeAttempt:
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    return attempt
+
+
+def test_handler_completes_attempt_with_test_runs(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+    test = ProjectTest.objects.get(project=project)
+    payload_seen: dict[str, Any] = {}
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        payload_seen.update(payload)
+        return _ok_response(
+            [
+                {
+                    "id": str(test.id),
+                    "kind": "unit_test",
+                    "status": "passed",
+                    "exit_code": 0,
+                    "stdout": "ok",
+                    "stderr": "",
+                }
+            ]
+        )
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    item, job = _run_attempt(attempt)
+    submissions.run_attempt_item(item, job)
+
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.COMPLETED
+    assert attempt.resolved_requirements == "numpy==1.26.4\n"
+    run = TestRun.objects.get(attempt=attempt)
+    assert run.test_ref == str(test.id)
+    assert run.status == TestRun.Status.PASSED
+    assert run.score == Decimal("7.00")
+    assert run.details["stdout"] == "ok"
+    # Payload carried the pinned snapshot and merged requirements.
+    assert payload_seen["kind"] == "evaluate"
+    assert payload_seen["request_id"] == f"attempt-{attempt.pk}"
+    assert payload_seen["tests"][0]["kind"] == "unit_test"
+
+
+def test_handler_failed_test_scores_zero(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+    test = ProjectTest.objects.get(project=project)
+    monkeypatch.setattr(
+        "apps.projects.submissions.RunnerClient.run",
+        lambda self, payload: _ok_response(
+            [{"id": str(test.id), "kind": "unit_test", "status": "failed", "exit_code": 1}]
+        ),
+    )
+    item, job = _run_attempt(attempt)
+    submissions.run_attempt_item(item, job)
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.COMPLETED
+    run = TestRun.objects.get(attempt=attempt)
+    assert run.status == TestRun.Status.FAILED
+    assert run.score == Decimal("0.00")
+
+
+@pytest.mark.parametrize(
+    "code,expected",
+    [
+        ("invalid_source", CodeAttempt.FailureKind.INVALID_SOURCE),
+        ("invalid_requirements", CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION),
+        ("dependency_resolution", CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION),
+        ("execution_timeout", CodeAttempt.FailureKind.STUDENT_RUNTIME),
+        ("infrastructure", CodeAttempt.FailureKind.INFRASTRUCTURE),
+        ("something_new", CodeAttempt.FailureKind.INFRASTRUCTURE),
+    ],
+)
+def test_handler_runner_error_taxonomy(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    code: str,
+    expected: str,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "request_id": "x",
+            "status": "error",
+            "error": {"code": code, "message": "boom"},
+            "resolved_requirements": None,
+            "tests": [],
+        }
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    item, job = _run_attempt(attempt)
+    with pytest.raises(submissions.AttemptRunFailed):
+        submissions.run_attempt_item(item, job)
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.FAILED
+    assert attempt.failure_kind == expected
+    assert TestRun.objects.filter(attempt=attempt).count() == 0
+
+
+def test_handler_infrastructure_failure_does_not_consume_attempt(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    attempt = _submit_pending(private_root, project, user)
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        raise RunnerUnavailable("unreachable", "runner down")
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    item, job = _run_attempt(attempt)
+    with pytest.raises(submissions.AttemptRunFailed):
+        submissions.run_attempt_item(item, job)
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.FAILED
+    assert attempt.failure_kind == CodeAttempt.FailureKind.INFRASTRUCTURE
+    # Infrastructure failure refunded the attempt: a new submission is allowed.
+    attempt2, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created2 and attempt2.attempt_number == 2
+
+
+def test_handler_runner_error_exception_maps_taxonomy(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        raise RunnerError("invalid_source", "bad archive")
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    item, job = _run_attempt(attempt)
+    with pytest.raises(submissions.AttemptRunFailed):
+        submissions.run_attempt_item(item, job)
+    attempt.refresh_from_db()
+    assert attempt.failure_kind == CodeAttempt.FailureKind.INVALID_SOURCE
+
+
+def test_handler_idempotent_on_terminal_attempt(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+    CodeAttempt.objects.filter(pk=attempt.pk).update(
+        state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
+    )
+    calls: list[Any] = []
+    monkeypatch.setattr(
+        "apps.projects.submissions.RunnerClient.run",
+        lambda self, payload: _record_run(calls, payload),
+    )
+    item, job = _run_attempt(attempt)
+    submissions.run_attempt_item(item, job)
+    assert calls == []
+
+
+def test_handler_cancels_when_learner_link_revoked(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+    StudentRegistration.objects.filter(user=user).update(status=StudentRegistration.Status.REVOKED)
+    calls: list[Any] = []
+    monkeypatch.setattr(
+        "apps.projects.submissions.RunnerClient.run",
+        lambda self, payload: _record_run(calls, payload),
+    )
+    item, job = _run_attempt(attempt)
+    submissions.run_attempt_item(item, job)
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.CANCELLED
+    assert calls == []
+
+
+def test_handler_persists_multiple_runs_and_bounds_details(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    # Add a CLI test so the snapshot has two tests.
+    services.create_test(
+        project=project,
+        name="cli",
+        kind=ProjectTest.Kind.CLI,
+        points=Decimal("3.00"),
+        cases=[{"args": ["--help"], "expected_stdout": "usage\n"}],
+    )
+    # Rebalance totals: unit 7 + cli 3 + criterion 3 = 13 != 10 -> fix.
+    services.update_test(
+        test=ProjectTest.objects.get(project=project, name="unit"),
+        points=Decimal("4.00"),
+        points_set=True,
+    )
+    services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
+    attempt = _submit_pending(private_root, project, user)
+
+    big = "x" * (40 * 1024)
+    unit_test = ProjectTest.objects.get(project=project, name="unit")
+    cli_test = ProjectTest.objects.get(project=project, name="cli")
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return _ok_response(
+            [
+                {
+                    "id": str(unit_test.id),
+                    "kind": "unit_test",
+                    "status": "passed",
+                    "exit_code": 0,
+                    "stdout": big,
+                    "stderr": "",
+                },
+                {
+                    "id": str(cli_test.id),
+                    "kind": "cli",
+                    "status": "failed",
+                    "cases": [{"index": 0, "status": "failed", "exit_code": 2}],
+                },
+            ]
+        )
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    item, job = _run_attempt(attempt)
+    submissions.run_attempt_item(item, job)
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.COMPLETED
+    runs = {r.test_ref: r for r in TestRun.objects.filter(attempt=attempt)}
+    assert set(runs) == {str(unit_test.id), str(cli_test.id)}
+    unit_run = runs[str(unit_test.id)]
+    # Oversized details are offloaded to private storage.
+    assert unit_run.output_object_key
+    assert unit_run.details.get("truncated") is True
+    stored = default_store_read(unit_run.output_object_key)
+    assert big.encode() in stored
+    cli_run = runs[str(cli_test.id)]
+    assert cli_run.status == TestRun.Status.FAILED
+    assert cli_run.score == Decimal("0.00")
+
+
+# --- API surface ---
+
+
+def _submit_url(course: Course, project: CodeProject) -> str:
+    return f"{LEARNER_BASE.format(course=course.pk)}/{project.pk}/submissions/"
+
+
+def _staff_attempts_url(course: Course, project: CodeProject) -> str:
+    return f"{BASE.format(course=course.pk)}/{project.pk}/attempts/"
+
+
+def test_learner_submit_and_status_api(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    client.force_login(user)
+    resp = client.post(
+        _submit_url(course, project),
+        data={
+            "file": SimpleUploadedFile("solution.py", b"print(1)\n", content_type="text/x-python")
+        },
+    )
+    assert resp.status_code == 201, resp.content
+    body = resp.json()
+    assert body["state"] == "pending"
+    assert body["attempt_number"] == 1
+    # Student payload never exposes internals.
+    assert "runs" not in body and "failure_detail" not in body
+
+    detail = client.get(f"{_submit_url(course, project)}{body['id']}/")
+    assert detail.status_code == 200
+    assert detail.json()["id"] == body["id"]
+
+    listing = client.get(_submit_url(course, project))
+    assert listing.status_code == 200
+    assert len(listing.json()) == 1
+
+    projects = client.get(f"{LEARNER_BASE.format(course=course.pk)}/")
+    assert projects.status_code == 200
+    assert projects.json()[0]["id"] == project.id
+
+
+def test_learner_api_rejects_non_learner_and_guests(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+) -> None:
+    project = _published_project(course, assignment, owner)
+    # Guest.
+    assert client.post(_submit_url(course, project), data={}).status_code in (401, 403)
+    # Staff member: project config surfaces exist for them, but learner
+    # submission endpoints resolve through the learner scope → 404.
+    client.force_login(instructor)
+    assert client.get(_submit_url(course, project)).status_code == 404
+    assert client.post(_submit_url(course, project), data={}).status_code == 404
+    assert client.get(f"{LEARNER_BASE.format(course=course.pk)}/").status_code == 404
+
+
+def test_staff_attempt_api(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    client.force_login(instructor)
+    listing = client.get(_staff_attempts_url(course, project))
+    assert listing.status_code == 200
+    rows = listing.json()
+    assert len(rows) == 1
+    assert rows[0]["student_name"] == "Learner"
+    assert rows[0]["state"] == "pending"
+    assert "runs" not in rows[0]
+
+    detail = client.get(f"{_staff_attempts_url(course, project)}{attempt.pk}/")
+    assert detail.status_code == 200
+    assert detail.json()["runs"] == []
+
+    source = client.get(f"{_staff_attempts_url(course, project)}{attempt.pk}/source/")
+    assert source.status_code == 200
+    assert source["Content-Type"] == "application/zip"
+
+    # Learner cannot reach staff surfaces.
+    client.force_login(user)
+    assert client.get(_staff_attempts_url(course, project)).status_code == 404

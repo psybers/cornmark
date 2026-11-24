@@ -15,6 +15,14 @@ from apps.projects.api import (
     TestDetailView,
     TestReorderView,
 )
+from apps.projects.submissions_api import (
+    LearnerAttemptDetailView,
+    LearnerProjectListView,
+    LearnerSubmissionListCreateView,
+    StaffAttemptDetailView,
+    StaffAttemptListView,
+    StaffAttemptSourceView,
+)
 
 urlpatterns = [
     path(
@@ -71,5 +79,37 @@ urlpatterns = [
         "courses/<str:course_id>/code-projects/<int:project_id>/criteria/<int:criterion_id>/",
         CriterionDetailView.as_view(),
         name="code-project-criterion-detail",
+    ),
+    # P16-02: staff attempt inspection (instructor + TA).
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/",
+        StaffAttemptListView.as_view(),
+        name="code-project-attempt-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/",
+        StaffAttemptDetailView.as_view(),
+        name="code-project-attempt-detail",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/source/",
+        StaffAttemptSourceView.as_view(),
+        name="code-project-attempt-source",
+    ),
+    # P16-02: learner submission/status (approved enrollments only).
+    path(
+        "learner/courses/<str:course_id>/code-projects/",
+        LearnerProjectListView.as_view(),
+        name="learner-code-project-list",
+    ),
+    path(
+        "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/",
+        LearnerSubmissionListCreateView.as_view(),
+        name="learner-code-project-submission-list",
+    ),
+    path(
+        "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/",
+        LearnerAttemptDetailView.as_view(),
+        name="learner-code-project-attempt-detail",
     ),
 ]
