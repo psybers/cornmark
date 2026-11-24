@@ -378,6 +378,7 @@ CODE_PROJECT_MAX_CRITERIA = _env_int("GRADELY_CODE_PROJECT_MAX_CRITERIA", 100)
 CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS = _env_int(
     "GRADELY_CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS", 50
 )
+CODE_PROJECT_MAX_TEST_CASES = _env_int("GRADELY_CODE_PROJECT_MAX_TEST_CASES", 100)
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be

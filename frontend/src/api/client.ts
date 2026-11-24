@@ -1471,3 +1471,204 @@ export async function listAllLearnerEnrollments(): Promise<LearnerEnrollment[]> 
 export function getLearnerRegistration(): Promise<LearnerRegistration> {
   return apiFetch<LearnerRegistration>("/api/v1/learner/registration/");
 }
+
+// --- Code projects (P15-02, M5) ---------------------------------------------
+// Staff surfaces (instructors AND TAs configure projects/tests/criteria);
+// learners hold no CourseMember row so every endpoint 404s for them.
+
+export type CodeProjectListItem =
+  paths["/api/v1/courses/{course_id}/code-projects/"]["get"]["responses"][200]["content"]["application/json"][number];
+
+export type CodeProject = components["schemas"]["CodeProject"];
+export type CodeProjectTest = components["schemas"]["ProjectTest"];
+export type ManualCriterion = components["schemas"]["ManualCriterion"];
+export type ProjectTotals = components["schemas"]["ProjectTotals"];
+export type ProjectVersion = components["schemas"]["ProjectVersion"];
+export type ProjectVersionDetail = components["schemas"]["ProjectVersionDetail"];
+
+export type ProjectCreateBody = components["schemas"]["ProjectCreate"];
+export type ProjectUpdateBody = components["schemas"]["PatchedProjectUpdate"];
+export type ProjectTestCreateBody = components["schemas"]["TestCreate"];
+export type ProjectTestUpdateBody = components["schemas"]["PatchedTestUpdate"];
+export type ManualCriterionCreateBody = components["schemas"]["CriterionCreate"];
+export type ManualCriterionUpdateBody = components["schemas"]["PatchedCriterionUpdate"];
+export type ReorderBody = components["schemas"]["Reorder"];
+
+function projectsBase(courseId: string): string {
+  return `/api/v1/courses/${courseId}/code-projects`;
+}
+
+export function listCodeProjects(courseId: string): Promise<CodeProjectListItem[]> {
+  return apiFetch<CodeProjectListItem[]>(`${projectsBase(courseId)}/`);
+}
+
+export function getCodeProject(courseId: string, projectId: number): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/`);
+}
+
+export function createCodeProject(
+  courseId: string,
+  body: ProjectCreateBody,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateCodeProject(
+  courseId: string,
+  projectId: number,
+  body: ProjectUpdateBody,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteCodeProject(
+  courseId: string,
+  projectId: number,
+  expectedRevision?: number,
+): Promise<void> {
+  return apiFetch<void>(`${projectsBase(courseId)}/${projectId}/`, {
+    method: "DELETE",
+    body: JSON.stringify({ expected_revision: expectedRevision }),
+  });
+}
+
+export function publishCodeProject(
+  courseId: string,
+  projectId: number,
+  expectedRevision?: number,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/publish/`, {
+    method: "POST",
+    body: JSON.stringify({ expected_revision: expectedRevision }),
+  });
+}
+
+export function unpublishCodeProject(
+  courseId: string,
+  projectId: number,
+  expectedRevision?: number,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/publish/`, {
+    method: "DELETE",
+    body: JSON.stringify({ expected_revision: expectedRevision }),
+  });
+}
+
+export function listProjectVersions(
+  courseId: string,
+  projectId: number,
+): Promise<ProjectVersion[]> {
+  return apiFetch<ProjectVersion[]>(`${projectsBase(courseId)}/${projectId}/versions/`);
+}
+
+export function getProjectVersion(
+  courseId: string,
+  projectId: number,
+  versionId: number,
+): Promise<ProjectVersionDetail> {
+  return apiFetch<ProjectVersionDetail>(
+    `${projectsBase(courseId)}/${projectId}/versions/${versionId}/`,
+  );
+}
+
+export function createProjectTest(
+  courseId: string,
+  projectId: number,
+  body: ProjectTestCreateBody,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/tests/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateProjectTest(
+  courseId: string,
+  projectId: number,
+  testId: number,
+  body: ProjectTestUpdateBody,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/tests/${testId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteProjectTest(
+  courseId: string,
+  projectId: number,
+  testId: number,
+  expectedRevision?: number,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/tests/${testId}/`, {
+    method: "DELETE",
+    body: JSON.stringify({ expected_revision: expectedRevision }),
+  });
+}
+
+export function reorderProjectTests(
+  courseId: string,
+  projectId: number,
+  ids: number[],
+  expectedRevision?: number,
+): Promise<CodeProject> {
+  const body: ReorderBody = { ids, expected_revision: expectedRevision };
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/tests/reorder/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function createManualCriterion(
+  courseId: string,
+  projectId: number,
+  body: ManualCriterionCreateBody,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/criteria/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateManualCriterion(
+  courseId: string,
+  projectId: number,
+  criterionId: number,
+  body: ManualCriterionUpdateBody,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(
+    `${projectsBase(courseId)}/${projectId}/criteria/${criterionId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+export function deleteManualCriterion(
+  courseId: string,
+  projectId: number,
+  criterionId: number,
+  expectedRevision?: number,
+): Promise<CodeProject> {
+  return apiFetch<CodeProject>(
+    `${projectsBase(courseId)}/${projectId}/criteria/${criterionId}/`,
+    { method: "DELETE", body: JSON.stringify({ expected_revision: expectedRevision }) },
+  );
+}
+
+export function reorderManualCriteria(
+  courseId: string,
+  projectId: number,
+  ids: number[],
+  expectedRevision?: number,
+): Promise<CodeProject> {
+  const body: ReorderBody = { ids, expected_revision: expectedRevision };
+  return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/criteria/reorder/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}

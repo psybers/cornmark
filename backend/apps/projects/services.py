@@ -30,6 +30,7 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.lms.models import Assignment
+from apps.projects import case_validation
 from apps.projects.models import (
     CodeProject,
     ManualCriterion,
@@ -112,6 +113,7 @@ def _environment_info() -> dict[str, Any]:
         "max_test_timeout_seconds": settings.CODE_PROJECT_MAX_TEST_TIMEOUT_SECONDS,
         "max_tests": settings.CODE_PROJECT_MAX_TESTS,
         "max_criteria": settings.CODE_PROJECT_MAX_CRITERIA,
+        "max_test_cases": settings.CODE_PROJECT_MAX_TEST_CASES,
     }
 
 
@@ -266,6 +268,9 @@ def _validate_test_fields(
             )
         if source.strip():
             raise exceptions.ValidationError({"source": "Source is only used by unit tests."})
+        # Structured case schema: literal args/expected outputs, matcher
+        # expressions, NaN/Infinity guard (see case_validation.py).
+        cases = case_validation.validate_cases(kind, cases)
     if kind == ProjectTest.Kind.FUNCTION:
         # PLAN.md §3: function tests name a target function discovered
         # across submitted files; the name must be a Python identifier.
@@ -401,6 +406,77 @@ def update_test(
         test.save()
         _bump(project)
     return test
+
+
+def _reorder(
+    *,
+    project: CodeProject,
+    ordered_ids: list[int],
+    related_name: str,
+    expected_revision: int | None,
+) -> None:
+    """Assign dense positions 0..n-1 in ``ordered_ids`` order.
+
+    ``ordered_ids`` must be a permutation of the project's existing row
+    ids. Positions are shifted by ``len(rows)`` first so the unique
+    ``(project, position)`` constraint never sees a transient collision.
+    Rows are read *after* the project lock is held so the permutation
+    check and the rewrite see the same committed set — reading them
+    earlier would race with concurrent create/delete (which also bump
+    ``revision`` but are optional to guard via ``expected_revision``).
+    """
+    with transaction.atomic():
+        locked = _lock_project(project)
+        _check_revision(locked, expected_revision)
+        rows = list(getattr(locked, related_name).order_by("position", "id"))
+        if (
+            len(ordered_ids) != len(rows)
+            or len(set(ordered_ids)) != len(ordered_ids)
+            or set(ordered_ids) != {row.id for row in rows}
+        ):
+            raise exceptions.ValidationError({"ids": "Must list every existing id exactly once."})
+        offset = len(rows)
+        for row in rows:
+            if row.position < offset:
+                row.position += offset
+                row.save(update_fields=["position"])
+        by_id = {row.id: row for row in rows}
+        for position, row_id in enumerate(ordered_ids):
+            row = by_id[row_id]
+            if row.position != position:
+                row.position = position
+                row.save(update_fields=["position"])
+        _bump(locked)
+
+
+def reorder_tests(
+    *,
+    project: CodeProject,
+    ordered_ids: list[int],
+    expected_revision: int | None = None,
+) -> None:
+    """Reorder draft tests; ``ordered_ids`` is the desired position order."""
+    _reorder(
+        project=project,
+        ordered_ids=ordered_ids,
+        related_name="tests",
+        expected_revision=expected_revision,
+    )
+
+
+def reorder_criteria(
+    *,
+    project: CodeProject,
+    ordered_ids: list[int],
+    expected_revision: int | None = None,
+) -> None:
+    """Reorder manual criteria without touching ``stable_key`` identities."""
+    _reorder(
+        project=project,
+        ordered_ids=ordered_ids,
+        related_name="manual_criteria",
+        expected_revision=expected_revision,
+    )
 
 
 def delete_test(*, test: ProjectTest, expected_revision: int | None = None) -> None:

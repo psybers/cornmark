@@ -257,6 +257,13 @@ class CriterionUpdateSerializer(serializers.Serializer[dict[str, Any]]):
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
+class ReorderSerializer(serializers.Serializer[dict[str, Any]]):
+    """Permutation of existing row ids in the desired display order."""
+
+    ids = serializers.ListField(child=serializers.IntegerField(min_value=1))
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
 # --- Document builders ---
 
 
@@ -573,6 +580,44 @@ class TestDetailView(APIView):
         return Response(
             project_document(services.project_for(test.project.course, test.project_id))
         )
+
+
+class TestReorderView(APIView):
+    """POST a new test ordering (staff); ids must be a full permutation."""
+
+    serializer_class = CodeProjectSerializer
+
+    @extend_schema(request=ReorderSerializer, responses={200: CodeProjectSerializer})
+    def post(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        serializer = ReorderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.reorder_tests(
+            project=project,
+            ordered_ids=data["ids"],
+            expected_revision=data.get("expected_revision"),
+        )
+        return Response(project_document(services.project_for(project.course, project.id)))
+
+
+class CriterionReorderView(APIView):
+    """POST a new criterion ordering (staff); stable_keys are preserved."""
+
+    serializer_class = CodeProjectSerializer
+
+    @extend_schema(request=ReorderSerializer, responses={200: CodeProjectSerializer})
+    def post(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        serializer = ReorderSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.reorder_criteria(
+            project=project,
+            ordered_ids=data["ids"],
+            expected_revision=data.get("expected_revision"),
+        )
+        return Response(project_document(services.project_for(project.course, project.id)))
 
 
 class CriterionCreateView(APIView):
