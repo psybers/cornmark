@@ -820,9 +820,7 @@ function PacketCard({
               ) : (
                 ocrDetail.reads.map((r) => (
                   <li key={r.id}>
-                    <span className="font-medium">
-                      {r.kind} p{r.page + 1}
-                    </span>
+                    <span className="font-medium">{r.kind}</span>
                     {r.error ? (
                       <span className="text-red-600"> — error: {r.error}</span>
                     ) : (
@@ -859,7 +857,7 @@ function PacketCard({
                   className="w-full rounded border border-slate-200"
                 />
                 <figcaption className="text-xs text-slate-500">
-                  {c.kind} · p{c.page + 1}
+                  {c.kind}
                 </figcaption>
               </figure>
             ))}
