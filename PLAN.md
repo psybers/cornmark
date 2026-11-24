@@ -20,7 +20,7 @@ The primary workflow is **connect → sync course roster → import LMS PDFs or 
 | M1: Assignment preparation | 2–5 | An instructor syncs a roster, imports LMS PDFs or splits/matches exam batches, and publishes a valid outline and rubrics. |
 | M2: Grading MVP | 6–8 | Multiple graders safely grade, resume work, and resolve conflicting edits. |
 | M3: Release candidate | 9–10 | An instructor reviews and exports verified totals; deployment and recovery are documented and tested. |
-| M4: Grouped grading pilot | 11–13 | An instructor or TA groups similar answers per leaf question and propagates a grade within a group, with every answer retaining its own editable result. |
+| M4: Grouped grading pilot | 11–13 | An instructor or TA groups similar answers per leaf question and grades each group as a unit, with every answer retaining its own editable result. |
 
 M2 is a usable internal grading pilot. M3 is required before production use. M4 is a post-release enhancement; it does not gate the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
 
@@ -172,10 +172,11 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 
 - The pipeline extracts the answer crop from the correct confirmed packet page, assesses crop quality, recognizes the response with a locally run answer-type-appropriate recognizer, compares safe normalized representations, and proposes reviewable candidate groups. The image remains the source of truth; recognition confidence is evidence, not proof. No external model APIs or runtime model downloads of student data.
 - Equivalence is conservative: exact normalized text or selected-choice symbols; mathematical equivalence only where semantics are established under explicitly supported assumptions (e.g. exact rational arithmetic shows `1/2` equals `0.5`); never conflate differing domains, units, variables, signs, or constraints; never execute arbitrary recognized text; no fuzzy similarity or transitive chaining may merge answers on its own. Questions requiring method-based distinctions stay individually reviewed.
+- **Supported answer kinds (confirmed):** (1) multiple-choice responses — marked checkbox/radio selections or a written letter/number choosing among the options; (2) short answers, including mathematical expressions where equivalence detection applies (e.g. `0.5` = `1/2`). Other answer kinds are unsupported initially.
 - Every eligible answer is accounted for exactly once per run — grouped, explicitly ungrouped, blank, unreadable, unsupported, or failed — and these states stay distinct from missing submissions. Blank is not inferred from recognition failure alone.
 - Instructors and course TAs may run analyses and edit groups (merge, split, move, label), including manual grouping without any machine suggestion. Machine groups are proposals; uncertainty and omissions stay visible.
 - Runs pin the submission-version checksum, question, template revision/region, and recognizer/processing versions. Membership, version, template/region, or configuration changes mark affected runs stale. Re-running never silently overwrites reviewed manual groupings; prior runs are preserved and stale results are surfaced.
-- **Grade propagation (confirmed):** within a group, an explicit "apply grade to group" action copies one member's graded result to the other members through the standard transactional save path — each answer keeps its own `GradingResult` and audit entries and remains independently editable and overridable. Propagation copies score inputs; it never asserts that shared answers merit shared grades, and membership edits afterward do not rewrite propagated scores. Groups themselves carry no score and do not affect review approval or export eligibility.
+- **Group grading (confirmed):** groups are finalized before grading — partial grouping is normal, and ungrouped responses are graded individually like any other answer. When grading a question, the instructor/TA grades each group as a unit: applying a grade to a group writes each member's own `GradingResult` and audit entries through the standard transactional save path. Every member result remains independently editable and overridable at any time, and later membership edits do not rewrite already-saved member scores. Groups themselves carry no score and do not affect review approval or export eligibility.
 - Answer crops and recognition text receive the same private-storage, course-authorization, and retention protections as identity crops; identity crops are never accessed or mixed into answer analysis.
 
 ### Outline, rubric, and scoring invariants
@@ -273,7 +274,7 @@ Groups are not numbered toggle targets. Show shortcuts next to the first nine se
 
 - A per-question **Answer groups** view lists candidate groups with labels, member counts, representative and individual answer-crop thumbnails, recognition evidence, and uncertainty; ungrouped, blank, unreadable, unsupported, and failed answers remain visible and distinguishable. Job progress, stale-run notices, and links into the grading workspace for each answer are shown.
 - Instructors and TAs can merge, split, move, and label groups, and create manual groups without a machine suggestion. Edits use revision checks with conflict handling that preserves local input.
-- Grading one member offers an explicit **Apply grade to group** action with a preview of affected answers; it writes each member's own result through the normal save path. Members can be overridden individually afterward, and propagated results are audited like any other save.
+- In the grading workspace, finalized groups are presented as a unit: grading a group applies the grade to every member with a preview of affected answers, writing each member's own result through the normal save path. Ungrouped responses are graded individually. Any member can be overridden individually afterward, and group-assigned results are audited like any other save.
 - Views paginate/stream rather than loading the whole exam; crop previews expose alignment problems before analysis. Everything is keyboard-operable with non-color-only state indicators.
 
 ## 6. Phases and acceptance gates
@@ -442,9 +443,9 @@ Define the product contract and choose the recognizer before building the pipeli
 
 - The per-question Answer groups view: labels, counts, representative/member crops, recognition evidence, uncertainty, ungrouped/failed/unsupported states, job progress, and stale notices.
 - Merge/split/move/label edits with revision-checked conflicts; machine groups remain proposals — instructor/TA manual grouping always available.
-- The explicit apply-grade-to-group action writing per-answer results through the standard save path.
+- Group grading in the workspace: applying a grade to a finalized group writes per-answer results through the standard save path; ungrouped answers grade individually; any member can be overridden afterward.
 
-**Gate:** UI workflows are covered by component and browser tests including keyboard operation and accessible states. Propagation tests prove each member gets its own audited `GradingResult`, per-answer overrides survive, and groups never affect review/export eligibility. The Phase 11 held-out evaluation report is attached as release evidence; an inconclusive or unrepresentative sample is reported as such, not a pass.
+**Gate:** UI workflows are covered by component and browser tests including keyboard operation and accessible states. Group-grading tests prove grading a finalized group writes each member's own audited `GradingResult`, ungrouped answers grade individually, per-answer overrides survive, and groups never affect review/export eligibility. The Phase 11 held-out evaluation report is attached as release evidence; an inconclusive or unrepresentative sample is reported as such, not a pass.
 
 ## 7. Verification and agent execution protocol
 
@@ -496,7 +497,7 @@ The defaults below permit implementation to begin. Record any user overrides and
 | Score precision | Confirmed: grading inputs up to two decimals; calculated rounding half up to two decimals | Phase 6 |
 | Unresolved exam matches | Confirmed: block assignment-wide review approval/export until confirmed or explicitly excluded | Phase 9 |
 | Answer grouping scope | Confirmed: uploaded-scan exams only, confirmed packets, one marked leaf-question region; Canvas imports unsupported initially | Phases 11–13 |
-| Group grading semantics | Confirmed: grade once + explicit apply-to-group propagation; every answer keeps its own editable, audited result | Phases 11–13 |
+| Group grading semantics | Confirmed: groups finalized first (partial grouping allowed); grading a group writes each member's own editable, audited result; ungrouped answers grade individually; per-answer override anytime | Phases 11–13 |
 | Machine groups | Confirmed: proposals only — instructor/TA merge, split, move, label, and manual grouping always available; uncertainty stays visible | Phases 11–13 |
 | Retention and operational ownership | Document a deployment-specific policy before production | Phase 10; production blocker until assigned |
 | Live integration credentials | Use offline adapter until an authorized test course is available | Live release verification only |
