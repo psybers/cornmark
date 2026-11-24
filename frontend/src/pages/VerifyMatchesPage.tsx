@@ -12,7 +12,6 @@ import {
   getPacketMatchSuggestion,
   listExamPackets,
   packetPageImageUrl,
-  runExamOcr,
   searchRoster,
   unconfirmExamPacket,
   type BulkMatchItem,
@@ -58,8 +57,6 @@ export function VerifyMatchesPage() {
   const [status, setStatus] = useState("");
   const [suggestion, setSuggestion] = useState("");
   const [q, setQ] = useState("");
-  const [ocrBusy, setOcrBusy] = useState(false);
-  const [ocrMessage, setOcrMessage] = useState<string | null>(null);
   const [verification, setVerification] = useState<ExamVerification | null>(
     null,
   );
@@ -77,39 +74,52 @@ export function VerifyMatchesPage() {
     BulkMatchResponse["results"] | null
   >(null);
 
-  const load = useCallback(async () => {
-    if (!courseId || !aid) return;
-    setLoading(true);
-    try {
-      const [res, ver] = await Promise.all([
-        listExamPackets(courseId, aid, {
-          status: status || undefined,
-          suggestion: suggestion || undefined,
-          q: q || undefined,
-          page,
-        }),
-        getExamVerification(courseId, aid).then(
-          (v) => ({ ok: true as const, v }),
-          () => ({ ok: false as const, v: null }),
-        ),
-      ]);
-      setVerification(ver.ok ? ver.v : null);
-      setVerificationError(!ver.ok);
-      setPackets(res.results);
-      setCount(res.count);
-      setHasNext(res.next !== null);
-      setHasPrev(res.previous !== null);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Failed to load packets.");
-    } finally {
-      setLoading(false);
-    }
-  }, [courseId, aid, status, suggestion, q, page]);
+  const load = useCallback(
+    async (silent = false) => {
+      if (!courseId || !aid) return;
+      if (!silent) setLoading(true);
+      try {
+        const [res, ver] = await Promise.all([
+          listExamPackets(courseId, aid, {
+            status: status || undefined,
+            suggestion: suggestion || undefined,
+            q: q || undefined,
+            page,
+          }),
+          getExamVerification(courseId, aid).then(
+            (v) => ({ ok: true as const, v }),
+            () => ({ ok: false as const, v: null }),
+          ),
+        ]);
+        setVerification(ver.ok ? ver.v : null);
+        setVerificationError(!ver.ok);
+        setPackets(res.results);
+        setCount(res.count);
+        setHasNext(res.next !== null);
+        setHasPrev(res.previous !== null);
+        setError(null);
+      } catch (e) {
+        setError(e instanceof ApiError ? e.message : "Failed to load packets.");
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [courseId, aid, status, suggestion, q, page],
+  );
 
   useEffect(() => {
-    void Promise.resolve().then(load);
+    void Promise.resolve().then(() => load());
   }, [load]);
+
+  // OCR runs automatically after each batch splits; poll quietly while
+  // any listed packet still lacks a suggestion so evidence appears
+  // without a manual refresh.
+  const ocrPending = packets.some((p) => p.suggestion?.status == null);
+  useEffect(() => {
+    if (!ocrPending) return;
+    const timer = setInterval(() => void load(true), 3000);
+    return () => clearInterval(timer);
+  }, [ocrPending, load]);
 
   useEffect(() => {
     void Promise.resolve().then(async () => {
@@ -286,36 +296,6 @@ export function VerifyMatchesPage() {
             </option>
           ))}
         </select>
-        {isInstructor ? (
-          <button
-            type="button"
-            disabled={ocrBusy}
-            onClick={() => {
-              void (async () => {
-                setOcrBusy(true);
-                setOcrMessage(null);
-                try {
-                  const job = await runExamOcr(courseId!, aid);
-                  setOcrMessage(
-                    `OCR job #${job.id} queued (${job.total_items} packets).`,
-                  );
-                } catch (e) {
-                  setOcrMessage(
-                    e instanceof ApiError ? e.message : "OCR run failed.",
-                  );
-                } finally {
-                  setOcrBusy(false);
-                }
-              })();
-            }}
-            className="rounded bg-violet-600 px-3 py-1 text-sm text-white disabled:opacity-50"
-          >
-            {ocrBusy ? "Queueing…" : "Run OCR"}
-          </button>
-        ) : null}
-        {ocrMessage ? (
-          <span className="text-sm text-slate-600">{ocrMessage}</span>
-        ) : null}
         <span className="text-sm text-slate-500">{count} packets</span>
       </div>
 

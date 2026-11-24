@@ -215,6 +215,24 @@ def test_split_is_idempotent_on_rerun(private_root: Path, batch: ScanBatch) -> N
 
 
 @pytest.mark.django_db
+def test_split_auto_enqueues_ocr(private_root: Path, batch: ScanBatch) -> None:
+    """A successful split queues OCR for its new candidate packets."""
+    _run_split(batch)
+    job = Job.objects.get(kind=services.KIND_OCR_MATCH)
+    keys = set(JobItem.objects.filter(job=job).values_list("key", flat=True))
+    packet_ids = {
+        str(pk)
+        for pk in ExamPacket.objects.filter(batch=batch).values_list("pk", flat=True)
+    }
+    assert keys == packet_ids
+    # A re-split reuses the active OCR job instead of duplicating it.
+    ScanBatch.objects.filter(pk=batch.pk).update(status=BatchStatus.QUEUED)
+    batch.refresh_from_db()
+    _run_split(batch)
+    assert Job.objects.filter(kind=services.KIND_OCR_MATCH).count() == 1
+
+
+@pytest.mark.django_db
 def test_split_preserves_blank_pages(
     private_root: Path, template: ExamTemplate, instructor: User
 ) -> None:
