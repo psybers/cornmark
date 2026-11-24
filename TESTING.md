@@ -97,20 +97,25 @@ A separate two-browser-session test verifies conflict display, preserved local i
 
 ### Code projects (M5)
 
-Phases 14–15 are implemented; Phase 16 is in progress. The runner boundary
-layer landed in P16-01: `backend/tests/runner/` covers contract validation,
-archive/requirements policy, literal/matcher safety, real harness execution
-(function discovery, CLI/unit tests, timeouts with process-group kill,
-output bounds, spec hygiene), service orchestration against a scripted
-Docker client (container configs, fail-closed runtime checks, evaluation),
-the package-proxy allowlist, HTTP plumbing, and the app-side client —
-195 tests, all host-independent. Genuine gVisor-boundary evidence
-(`test_live.py`: runsc registration, sandbox image, end-to-end evaluate,
-network denial, wall-clock kill) requires a Linux host with runsc and is
-explicitly unverified until run there (`RUNNER_LIVE=1`).
+Phases 14–17 are implemented and their gates passed; Phase 18 is in
+progress. The runner boundary layer landed in P16-01: `backend/tests/runner/`
+covers contract validation, archive/requirements policy, literal/matcher
+safety, real harness execution (function discovery, CLI/unit tests,
+timeouts with process-group kill, output bounds, spec hygiene), service
+orchestration against a scripted Docker client (container configs,
+fail-closed runtime checks, evaluation), the package-proxy allowlist, HTTP
+plumbing, and the app-side client — all host-independent. Genuine
+gVisor-boundary evidence (`test_live.py`: runsc registration, sandbox
+image, end-to-end evaluate, network denial, wall-clock kill) requires a
+Linux host with runsc; it cannot run on macOS and is verified in CI by
+`.github/workflows/runner-live.yml` (`RUNNER_LIVE=1`, run 45486577047:
+5/5 passed — see docs/PROGRESS.md P16-GATE resolution). Full-pipeline
+e2e/adversarial coverage landed in P18-01
+(`apps/projects/tests/test_e2e.py`, real-broker runner-queue tests in
+`apps/jobs/tests/test_broker_integration.py`).
 
-Remaining M5 coverage applies as later Phase 16–18 issues land; see
-PLAN.md §6 for the governing gates.
+Remaining M5 coverage is governed by PLAN.md §6 Phase 18 and the §7
+evidence table; see docs/PROGRESS.md for per-issue gate verdicts.
 
 - Registration → approval → linked-enrollment flow end to end; rejection, revocation, duplicate-registration, and concurrency cases; unapproved/unenrolled students cannot reach any course data; exam authorization regression suite unchanged.
 - Project/test configuration: immutable publish-version snapshots, regrade triggers, points-total validation against the Canvas score scale, TA access for project config but not membership/export, consistent 404/403 for unauthorized course access.

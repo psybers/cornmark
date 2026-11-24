@@ -53,9 +53,11 @@ percent-encode into `DATABASE_URL`/`CELERY_BROKER_URL`, and
 broker URL automatically; the broker is reachable **only** from the
 Compose network — no host port is published for AMQP 5672.
 
-Queue routing (`config/settings.py`): `jobs.*` → `sync` (plus the default
-`celery` queue for unrouted tasks such as `core.smoke`); `jobs.run_job_heavy`
-→ `heavy`. Delivery is persistent; `CELERY_TASK_ACKS_LATE=True`,
+Queue routing (`config/settings.py`): `jobs.run_job_heavy` → `heavy`;
+`jobs.run_job_runner` → `runner` (M5 code-project execution, ADR 0039 —
+consumed by `runner-worker`); `jobs.*` → `sync` (plus the default
+`celery` queue for unrouted tasks such as `core.smoke`). Delivery is
+persistent; `CELERY_TASK_ACKS_LATE=True`,
 `CELERY_TASK_REJECT_ON_WORKER_LOST=True`,
 `CELERY_WORKER_PREFETCH_MULTIPLIER=1` — at-least-once redelivery with
 frequent cancellation checks; application-level idempotency guards in
@@ -173,8 +175,12 @@ see §5 for migration-specific cautions.
 
 **What must be backed up:** `pgdata` (all application state — courses,
 submissions, immutable versions, grading results and append-only audit,
-jobs, LMS connection metadata with encrypted tokens) and
-`private-files` (every private PDF, crop, template, derived render).
+jobs, LMS connection metadata with encrypted tokens, and all M5
+code-project records: projects/versions, attempts, test runs, manual
+scores, annotations, releases, export batches) and
+`private-files` (every private PDF, crop, template, derived render,
+student submission archive, and offloaded test-run payload — see §11
+"Artifact retention").
 `rabbitmq-data` is **not** required for recovery — undelivered task
 messages are recoverable from PostgreSQL `dispatch_pending` intent via
 the beat sweeper (ADR 0017); back it up only if you want to preserve
@@ -396,11 +402,18 @@ idempotent (the volume is emptied first).
 log in as an instructor, open a course with submissions, load a private
 PDF page and an identity crop endpoint (proves DB↔file integrity), check
 `Job`/`JobItem` rows render in review, and confirm a grading result
-loads with its append-only audit entries. Before declaring the drill
+loads with its append-only audit entries. For code projects (M5), also
+open a course project, expand a completed attempt's results, fetch the
+staff run-output endpoint for an offloaded `TestRun`
+(`output_object_key`), and download the submission source archive —
+proving the `projects/` private-store keys survived with the database
+rows that reference them. Before declaring the drill
 passed, also verify the *archived* files satisfy the restored rows —
 e.g. query every `object_key`/`crop_object_key` column
 (`exams_scanbatch`, `exams_exampacket`, `exams_identityread.crop_object_key`,
-`exams_templaterevision`, `lms_submissionfile`) from the restored
+`exams_templaterevision`, `lms_submissionfile`,
+`apps_projects_codeattempt.archive_object_key`,
+`apps_projects_testrun.output_object_key`) from the restored
 database and assert each resolves under the restored
 `private-files` volume — so coherence is proven against the recovery
 point, not whatever happens to remain on the live host.
@@ -513,6 +526,7 @@ they are not inventable here and remain the owner's decision):
 | Grading results + `GradingResultEntry` audit | Append-only by design; never deleted by the app | Academic data owner | Retain for the institution's academic-records period; no application deletion path exists |
 | Submission versions, packets, identity crops, OCR reads | Immutable; preserved for provenance | Academic data owner | Retain per academic-records policy; student requests handled by the owner, not self-service |
 | Templates, scan batches, derived renders | Preserved while referenced by retained versions | Academic data owner | Same retention as the records they evidence; unreferenced-file cleanup requires owner approval |
+| Code-project submissions (`CodeAttempt` archives, `TestRun` rows + offloaded outputs, manual scores, annotations, releases, export batches) | Immutable; preserved for provenance and regrade audit | Academic data owner | Retain per academic-records policy; student requests handled by the owner, not self-service |
 | `Job`/`JobItem` history | Retained indefinitely | Deployment operator | Operational data; purge window set by operator (none implemented today) |
 | Sessions | Expire after `DJANGO_SESSION_COOKIE_AGE` (8 h) | Deployment operator | Confirmed acceptable default |
 | Private files | No automatic deletion exists | Academic data owner (content) / deployment operator (volume) | Deletion only via the approved procedure below |
@@ -527,12 +541,15 @@ implement the safe-cleanup half of this policy:
   (dry-run; add `--commit` to delete, `--min-age-hours` to tune the
   grace period, default 24 h) removes files under `PRIVATE_FILE_ROOT`
   that **no database row references** — e.g. crop PNGs orphaned when
-  `IdentityRead` rows are replaced on OCR re-runs, or files left by
-  jobs that crashed between `put()` and the row commit. The age grace
+  `IdentityRead` rows are replaced on OCR re-runs, files left by
+  jobs that crashed between `put()` and the row commit, or stray
+  `projects/` objects from intake races. The age grace
   protects files an in-flight job has written but not yet referenced;
   every key referenced by a template revision, scan batch, packet,
-  identity read, or submission file is always protected, so retained
-  versions are respected by construction. The sweep runs under the
+  identity read, submission file, code-attempt archive
+  (`CodeAttempt.archive_object_key`), or offloaded test-run payload
+  (`TestRun.output_object_key`) is always protected, so retained
+  versions and student submissions are respected by construction. The sweep runs under the
   store's `backup_lock` — the same `flock(2)` on `.backup.lock` the
   backup procedure holds for the dump→archive window (§6) — so a sweep
   defers while a backup runs and a backup waits for an in-flight
@@ -568,6 +585,23 @@ Blockers that must be cleared before a production deployment:
       (release blocker from P09-06 while unexecuted)
 - [ ] Workload measurements and release budgets recorded (P10-05)
 - [ ] `GRADELY_DEMO_MODE` unset/false
+- [ ] gVisor `runsc` installed on the Docker host and verified
+      (`docker info` Runtimes lists it; §11) — the runner fails closed
+      without it
+- [ ] Sandbox image built for every `GRADELY_CODE_PROJECT_PYTHON_VERSION`
+      in use (`docker compose --profile sandbox build sandbox-image`,
+      §11); `RUNNER_WORK_DIR` points at a daemon-visible host path
+- [ ] `runner`, `runner-proxy`, `runner-worker` services up;
+      `GET /healthz` on the runner reports `runtime_available: true`;
+      `RUNNER_AUTH_TOKEN` set whenever the runner is reachable beyond
+      the Compose network
+- [ ] `RUNNER_PACKAGE_NETWORK` matches the `runner-pkg` network's real
+      name (pinned to `gradely-runner-pkg` in `docker-compose.yml`); a
+      package-requiring submission resolves dependencies end to end
+- [ ] `RUNNER_LIVE=1` live-boundary suite green on the deployment host
+      or recorded CI run (`.github/workflows/runner-live.yml`, §11)
+- [ ] Backup/restore drill includes a code project with a completed
+      attempt (§6 verification list)
 
 ## 11. Code execution runner (M5, ADR 0039)
 
@@ -575,7 +609,7 @@ Student-submitted Python executes **only** inside gVisor (`runsc`)
 containers launched by the dedicated `runner` service — never inside
 application workers, and never under plain `runc`. The runner fails
 closed: if the `runsc` runtime is not registered with Docker it answers
-`503 sandbox_unavailable`/`sandbox_unavailable` errors and launches
+`503` with a `sandbox_unavailable` contract error and launches
 nothing; there is no fallback runtime.
 
 ### Host prerequisites (operator, once per host)
@@ -596,6 +630,15 @@ nothing; there is no fallback runtime.
    Additional Python versions get their own tag via
    `RUNNER_IMAGE_TEMPLATE` (e.g. `gradely-runner-sandbox:py{version}`);
    a missing image yields `image_unavailable`, also fail-closed.
+
+   **Supported Python version:** `GRADELY_CODE_PROJECT_PYTHON_VERSION`
+   (default `3.13`) is recorded into each published `ProjectVersion`
+   snapshot and sent with every run request; the runner resolves the
+   image as `RUNNER_IMAGE_TEMPLATE.format(version=...)`. Change the
+   app-side version only together with a matching sandbox image build —
+   attempts pinned to older snapshots keep requesting their recorded
+   version, so keep old image tags available while those versions can
+   still be regraded.
 3. The `runner-pkg` Compose network is `internal: true` — package-install
    containers have **no external route** and can reach exactly one peer:
    the `runner-proxy` service, an allowlisting HTTP/CONNECT proxy
@@ -603,10 +646,26 @@ nothing; there is no fallback runtime.
    ports 80/443 only, `RUNNER_PACKAGE_INDEX_URL` pinned). The proxy is a
    separate container precisely so hostile package-build code on
    `runner-pkg` can never reach the runner's `/v1/runs` API — the `runner`
-   service itself is deliberately not attached to `runner-pkg`. For a
-   co-located (non-Compose) deployment the same in-process proxy can be
-   used, but keep the runner's HTTP port firewalled from the package
-   network or require `RUNNER_AUTH_TOKEN`. Requirements lines that try to
+   service itself is deliberately not attached to `runner-pkg`.
+
+   Install containers join the package network **by Docker network
+   name** (`RUNNER_PACKAGE_NETWORK`, default `gradely-runner-pkg`),
+   resolved by the Docker daemon — not by Compose service DNS. The
+   shipped `docker-compose.yml` pins the network's real name to
+   `gradely-runner-pkg` via `name:` so the default works regardless of
+   the checkout directory; a Compose network without an explicit
+   `name:` would be `<project>_runner-pkg` and installs would fail.
+   For a co-located (non-Compose) deployment create the network
+   yourself (`docker network create --internal gradely-runner-pkg`,
+   as `.github/workflows/runner-live.yml` does) or set
+   `RUNNER_PACKAGE_NETWORK` to the name you created. The proxy can also
+   run in-process inside `gradely_runner.server` (it starts one
+   automatically when the allowlist is non-empty); the Compose stack
+   instead uses the dedicated `runner-proxy` service so untrusted build
+   code on `runner-pkg` can never reach the `/v1/runs` API. For a
+   remote-runner deployment keep the runner's HTTP port firewalled
+   from the package network or require `RUNNER_AUTH_TOKEN`.
+   Requirements lines that try to
    bypass the index (URLs, VCS, `-e`, `--index-url`, local paths) are
    rejected before install (`invalid_requirements`). Resolved versions
    are frozen via `pip freeze` and returned for reproducible regrading.
@@ -649,8 +708,99 @@ errors are data (`{"status": "error", "error": {"code": ...}}`):
 `invalid_source`, `invalid_requirements`, `dependency_resolution`,
 `execution_timeout`, per-test `passed`/`failed`/`error`. Transport-level
 unavailability surfaces to app workers as `RunnerUnavailable`
-(retryable) so infrastructure failures never consume student attempts —
-that classification is wired by the P16 job layer.
+(retryable flag set) so infrastructure failures never consume student
+attempts — that classification is wired by the P16 job layer (see
+"Incident recovery" for what actually happens next).
+
+### Queues, concurrency, and capacity
+
+Code-project execution is isolated from routine and heavy work at
+three levels:
+
+- **Celery queue:** `jobs.run_job_runner` publishes attempt-run and
+  publish-regrade jobs to the dedicated `runner` queue, consumed only
+  by `runner-worker` (`celery -Q runner`, `--concurrency=2` in the
+  shipped Compose file). Long sandbox waits cannot starve `sync` or
+  `heavy` work, and routine jobs cannot starve executions. Scale
+  executions by adding `runner-worker` replicas or raising its
+  `--concurrency`; keep `worker`/`heavy-worker`/`beat` counts as §1.
+- **Runner semaphore:** `RUNNER_MAX_CONCURRENT` (default 2) bounds
+  simultaneous `/v1/runs` executions inside the runner process; excess
+  requests get `503 busy`, which the app classifies as a retryable
+  infrastructure failure (below). Raise it only with the host's
+  CPU/memory headroom for `RUNNER_MAX_CONCURRENT × (RUNNER_CPU,
+  RUNNER_MEMORY)` plus package-stage venv disk under `RUNNER_WORK_DIR`.
+- **Per-container bounds:** each sandbox gets `RUNNER_CPU`,
+  `RUNNER_MEMORY`, `RUNNER_PIDS`, `RUNNER_TMPFS_SIZE` (+
+  `RUNNER_JT_TMPFS_SIZE` for pytest scratch); wall clocks are
+  `RUNNER_PACKAGE_TIMEOUT_SECONDS` (install stage) and
+  `RUNNER_MAX_RUN_SECONDS` (whole execution), with
+  `RUNNER_MAX_TEST_TIMEOUT_SECONDS` capping each test and
+  `RUNNER_MAX_OUTPUT_BYTES`/`RUNNER_MAX_ARCHIVE_BYTES` bounding
+  payloads. Keep
+  `GRADELY_CODE_RUNNER_TIMEOUT_SECONDS` > `RUNNER_MAX_RUN_SECONDS` +
+  `RUNNER_PACKAGE_TIMEOUT_SECONDS` or the app gives up before the
+  runner's own limits fire.
+
+### Artifact retention and cleanup
+
+- **Runner workspaces:** each `/v1/runs` request gets a fresh
+  `gradely-run-*` directory under `RUNNER_WORK_DIR` (source archive,
+  requirements, optional `venv`, sanitized `spec.json`); the service
+  deletes it in a `finally` after every request — success or failure.
+  Contents are student code plus installed packages and are never
+  archived. A runner *process* crash (SIGKILL) can orphan a workspace
+  and leave its `gradely-pkg-*`/`gradely-exec-*` containers running
+  (they are resource-capped but have no self-imposed wall clock — the
+  runner normally enforces it). On runner restart or host reboot,
+  sweep leftovers: `docker ps -a --filter name=gradely-` and remove
+  stale `gradely-pkg-*`/`gradely-exec-*` containers, and delete
+  `gradely-run-*` directories under `RUNNER_WORK_DIR` older than the
+  longest possible run (`RUNNER_MAX_RUN_SECONDS` +
+  `RUNNER_PACKAGE_TIMEOUT_SECONDS`). There is no automatic sweeper.
+- **Submission archives:** the canonical ZIP of each accepted attempt
+  lives in private storage (`projects/<project>/submissions/<uuid>.zip`)
+  keyed by `CodeAttempt.archive_object_key`; it is immutable and
+  required for source viewing, regrades, and audit — retained like
+  every other academic record (§9).
+- **Test-run payloads:** per-test results are bounded inline in
+  `TestRun.details`; payloads over 32 KiB are offloaded to private
+  storage (`projects/…/runs/<test_ref>.json`) and served only through
+  the staff-only run-output endpoint. Both key kinds are covered by
+  `cleanup_private_files`' referenced-key protection and by the §6
+  backup pair — no separate runner-side retention exists or is needed.
+
+### Incident recovery
+
+- **Runner service down / unreachable / unhealthy:** `runner-worker`
+  jobs fail their item; `RunnerClient` raises `RunnerUnavailable` for
+  transport errors, non-200 health, and HTTP 503 (`busy`,
+  `sandbox_unavailable`, `image_unavailable`, `infrastructure`). The
+  attempt handler marks the attempt `failed` with
+  `failure_kind=infrastructure` — it does **not** consume the
+  student's attempt limit or cooldown, and the job item ends `FAILED`
+  (there is no automatic retry of the attempt itself). Recovery: fix
+  the runner (§11 prerequisites, `docker compose up -d runner
+  runner-proxy`, check `docker logs runner`), then the learner
+  resubmits — the resubmission is free because infrastructure failures
+  never count. Completed attempts keep their last good results; failed
+  regrade items stay `FAILED` on their job and are re-driven by the
+  next publish-triggered or manual (`POST .../regrade/`, TA-allowed)
+  regrade once the runner answers — review approval and export stay
+  blocked while `pending_regrade_attempts` is nonzero.
+- **Runner host loss:** identical to §7 host-loss recovery — restore
+  the host, `docker compose up -d`, then apply the stale
+  container/workspace sweep above before accepting new runs.
+- **Queue/worker loss:** `runner-worker` uses the same
+  late-ack/reject-on-lost policy as other workers; killed in-flight
+  items redeliver, stale claims are reclaimed by the beat sweeper
+  (`jobs.sweep_dispatch`, 30 s), and `dispatch_pending` republishes
+  jobs whose broker publish was lost. Duplicate deliveries are safe —
+  attempt execution and `TestRun` persistence are idempotent.
+- **runsc missing after host change:** every `/v1/runs` returns 503
+  `sandbox_unavailable` → infrastructure failures as above; `/healthz`
+  reports `runtime_available: false`. Reinstall/re-register runsc —
+  never work around by pointing the app at a non-gVisor runtime.
 
 ### Separate-host topology
 
