@@ -1,0 +1,658 @@
+"""Code-project services (P15-01, PLAN.md §3 "Code projects").
+
+Owns the draft/publish invariants for ``CodeProject``: project fields
+validate against the linked LMS assignment and operator limits;
+``ProjectTest``/``ManualCriterion`` rows are the mutable draft
+configuration; ``publish_project`` validates the combined points total
+against the Canvas assignment's ``points_possible`` and appends an
+immutable ``ProjectVersion`` snapshot (tests, criteria with stable
+identities, configuration, and operator environment info).
+
+Every mutation serializes on the ``CodeProject`` row lock and bumps
+``project.revision``; callers may pass ``expected_revision`` for
+compare-and-swap conflict detection (409 on mismatch). Authorization
+(course membership; instructors *and* TAs for this domain) is enforced
+at the API layer — learners hold no ``CourseMember`` row and never
+reach these services.
+"""
+
+import hashlib
+import json
+from datetime import timedelta
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.courses.models import Course
+from apps.lms.models import Assignment
+from apps.projects.models import (
+    CodeProject,
+    ManualCriterion,
+    ProjectTest,
+    ProjectVersion,
+)
+from config.exceptions import ConflictError
+
+POINT_QUANTUM = Decimal("0.01")
+MAX_POINTS = Decimal("999999.99")
+ZERO = Decimal("0")
+
+
+def _decimal(value: Any, field: str) -> Decimal:
+    """Bounded two-decimal nonnegative-or-positive Decimal input."""
+    if isinstance(value, str):
+        try:
+            value = Decimal(value)
+        except InvalidOperation:
+            raise exceptions.ValidationError({field: "Points must be a decimal number."}) from None
+    if not isinstance(value, Decimal) or not value.is_finite():
+        raise exceptions.ValidationError({field: "Points must be a decimal number."})
+    if value != value.quantize(POINT_QUANTUM):
+        raise exceptions.ValidationError({field: "Points allow at most two decimal places."})
+    if abs(value) > MAX_POINTS:
+        raise exceptions.ValidationError({field: "Points exceed the supported maximum."})
+    return value.quantize(POINT_QUANTUM)
+
+
+def _lock_project(project: CodeProject) -> CodeProject:
+    return CodeProject.objects.select_for_update().get(pk=project.pk)
+
+
+def _check_revision(project: CodeProject, expected_revision: int | None) -> None:
+    if expected_revision is not None and expected_revision != project.revision:
+        raise ConflictError(
+            "The project changed since it was loaded; reload and retry.",
+            payload={"revision": project.revision},
+        )
+
+
+def _bump(project: CodeProject, fields: list[str] | None = None) -> None:
+    project.revision += 1
+    project.save(update_fields=[*(fields or []), "revision", "updated_at"])
+
+
+def _validate_schedule(open_at: Any, due_at: Any) -> tuple[Any, Any]:
+    if open_at is not None and due_at is not None and due_at <= open_at:
+        raise exceptions.ValidationError({"due_at": "Due date must be after the open date."})
+    return open_at, due_at
+
+
+def _validate_packages(packages: Any) -> list[str]:
+    if packages is None:
+        return []
+    if not isinstance(packages, list):
+        raise exceptions.ValidationError({"required_packages": "Must be a list of package names."})
+    if len(packages) > settings.CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS:
+        raise exceptions.ValidationError({"required_packages": "Too many package requirements."})
+    clean: list[str] = []
+    for item in packages:
+        if not isinstance(item, str) or not item.strip() or len(item) > 200:
+            raise exceptions.ValidationError(
+                {"required_packages": "Each requirement must be a non-empty string."}
+            )
+        clean.append(item.strip())
+    return clean
+
+
+def _environment_info() -> dict[str, Any]:
+    """Operator environment snapshot recorded into every published version.
+
+    Phase 16 pins execution details (runner, approved package index);
+    these bounds are the authoring-side environment contract available
+    now.
+    """
+    return {
+        "python_version": settings.CODE_PROJECT_PYTHON_VERSION,
+        "default_test_timeout_seconds": settings.CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS,
+        "max_test_timeout_seconds": settings.CODE_PROJECT_MAX_TEST_TIMEOUT_SECONDS,
+        "max_tests": settings.CODE_PROJECT_MAX_TESTS,
+        "max_criteria": settings.CODE_PROJECT_MAX_CRITERIA,
+    }
+
+
+# --- Project CRUD ---
+
+
+def create_project(
+    *,
+    course: Course,
+    assignment: Assignment,
+    open_at: Any = None,
+    due_at: Any = None,
+    attempt_limit: int | None = None,
+    cooldown: Any = None,
+    required_packages: Any = None,
+) -> CodeProject:
+    """Create a draft code project linked to an existing course assignment."""
+    _validate_schedule(open_at, due_at)
+    packages = _validate_packages(required_packages)
+    if attempt_limit is not None and attempt_limit < 1:
+        raise exceptions.ValidationError({"attempt_limit": "Must be at least 1."})
+    if cooldown is not None and cooldown <= timedelta(0):
+        raise exceptions.ValidationError({"cooldown": "Must be a positive duration."})
+    if assignment.course_id != course.id:
+        raise exceptions.ValidationError({"assignment_id": "Assignment not found in this course."})
+    if CodeProject.objects.filter(assignment=assignment).exists():
+        raise ConflictError("This assignment already has a code project.")
+    try:
+        return CodeProject.objects.create(
+            course=course,
+            assignment=assignment,
+            open_at=open_at,
+            due_at=due_at,
+            attempt_limit=attempt_limit,
+            cooldown=cooldown,
+            required_packages=packages,
+        )
+    except IntegrityError as exc:
+        # The exists() check above races a concurrent create; the
+        # assignment OneToOne is the authoritative guard.
+        raise ConflictError("This assignment already has a code project.") from exc
+
+
+def update_project(
+    *,
+    project: CodeProject,
+    expected_revision: int | None = None,
+    open_at: Any = None,
+    open_at_set: bool = False,
+    due_at: Any = None,
+    due_at_set: bool = False,
+    attempt_limit: int | None = None,
+    attempt_limit_set: bool = False,
+    cooldown: Any = None,
+    cooldown_set: bool = False,
+    required_packages: Any = None,
+    required_packages_set: bool = False,
+) -> CodeProject:
+    """Apply a partial project-config edit under the project row lock."""
+    with transaction.atomic():
+        locked = _lock_project(project)
+        _check_revision(locked, expected_revision)
+        if open_at_set or due_at_set:
+            _validate_schedule(
+                open_at if open_at_set else locked.open_at,
+                due_at if due_at_set else locked.due_at,
+            )
+        if attempt_limit_set and attempt_limit is not None and attempt_limit < 1:
+            raise exceptions.ValidationError({"attempt_limit": "Must be at least 1."})
+        if cooldown_set and cooldown is not None and cooldown <= timedelta(0):
+            raise exceptions.ValidationError({"cooldown": "Must be a positive duration."})
+        fields: list[str] = []
+        if open_at_set:
+            locked.open_at = open_at
+            fields.append("open_at")
+        if due_at_set:
+            locked.due_at = due_at
+            fields.append("due_at")
+        if attempt_limit_set:
+            locked.attempt_limit = attempt_limit
+            fields.append("attempt_limit")
+        if cooldown_set:
+            locked.cooldown = cooldown
+            fields.append("cooldown")
+        if required_packages_set:
+            locked.required_packages = _validate_packages(required_packages)
+            fields.append("required_packages")
+        _bump(locked, fields)
+    return locked
+
+
+def delete_project(*, project: CodeProject, expected_revision: int | None = None) -> None:
+    """Delete a project that has never been published.
+
+    Once any ``ProjectVersion`` exists the publish history is audit
+    data (mirroring the immutable-revision rule for grading setup), so
+    deletion is refused; unpublish first if the project must stop
+    accepting submissions.
+    """
+    with transaction.atomic():
+        locked = _lock_project(project)
+        _check_revision(locked, expected_revision)
+        if locked.versions.exists():
+            raise ConflictError("Published project versions cannot be deleted.")
+        locked.delete()
+
+
+# --- Draft tests and criteria ---
+
+
+def _validate_test_fields(
+    *,
+    name: str,
+    kind: str,
+    points: Any,
+    visibility: str,
+    timeout_seconds: int,
+    source: str,
+    cases: Any,
+    target_function: str,
+    show_arguments: bool,
+    show_expected: bool,
+    show_actual: bool,
+) -> tuple[Decimal, list[Any]]:
+    target_function = target_function or ""
+    if not name.strip():
+        raise exceptions.ValidationError({"name": "Name is required."})
+    if kind not in ProjectTest.Kind.values:
+        raise exceptions.ValidationError({"kind": "Unknown test kind."})
+    if visibility not in ProjectTest.Visibility.values:
+        raise exceptions.ValidationError({"visibility": "Unknown visibility."})
+    clean_points = _decimal(points, "points")
+    if clean_points < ZERO:
+        raise exceptions.ValidationError({"points": "Points cannot be negative."})
+    max_timeout = settings.CODE_PROJECT_MAX_TEST_TIMEOUT_SECONDS
+    if not 1 <= timeout_seconds <= max_timeout:
+        raise exceptions.ValidationError(
+            {"timeout_seconds": f"Must be between 1 and {max_timeout} seconds."}
+        )
+    if kind == ProjectTest.Kind.UNIT_TEST:
+        if not source.strip():
+            raise exceptions.ValidationError({"source": "Unit tests require source."})
+        if cases:
+            raise exceptions.ValidationError(
+                {"cases": "Cases are only used by CLI and function tests."}
+            )
+        cases = []
+    else:
+        if not isinstance(cases, list) or not cases:
+            raise exceptions.ValidationError(
+                {"cases": "CLI and function tests require at least one case."}
+            )
+        if source.strip():
+            raise exceptions.ValidationError({"source": "Source is only used by unit tests."})
+    if kind == ProjectTest.Kind.FUNCTION:
+        # PLAN.md §3: function tests name a target function discovered
+        # across submitted files; the name must be a Python identifier.
+        if not target_function.strip() or not target_function.strip().isidentifier():
+            raise exceptions.ValidationError(
+                {"target_function": "Function tests require a valid target function name."}
+            )
+    elif target_function.strip():
+        raise exceptions.ValidationError(
+            {"target_function": "Target function is only used by function tests."}
+        )
+    # I/O visibility flags are meaningful only for function tests.
+    if kind != ProjectTest.Kind.FUNCTION and (show_arguments or show_expected or show_actual):
+        raise exceptions.ValidationError(
+            {"detail": "I/O visibility flags apply to function tests only."}
+        )
+    return clean_points, cases
+
+
+def _next_position(queryset: Any) -> int:
+    last = queryset.order_by("-position").values_list("position", flat=True).first()
+    return (last if last is not None else -1) + 1
+
+
+def create_test(
+    *,
+    project: CodeProject,
+    expected_revision: int | None = None,
+    name: str,
+    kind: str,
+    points: Any,
+    visibility: str = ProjectTest.Visibility.HIDDEN,
+    timeout_seconds: int = 60,
+    source: str = "",
+    cases: Any = None,
+    target_function: str = "",
+    show_arguments: bool = False,
+    show_expected: bool = False,
+    show_actual: bool = False,
+) -> ProjectTest:
+    """Create a draft test under the project lock; bumps project revision."""
+    clean_points, clean_cases = _validate_test_fields(
+        name=name,
+        kind=kind,
+        points=points,
+        visibility=visibility,
+        timeout_seconds=timeout_seconds,
+        source=source,
+        cases=cases if cases is not None else [],
+        target_function=target_function,
+        show_arguments=show_arguments,
+        show_expected=show_expected,
+        show_actual=show_actual,
+    )
+    with transaction.atomic():
+        locked = _lock_project(project)
+        _check_revision(locked, expected_revision)
+        if locked.tests.count() >= settings.CODE_PROJECT_MAX_TESTS:
+            raise exceptions.ValidationError({"detail": "Too many tests on this project."})
+        test = ProjectTest.objects.create(
+            project=locked,
+            name=name.strip(),
+            kind=kind,
+            points=clean_points,
+            visibility=visibility,
+            timeout_seconds=timeout_seconds,
+            source=source,
+            cases=clean_cases,
+            target_function=(target_function or "").strip(),
+            show_arguments=show_arguments,
+            show_expected=show_expected,
+            show_actual=show_actual,
+            position=_next_position(locked.tests.all()),
+        )
+        _bump(locked)
+    return test
+
+
+def update_test(
+    *,
+    test: ProjectTest,
+    expected_revision: int | None = None,
+    name: str | None = None,
+    kind: str | None = None,
+    points: Any = None,
+    points_set: bool = False,
+    visibility: str | None = None,
+    timeout_seconds: int | None = None,
+    source: str | None = None,
+    source_set: bool = False,
+    cases: Any = None,
+    cases_set: bool = False,
+    target_function: str | None = None,
+    target_function_set: bool = False,
+    show_arguments: bool | None = None,
+    show_expected: bool | None = None,
+    show_actual: bool | None = None,
+) -> ProjectTest:
+    """Apply a partial test edit; re-validates the merged configuration."""
+    with transaction.atomic():
+        project = _lock_project(test.project)
+        _check_revision(project, expected_revision)
+        test.refresh_from_db()
+        eff = {
+            "name": name if name is not None else test.name,
+            "kind": kind if kind is not None else test.kind,
+            "points": points if points_set else test.points,
+            "visibility": visibility if visibility is not None else test.visibility,
+            "timeout_seconds": (
+                timeout_seconds if timeout_seconds is not None else test.timeout_seconds
+            ),
+            "source": source if source_set else test.source,
+            "cases": cases if cases_set else test.cases,
+            "target_function": (
+                (target_function if target_function_set else test.target_function) or ""
+            ),
+            "show_arguments": show_arguments if show_arguments is not None else test.show_arguments,
+            "show_expected": show_expected if show_expected is not None else test.show_expected,
+            "show_actual": show_actual if show_actual is not None else test.show_actual,
+        }
+        clean_points, clean_cases = _validate_test_fields(**eff)
+        test.name = eff["name"].strip()
+        test.kind = eff["kind"]
+        test.points = clean_points
+        test.visibility = eff["visibility"]
+        test.timeout_seconds = eff["timeout_seconds"]
+        test.source = eff["source"]
+        test.cases = clean_cases
+        test.target_function = eff["target_function"].strip()
+        test.show_arguments = eff["show_arguments"]
+        test.show_expected = eff["show_expected"]
+        test.show_actual = eff["show_actual"]
+        test.save()
+        _bump(project)
+    return test
+
+
+def delete_test(*, test: ProjectTest, expected_revision: int | None = None) -> None:
+    with transaction.atomic():
+        project = _lock_project(test.project)
+        _check_revision(project, expected_revision)
+        siblings = list(project.tests.exclude(pk=test.pk).order_by("position", "id"))
+        test.delete()
+        for i, sibling in enumerate(siblings):
+            if sibling.position != i:
+                sibling.position = i
+                sibling.save(update_fields=["position"])
+        _bump(project)
+
+
+def create_criterion(
+    *,
+    project: CodeProject,
+    expected_revision: int | None = None,
+    name: str,
+    max_points: Any,
+) -> ManualCriterion:
+    """Create a manual criterion; ``stable_key`` is assigned once, here."""
+    clean_max = _decimal(max_points, "max_points")
+    if clean_max <= ZERO:
+        raise exceptions.ValidationError({"max_points": "Must be greater than zero."})
+    if not name.strip():
+        raise exceptions.ValidationError({"name": "Name is required."})
+    with transaction.atomic():
+        locked = _lock_project(project)
+        _check_revision(locked, expected_revision)
+        if locked.manual_criteria.count() >= settings.CODE_PROJECT_MAX_CRITERIA:
+            raise exceptions.ValidationError({"detail": "Too many criteria on this project."})
+        criterion = ManualCriterion.objects.create(
+            project=locked,
+            name=name.strip(),
+            max_points=clean_max,
+            position=_next_position(locked.manual_criteria.all()),
+        )
+        _bump(locked)
+    return criterion
+
+
+def update_criterion(
+    *,
+    criterion: ManualCriterion,
+    expected_revision: int | None = None,
+    name: str | None = None,
+    max_points: Any = None,
+    max_points_set: bool = False,
+) -> ManualCriterion:
+    """Edit name/max_points; ``stable_key`` never changes on edit."""
+    with transaction.atomic():
+        project = _lock_project(criterion.project)
+        _check_revision(project, expected_revision)
+        criterion.refresh_from_db()
+        if name is not None:
+            if not name.strip():
+                raise exceptions.ValidationError({"name": "Name is required."})
+            criterion.name = name.strip()
+        if max_points_set:
+            clean_max = _decimal(max_points, "max_points")
+            if clean_max <= ZERO:
+                raise exceptions.ValidationError({"max_points": "Must be greater than zero."})
+            criterion.max_points = clean_max
+        criterion.save()
+        _bump(project)
+    return criterion
+
+
+def delete_criterion(*, criterion: ManualCriterion, expected_revision: int | None = None) -> None:
+    with transaction.atomic():
+        project = _lock_project(criterion.project)
+        _check_revision(project, expected_revision)
+        siblings = list(project.manual_criteria.exclude(pk=criterion.pk).order_by("position", "id"))
+        criterion.delete()
+        for i, sibling in enumerate(siblings):
+            if sibling.position != i:
+                sibling.position = i
+                sibling.save(update_fields=["position"])
+        _bump(project)
+
+
+# --- Totals, snapshot, publish ---
+
+
+def _decimal_str(value: Decimal | None) -> str | None:
+    return str(value.quantize(POINT_QUANTUM)) if value is not None else None
+
+
+def configuration_totals(project: CodeProject) -> dict[str, Any]:
+    """Derived points totals and publish blockers for the draft config.
+
+    The combined total (test points + manual-criterion maxima) must equal
+    the linked Canvas assignment's ``points_possible`` — the same
+    publish rule as the outline's leaf-total/LMS-maximum match (PLAN.md
+    §3 invariant 3 applied to the code-project score scale).
+    """
+    # Materialize once: with prefetch_related this stays query-free and
+    # avoids per-project exists() round-trips in list views.
+    tests = list(project.tests.all())
+    criteria = list(project.manual_criteria.all())
+    test_total = sum((t.points for t in tests), ZERO)
+    criteria_total = sum((c.max_points for c in criteria), ZERO)
+    combined = test_total + criteria_total
+    possible = project.assignment.points_possible
+    blockers: list[str] = []
+    if not tests and not criteria:
+        blockers.append("the project has no tests or manual criteria")
+    elif combined != possible:
+        blockers.append(
+            f"combined points {combined} do not match the Canvas maximum {_decimal_str(possible)}"
+        )
+    return {
+        "test_total": _decimal_str(test_total),
+        "criteria_total": _decimal_str(criteria_total),
+        "combined_total": _decimal_str(combined),
+        "points_possible": _decimal_str(possible),
+        "points_match": combined == possible,
+        "publish_blockers": blockers,
+    }
+
+
+def _test_snapshot(test: ProjectTest) -> dict[str, Any]:
+    return {
+        "id": test.id,
+        "name": test.name,
+        "kind": test.kind,
+        "points": _decimal_str(test.points),
+        "visibility": test.visibility,
+        "timeout_seconds": test.timeout_seconds,
+        "source": test.source,
+        "cases": test.cases,
+        "target_function": test.target_function,
+        "show_arguments": test.show_arguments,
+        "show_expected": test.show_expected,
+        "show_actual": test.show_actual,
+        "position": test.position,
+    }
+
+
+def _criterion_snapshot(criterion: ManualCriterion) -> dict[str, Any]:
+    return {
+        "stable_key": str(criterion.stable_key),
+        "name": criterion.name,
+        "max_points": _decimal_str(criterion.max_points),
+        "position": criterion.position,
+    }
+
+
+def configuration_snapshot(project: CodeProject) -> dict[str, Any]:
+    """Self-contained JSON snapshot of the project's full configuration.
+
+    Captures project configuration, every draft test and manual
+    criterion (with stable identities), derived totals, and the operator
+    environment — the authoritative configuration Phase 16 pins attempts
+    to and Phase 17 regrades against. Built only at publish time;
+    stored immutably on ``ProjectVersion``.
+    """
+    totals = configuration_totals(project)
+    return {
+        "project_id": project.id,
+        "course_id": project.course_id,
+        "assignment_id": project.assignment_id,
+        "configuration": {
+            "open_at": project.open_at.isoformat() if project.open_at else None,
+            "due_at": project.due_at.isoformat() if project.due_at else None,
+            "attempt_limit": project.attempt_limit,
+            "cooldown_seconds": (project.cooldown.total_seconds() if project.cooldown else None),
+            "required_packages": project.required_packages,
+        },
+        "tests": [_test_snapshot(t) for t in project.tests.all()],
+        "manual_criteria": [_criterion_snapshot(c) for c in project.manual_criteria.all()],
+        "totals": totals,
+        "environment": _environment_info(),
+    }
+
+
+def _checksum(snapshot: dict[str, Any]) -> str:
+    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def publish_project(
+    *,
+    project: CodeProject,
+    actor: User,
+    expected_revision: int | None = None,
+) -> ProjectVersion:
+    """Validate and publish an immutable configuration version.
+
+    Whole-project validation runs under the project row lock: the
+    combined test + criterion points must equal the linked Canvas
+    assignment's maximum. Each publish appends a ``ProjectVersion``
+    snapshot (never updated or deleted), points ``active_version`` at
+    it, and flips the project to ``published``. Draft edits stay
+    mutable afterwards — a later publish simply appends the next
+    version; Phase 17 wires the automatic regrade trigger. Prior
+    approvals/exports are invalidated per the existing rules once those
+    surfaces exist (no project export exists yet).
+    """
+    with transaction.atomic():
+        locked = _lock_project(project)
+        _check_revision(locked, expected_revision)
+        totals = configuration_totals(locked)
+        if totals["publish_blockers"]:
+            raise exceptions.ValidationError(
+                {"detail": "Cannot publish project: " + "; ".join(totals["publish_blockers"]) + "."}
+            )
+        snapshot = configuration_snapshot(locked)
+        last = (
+            ProjectVersion.objects.filter(project=locked)
+            .order_by("-version")
+            .values_list("version", flat=True)
+            .first()
+        )
+        version = ProjectVersion.objects.create(
+            project=locked,
+            version=(last or 0) + 1,
+            snapshot=snapshot,
+            checksum=_checksum(snapshot),
+            published_at=timezone.now(),
+            published_by=actor,
+        )
+        locked.state = CodeProject.State.PUBLISHED
+        locked.active_version = version
+        _bump(locked, ["state", "active_version"])
+    return version
+
+
+def unpublish_project(*, project: CodeProject, expected_revision: int | None = None) -> None:
+    """Return the project to draft so submissions stop being accepted.
+
+    Published versions are retained as immutable history; the project
+    simply has no active version until the next publish. Phase 17 must
+    re-check this against regrade/attempt state before tightening the
+    rule (PLAN.md locks exam setup after grading; project regrades are
+    automatic, so the analogous restriction is decided there).
+    """
+    with transaction.atomic():
+        locked = _lock_project(project)
+        _check_revision(locked, expected_revision)
+        locked.state = CodeProject.State.DRAFT
+        locked.active_version = None
+        _bump(locked, ["state", "active_version"])
+
+
+def versions_for(project: CodeProject) -> Any:
+    return ProjectVersion.objects.filter(project=project).select_related("published_by")
+
+
+def project_for(course: Course, project_id: int) -> CodeProject:
+    return CodeProject.objects.select_related(
+        "assignment", "active_version", "active_version__published_by"
+    ).get(pk=project_id, course=course)
