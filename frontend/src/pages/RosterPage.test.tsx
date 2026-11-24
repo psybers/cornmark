@@ -45,6 +45,12 @@ function stubApi(overrides: Record<string, unknown> = {}) {
       previous: null,
       results: [ENROLLMENT],
     },
+    "/api/v1/courses/c1/registrations/": {
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    },
     ...overrides,
   };
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
@@ -154,5 +160,45 @@ describe("RosterPage", () => {
     renderApp("/courses/c1/roster");
     await screen.findByText("Ada Lovelace");
     expect(screen.queryByRole("button", { name: /sync roster/i })).not.toBeInTheDocument();
+  });
+
+  it("shows the student registration queue to instructors", async () => {
+    stubApi({
+      "/api/v1/courses/c1/registrations/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "5",
+            email: "student@example.com",
+            name: "Claimed Student",
+            status: "pending",
+            enrollment: null,
+            decided_by_email: null,
+            decided_at: null,
+            created_at: "2026-01-03T10:00:00Z",
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1/roster");
+    expect(await screen.findByText("Student registrations")).toBeInTheDocument();
+    expect(await screen.findByText("Claimed Student")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Approve" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides the registration queue from TAs and never requests it", async () => {
+    const fetchMock = stubApi({
+      "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
+    });
+    renderApp("/courses/c1/roster");
+    await screen.findByText("Ada Lovelace");
+
+    expect(screen.queryByText("Student registrations")).not.toBeInTheDocument();
+    const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
+    expect(called.some((u) => u.includes("/registrations/"))).toBe(false);
   });
 });

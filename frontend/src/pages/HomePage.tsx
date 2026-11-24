@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { ApiError, getMe } from "../api/client";
+import { LearnerStatus } from "../components/LearnerStatus";
 import { CoursesPage } from "./CoursesPage";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -55,7 +56,14 @@ export function HomePage() {
           students before grading.
         </p>
       </section>
-      {anonymous === null ? null : anonymous ? <SignedOutOverview /> : <CoursesPage />}
+      {anonymous === null ? null : anonymous ? (
+        <SignedOutOverview />
+      ) : (
+        <>
+          <LearnerStatus />
+          <CoursesPage />
+        </>
+      )}
     </div>
   );
 }

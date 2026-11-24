@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 
 import { ApiError, login } from "../api/client";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -92,6 +92,12 @@ export function LoginPage() {
           {submitting ? "Logging in…" : "Log in"}
         </button>
       </form>
+      <p className="mt-4 text-sm text-slate-600">
+        New student?{" "}
+        <Link to="/register" className="text-sky-700 hover:underline">
+          Register for code projects
+        </Link>
+      </p>
     </div>
   );
 }
