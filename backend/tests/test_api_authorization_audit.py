@@ -51,8 +51,11 @@ from apps.projects.models import (
     CodeAttempt,
     CodeProject,
     ManualCriterion,
+    ManualScore,
     ProjectTest,
     ProjectVersion,
+    SourceAnnotation,
+    TestRun,
 )
 
 API_PREFIX = "/api/v1/"
@@ -217,6 +220,38 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             enrollment=enrollment,
             project_version=project_version,
             attempt_number=1,
+            state=CodeAttempt.State.COMPLETED,
+        )
+        # P17-01 rows so the results/score/annotation routes resolve real
+        # records: criterion_key addresses ManualScore upsert/history,
+        # annotation_id the annotation detail/history, run_id the
+        # offloaded-output route.
+        ManualScore.objects.create(
+            attempt=attempt,
+            criterion_key=criterion.stable_key,
+            criterion_name=criterion.name,
+            max_points=criterion.max_points,
+            score=1,
+            revision=1,
+        )
+        annotation = SourceAnnotation.objects.create(
+            attempt=attempt,
+            file_path="main.py",
+            start_offset=0,
+            end_offset=1,
+            body="audit",
+            author=None,
+            revision=1,
+        )
+        test_run = TestRun.objects.create(
+            attempt=attempt,
+            project_version=project_version,
+            test_ref=str(project_test.pk),
+            name=project_test.name,
+            kind=project_test.kind,
+            points=project_test.points,
+            status=TestRun.Status.PASSED,
+            score=1,
         )
         job = Job.objects.create(
             course=lms_course,
@@ -255,6 +290,9 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "test_id": str(project_test.pk),
                 "criterion_id": str(criterion.pk),
                 "attempt_id": str(attempt.pk),
+                "criterion_key": str(criterion.stable_key),
+                "annotation_id": str(annotation.pk),
+                "run_id": str(test_run.pk),
             }
 
         yield {
@@ -363,6 +401,14 @@ def test_seeded_records_resolve_for_members(
         f"courses/{p['course_id']}/assignments/{p['assignment_id']}/grading/versions/{p['version_id']}/results/",
         f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/",
         f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/results/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/scores/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/scores/{p['criterion_key']}/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/scores/{p['criterion_key']}/history/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/annotations/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/annotations/{p['annotation_id']}/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/annotations/{p['annotation_id']}/history/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/release/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-template/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-batches/{e['scan_batch_id']}/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-packets/{e['packet_id']}/file/",
