@@ -265,3 +265,182 @@ class ManualCriterion(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.project_id})"
+
+
+class CodeAttempt(models.Model):
+    """One immutable accepted (or terminally failed) student submission.
+
+    P16-02 (PLAN.md §3 "Code projects"): the intake service validates the
+    upload, stores the canonical source archive in private storage, and
+    pins the attempt to the ``ProjectVersion`` active at acceptance —
+    later publishes never change what an attempt runs against (Phase 17
+    regrades retained attempts explicitly).
+
+    ``state`` lifecycle: ``pending`` (accepted, execution dispatched or
+    in flight) → ``completed`` (runner returned per-test results, stored
+    as ``TestRun`` rows) or ``failed`` (terminal, ``failure_kind`` set).
+    ``cancelled`` covers attempts abandoned before execution completed
+    (job cancellation, learner access revoked mid-flight).
+
+    Attempts that consume the student's attempt limit/cooldown are every
+    state *except* ``cancelled`` and ``failed`` with
+    ``failure_kind=infrastructure`` — infrastructure failures never
+    consume attempts (PLAN.md §3). ``submission_key`` is the client's
+    idempotency key: replaying it returns the original attempt instead
+    of creating a duplicate.
+    """
+
+    class State(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        COMPLETED = "completed", _("Completed")
+        FAILED = "failed", _("Failed")
+        CANCELLED = "cancelled", _("Cancelled")
+
+    class FailureKind(models.TextChoices):
+        INVALID_SOURCE = "invalid_source", _("Invalid source")
+        DEPENDENCY_RESOLUTION = "dependency_resolution", _("Dependency resolution")
+        STUDENT_RUNTIME = "student_runtime", _("Student runtime")
+        INFRASTRUCTURE = "infrastructure", _("Infrastructure")
+
+    project = models.ForeignKey(CodeProject, on_delete=models.CASCADE, related_name="attempts")
+    # The learner's roster enrollment backing the approved registration
+    # (ADR 0038); ``submitted_by`` is the login that uploaded.
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.CASCADE, related_name="code_attempts"
+    )
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="code_attempts",
+    )
+    project_version = models.ForeignKey(
+        ProjectVersion,
+        on_delete=models.PROTECT,
+        related_name="attempts",
+        help_text="Immutable published snapshot this attempt runs against.",
+    )
+    attempt_number = models.PositiveIntegerField(
+        help_text="Per-(project, enrollment) submission ordinal, assigned under the project lock."
+    )
+    submission_key = models.CharField(
+        max_length=128,
+        blank=True,
+        default="",
+        help_text="Client idempotency key; blank disables key deduplication.",
+    )
+    # Canonical ZIP of the validated submission (single .py files are
+    # wrapped) in private storage; blank when intake rejected the content.
+    archive_object_key = models.CharField(max_length=512, blank=True, default="")
+    archive_checksum = models.CharField(max_length=64, blank=True, default="")
+    archive_size = models.PositiveIntegerField(default=0)
+    # Normalized student requirements.txt lines (blank when absent);
+    # instructor-mandated packages are merged from the pinned snapshot.
+    requirements_text = models.TextField(blank=True, default="")
+    state = models.CharField(max_length=20, choices=State.choices, default=State.PENDING)
+    failure_kind = models.CharField(
+        max_length=32, choices=FailureKind.choices, null=True, blank=True
+    )
+    failure_detail = models.TextField(
+        blank=True, default="", help_text="Sanitized, bounded failure explanation."
+    )
+    # ``pip freeze`` output reported by the runner for reproducibility.
+    resolved_requirements = models.TextField(blank=True, default="")
+    job = models.ForeignKey(
+        "jobs.Job",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+        help_text="Durable execution job; null for intake-rejected attempts.",
+    )
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("-submitted_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("project", "enrollment", "attempt_number"),
+                name="uniq_attempt_number",
+            ),
+            # Idempotent replays of the same client key return the
+            # original attempt; blank keys never collide.
+            models.UniqueConstraint(
+                fields=("project", "enrollment", "submission_key"),
+                condition=~models.Q(submission_key=""),
+                name="uniq_attempt_submission_key",
+            ),
+            # An in-flight (pending) attempt deduplicates byte-identical
+            # resubmissions; completed/failed attempts may be resubmitted.
+            models.UniqueConstraint(
+                fields=("project", "enrollment", "archive_checksum"),
+                condition=models.Q(state="pending") & ~models.Q(archive_checksum=""),
+                name="uniq_pending_attempt_checksum",
+            ),
+        )
+        indexes = (
+            models.Index(fields=("project", "enrollment", "state")),
+            models.Index(fields=("enrollment", "project")),
+        )
+
+    def __str__(self) -> str:
+        return f"attempt {self.attempt_number} ({self.project_id}/{self.enrollment_id})"
+
+
+class TestRun(models.Model):
+    """One published test's outcome for one attempt under one version.
+
+    Written once per attempt when the runner returns (P16-02); Phase 17
+    regrade runs append new rows pinned to the new ``ProjectVersion``.
+    ``details`` holds the bounded per-test result (status, exit code,
+    truncated output, per-case outcomes); oversized payloads are
+    offloaded to private storage and referenced by ``output_object_key``.
+    """
+
+    __test__ = False  # not a pytest test class
+
+    class Status(models.TextChoices):
+        PASSED = "passed", _("Passed")
+        FAILED = "failed", _("Failed")
+        ERROR = "error", _("Error")
+
+    attempt = models.ForeignKey(CodeAttempt, on_delete=models.CASCADE, related_name="runs")
+    project_version = models.ForeignKey(
+        ProjectVersion, on_delete=models.PROTECT, related_name="test_runs"
+    )
+    # Snapshot test id (string form of the draft ProjectTest pk).
+    test_ref = models.CharField(max_length=64)
+    name = models.CharField(max_length=200, blank=True, default="")
+    kind = models.CharField(max_length=20, blank=True, default="")
+    points = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices)
+    score = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=0,
+        help_text="Points awarded: full points on pass, zero otherwise.",
+    )
+    details = models.JSONField(
+        default=dict, blank=True, help_text="Bounded per-test result from the runner."
+    )
+    output_object_key = models.CharField(
+        max_length=512,
+        blank=True,
+        default="",
+        help_text="Private-storage key when details exceeded the inline bound.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("attempt", "project_version", "test_ref"),
+                name="uniq_test_run_per_attempt_version_test",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.name or self.test_ref} ({self.status})"

@@ -1,0 +1,758 @@
+"""Submission intake and durable execution (P16-02, PLAN.md §3/§6 Phase 16).
+
+Intake validates the untrusted upload *before* any database write:
+single ``.py`` files are wrapped into a canonical ZIP, ZIPs go through
+the same member/path/link/bomb rules the runner enforces
+(``gradely_runner.archive``), and ``requirements.txt`` goes through the
+package-fetch policy validator (``gradely_runner.requirements``) plus the
+instructor-mandate conflict check. Only validated canonical bytes reach
+private storage; the ``CodeAttempt`` row then pins the active
+``ProjectVersion`` and records the client idempotency key.
+
+Eligibility (approved learner enrollment link, published/open/due
+state, attempt limit + cooldown) is enforced atomically under the
+``CodeProject`` row lock, so simultaneous submissions serialize
+correctly. Accepted attempts get a ``Job``/``JobItem`` on the dedicated
+``runner`` queue: dispatch publishes after commit, ``dispatch_pending``
++ the sweeper recover lost publications, the claim lease recovers dead
+workers, and the handler re-checks attempt/learner state before calling
+the runner. Runner error codes map onto the attempt failure taxonomy —
+``infrastructure`` failures never consume attempts.
+"""
+
+import base64
+import hashlib
+import io
+import json
+import logging
+import re
+import uuid
+import zipfile
+from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from pathlib import PurePosixPath
+from typing import Any
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.db.models import Max, Q, QuerySet
+from django.http import Http404
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import StudentRegistration, User
+from apps.courses.models import Course
+from apps.jobs.models import Job, JobItem
+from apps.jobs.registry import register_job_kind
+from apps.jobs.services import sanitize_error
+from apps.lms.models import Enrollment
+from apps.projects.models import (
+    CodeAttempt,
+    CodeProject,
+    ProjectVersion,
+    TestRun,
+)
+from apps.runner import services as runner_services
+from apps.runner.client import RunnerClient, RunnerError, RunnerUnavailable
+from apps.storage import UnsafeObjectKeyError, default_store
+from config.exceptions import ConflictError
+from gradely_runner import archive as runner_archive
+from gradely_runner import requirements as runner_requirements
+
+logger = logging.getLogger(__name__)
+
+KIND_ATTEMPT_RUN = "projects.attempt_run"
+
+# JobItem.key carries the attempt reference; keep it short and parseable.
+_ITEM_KEY_PREFIX = "attempt:"
+
+# Per-test result payloads are already bounded runner-side; anything
+# larger than this is offloaded to private storage instead of the row.
+MAX_INLINE_DETAILS_BYTES = 32 * 1024
+MAX_FAILURE_DETAIL_CHARS = 2000
+MAX_RESOLVED_REQUIREMENTS_CHARS = 256 * 1024
+
+_REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
+_NORMALIZE_SEP = re.compile(r"[-_.]+")
+
+
+class AttemptRunFailed(Exception):
+    """Raised after a classified runner failure is persisted on the attempt.
+
+    Surfacing it marks the JobItem failed (and the job failed) so staff
+    job views show the execution problem; the attempt itself already
+    carries the authoritative failure taxonomy.
+    """
+
+    def __init__(self, kind: str, detail: str) -> None:
+        super().__init__(f"{kind}: {detail[:200]}")
+        self.kind = kind
+
+
+@dataclass(frozen=True)
+class PreparedSubmission:
+    """Validated canonical submission ready for storage/attempt creation."""
+
+    archive_bytes: bytes
+    checksum: str
+    requirements_text: str
+
+
+# --- Learner scope ---
+
+
+def learner_enrollment_for(user: User, course: Course) -> Enrollment | None:
+    """The learner's active roster enrollment backing an approved
+    registration in ``course`` (ADR 0038). ``None`` for everyone else —
+    callers translate that to 404 so scope is never leaked."""
+    return (
+        Enrollment.objects.filter(
+            course=course,
+            state=Enrollment.State.ACTIVE,
+            student_registrations__user=user,
+            student_registrations__status=StudentRegistration.Status.APPROVED,
+        )
+        .select_related("student", "course")
+        .first()
+    )
+
+
+def _learner_enrollment_or_404(user: User, course: Course) -> Enrollment:
+    enrollment = learner_enrollment_for(user, course)
+    if enrollment is None:
+        raise Http404
+    return enrollment
+
+
+# --- Upload validation / canonical archive ---
+
+
+def _safe_basename(filename: str) -> str:
+    """Reduce an untrusted upload name to a bare POSIX filename."""
+    return PurePosixPath(filename.replace("\\", "/")).name.strip()
+
+
+def _wrap_single_file(filename: str, data: bytes) -> bytes:
+    """Wrap one ``.py`` file into the canonical ZIP the runner consumes."""
+    name = _safe_basename(filename)
+    if not name.lower().endswith(".py") or name in ("", ".", ".."):
+        raise exceptions.ValidationError({"file": "Upload a Python (.py) file or ZIP."})
+    if len(data) > runner_archive.MAX_FILE_BYTES:
+        raise exceptions.ValidationError(
+            {"file": f"File exceeds the {runner_archive.MAX_FILE_BYTES}-byte limit."}
+        )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+        # Fixed timestamp keeps the canonical archive deterministic.
+        info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_DEFLATED
+        zf.writestr(info, data)
+    return buffer.getvalue()
+
+
+def _zip_member_text(archive_bytes: bytes, member_name: str) -> str | None:
+    """Return a top-level text member of a validated ZIP, or None."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
+            try:
+                info = zf.getinfo(member_name)
+            except KeyError:
+                return None
+            if info.is_dir() or info.file_size > runner_archive.MAX_FILE_BYTES:
+                return None
+            raw = zf.read(info)
+    except (zipfile.BadZipFile, OSError, RuntimeError):
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise exceptions.ValidationError(
+            {"requirements": "requirements.txt must be UTF-8 text."}
+        ) from None
+
+
+def _requirement_name(line: str) -> str:
+    """Extract the normalized PEP 503 project name from a requirement line."""
+    match = _REQUIREMENT_NAME.match(line)
+    if match is None:
+        return ""
+    return _NORMALIZE_SEP.sub("-", match.group(1)).lower()
+
+
+def _instructor_requirement_names(project: CodeProject) -> set[str]:
+    """Normalized names of the instructor-mandated packages.
+
+    Staff-entered ``required_packages`` are re-validated here so a bad
+    draft cannot reach the runner; a policy violation is a project
+    configuration problem surfaced to the submitter as a conflict.
+    """
+    try:
+        lines = runner_requirements.validate_requirements(
+            "\n".join(str(p) for p in (project.required_packages or []))
+        )
+    except runner_requirements.RequirementsError as exc:
+        raise ConflictError("This project's package requirements are misconfigured.") from exc
+    return {name for line in lines if (name := _requirement_name(line))}
+
+
+def _validate_student_requirements(text: str | None, instructor_names: set[str]) -> str:
+    """Policy-validate student requirements; return normalized text.
+
+    Student requirements may only *add* packages: naming a project the
+    instructor already mandates is rejected up front because the merged
+    file could silently conflict at resolve time — an explicit
+    ``dependency_resolution``-class rejection, not a pip surprise.
+    """
+    try:
+        lines = runner_requirements.validate_requirements(text)
+    except runner_requirements.RequirementsError as exc:
+        raise exceptions.ValidationError({"requirements": str(exc)}) from None
+    conflicts = sorted(
+        name for line in lines if (name := _requirement_name(line)) in instructor_names
+    )
+    if conflicts:
+        raise exceptions.ValidationError(
+            {
+                "requirements": (
+                    "These packages are set by the instructor and cannot be "
+                    f"re-specified: {', '.join(conflicts)}."
+                )
+            }
+        )
+    return runner_requirements.requirements_to_text(lines)
+
+
+def prepare_submission(
+    *,
+    project: CodeProject,
+    filename: str,
+    data: bytes,
+    requirements_text: str | None = None,
+    zip_requirements: str | None = None,
+) -> PreparedSubmission:
+    """Validate an upload into canonical archive bytes + requirement text.
+
+    ``requirements_text`` is the explicit form field; ``zip_requirements``
+    is the archive's top-level ``requirements.txt`` member, used only when
+    no explicit requirements were supplied. Raises ``ValidationError``
+    (422) on any policy violation — nothing is persisted for rejected
+    uploads.
+    """
+    name = _safe_basename(filename)
+    lowered = name.lower()
+    if lowered.endswith(".py"):
+        archive_bytes = _wrap_single_file(name, data)
+        embedded_requirements = None
+    elif lowered.endswith(".zip"):
+        try:
+            runner_archive.validate_archive(data)
+        except runner_archive.ArchiveError as exc:
+            raise exceptions.ValidationError({"file": str(exc)}) from None
+        archive_bytes = data
+        embedded_requirements = _zip_member_text(data, "requirements.txt")
+    else:
+        raise exceptions.ValidationError({"file": "Upload a Python (.py) file or ZIP."})
+
+    student_requirements = (
+        requirements_text if requirements_text is not None else (embedded_requirements)
+    )
+    normalized = _validate_student_requirements(
+        student_requirements, _instructor_requirement_names(project)
+    )
+    return PreparedSubmission(
+        archive_bytes=archive_bytes,
+        checksum=hashlib.sha256(archive_bytes).hexdigest(),
+        requirements_text=normalized,
+    )
+
+
+# --- Eligibility ---
+
+
+def _consuming_attempts(project: CodeProject, enrollment: Enrollment) -> QuerySet[CodeAttempt]:
+    """Attempts that count toward the limit/cooldown.
+
+    ``cancelled`` attempts and ``failed``/``infrastructure`` attempts are
+    excluded: infrastructure failures never consume attempts (PLAN.md §3).
+    """
+    return CodeAttempt.objects.filter(project=project, enrollment=enrollment).exclude(
+        Q(state=CodeAttempt.State.CANCELLED)
+        | Q(state=CodeAttempt.State.FAILED, failure_kind=CodeAttempt.FailureKind.INFRASTRUCTURE)
+    )
+
+
+def check_eligibility(project: CodeProject, enrollment: Enrollment) -> None:
+    """Enforce publish/open/due state, attempt limit, and cooldown.
+
+    Called inside the project row lock so simultaneous submissions see a
+    consistent attempt history. Raises ``ConflictError`` (409) — the
+    submission is well-formed but not currently permitted.
+    """
+    now = timezone.now()
+    if project.state != CodeProject.State.PUBLISHED or project.active_version_id is None:
+        raise ConflictError("This project is not currently accepting submissions.")
+    if project.open_at is not None and now < project.open_at:
+        raise ConflictError("Submissions for this project have not opened yet.")
+    if project.due_at is not None and now > project.due_at:
+        raise ConflictError("The submission deadline for this project has passed.")
+    attempts = _consuming_attempts(project, enrollment)
+    if project.attempt_limit is not None and attempts.count() >= project.attempt_limit:
+        raise ConflictError("The attempt limit for this project has been reached.")
+    if project.cooldown is not None:
+        last = (
+            attempts.order_by("-submitted_at", "-id").values_list("submitted_at", flat=True).first()
+        )
+        if last is not None and now - last < project.cooldown:
+            raise ConflictError("Please wait for the cooldown period before resubmitting.")
+
+
+# --- Intake ---
+
+
+def _next_attempt_number(project: CodeProject, enrollment: Enrollment) -> int:
+    top = (
+        CodeAttempt.objects.filter(project=project, enrollment=enrollment)
+        .aggregate(Max("attempt_number"))
+        .get("attempt_number__max")
+    )
+    return (top or 0) + 1
+
+
+def _find_duplicate(
+    project: CodeProject, enrollment: Enrollment, prepared: PreparedSubmission, key: str
+) -> CodeAttempt | None:
+    """Locate the attempt an idempotent/conflicting submission maps to."""
+    if key:
+        existing = CodeAttempt.objects.filter(
+            project=project, enrollment=enrollment, submission_key=key
+        ).first()
+        if existing is not None:
+            return existing
+    return CodeAttempt.objects.filter(
+        project=project,
+        enrollment=enrollment,
+        state=CodeAttempt.State.PENDING,
+        archive_checksum=prepared.checksum,
+    ).first()
+
+
+def _store_archive(project: CodeProject, archive_bytes: bytes) -> str:
+    object_key = f"projects/{project.pk}/submissions/{uuid.uuid4().hex}.zip"
+    default_store.put(object_key, archive_bytes)
+    return object_key
+
+
+def _publish_attempt_job(job_id: int) -> None:
+    """Best-effort post-commit publish; failure leaves dispatch_pending."""
+    from apps.jobs.registry import queue_for_kind
+    from apps.jobs.tasks import dispatch_job
+
+    try:
+        kind = Job.objects.filter(pk=job_id).values_list("kind", flat=True).first()
+        dispatch_job(int(job_id), queue_for_kind(kind or ""))
+    except Exception:
+        logger.exception("Attempt job %s dispatch publish failed; sweeper will retry", job_id)
+
+
+def submit_attempt(
+    *,
+    user: User,
+    project: CodeProject,
+    prepared: PreparedSubmission,
+    submission_key: str = "",
+) -> tuple[CodeAttempt, bool]:
+    """Accept a validated submission and dispatch durable execution.
+
+    Returns ``(attempt, created)``; ``created=False`` marks an idempotent
+    replay of an existing attempt. Eligibility is enforced under the
+    project row lock; the Job/JobItem and dispatch intent commit
+    atomically with the attempt and publish only after commit.
+    """
+    enrollment = _learner_enrollment_or_404(user, project.course)
+    key = (submission_key or "").strip()[:128]
+    with transaction.atomic():
+        locked = CodeProject.objects.select_for_update().get(pk=project.pk)
+
+        # Idempotent replay is checked before eligibility: retrying the
+        # same submission key must return the original attempt even when
+        # a cooldown or the attempt limit would now reject a *new*
+        # submission.
+        if key:
+            replay = CodeAttempt.objects.filter(
+                project=locked, enrollment=enrollment, submission_key=key
+            ).first()
+            if replay is not None:
+                if replay.archive_checksum and replay.archive_checksum != prepared.checksum:
+                    raise ConflictError(
+                        "This submission key was already used with different content."
+                    )
+                return replay, False
+
+        check_eligibility(locked, enrollment)
+        assert locked.active_version_id is not None  # check_eligibility guarantees
+        version = ProjectVersion.objects.get(pk=locked.active_version_id)
+
+        object_key = _store_archive(locked, prepared.archive_bytes)
+        try:
+            with transaction.atomic():
+                attempt = CodeAttempt.objects.create(
+                    project=locked,
+                    enrollment=enrollment,
+                    submitted_by=user,
+                    project_version=version,
+                    attempt_number=_next_attempt_number(locked, enrollment),
+                    submission_key=key,
+                    archive_object_key=object_key,
+                    archive_checksum=prepared.checksum,
+                    archive_size=len(prepared.archive_bytes),
+                    requirements_text=prepared.requirements_text,
+                    state=CodeAttempt.State.PENDING,
+                )
+        except IntegrityError:
+            # Lost a race on the idempotency key or the pending-checksum
+            # dedup index: return the winning attempt instead of a second
+            # submission. The just-written archive object is orphaned —
+            # private-store cleanup owns stray objects.
+            existing = _find_duplicate(locked, enrollment, prepared, key)
+            if existing is not None:
+                return existing, False
+            raise
+
+        job = Job.objects.create(
+            course=locked.course,
+            kind=KIND_ATTEMPT_RUN,
+            dedup_key=f"{KIND_ATTEMPT_RUN}:{attempt.pk}",
+            requested_by=None,  # system work; learner authz is rechecked in the handler
+            total_items=1,
+        )
+        JobItem.objects.create(job=job, key=f"{_ITEM_KEY_PREFIX}{attempt.pk}", position=0)
+        attempt.job = job
+        attempt.save(update_fields=["job"])
+        transaction.on_commit(lambda: _publish_attempt_job(job.pk))
+    return attempt, True
+
+
+# --- Execution handler ---
+
+
+def _attempt_from_item(item: JobItem) -> CodeAttempt | None:
+    key = item.key
+    if not key.startswith(_ITEM_KEY_PREFIX):
+        return None
+    try:
+        attempt_id = int(key[len(_ITEM_KEY_PREFIX) :])
+    except ValueError:
+        return None
+    return (
+        CodeAttempt.objects.select_related("project", "project_version", "enrollment")
+        .filter(pk=attempt_id)
+        .first()
+    )
+
+
+def _learner_still_eligible(attempt: CodeAttempt) -> bool:
+    """Re-check the ADR 0038 learner link at execution time."""
+    if attempt.submitted_by_id is None or attempt.enrollment.state != Enrollment.State.ACTIVE:
+        return False
+    return StudentRegistration.objects.filter(
+        enrollment_id=attempt.enrollment_id,
+        user_id=attempt.submitted_by_id,
+        status=StudentRegistration.Status.APPROVED,
+    ).exists()
+
+
+def _mark_attempt(
+    attempt: CodeAttempt,
+    *,
+    state: str,
+    failure_kind: str | None = None,
+    failure_detail: str = "",
+    resolved_requirements: str = "",
+) -> None:
+    CodeAttempt.objects.filter(pk=attempt.pk, state=CodeAttempt.State.PENDING).update(
+        state=state,
+        failure_kind=failure_kind,
+        failure_detail=failure_detail[:MAX_FAILURE_DETAIL_CHARS],
+        resolved_requirements=resolved_requirements[:MAX_RESOLVED_REQUIREMENTS_CHARS],
+        finished_at=timezone.now(),
+    )
+
+
+def _map_runner_code(code: str | None) -> str:
+    """Runner contract error code → attempt failure taxonomy."""
+    return {
+        "invalid_source": CodeAttempt.FailureKind.INVALID_SOURCE,
+        "invalid_requirements": CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
+        "dependency_resolution": CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
+        "execution_timeout": CodeAttempt.FailureKind.STUDENT_RUNTIME,
+    }.get(code or "", CodeAttempt.FailureKind.INFRASTRUCTURE)
+
+
+def _build_run_payload(attempt: CodeAttempt) -> dict[str, Any]:
+    """Assemble the runner contract request for one attempt.
+
+    Reads the immutable archive from private storage and merges the
+    pinned snapshot's instructor requirements with the student's
+    normalized requirements. No database transaction is held here — the
+    store read and the runner call are both outside ``atomic``.
+    """
+    version = attempt.project_version
+    snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
+    configuration = snapshot.get("configuration") or {}
+    environment = snapshot.get("environment") or {}
+    instructor_required = configuration.get("required_packages") or []
+    try:
+        archive_bytes = default_store.open(attempt.archive_object_key).read()
+    except (OSError, UnsafeObjectKeyError) as exc:
+        raise RunnerUnavailable(
+            "archive_missing", f"stored submission archive unreadable: {exc}"
+        ) from exc
+    requirements_text = runner_services.merge_requirements(
+        instructor_required, attempt.requirements_text or None
+    )
+    return runner_services.build_run_request(
+        request_id=f"attempt-{attempt.pk}",
+        kind="evaluate",
+        python_version=str(
+            environment.get("python_version") or settings.CODE_PROJECT_PYTHON_VERSION
+        ),
+        archive_b64=base64.b64encode(archive_bytes).decode("ascii"),
+        requirements_text=requirements_text,
+        snapshot=snapshot,
+    )
+
+
+def _points_or_none(value: Any) -> Decimal | None:
+    try:
+        points = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    return points if points.is_finite() else None
+
+
+def _bounded_details(
+    attempt: CodeAttempt, test_ref: str, result: dict[str, Any]
+) -> tuple[dict[str, Any], str]:
+    """Return (inline details, output_object_key) for one test result."""
+    try:
+        encoded = json.dumps(result, default=str).encode("utf-8")
+    except (TypeError, ValueError):
+        return {"unserializable": True}, ""
+    if len(encoded) <= MAX_INLINE_DETAILS_BYTES:
+        return result, ""
+    object_key = f"projects/{attempt.project_id}/attempts/{attempt.pk}/runs/{test_ref}.json"
+    default_store.put(object_key, encoded)
+    return {"truncated": True, "bytes": len(encoded)}, object_key
+
+
+def _persist_results(attempt: CodeAttempt, response: dict[str, Any]) -> None:
+    """Write per-test ``TestRun`` rows and complete the attempt atomically."""
+    snapshot = attempt.project_version.snapshot or {}
+    specs = [t for t in (snapshot.get("tests") or []) if isinstance(t, dict)]
+    results = {str(t.get("id")): t for t in (response.get("tests") or []) if isinstance(t, dict)}
+    resolved = response.get("resolved_requirements")
+    resolved_text = resolved if isinstance(resolved, str) else ""
+    with transaction.atomic():
+        locked = (
+            CodeAttempt.objects.select_for_update()
+            .select_related("project_version")
+            .get(pk=attempt.pk)
+        )
+        if locked.state != CodeAttempt.State.PENDING:
+            return
+        for spec in specs:
+            test_ref = str(spec.get("id"))
+            result = results.get(test_ref) or {}
+            raw_status = str(result.get("status") or "")
+            status = raw_status if raw_status in TestRun.Status.values else TestRun.Status.ERROR
+            points = _points_or_none(spec.get("points"))
+            score = (
+                points if status == TestRun.Status.PASSED and points is not None else Decimal("0")
+            )
+            details, object_key = _bounded_details(locked, test_ref, result)
+            TestRun.objects.create(
+                attempt=locked,
+                project_version=locked.project_version,
+                test_ref=test_ref,
+                name=str(spec.get("name") or "")[:200],
+                kind=str(spec.get("kind") or "")[:20],
+                points=points,
+                status=status,
+                score=score,
+                details=details,
+                output_object_key=object_key,
+            )
+        locked.state = CodeAttempt.State.COMPLETED
+        locked.resolved_requirements = resolved_text[:MAX_RESOLVED_REQUIREMENTS_CHARS]
+        locked.finished_at = timezone.now()
+        locked.save(update_fields=["state", "resolved_requirements", "finished_at"])
+
+
+def run_attempt_item(item: JobItem, job: Job) -> None:
+    """Job handler: execute one pending attempt through the runner.
+
+    Idempotent under at-least-once delivery: terminal attempts no-op, and
+    the claim lease guarantees only one live worker runs an item. The
+    runner call happens with no DB transaction held; all persistence is
+    a single short atomic block afterwards. Any unexpected failure is
+    classified ``infrastructure`` so the attempt never consumes the
+    student's limit — a stranded ``pending`` attempt would.
+    """
+    attempt = _attempt_from_item(item)
+    if attempt is None:
+        return
+    try:
+        attempt.refresh_from_db(fields=["state"])
+        if attempt.state != CodeAttempt.State.PENDING:
+            return  # completed/failed/cancelled by an earlier delivery
+        _execute_attempt(attempt)
+    except AttemptRunFailed:
+        raise
+    except Exception as exc:
+        # Last-resort classification for paths the inner handlers do not
+        # cover (client construction, contract violations, bugs): the
+        # attempt must reach a terminal state or it would stay ``pending``
+        # forever — pending attempts consume the limit and cooldown.
+        kind = CodeAttempt.FailureKind.INFRASTRUCTURE.value
+        try:
+            _mark_attempt(
+                attempt,
+                state=CodeAttempt.State.FAILED,
+                failure_kind=kind,
+                failure_detail=sanitize_error(exc),
+            )
+        except Exception:
+            logger.exception("Could not mark attempt %s failed", attempt.pk)
+        raise AttemptRunFailed(kind, str(exc)) from exc
+
+
+def _execute_attempt(attempt: CodeAttempt) -> None:
+    """Run one pending attempt through the runner and persist results."""
+    if not _learner_still_eligible(attempt):
+        _mark_attempt(
+            attempt,
+            state=CodeAttempt.State.CANCELLED,
+            failure_detail="Learner enrollment link is no longer active.",
+        )
+        return
+    try:
+        payload = _build_run_payload(attempt)
+    except RunnerUnavailable as exc:
+        kind = CodeAttempt.FailureKind.INFRASTRUCTURE.value
+        _mark_attempt(
+            attempt,
+            state=CodeAttempt.State.FAILED,
+            failure_kind=kind,
+            failure_detail=sanitize_error(exc),
+        )
+        raise AttemptRunFailed(kind, str(exc)) from exc
+    except Exception as exc:
+        # Unexpected payload-build failure (storage, snapshot shape):
+        # classify infrastructure so the attempt never consumes the
+        # student's limit, then surface the item failure.
+        kind = CodeAttempt.FailureKind.INFRASTRUCTURE.value
+        _mark_attempt(
+            attempt,
+            state=CodeAttempt.State.FAILED,
+            failure_kind=kind,
+            failure_detail=sanitize_error(exc),
+        )
+        raise AttemptRunFailed(kind, str(exc)) from exc
+
+    client = RunnerClient()
+    try:
+        response = client.run(payload)
+    except RunnerUnavailable as exc:
+        kind = CodeAttempt.FailureKind.INFRASTRUCTURE.value
+        _mark_attempt(
+            attempt,
+            state=CodeAttempt.State.FAILED,
+            failure_kind=kind,
+            failure_detail=sanitize_error(exc),
+        )
+        raise AttemptRunFailed(kind, str(exc)) from exc
+    except RunnerError as exc:
+        kind = _map_runner_code(exc.code)
+        _mark_attempt(
+            attempt,
+            state=CodeAttempt.State.FAILED,
+            failure_kind=kind,
+            failure_detail=sanitize_error(exc),
+        )
+        raise AttemptRunFailed(kind, str(exc)) from exc
+    finally:
+        client.close()
+
+    if response.get("status") == "error":
+        error = response.get("error") or {}
+        code = str(error.get("code") or "")
+        message = str(error.get("message") or "runner reported an error")
+        kind = _map_runner_code(code)
+        _mark_attempt(
+            attempt,
+            state=CodeAttempt.State.FAILED,
+            failure_kind=kind,
+            failure_detail=sanitize_error(ValueError(message)),
+        )
+        raise AttemptRunFailed(kind, message)
+
+    try:
+        _persist_results(attempt, response)
+    except Exception as exc:
+        # Persistence broke after a successful run: classify as
+        # infrastructure so the attempt never consumes the student's
+        # limit, then surface the item failure for operator visibility.
+        kind = CodeAttempt.FailureKind.INFRASTRUCTURE.value
+        _mark_attempt(
+            attempt,
+            state=CodeAttempt.State.FAILED,
+            failure_kind=kind,
+            failure_detail=sanitize_error(exc),
+        )
+        raise AttemptRunFailed(kind, str(exc)) from exc
+
+
+def _abandon_attempt_items(job: Job, keys: Sequence[str], reason: str) -> None:
+    """Terminal-state attempts behind items skipped without running.
+
+    Job cancellation skips pending items; the attempts they point at must
+    not linger ``pending`` forever — pending attempts consume the
+    student's limit/cooldown and identical-content resubmissions dedupe
+    onto them. Mark them ``cancelled`` so the learner can submit again.
+    """
+    attempt_ids: list[int] = []
+    for key in keys:
+        if not key.startswith(_ITEM_KEY_PREFIX):
+            continue
+        try:
+            attempt_ids.append(int(key[len(_ITEM_KEY_PREFIX) :]))
+        except ValueError:
+            continue
+    if not attempt_ids:
+        return
+    CodeAttempt.objects.filter(pk__in=attempt_ids, state=CodeAttempt.State.PENDING).update(
+        state=CodeAttempt.State.CANCELLED,
+        failure_detail=f"Execution {reason} before the attempt ran.",
+        finished_at=timezone.now(),
+    )
+
+
+register_job_kind(
+    KIND_ATTEMPT_RUN,
+    run_attempt_item,
+    queue="runner",
+    on_abandoned=_abandon_attempt_items,
+)
+
+
+__all__ = [
+    "KIND_ATTEMPT_RUN",
+    "AttemptRunFailed",
+    "PreparedSubmission",
+    "check_eligibility",
+    "learner_enrollment_for",
+    "prepare_submission",
+    "run_attempt_item",
+    "submit_attempt",
+]
