@@ -41,7 +41,6 @@ from apps.projects import services
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
-    ManualCriterion,
     ManualScore,
     ManualScoreEntry,
     ProjectRelease,
@@ -434,18 +433,29 @@ def upsert_manual_score(
 ) -> ManualScore:
     """Create or update the ManualScore for (attempt, criterion).
 
-    The criterion must exist in the project's current draft
-    configuration; ``stable_key`` is the cross-version identity. CAS on
+    The criterion must exist in the *graded version's* snapshot (the
+    same version ``_totals`` scores against — active published version,
+    or the attempt's pinned version while unpublished), so the awarded
+    score can never exceed the published ``max_points`` and draft-only
+    criteria cannot collect orphan scores that totals would ignore.
+    ``stable_key`` is the cross-version identity. CAS on
     ``expected_revision`` (0 = no row yet) returns 409 with the current
     authorized document on mismatch. Score/comment and the audit entry
     commit atomically.
     """
-    criterion = ManualCriterion.objects.filter(
-        project_id=attempt.project_id, stable_key=criterion_key
-    ).first()
+    version = results_version(attempt.project, attempt)
+    criterion = next(
+        (c for c in _version_criteria(version) if str(c.get("stable_key")) == str(criterion_key)),
+        None,
+    )
     if criterion is None:
         raise Http404
-    clean_score, clean_comment = _validate_manual_score_input(score, criterion.max_points, comment)
+    try:
+        criterion_max = Decimal(str(criterion.get("max_points") or "0"))
+    except InvalidOperation:
+        raise Http404 from None
+    criterion_name = str(criterion.get("name") or "")
+    clean_score, clean_comment = _validate_manual_score_input(score, criterion_max, comment)
     with transaction.atomic():
         # Serialize concurrent upserts on the attempt row.
         CodeAttempt.objects.select_for_update().get(pk=attempt.pk)
@@ -464,8 +474,8 @@ def upsert_manual_score(
             row = ManualScore(
                 attempt_id=attempt.pk,
                 criterion_key=criterion_key,
-                criterion_name=criterion.name,
-                max_points=criterion.max_points,
+                criterion_name=criterion_name,
+                max_points=criterion_max,
                 revision=0,
             )
             before = None
@@ -481,8 +491,8 @@ def upsert_manual_score(
 
         row.score = clean_score
         row.comment = clean_comment
-        row.criterion_name = criterion.name
-        row.max_points = criterion.max_points
+        row.criterion_name = criterion_name
+        row.max_points = criterion_max
         row.revision += 1
         row.graded_by = actor
         row.last_grader = actor

@@ -9,12 +9,14 @@ audit, and SourceAnnotation anchoring/ownership/range validation/audit.
 
 import io
 import json
+import threading
 import zipfile
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
+from django.db import connection
 from django.test import Client
 from django.utils import timezone
 
@@ -33,6 +35,7 @@ from apps.projects.models import (
     TestRun,
 )
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/code-projects"
 LEARNER_BASE = "/api/v1/learner/courses/{course}/code-projects"
@@ -662,6 +665,100 @@ def test_manual_score_unknown_criterion_and_scope(
     # Learner (no CourseMember) also 404s on staff surfaces.
     _staff(client, user)
     assert client.get(urls["scores"].format(attempt=attempt.pk)).status_code == 404
+
+
+def test_manual_score_scoped_to_published_version(
+    private_root: Path,
+    client: Client,
+    course: Course,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    members: None,
+) -> None:
+    """Scores validate against the graded version snapshot, not the draft.
+
+    Draft edits after publish must not let staff exceed the published
+    ``max_points`` or collect scores on criteria the published version
+    does not contain (they would be invisible to totals).
+    """
+    user, _e = learner
+    attempt = _submit(project, user)
+    criterion = project.manual_criteria.get()
+    _staff(client, instructor)
+    url = _score_url(_urls(course, project), attempt, criterion.stable_key)
+
+    # Raise the draft max above the published 8.00: the published bound holds.
+    services.update_criterion(criterion=criterion, max_points=Decimal("10.00"), max_points_set=True)
+    resp = client.put(
+        url,
+        data=json.dumps({"score": "9.00", "comment": "", "expected_revision": 0}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 400
+    resp = client.put(
+        url,
+        data=json.dumps({"score": "8.00", "comment": "", "expected_revision": 0}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+
+    # A draft-only criterion (not in the published snapshot) cannot be scored.
+    draft_only = services.create_criterion(
+        project=project, name="draft only", max_points=Decimal("5.00")
+    )
+    resp = client.put(
+        _score_url(_urls(course, project), attempt, draft_only.stable_key),
+        data=json.dumps({"score": "5.00", "comment": "", "expected_revision": 0}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 404
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_manual_score_upserts_one_conflicts(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two same-revision upserts on independent connections: one wins, one 409s."""
+    # transaction=True fires on_commit for real; don't hit a broker.
+    monkeypatch.setattr("apps.projects.submissions._publish_attempt_job", lambda job_id: None)
+    user, _e = learner
+    attempt = _submit(project, user)
+    criterion = project.manual_criteria.get()
+    barrier = threading.Barrier(2)
+    outcomes: list[Any] = []
+    errors: list[BaseException] = []
+
+    def upsert() -> None:
+        try:
+            barrier.wait(timeout=10)
+            row = results.upsert_manual_score(
+                attempt=attempt,
+                actor=instructor,
+                criterion_key=criterion.stable_key,
+                score=Decimal("8.00"),
+                comment="",
+                expected_revision=0,
+            )
+            outcomes.append(row.pk)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=upsert) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert len(outcomes) == 1
+    assert len(errors) == 1 and isinstance(errors[0], ConflictError)
+    assert ManualScore.objects.filter(attempt=attempt).count() == 1
 
 
 def test_manual_score_missing_is_not_zero(
