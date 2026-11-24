@@ -768,6 +768,10 @@ def _extract_packet_crops(
     crops preview endpoint).
     """
     pdf_bytes = default_store.open(packet.object_key).read()
+    # Align each scan page to its template page before cropping so
+    # instructor-marked regions track printed content, not raw scan
+    # drift (packet PDF page i corresponds to template page i).
+    template_pdf = default_store.open(revision.object_key).read()
     rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
     regions = identity_regions(revision.regions)
     crops: list[dict[str, Any]] = []
@@ -780,6 +784,8 @@ def _extract_packet_crops(
             page_index=page_index,
             regions=page_regions,
             rotation_degrees=rotation,
+            align_pdf=template_pdf,
+            align_page=page_index,
         )
         for region, (kind, png) in zip(page_regions, pairs, strict=True):
             crops.append(
@@ -816,6 +822,9 @@ _NOISE_MARGIN = 0.06
 # Probe-algorithm version, mixed into the cache key so a widened probe
 # does not reuse tokens learned under an older geometry.
 _NOISE_PROBE_VERSION = 2
+# Scan→template alignment pipeline version, mixed into the preview
+# crop cache key (bump when the estimator/warp changes).
+_ALIGN_PIPELINE_VERSION = "scan-align-v1"
 # A packet word is dropped when its normalized form equals a noise
 # token exactly (any length — printed single letters like the "C" in
 # "Version C" are noise too), or — for words this long or longer —
@@ -975,6 +984,11 @@ def _preview_crop_object_key(
             json.dumps(region, sort_keys=True, default=str),
             repr(rotation),
             revision.processing_version,
+            # Scan→template alignment pipeline pin: aligned crops differ
+            # from pre-alignment renders even for identical inputs, so
+            # the key must version the estimator independently of the
+            # template's processing_version.
+            _ALIGN_PIPELINE_VERSION,
         ]
     )
     digest = hashlib.sha256(material.encode()).hexdigest()
@@ -1019,6 +1033,7 @@ def packet_identity_crops(*, packet: ExamPacket) -> list[dict[str, Any]]:
     course_id = packet.assignment.course_id
     assignment_id = packet.assignment_id
     pdf_bytes: bytes | None = None
+    template_pdf: bytes | None = None
     out: list[dict[str, Any]] = []
     for page_index in range(len(packet.page_map)):
         page_regions = [r for r in regions if int(r.get("page", -1)) == page_index]
@@ -1046,11 +1061,14 @@ def packet_identity_crops(*, packet: ExamPacket) -> list[dict[str, Any]]:
                 if rendered is None:
                     if pdf_bytes is None:
                         pdf_bytes = default_store.open(packet.object_key).read()
+                        template_pdf = default_store.open(revision.object_key).read()
                     rendered = extract_crops(
                         pdf_bytes,
                         page_index=page_index,
                         regions=page_regions,
                         rotation_degrees=rotation,
+                        align_pdf=template_pdf,
+                        align_page=page_index,
                     )
                 kind, png = rendered[idx]
                 default_store.put(key, png)

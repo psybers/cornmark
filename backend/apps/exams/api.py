@@ -324,11 +324,17 @@ class CropPreviewView(APIView):
         settings_dict = rev.settings or {}
         rotation = float(settings_dict.get("rotation_degrees", 0.0))
         try:
+            template_bytes = default_store.open(rev.object_key).read()
+        except Exception:
+            raise Http404 from None
+        try:
             crops = extract_crops(
                 scan_bytes,
                 page_index=page,
                 regions=services.identity_regions(rev.regions),
                 rotation_degrees=rotation,
+                align_pdf=template_bytes,
+                align_page=page,
             )
         except RenderError as exc:
             raise exceptions.ValidationError({"detail": str(exc)}) from exc
@@ -613,9 +619,20 @@ class PacketPageRenderView(APIView):
         )
         if page < 0 or page >= len(packet.page_map):
             raise Http404
+        # Packet scans are warped into the template's coordinate space so
+        # region overlays (drawn at template-normalized rects) track the
+        # printed content rather than raw scan drift. The transform
+        # degrades to identity when alignment confidence is low.
+        revision = template.current_revision
+        align_pdf = None
+        if revision is not None:
+            try:
+                align_pdf = default_store.open(revision.object_key).read()
+            except Exception:
+                align_pdf = None
         try:
             pdf_bytes = default_store.open(packet.object_key).read()
-            png = render_page_png(pdf_bytes, page)
+            png = render_page_png(pdf_bytes, page, align_pdf=align_pdf, align_page=page)
         except RenderError as exc:
             raise exceptions.ValidationError({"page": str(exc)}) from exc
         return _png_response(png)
