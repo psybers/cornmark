@@ -111,4 +111,9 @@ robust to the dominant noise source (student ink) by construction.
   re-apply) the same ≤4° correction. `align_page` indices that fall
   outside the referenced template PDF (e.g. after a later revision
   with fewer pages) degrade to the unaligned scan rather than failing
-  the render.
+  the render. Two further guards keep a bad estimate from producing a
+  worse-than-identity warp: the global correlation peak lag must lie
+  within ±20% of each page dimension (real drift is ~1%; larger peaks
+  are wrap-around/periodic aliases → identity), and a non-identity
+  transform must beat the zero-rotation/zero-lag recall by ≥0.02 so
+  noise-level peaks on already-aligned pages cannot trigger a warp.

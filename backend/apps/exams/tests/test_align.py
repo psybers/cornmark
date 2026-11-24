@@ -139,6 +139,26 @@ def test_unrelated_page_low_confidence(template: Image.Image) -> None:
     assert not est.applied
 
 
+def test_implausible_shift_degrades_to_identity(template: Image.Image) -> None:
+    """Shifts beyond MAX_SHIFT_FRACTION must not warp — alias guard.
+
+    The template's repeated text rows make a 250 px (~28%) shift
+    correlate strongly at in-bound row-period aliases (previously a
+    ~42 px wrong warp was applied at recall ~0.44). The global
+    correlation peak for the true lag is out of bounds, so the
+    estimate must degrade to identity rather than accept the alias.
+    """
+    scan = _shift(template, dx=0.0, dy=250.0)
+    est = align_core.estimate_alignment(scan, template)
+    assert not est.applied
+    # Control: a large-but-plausible shift inside the bound still
+    # aligns correctly.
+    near = _shift(template, dx=0.0, dy=140.0)
+    est_near = align_core.estimate_alignment(near, template)
+    assert est_near.applied
+    assert est_near.ty == pytest.approx(140.0, abs=12.0)
+
+
 def test_apply_alignment_identity_returns_scan_untouched(
     template: Image.Image,
 ) -> None:

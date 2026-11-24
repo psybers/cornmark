@@ -66,6 +66,17 @@ MAX_INK_FRACTION = 0.6
 # Estimated shifts smaller than this (full-resolution px) are treated
 # as zero so already-aligned scans are returned untouched.
 MIN_SHIFT_PIXELS = 3.0
+# The correlation peak lag must lie within this fraction of each page
+# dimension. Real scan drift is ~1% of the page; 20% is generous while
+# still rejecting wrap-around/repetitive-structure aliases that could
+# produce a worse-than-identity warp.
+MAX_SHIFT_FRACTION = 0.2
+# A non-identity transform is only applied when the best recall beats
+# the zero-rotation/zero-lag (identity) recall by this margin. Noise
+# or periodic structure can produce a slightly-higher peak at a spurious
+# lag on an already-aligned page; without the margin that would warp a
+# good scan for no gain.
+MIN_SCORE_GAIN = 0.02
 
 
 @dataclass(frozen=True)
@@ -138,15 +149,24 @@ def _best_overlap(scan_mask: np.ndarray, template_mask: np.ndarray) -> tuple[flo
     ``scan_mask[p] ≈ template_mask[p - (ky, kx)]`` — i.e. the scan's
     structure sits ``(ky, kx)`` pixels down/right of the template's.
     FFT cross-correlation via ``ifft2(fft2(a) * conj(fft2(b)))`` peaks
-    at exactly that lag (verified empirically).
+    at exactly that lag (verified empirically). The GLOBAL argmax lag
+    must lie within ``MAX_SHIFT_FRACTION`` of each dimension: real scan
+    drift is ~1% of the page, so a dominant peak beyond that is either
+    a wrap-around artifact or a repetitive-structure alias, and
+    re-searching only in-bounds lags would let a weaker alias win
+    instead of degrading to identity. Out-of-bounds peaks return
+    ``-inf`` so the angle never wins the estimate.
     """
     corr = np.fft.ifft2(np.fft.fft2(scan_mask) * np.conj(np.fft.fft2(template_mask))).real
+    h, w = corr.shape
     ky, kx = np.unravel_index(int(np.argmax(corr)), corr.shape)
     # Wrap negative lags into signed pixel offsets.
-    if ky > scan_mask.shape[0] // 2:
-        ky -= scan_mask.shape[0]
-    if kx > scan_mask.shape[1] // 2:
-        kx -= scan_mask.shape[1]
+    if ky > h // 2:
+        ky -= h
+    if kx > w // 2:
+        kx -= w
+    if abs(ky) > int(MAX_SHIFT_FRACTION * h) or abs(kx) > int(MAX_SHIFT_FRACTION * w):
+        return float("-inf"), int(ky), int(kx)
     return float(corr.max()), int(ky), int(kx)
 
 
@@ -230,6 +250,14 @@ def estimate_alignment(scan_img: Image.Image, template_img: Image.Image) -> Alig
     if abs(ty) < MIN_SHIFT_PIXELS:
         ty = 0.0
     if angle_apply == 0.0 and tx == 0.0 and ty == 0.0:
+        return _identity(confidence)
+
+    # Only warp when the estimate meaningfully beats doing nothing:
+    # the winning recall must clear the zero-rotation/zero-lag
+    # (identity) recall by MIN_SCORE_GAIN, so periodic structure or
+    # noise cannot push an already-aligned scan onto a spurious lag.
+    identity_score = float((scan_mask * template_mask).sum()) / template_sum
+    if best_score < identity_score + MIN_SCORE_GAIN:
         return _identity(confidence)
 
     return AlignmentEstimate(
