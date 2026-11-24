@@ -1,0 +1,105 @@
+"""Tests for submission archive validation/extraction (gradely_runner.archive)."""
+
+import io
+import stat
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from gradely_runner import archive
+
+
+def make_zip(members: dict[str, bytes | str]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for name, data in members.items():
+            zf.writestr(name, data)
+    return buf.getvalue()
+
+
+def test_valid_archive(tmp_path: Path) -> None:
+    data = make_zip({"main.py": "print('hi')\n", "lib/helper.py": "x = 1\n", "data.txt": "hi"})
+    names = archive.extract_archive(data, tmp_path / "src")
+    assert sorted(names) == ["data.txt", "lib/helper.py", "main.py"]
+    assert (tmp_path / "src" / "main.py").read_text() == "print('hi')\n"
+
+
+def test_directory_entries_tolerated(tmp_path: Path) -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("pkg/", "")
+        zf.writestr("pkg/mod.py", "x=1")
+    archive.extract_archive(buf.getvalue(), tmp_path / "src")
+    assert (tmp_path / "src" / "pkg" / "mod.py").exists()
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["../evil.py", "a/../../evil.py", "/abs.py", "C:/win.py", "a\\b.py", ".."],
+)
+def test_unsafe_names_rejected(name: str) -> None:
+    data = make_zip({name: "x=1", "ok.py": "x=1"})
+    with pytest.raises(archive.ArchiveError):
+        archive.validate_archive(data)
+
+
+def test_odd_but_safe_names_normalize(tmp_path: Path) -> None:
+    # "./x.py" and "a//b.py" collapse to safe relative paths.
+    data = make_zip({"./x.py": "x=1", "a//b.py": "y=2"})
+    archive.extract_archive(data, tmp_path / "src")
+    assert (tmp_path / "src" / "x.py").exists()
+    assert (tmp_path / "src" / "a" / "b.py").exists()
+
+
+def test_symlink_rejected() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        info = zipfile.ZipInfo("link.py")
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(info, "target")
+        zf.writestr("ok.py", "x=1")
+    with pytest.raises(archive.ArchiveError):
+        archive.validate_archive(buf.getvalue())
+
+
+def test_no_python_rejected() -> None:
+    data = make_zip({"readme.txt": "hello"})
+    with pytest.raises(archive.ArchiveError):
+        archive.validate_archive(data)
+
+
+def test_empty_archive_rejected() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w"):
+        pass
+    with pytest.raises(archive.ArchiveError):
+        archive.validate_archive(buf.getvalue())
+
+
+def test_not_a_zip_rejected() -> None:
+    with pytest.raises(archive.ArchiveError):
+        archive.validate_archive(b"this is not a zip")
+
+
+def test_oversize_file_rejected() -> None:
+    data = make_zip({"big.py": "x" * (archive.MAX_FILE_BYTES + 1)})
+    with pytest.raises(archive.ArchiveError):
+        archive.validate_archive(data)
+
+
+def test_too_many_members_rejected() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as zf:
+        for i in range(60):
+            zf.writestr(f"f{i}.py", "x=1")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(archive, "MAX_ARCHIVE_MEMBERS", 50)
+        with pytest.raises(archive.ArchiveError):
+            archive.validate_archive(buf.getvalue())
+
+
+def test_extraction_cannot_escape(tmp_path: Path) -> None:
+    # Even if validation were bypassed, _safe_target re-checks.
+    with pytest.raises(archive.ArchiveError):
+        archive._safe_target(tmp_path, "../escape.py")

@@ -279,11 +279,14 @@ def dispatch_job(job_id: int, queue: str = "sync") -> None:
     """Publish one job delivery to the queue its kind routes to.
 
     ``heavy`` kinds (CPU-bound PDF/OCR work, ADR 0017/0019) go to the
-    dedicated heavy queue via ``run_job_heavy``; everything else uses
-    ``run_job`` on the sync queue.
+    dedicated heavy queue via ``run_job_heavy``; ``runner`` kinds (M5
+    code-project execution, ADR 0039) go to the dedicated runner queue
+    via ``run_job_runner``; everything else uses ``run_job`` on sync.
     """
     if queue == "heavy":
         run_job_heavy.delay(job_id)
+    elif queue == "runner":
+        run_job_runner.delay(job_id)
     else:
         run_job.delay(job_id)
 
@@ -314,6 +317,23 @@ def run_job(self: Any, job_id: int) -> None:
 )
 def run_job_heavy(self: Any, job_id: int) -> None:
     """Heavy-queue variant of ``run_job`` (OCR/PDF work)."""
+    if not _run_job_body(job_id):
+        self.retry(countdown=INFLIGHT_RETRY_COUNTDOWN)
+
+
+@shared_task(  # type: ignore[untyped-decorator]
+    name="jobs.run_job_runner",
+    bind=True,
+    acks_late=True,
+    reject_on_worker_lost=True,
+    max_retries=None,
+)
+def run_job_runner(self: Any, job_id: int) -> None:
+    """Runner-queue variant of ``run_job`` (M5 code-project execution).
+
+    Dedicated queue/concurrency per ADR 0039 so long sandbox waits
+    cannot starve routine or heavy work.
+    """
     if not _run_job_body(job_id):
         self.retry(countdown=INFLIGHT_RETRY_COUNTDOWN)
 

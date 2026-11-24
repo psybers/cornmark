@@ -40,13 +40,13 @@ are allowed — no imports, comprehensions, lambdas, or dunder access.
 import ast
 import json
 import math
-import re
 from typing import Any, NoReturn
 
 from django.conf import settings
 from rest_framework import exceptions
 
 from apps.projects.models import ProjectTest
+from gradely_runner import matchers as _matchers
 
 MAX_CASE_NAME_LENGTH = 200
 MAX_CLI_STREAM_LENGTH = 65536
@@ -56,110 +56,6 @@ MAX_MATCHER_NODES = 300
 MAX_CASE_ARGS = 100
 MAX_LITERAL_DEPTH = 25
 MAX_LITERAL_ITEMS = 1000
-
-# Names a matcher expression may reference: the bound return value plus
-# an approved callable set. $result is rewritten to __RESULT_NAME__
-# before parsing because "$" is not valid Python syntax.
-__RESULT_NAME__ = "__gradely_result__"
-_RESULT_TOKEN = re.compile(r"\$result\b")
-
-ALLOWED_BUILTINS = frozenset(
-    {
-        "abs",
-        "all",
-        "any",
-        "bool",
-        "complex",
-        "dict",
-        "divmod",
-        "enumerate",
-        "float",
-        "int",
-        "isinstance",
-        "len",
-        "list",
-        "max",
-        "min",
-        "pow",
-        "range",
-        "repr",
-        "round",
-        "set",
-        "sorted",
-        "str",
-        "sum",
-        "tuple",
-        "type",
-        "zip",
-    }
-)
-ALLOWED_MODULES = frozenset({"re", "math", "json"})
-MODULE_ATTRIBUTES = {
-    "re": frozenset(
-        {
-            "match",
-            "fullmatch",
-            "search",
-            "findall",
-            "finditer",
-            "split",
-            "sub",
-            "escape",
-        }
-    ),
-    "math": frozenset(
-        {
-            "floor",
-            "ceil",
-            "sqrt",
-            "trunc",
-            "fabs",
-            "isclose",
-            "isfinite",
-            "isinf",
-            "isnan",
-            "prod",
-        }
-    ),
-    "json": frozenset({"loads", "dumps"}),
-}
-
-# AST node types permitted inside a matcher expression. Notably absent:
-# comprehensions, lambdas, named expressions, f-strings, imports,
-# attribute assignment targets, and anything statement-shaped.
-_ALLOWED_NODE_TYPES: frozenset[type] = frozenset(
-    (
-        ast.Expression,
-        ast.BoolOp,
-        ast.BinOp,
-        ast.UnaryOp,
-        ast.Compare,
-        ast.Call,
-        ast.Name,
-        ast.Constant,
-        ast.Attribute,
-        ast.Subscript,
-        ast.Slice,
-        ast.List,
-        ast.Tuple,
-        ast.Set,
-        ast.Dict,
-        ast.IfExp,
-        ast.Starred,
-        ast.keyword,
-    )
-)
-
-# Attributes that must never appear in a matcher, even though they are
-# not dunder names. ``str.format``/``str.format_map`` evaluate
-# ``{0.attr}``/``{0[i]}`` field syntax at run time, which reaches
-# dunder attributes (``__class__``, ``__subclasses__``,
-# ``__globals__``) that the AST whitelist below rejects — a sandbox
-# escape. Blocking the attribute name itself also covers indirect
-# calls (e.g. ``[s.format][0](...)``).
-_BLOCKED_ATTRIBUTES = frozenset({"format", "format_map"})
-
-_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def _fail(message: str) -> NoReturn:
@@ -284,78 +180,21 @@ def _validate_matcher(expression: str, where: str) -> str:
     """Validate a matcher expression against the safe-Python whitelist.
 
     ``$result`` is bound to the function's return value at run time; the
-    expression passes when it evaluates truthy. Returns the expression
-    unchanged for storage.
+    expression passes when it evaluates truthy. The whitelist itself
+    lives in ``gradely_runner.matchers`` — the same module the isolated
+    runner re-validates with before evaluation, so authoring and
+    execution can never diverge. Returns the expression unchanged.
     """
-    if not isinstance(expression, str) or not expression.strip():
-        _fail(f"{where}: matcher must be a non-empty expression.")
-    if len(expression) > MAX_MATCHER_LENGTH:
-        _fail(f"{where}: matcher expression is too long.")
-    rewritten = _RESULT_TOKEN.sub(__RESULT_NAME__, expression)
     try:
-        tree = ast.parse(rewritten, mode="eval")
-    except (SyntaxError, ValueError, MemoryError, RecursionError) as exc:
-        raise exceptions.ValidationError(
-            {"cases": f"{where}: invalid matcher expression: {exc}"}
-        ) from None
-    if sum(1 for _ in ast.walk(tree)) > MAX_MATCHER_NODES:
-        _fail(f"{where}: matcher expression is too complex.")
-    _check_matcher_node(tree, where)
+        _matchers.parse_matcher(
+            expression,
+            where=where,
+            max_length=MAX_MATCHER_LENGTH,
+            max_nodes=MAX_MATCHER_NODES,
+        )
+    except _matchers.MatcherError as exc:
+        _fail(str(exc))
     return expression
-
-
-def _check_matcher_node(tree: ast.AST, where: str) -> None:
-    for node in ast.walk(tree):
-        if type(node) not in _ALLOWED_NODE_TYPES and not isinstance(
-            node, (ast.expr_context, ast.operator, ast.unaryop, ast.cmpop, ast.boolop)
-        ):
-            _fail(f"{where}: matcher uses disallowed syntax ({type(node).__name__}).")
-        if isinstance(node, ast.Name) and node.id not in (
-            ALLOWED_BUILTINS | ALLOWED_MODULES | {__RESULT_NAME__}
-        ):
-            _fail(f"{where}: matcher references disallowed name '{node.id}'.")
-        if isinstance(node, ast.Attribute):
-            if node.attr in _BLOCKED_ATTRIBUTES:
-                _fail(f"{where}: matcher attribute '{node.attr}' is not allowed.")
-            if not _IDENTIFIER.match(node.attr) or node.attr.startswith("_"):
-                _fail(f"{where}: matcher attribute '{node.attr}' is not allowed.")
-            if (
-                isinstance(node.value, ast.Name)
-                and node.value.id in ALLOWED_MODULES
-                and node.attr not in MODULE_ATTRIBUTES[node.value.id]
-            ):
-                _fail(f"{where}: matcher attribute '{node.value.id}.{node.attr}' is not allowed.")
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Name)
-            and node.func.id not in ALLOWED_BUILTINS
-        ):
-            _fail(f"{where}: matcher cannot call '{node.func.id}'.")
-        if (
-            isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and isinstance(node.func.value, ast.Name)
-            and node.func.value.id in ALLOWED_MODULES
-            and node.func.attr not in MODULE_ATTRIBUTES[node.func.value.id]
-        ):
-            _fail(f"{where}: matcher cannot call '{node.func.value.id}.{node.func.attr}'.")
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, float)
-            and not math.isfinite(node.value)
-        ):
-            _fail(f"{where}: matcher contains a non-finite number.")
-        # ``$result`` is rewritten textually before parsing, so it also
-        # rewrites occurrences inside string/bytes literals — silently
-        # changing the literal's meaning (e.g. ``"$result" == "x"`` or a
-        # regex mentioning ``$result``). Reject rather than corrupt.
-        if (
-            isinstance(node, ast.Constant)
-            and isinstance(node.value, (str, bytes))
-            and __RESULT_NAME__.encode()
-            in (node.value.encode() if isinstance(node.value, str) else node.value)
-        ):
-            _fail(f"{where}: string literals may not contain '$result'.")
 
 
 def _validate_case_name(case: dict[str, Any], where: str) -> str:

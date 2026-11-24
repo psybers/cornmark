@@ -1,0 +1,513 @@
+"""Service orchestration tests with a fake Docker Engine client.
+
+The fake records container configs (proving runtime/network/user/limit
+enforcement) and returns canned harness output, so the full request →
+workspace → evaluate path is exercised without Docker. Genuine
+runsc-boundary verification lives in test_live.py (Linux/runsc hosts).
+"""
+
+import base64
+import io
+import json
+import zipfile
+from pathlib import Path
+from typing import Any
+
+from gradely_runner import contract, literals, service
+
+
+def make_zip(files: dict[str, str]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, content in files.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+class FakeDocker:
+    """Scripted stand-in for DockerClient."""
+
+    def __init__(
+        self,
+        *,
+        runtimes: tuple[str, ...] = ("runsc", "runc"),
+        image_exists: bool = True,
+        pkg_exit: int = 0,
+        exec_exit: int = 0,
+        exec_stdout: bytes | None = None,
+        pkg_log: bytes = b"",
+    ) -> None:
+        self.runtimes = list(runtimes)
+        self.image_exists_flag = image_exists
+        self.pkg_exit = pkg_exit
+        self.exec_exit = exec_exit
+        self.exec_stdout: bytes = exec_stdout or b""
+        self.pkg_log = pkg_log
+        self.created: list[dict[str, Any]] = []
+        self.killed: list[str] = []
+        self.removed: list[str] = []
+        self._n = 0
+
+    def info(self) -> dict[str, Any]:
+        return {"Runtimes": {name: {} for name in self.runtimes}}
+
+    def image_exists(self, name: str) -> bool:
+        return self.image_exists_flag
+
+    def create_container(self, config: dict[str, Any], *, name: str) -> str:
+        self._n += 1
+        cid = f"cid{self._n}"
+        self.created.append({"id": cid, "name": name, "config": config})
+        return cid
+
+    def start_container(self, cid: str) -> None:
+        pass
+
+    def wait_container(self, cid: str, *, timeout: float) -> int:
+        # First container created is the package stage (if any), second exec.
+        idx = int(cid[3:]) - 1
+        created = self.created[idx]["config"]["Cmd"]
+        joined = " ".join(str(c) for c in created)
+        if "pip install" in joined or "venv" in joined:
+            return self.pkg_exit
+        return self.exec_exit
+
+    def kill_container(self, cid: str) -> None:
+        self.killed.append(cid)
+
+    def remove_container(self, cid: str) -> None:
+        self.removed.append(cid)
+
+    def container_logs(self, cid: str, *, tail: int = 2000) -> tuple[bytes, bytes]:
+        idx = int(cid[3:]) - 1
+        created = self.created[idx]["config"]["Cmd"]
+        joined = " ".join(str(c) for c in created)
+        if "pip install" in joined or "venv" in joined:
+            return self.pkg_log, b""
+        return self.exec_stdout, b""
+
+    def close(self) -> None:
+        pass
+
+
+def make_service(docker: FakeDocker, **cfg_overrides: Any) -> service.RunnerService:
+    defaults: dict[str, Any] = {
+        "max_concurrent": 2,
+        "max_run_seconds": 60,
+        "package_timeout_seconds": 30,
+        "max_test_timeout_seconds": 30,
+    }
+    defaults.update(cfg_overrides)
+    cfg = service.RunnerConfig(**defaults)
+    return service.RunnerService(cfg, docker=docker)  # type: ignore[arg-type]
+
+
+def run_request(**overrides: Any) -> bytes:
+    payload = {
+        "request_id": "r1",
+        "kind": "evaluate",
+        "python_version": "3.13",
+        "archive_b64": base64.b64encode(
+            make_zip({"main.py": "def add(a, b):\n    return a + b\n"})
+        ).decode(),
+        "requirements": "",
+        "tests": [
+            {
+                "id": "t1",
+                "kind": "function",
+                "target_function": "add",
+                "cases": [
+                    {
+                        "arguments": [{"literal": "1"}, {"literal": "2"}],
+                        "expected": {"literal": "3"},
+                    }
+                ],
+                "timeout_seconds": 10,
+            }
+        ],
+    }
+    payload.update(overrides)
+    return json.dumps(payload).encode()
+
+
+def harness_stdout(tests: list[dict[str, Any]] | None = None, resolved: str | None = None) -> bytes:
+    doc = {
+        "ok": True,
+        "resolved_requirements": resolved,
+        "tests": tests if tests is not None else [],
+    }
+    return json.dumps(doc).encode()
+
+
+def fn_stdout(encoded: Any) -> bytes:
+    """Harness document for one function test whose single case returned
+    the given encoded worker result."""
+    return harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "function",
+                "cases": [{"worker": {"ok": True, "result": encoded}}],
+            }
+        ]
+    )
+
+
+# --- fail closed ---
+
+
+def test_runsc_missing_fails_closed() -> None:
+    docker = FakeDocker(runtimes=("runc",))
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 503
+    assert body["error"]["code"] == "sandbox_unavailable"
+    assert "gVisor" in body["error"]["message"] or "runsc" in body["error"]["message"]
+    assert docker.created == []  # nothing was ever launched
+
+
+def test_docker_unreachable_fails_closed() -> None:
+    class DeadDocker(FakeDocker):
+        def info(self) -> dict[str, Any]:
+            from gradely_runner.dockerapi import DockerError
+
+            raise DockerError("socket gone")
+
+    svc = make_service(DeadDocker())
+    status, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 503
+    assert body["error"]["code"] == "sandbox_unavailable"
+
+
+def test_missing_image_fails_closed() -> None:
+    docker = FakeDocker(image_exists=False)
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 503
+    assert body["error"]["code"] == "image_unavailable"
+
+
+def test_health_reports_runtime() -> None:
+    svc = make_service(FakeDocker(runtimes=("runc",)))
+    status, body = svc.handle("GET", "/healthz")
+    assert status == 200
+    assert body["runtime_available"] is False
+    assert body["status"] == "degraded"
+
+
+# --- contract-level rejections ---
+
+
+def test_invalid_archive_rejected() -> None:
+    docker = FakeDocker()
+    svc = make_service(docker)
+    payload = json.loads(run_request())
+    payload["archive_b64"] = base64.b64encode(b"not a zip").decode()
+    status, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    assert status == 200
+    assert body["error"]["code"] == "invalid_source"
+
+
+def test_invalid_requirements_rejected() -> None:
+    docker = FakeDocker()
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/runs", body=run_request(requirements="-e git+https://x"))
+    assert status == 200
+    assert body["error"]["code"] == "invalid_requirements"
+
+
+def test_bad_contract_400() -> None:
+    svc = make_service(FakeDocker())
+    status, _body = svc.handle("POST", "/v1/runs", body=b'{"bogus": 1}')
+    assert status == 400
+
+
+def test_auth_token_enforced() -> None:
+    svc = make_service(FakeDocker(), auth_token="s3cret")
+    status, _ = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 401
+    status, _body = svc.handle(
+        "POST", "/v1/runs", body=run_request(), authorization="Bearer s3cret"
+    )
+    # Reaches execution path (fails later on fake harness output, but not 401).
+    assert status != 401
+
+
+# --- sandbox container configuration ---
+
+
+def _find_container(docker: FakeDocker, marker: str) -> dict[str, Any] | None:
+    for c in docker.created:
+        if marker in " ".join(str(x) for x in c["config"]["Cmd"]):
+            return c
+    return None
+
+
+def test_exec_container_is_sandboxed() -> None:
+    encoded = literals.encode_result(3)
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "function",
+                "cases": [{"worker": {"ok": True, "result": encoded}}],
+            }
+        ]
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    status, _body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 200
+    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    assert exec_cfg is not None
+    host = exec_cfg["config"]["HostConfig"]
+    assert host["Runtime"] == "runsc"
+    assert host["NetworkMode"] == "none"
+    assert host["ReadonlyRootfs"] is True
+    assert host["User"] == "65534:65534"
+    assert host["CapDrop"] == ["ALL"]
+    assert host["PidsLimit"] == 256
+    assert "no-new-privileges" in host["SecurityOpt"]
+    # Source mounted read-only; scratch is tmpfs.
+    binds = host["Binds"]
+    assert any(b.endswith(":/work/src:ro") for b in binds)
+    assert "/work/jt" in host["Tmpfs"]
+    assert "/tmp" in host["Tmpfs"]
+
+
+def test_function_literal_case_passes() -> None:
+    encoded = literals.encode_result(3)
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "function",
+                "cases": [{"worker": {"ok": True, "result": encoded}}],
+            }
+        ]
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 200
+    assert body["status"] == "ok"
+    assert body["tests"][0]["status"] == "passed"
+
+
+def test_function_literal_case_fails() -> None:
+    encoded = literals.encode_result(4)  # wrong answer
+    stdout = fn_stdout(encoded)
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert body["tests"][0]["status"] == "failed"
+    assert body["tests"][0]["cases"][0]["status"] == "failed"
+
+
+def test_function_matcher_case() -> None:
+    encoded = literals.encode_result("12345")
+    payload = json.loads(run_request())
+    payload["tests"][0]["cases"] = [
+        {"arguments": [], "expected": {"matcher": r"re.fullmatch(r'[0-9]+', $result)"}}
+    ]
+    stdout = fn_stdout(encoded)
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    assert body["tests"][0]["status"] == "passed"
+
+
+def test_function_matcher_never_reaches_spec() -> None:
+    """The sanitized spec written for the sandbox must not contain the
+    expected/matcher material."""
+    encoded = literals.encode_result(3)
+    stdout = fn_stdout(encoded)
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    captured = {}
+
+    orig = service.RunnerService._sandbox_spec
+
+    def spy(
+        self: service.RunnerService, request: contract.RunRequest, workdir: Path
+    ) -> dict[str, Any]:
+        spec = orig(self, request, workdir)
+        captured["spec"] = spec
+        return spec
+
+    svc._sandbox_spec = spy.__get__(svc, service.RunnerService)  # type: ignore[method-assign]
+    svc.handle("POST", "/v1/runs", body=run_request())
+    case = captured["spec"]["tests"][0]["cases"][0]
+    assert "expected" not in case
+    assert set(case.keys()) == {"arguments"}
+
+
+def test_cli_case_evaluation() -> None:
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "c1",
+                "kind": "cli",
+                "entrypoint": "main.py",
+                "cases": [
+                    {
+                        "exit_code": 0,
+                        "stdout": "hello\n",
+                        "stderr": "",
+                        "timed_out": False,
+                    }
+                ],
+            }
+        ]
+    )
+    payload = json.loads(
+        run_request(
+            tests=[
+                {
+                    "id": "c1",
+                    "kind": "cli",
+                    "cases": [
+                        {
+                            "args": [],
+                            "stdin": "",
+                            "expected_stdout": "hello\n",
+                            "expected_stderr": "",
+                            "expected_exit_code": 0,
+                        }
+                    ],
+                    "timeout_seconds": 10,
+                }
+            ]
+        )
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    assert body["tests"][0]["status"] == "passed"
+
+
+def test_unit_test_evaluation() -> None:
+    stdout = harness_stdout(
+        tests=[{"id": "u1", "kind": "unit_test", "exit_code": 0, "stdout": "", "stderr": ""}]
+    )
+    payload = json.loads(
+        run_request(
+            tests=[
+                {
+                    "id": "u1",
+                    "kind": "unit_test",
+                    "source": "def test_x(): pass",
+                    "timeout_seconds": 10,
+                }
+            ]
+        )
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    assert body["tests"][0]["status"] == "passed"
+
+
+def test_worker_error_classification() -> None:
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "function",
+                "cases": [
+                    {"worker": {"ok": False, "error": {"type": "ValueError", "message": "boom"}}}
+                ],
+            }
+        ]
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=run_request())
+    # Student-code exception → failed, not infra error.
+    assert body["tests"][0]["status"] == "failed"
+    assert body["tests"][0]["cases"][0]["error_type"] == "ValueError"
+
+
+def test_missing_function_is_error() -> None:
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "function",
+                "error": "function_not_found",
+                "cases": [],
+            }
+        ]
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert body["tests"][0]["status"] == "error"
+    assert body["tests"][0]["error_code"] == "function_not_found"
+
+
+# --- package stage ---
+
+
+def _pkg_payload(requirements: str = "requests==2.31.0\n") -> bytes:
+    return run_request(requirements=requirements)
+
+
+def test_package_stage_uses_internal_network_and_proxy() -> None:
+    encoded = literals.encode_result(3)
+    stdout = fn_stdout(encoded)
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    svc.handle("POST", "/v1/runs", body=_pkg_payload())
+    pkg = _find_container(docker, "pip install")
+    assert pkg is not None
+    host = pkg["config"]["HostConfig"]
+    assert host["Runtime"] == "runsc"
+    assert host["NetworkMode"] == "gradely-runner-pkg"
+    env = dict(e.split("=", 1) for e in pkg["config"]["Env"])
+    assert env["PIP_INDEX_URL"] == "https://pypi.org/simple"
+    assert "runner:8899" in env["HTTPS_PROXY"]
+    assert env["NO_PROXY"] == ""
+
+
+def test_package_failure_is_dependency_resolution() -> None:
+    docker = FakeDocker(pkg_exit=1, pkg_log=b"ERROR: No matching distribution")
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/runs", body=_pkg_payload())
+    assert status == 200
+    assert body["error"]["code"] == "dependency_resolution"
+    # Exec stage must not have run.
+    assert _find_container(docker, "gradely_runner.harness") is None
+
+
+def test_prepare_returns_frozen_versions() -> None:
+    freeze = "requests==2.31.0\ncertifi==2024.1.1\n"
+    stdout = harness_stdout(tests=[], resolved=freeze)
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    status, body = svc.handle(
+        "POST", "/v1/runs", body=run_request(kind="prepare", tests=[], requirements="requests\n")
+    )
+    assert status == 200
+    assert body["status"] == "ok"
+    assert body["resolved_requirements"] == freeze
+
+
+def test_exec_timeout_is_error() -> None:
+    docker = FakeDocker(exec_exit=137)
+    svc = make_service(docker)
+    # wait_container returning nonzero exit → infrastructure; timeout path
+    # exercised via httpx.TimeoutException in dockerapi-level tests.
+    _, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert body["error"]["code"] == "infrastructure"
+
+
+def test_busy_when_at_capacity() -> None:
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker, max_concurrent=1)
+    # Hold the semaphore artificially.
+    svc._semaphore.acquire()
+    status, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 503
+    assert body["error"]["code"] == "busy"
+    svc._semaphore.release()
