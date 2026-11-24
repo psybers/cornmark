@@ -1,0 +1,426 @@
+"""Submission/attempt API (P16-02).
+
+Two scopes share this module:
+
+- **Learner** (``/api/v1/learner/...``): approved students (ADR 0038)
+  submit attempts and see their own attempt *status*. Pre-release they
+  never see test outcomes, scores, output, or failure detail — only the
+  state/failure taxonomy needed to know whether a submission was
+  accepted. Course scope resolves through the approved
+  ``StudentRegistration`` → ``Enrollment`` link; everyone else gets 404.
+- **Staff** (``/api/v1/courses/...``): instructors *and* TAs (the M5
+  broadening) list and inspect attempts, including per-test runs,
+  resolved requirements, and the immutable source archive download.
+"""
+
+from typing import Any, ClassVar, cast
+
+from django.conf import settings
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import exceptions, serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.courses.models import Course
+from apps.jobs.models import Job
+from apps.projects import submissions
+from apps.projects.api import _project
+from apps.projects.models import (
+    CodeAttempt,
+    CodeProject,
+    TestRun,
+)
+from apps.storage import UnsafeObjectKeyError, default_store
+
+_UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
+
+
+def _reject_oversized_upload_request(request: Request) -> None:
+    """Reject before multipart parsing buffers an oversize upload."""
+    length = request.META.get("CONTENT_LENGTH")
+    try:
+        total = int(length) if length else None
+    except ValueError:
+        total = None
+    if total is None or total < 0:
+        raise exceptions.ValidationError(
+            {"file": "A valid Content-Length header is required for uploads."}
+        )
+    limit = settings.CODE_PROJECT_MAX_SUBMISSION_BYTES + _UPLOAD_FRAMING_ALLOWANCE
+    if total > limit:
+        raise exceptions.ValidationError(
+            {"file": f"Upload exceeds the {settings.CODE_PROJECT_MAX_SUBMISSION_BYTES}-byte limit."}
+        )
+
+
+def _read_upload_bounded(upload: Any, field: str) -> bytes:
+    limit = settings.CODE_PROJECT_MAX_SUBMISSION_BYTES
+    size = getattr(upload, "size", None)
+    if size is not None and size > limit:
+        raise exceptions.ValidationError({field: f"Upload exceeds the {limit}-byte limit."})
+    data: bytes = upload.read(limit + 1)
+    if len(data) > limit:
+        raise exceptions.ValidationError({field: f"Upload exceeds the {limit}-byte limit."})
+    return data
+
+
+def _requirements_input(request: Request) -> str | None:
+    """Optional requirements: a ``requirements`` file upload or text field."""
+    upload = request.FILES.get("requirements")
+    if upload is not None:
+        # Requirements are small policy-checked text; cap independently
+        # of the submission archive limit.
+        limit = 256 * 1024
+        size = getattr(upload, "size", None)
+        if size is not None and size > limit:
+            raise exceptions.ValidationError(
+                {"requirements": f"requirements.txt exceeds the {limit}-byte limit."}
+            )
+        raw: bytes = upload.read(limit + 1)
+        if len(raw) > limit:
+            raise exceptions.ValidationError(
+                {"requirements": f"requirements.txt exceeds the {limit}-byte limit."}
+            )
+        try:
+            return raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise exceptions.ValidationError(
+                {"requirements": "requirements.txt must be UTF-8 text."}
+            ) from None
+    form = cast(dict[str, Any], request.data)
+    value = form.get("requirements")
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise exceptions.ValidationError({"requirements": "Must be text."})
+    return value
+
+
+# --- Serializers ---
+
+
+class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
+    """Minimal published-project discovery for approved learners."""
+
+    id = serializers.IntegerField(read_only=True)
+    assignment_name = serializers.CharField(read_only=True)
+    state = serializers.ChoiceField(choices=CodeProject.State.choices, read_only=True)
+    open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
+    cooldown = serializers.DurationField(allow_null=True, read_only=True)
+    published = serializers.BooleanField(read_only=True)
+
+
+class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
+    """Student-visible attempt status — never test outcomes pre-release."""
+
+    id = serializers.IntegerField(read_only=True)
+    attempt_number = serializers.IntegerField(read_only=True)
+    state = serializers.ChoiceField(choices=CodeAttempt.State.choices, read_only=True)
+    failure_kind = serializers.ChoiceField(
+        choices=CodeAttempt.FailureKind.choices, allow_null=True, read_only=True
+    )
+    submitted_at = serializers.DateTimeField(read_only=True)
+    finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
+
+
+class TestRunSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    test_ref = serializers.CharField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    kind = serializers.CharField(read_only=True)
+    points = serializers.CharField(allow_null=True, read_only=True)
+    status = serializers.ChoiceField(choices=TestRun.Status.choices, read_only=True)
+    score = serializers.CharField(read_only=True)
+    details = serializers.JSONField(read_only=True)
+    output_object_key = serializers.CharField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+
+
+class StaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    attempt_number = serializers.IntegerField(read_only=True)
+    state = serializers.ChoiceField(choices=CodeAttempt.State.choices, read_only=True)
+    failure_kind = serializers.ChoiceField(
+        choices=CodeAttempt.FailureKind.choices, allow_null=True, read_only=True
+    )
+    failure_detail = serializers.CharField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    submitted_by_email = serializers.CharField(allow_null=True, read_only=True)
+    project_version = serializers.IntegerField(read_only=True)
+    archive_checksum = serializers.CharField(read_only=True)
+    archive_size = serializers.IntegerField(read_only=True)
+    requirements_text = serializers.CharField(read_only=True)
+    resolved_requirements = serializers.CharField(read_only=True)
+    job_id = serializers.IntegerField(allow_null=True, read_only=True)
+    job_status = serializers.CharField(allow_null=True, read_only=True)
+    submitted_at = serializers.DateTimeField(read_only=True)
+    finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    runs = TestRunSerializer(many=True, read_only=True)
+
+
+# --- Document builders ---
+
+
+def _learner_attempt_dict(attempt: CodeAttempt) -> dict[str, Any]:
+    return {
+        "id": attempt.id,
+        "attempt_number": attempt.attempt_number,
+        "state": attempt.state,
+        "failure_kind": attempt.failure_kind,
+        "submitted_at": attempt.submitted_at,
+        "finished_at": attempt.finished_at,
+    }
+
+
+def _test_run_dict(run: TestRun) -> dict[str, Any]:
+    return {
+        "id": run.id,
+        "test_ref": run.test_ref,
+        "name": run.name,
+        "kind": run.kind,
+        "points": str(run.points) if run.points is not None else None,
+        "status": run.status,
+        "score": str(run.score),
+        "details": run.details,
+        "output_object_key": run.output_object_key,
+        "created_at": run.created_at,
+    }
+
+
+def _staff_attempt_dict(attempt: CodeAttempt, *, include_runs: bool) -> dict[str, Any]:
+    job_status = None
+    if attempt.job_id is not None:
+        job_status = Job.objects.filter(pk=attempt.job_id).values_list("status", flat=True).first()
+    doc: dict[str, Any] = {
+        "id": attempt.id,
+        "attempt_number": attempt.attempt_number,
+        "state": attempt.state,
+        "failure_kind": attempt.failure_kind,
+        "failure_detail": attempt.failure_detail,
+        "student_name": attempt.enrollment.student.name,
+        "submitted_by_email": (attempt.submitted_by.email if attempt.submitted_by else None),
+        "project_version": attempt.project_version.version,
+        "archive_checksum": attempt.archive_checksum,
+        "archive_size": attempt.archive_size,
+        "requirements_text": attempt.requirements_text,
+        "resolved_requirements": attempt.resolved_requirements,
+        "job_id": attempt.job_id,
+        "job_status": job_status,
+        "submitted_at": attempt.submitted_at,
+        "finished_at": attempt.finished_at,
+    }
+    if include_runs:
+        doc["runs"] = [_test_run_dict(r) for r in attempt.runs.all()]
+    return doc
+
+
+def _learner_project_dict(project: CodeProject) -> dict[str, Any]:
+    return {
+        "id": project.id,
+        "assignment_name": project.assignment.name,
+        "state": project.state,
+        "open_at": project.open_at,
+        "due_at": project.due_at,
+        "attempt_limit": project.attempt_limit,
+        "cooldown": project.cooldown,
+        "published": project.state == CodeProject.State.PUBLISHED
+        and project.active_version_id is not None,
+    }
+
+
+# --- Learner views ---
+
+
+def _learner_project(
+    request: Request, course_id: str, project_id: int
+) -> tuple[Course, CodeProject]:
+    """Resolve course + project inside the caller's learner scope."""
+    try:
+        pk = int(course_id)
+    except ValueError:
+        raise Http404 from None
+    course = get_object_or_404(Course, pk=pk)
+    enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+    if enrollment is None:
+        raise Http404
+    project = get_object_or_404(
+        CodeProject.objects.select_related("assignment", "active_version"),
+        pk=project_id,
+        course=course,
+    )
+    return course, project
+
+
+class LearnerProjectListView(APIView):
+    """GET published code projects visible to the learner's enrollment."""
+
+    serializer_class = LearnerProjectSerializer
+
+    @extend_schema(responses={200: LearnerProjectSerializer(many=True)})
+    def get(self, request: Request, course_id: str) -> Response:
+        try:
+            pk = int(course_id)
+        except ValueError:
+            raise Http404 from None
+        course = get_object_or_404(Course, pk=pk)
+        if submissions.learner_enrollment_for(cast(User, request.user), course) is None:
+            raise Http404
+        projects = (
+            CodeProject.objects.filter(course=course)
+            .select_related("assignment", "active_version")
+            .order_by("id")
+        )
+        return Response([_learner_project_dict(p) for p in projects])
+
+
+class LearnerSubmissionListCreateView(APIView):
+    """GET own attempts; POST a new submission (multipart ``file``)."""
+
+    serializer_class = LearnerAttemptSerializer
+
+    _MULTIPART_SCHEMA: ClassVar[dict[str, Any]] = {
+        "multipart/form-data": {
+            "type": "object",
+            "properties": {
+                "file": {"type": "string", "format": "binary"},
+                "requirements": {"type": "string"},
+                "submission_key": {"type": "string"},
+            },
+            "required": ["file"],
+        }
+    }
+
+    @extend_schema(responses={200: LearnerAttemptSerializer(many=True)})
+    def get(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project = _learner_project(request, course_id, project_id)
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), _course)
+        attempts = (
+            CodeAttempt.objects.filter(project=project, enrollment=enrollment)
+            .select_related("project_version")
+            .order_by("-submitted_at", "-id")
+        )
+        return Response([_learner_attempt_dict(a) for a in attempts])
+
+    @extend_schema(request=_MULTIPART_SCHEMA, responses={201: LearnerAttemptSerializer})
+    def post(self, request: Request, course_id: str, project_id: int) -> Response:
+        _reject_oversized_upload_request(request)
+        _course, project = _learner_project(request, course_id, project_id)
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise exceptions.ValidationError({"file": "A .py file or ZIP is required."})
+        data = _read_upload_bounded(upload, "file")
+        requirements_text = _requirements_input(request)
+        filename = getattr(upload, "name", "") or "submission"
+        form = cast(dict[str, Any], request.data)
+        key = form.get("submission_key")
+        if key is not None and not isinstance(key, str):
+            raise exceptions.ValidationError({"submission_key": "Must be a string."})
+        prepared = submissions.prepare_submission(
+            project=project,
+            filename=filename,
+            data=data,
+            requirements_text=requirements_text,
+        )
+        attempt, created = submissions.submit_attempt(
+            user=cast(User, request.user),
+            project=project,
+            prepared=prepared,
+            submission_key=key or "",
+        )
+        http_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        return Response(_learner_attempt_dict(attempt), status=http_status)
+
+
+class LearnerAttemptDetailView(APIView):
+    """GET one own attempt's status (no test outcomes pre-release)."""
+
+    serializer_class = LearnerAttemptSerializer
+
+    @extend_schema(responses={200: LearnerAttemptSerializer})
+    def get(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
+        course, project = _learner_project(request, course_id, project_id)
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+        attempt = get_object_or_404(
+            CodeAttempt.objects.select_related("project_version"),
+            pk=attempt_id,
+            project=project,
+            enrollment=enrollment,
+        )
+        return Response(_learner_attempt_dict(attempt))
+
+
+# --- Staff views ---
+
+
+def _attempt_or_404(
+    request: Request, course_id: str, project_id: int, attempt_id: int
+) -> tuple[CodeProject, CodeAttempt]:
+    _course, project, _membership = _project(request, course_id, project_id)
+    attempt = get_object_or_404(
+        CodeAttempt.objects.select_related(
+            "project_version", "enrollment__student", "submitted_by"
+        ).prefetch_related("runs"),
+        pk=attempt_id,
+        project=project,
+    )
+    return project, attempt
+
+
+class StaffAttemptListView(APIView):
+    """GET all attempts for a project (instructor + TA)."""
+
+    serializer_class = StaffAttemptSerializer
+
+    @extend_schema(responses={200: StaffAttemptSerializer(many=True)})
+    def get(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        attempts = (
+            CodeAttempt.objects.filter(project=project)
+            .select_related("project_version", "enrollment__student", "submitted_by")
+            .prefetch_related("runs")
+            .order_by("-submitted_at", "-id")
+        )
+        return Response([_staff_attempt_dict(a, include_runs=False) for a in attempts])
+
+
+class StaffAttemptDetailView(APIView):
+    """GET one attempt with per-test runs (instructor + TA)."""
+
+    serializer_class = StaffAttemptSerializer
+
+    @extend_schema(responses={200: StaffAttemptSerializer})
+    def get(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
+        _project_obj, attempt = _attempt_or_404(request, course_id, project_id, attempt_id)
+        return Response(_staff_attempt_dict(attempt, include_runs=True))
+
+
+class StaffAttemptSourceView(APIView):
+    """GET the immutable canonical source archive (instructor + TA).
+
+    The stored ZIP is the exact validated bytes the runner executed;
+    provider/student filenames are never trusted into headers.
+    """
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    def get(
+        self, request: Request, course_id: str, project_id: int, attempt_id: int
+    ) -> FileResponse:
+        _project_obj, attempt = _attempt_or_404(request, course_id, project_id, attempt_id)
+        if not attempt.archive_object_key:
+            raise Http404
+        try:
+            stream = default_store.open(attempt.archive_object_key)
+        except (OSError, UnsafeObjectKeyError):
+            raise Http404 from None
+        response = FileResponse(stream, content_type="application/zip")
+        response["Content-Disposition"] = f'attachment; filename="attempt-{attempt.pk}.zip"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response

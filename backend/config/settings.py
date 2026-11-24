@@ -232,6 +232,7 @@ CELERY_ACCEPT_CONTENT = ["json"]
 # The explicit heavy route precedes the wildcard (first match wins).
 CELERY_TASK_ROUTES = {
     "jobs.run_job_heavy": {"queue": "heavy"},
+    "jobs.run_job_runner": {"queue": "runner"},
     "jobs.*": {"queue": "sync"},
 }
 CELERY_TASK_DEFAULT_DELIVERY_MODE = "persistent"
@@ -388,6 +389,11 @@ CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS = _env_int(
     "GRADELY_CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS", 50
 )
 CODE_PROJECT_MAX_TEST_CASES = _env_int("GRADELY_CODE_PROJECT_MAX_TEST_CASES", 100)
+# Whole-upload cap for student submissions (P16-02); must not exceed the
+# runner's decoded-archive bound (RUNNER_MAX_ARCHIVE_BYTES, 8 MiB).
+CODE_PROJECT_MAX_SUBMISSION_BYTES = _env_int(
+    "GRADELY_CODE_PROJECT_MAX_SUBMISSION_BYTES", 8 * 1024 * 1024
+)
 
 # Isolated code runner (M5, Phase 16, ADR 0039): the application reaches
 # the dedicated execution service only over its narrow HTTP contract.
