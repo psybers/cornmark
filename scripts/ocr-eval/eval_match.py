@@ -60,16 +60,14 @@ def main() -> None:
     for idx, path in enumerate(files):
         pdf = pdfium.PdfDocument(str(path))
         img = pdf[0].render(scale=SCALE).to_pil()
-        name_res, _ = engine(img.crop(NAME_BOX))
-        id_res, _ = engine(img.crop(ID_BOX))
+        name_res = engine(img.crop(NAME_BOX))
+        id_res = engine(img.crop(ID_BOX))
         pdf.close()
 
         def text_of(res):
-            return " ".join(
-                str(l[1])
-                for l in (res or [])
-                if isinstance(l, (list, tuple)) and len(l) >= 3
-            )
+            # rapidocr 3.x returns RapidOCROutput with .txts/.scores.
+            txts = getattr(res, "txts", None) or ()
+            return " ".join(str(t) for t in txts)
 
         name_texts = [t for t in [ocr.normalize_name(text_of(name_res))] if t]
         # Exact lookups use the normalized form; approximate scoring

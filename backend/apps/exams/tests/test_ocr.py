@@ -401,6 +401,20 @@ def test_packets_with_only_error_reads_are_requeued(
 
 
 @pytest.mark.django_db
+def test_reads_from_a_different_engine_are_stale(
+    packets: list[ExamPacket], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An engine upgrade re-pends candidates holding old-engine reads."""
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
+    _run_ocr(packet)
+    assignment = packet.assignment
+    assert packet.pk not in services._packets_needing_ocr(assignment.course, assignment=assignment)
+    IdentityRead.objects.filter(packet=packet).update(engine="rapidocr_onnxruntime")
+    assert packet.pk in services._packets_needing_ocr(assignment.course, assignment=assignment)
+
+
+@pytest.mark.django_db
 def test_ocr_kind_routes_to_heavy_queue() -> None:
     from apps.jobs.registry import queue_for_kind
 

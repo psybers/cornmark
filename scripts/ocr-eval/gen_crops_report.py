@@ -83,8 +83,8 @@ def main() -> None:
         img = pdf[0].render(scale=SCALE).to_pil()
         name_crop = img.crop(NAME_BOX)
         id_crop = img.crop(ID_BOX)
-        name_res, _ = engine(name_crop)
-        id_res, _ = engine(id_crop)
+        name_res = engine(name_crop)
+        id_res = engine(id_crop)
         elapsed = time.monotonic() - t0
 
         # composite crop image: name strip on top, ID strip below
@@ -95,14 +95,16 @@ def main() -> None:
         composite.save(SCANS / f"{path.stem}_identity.png")
 
         def lines(res):
+            # rapidocr 3.x returns RapidOCROutput with .txts/.scores.
+            txts = getattr(res, "txts", None) or ()
+            scores = getattr(res, "scores", None) or ()
             out = []
-            for l in res or []:
-                if not (isinstance(l, (list, tuple)) and len(l) >= 3):
-                    continue
-                text = NUID_PREFIX.sub("", str(l[1])).strip()
+            for i, raw in enumerate(txts):
+                text = NUID_PREFIX.sub("", str(raw)).strip()
                 if not text:
                     continue  # printed "NUID" label only
-                out.append({"text": text, "confidence": round(float(l[2]), 4)})
+                score = scores[i] if i < len(scores) else 0.0
+                out.append({"text": text, "confidence": round(float(score), 4)})
             return out
 
         id_lines, name_lines = lines(id_res), lines(name_res)
@@ -145,7 +147,7 @@ def main() -> None:
     exact = sum(r["id_exact"] for r in rows)
     summary = [
         "Gradely P03-05 real-scan OCR evaluation report",
-        f"engine: RapidOCR PP-OCRv4 (rapidocr_onnxruntime 1.4.4, onnxruntime CPU)",
+        f"engine: RapidOCR PP-OCRv6 (rapidocr {ocr_core.engine_version()}, onnxruntime CPU)",
         f"scans evaluated: {n} (identity row, page 1, 3x render)",
         "",
         "OVERALL",

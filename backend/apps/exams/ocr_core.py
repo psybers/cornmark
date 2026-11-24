@@ -26,7 +26,7 @@ _engine: Any = None
 def _get_engine() -> Any:
     global _engine
     if _engine is None:
-        from rapidocr_onnxruntime import RapidOCR  # type: ignore[import-untyped]
+        from rapidocr import RapidOCR
 
         _engine = RapidOCR()
     return _engine
@@ -37,21 +37,31 @@ def engine_version() -> str:
     import importlib.metadata
 
     try:
-        return importlib.metadata.version("rapidocr_onnxruntime")
+        return importlib.metadata.version("rapidocr")
     except importlib.metadata.PackageNotFoundError:
         return "unknown"
 
 
 def _recognize_one(png_bytes: bytes) -> dict[str, Any]:
     img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
-    result, _elapse = _get_engine()(img)
-    lines: list[dict[str, Any]] = [
-        {"text": str(line[1]), "confidence": round(float(line[2]), 4)}
-        for line in (result or [])
-        if isinstance(line, (list, tuple)) and len(line) >= 3
-    ]
+    result = _get_engine()(img)
+    txts = getattr(result, "txts", None) or ()
+    scores = getattr(result, "scores", None) or ()
+    lines: list[dict[str, Any]] = []
+    for i, raw_text in enumerate(txts):
+        text = str(raw_text).strip()
+        if not text:
+            continue
+        score = scores[i] if i < len(scores) else None
+        lines.append(
+            {
+                "text": text,
+                "confidence": round(float(score), 4) if score is not None else None,
+            }
+        )
     text = "\n".join(line["text"] for line in lines)
-    confidence = round(sum(line["confidence"] for line in lines) / len(lines), 4) if lines else None
+    scored = [line["confidence"] for line in lines if line["confidence"] is not None]
+    confidence = round(sum(scored) / len(scored), 4) if scored else None
     return {"text": text, "confidence": confidence, "lines": lines}
 
 
@@ -77,7 +87,7 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
     """Dispatch one sandbox request; returns the JSON-able result body."""
     op = request.get("op")
     if op == "info":
-        return {"engine": "rapidocr_onnxruntime", "engine_version": engine_version()}
+        return {"engine": "rapidocr", "engine_version": engine_version()}
     if op == "recognize":
         images = request.get("images_b64")
         if not isinstance(images, list) or not all(isinstance(i, str) for i in images):

@@ -355,7 +355,7 @@ EXAM_RENDER_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_RENDER_TIMEOUT_SECONDS", 60
 # OCR inference bounds (P03-05): the sandbox child applies RLIMIT_CPU
 # plus best-effort address-space rlimits; the parent polls RSS and
 # enforces EXAM_OCR_TIMEOUT_SECONDS wall-clock, mirroring the render
-# sandbox. Sized for RapidOCR/PP-OCRv4 ONNX models (~17 MB) plus
+# sandbox. Sized for RapidOCR/PP-OCRv6 ONNX models (~31 MB) plus
 # onnxruntime working set per packet's crop set.
 EXAM_OCR_MAX_MEMORY_BYTES = _env_int("GRADELY_EXAM_OCR_MAX_MEMORY_BYTES", 1536 * 1024 * 1024)
 EXAM_OCR_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_OCR_TIMEOUT_SECONDS", 120)

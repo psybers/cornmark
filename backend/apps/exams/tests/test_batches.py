@@ -221,8 +221,7 @@ def test_split_auto_enqueues_ocr(private_root: Path, batch: ScanBatch) -> None:
     job = Job.objects.get(kind=services.KIND_OCR_MATCH)
     keys = set(JobItem.objects.filter(job=job).values_list("key", flat=True))
     packet_ids = {
-        str(pk)
-        for pk in ExamPacket.objects.filter(batch=batch).values_list("pk", flat=True)
+        str(pk) for pk in ExamPacket.objects.filter(batch=batch).values_list("pk", flat=True)
     }
     assert keys == packet_ids
     # A re-split reuses the active OCR job instead of duplicating it.
