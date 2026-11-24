@@ -21,8 +21,9 @@ The primary workflow is **connect → sync course roster → import LMS PDFs or 
 | M2: Grading MVP | 6–8 | Multiple graders safely grade, resume work, and resolve conflicting edits. |
 | M3: Release candidate | 9–10 | An instructor reviews and exports verified totals; deployment and recovery are documented and tested. |
 | M4: Grouped grading pilot | 11–13 | An instructor or TA groups similar answers per leaf question and grades each group as a unit, with every answer retaining its own editable result. |
+| M5: Code projects | 14–18 | Students self-register (instructor-approved) and submit Python projects; instructors/TAs author tests and criteria, grade attempts in an isolated runner, and release feedback course-wide. |
 
-M2 is a usable internal grading pilot. M3 is required before production use. M4 is a post-release enhancement; it does not gate the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
+M2 is a usable internal grading pilot. M3 is required before production use. M4 and M5 are post-release enhancements on parallel tracks; neither gates the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
 
 ### Included in the first release
 
@@ -38,8 +39,8 @@ M2 is a usable internal grading pilot. M3 is required before production use. M4 
 ### Explicitly deferred
 
 - Scanner hardware integration and non-PDF image uploads. Scanners produce PDFs uploaded by instructors.
-- Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals. Answer-content recognition is in scope only for the Phases 11–13 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
-- Non-PDF submissions, anonymous grading, multiple independent assessments of the same answer, and grader-score aggregation.
+- Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals — except the authorized M5 code-project student workflows (self-registration, submission, and post-release feedback) and source annotations on code attempts. Answer-content recognition is in scope only for the Phases 11–13 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
+- Non-PDF submissions — except M5 Python file/ZIP code-project submissions — anonymous grading, multiple independent assessments of the same answer, and grader-score aggregation.
 - Live collaborative text editing, automatic work claiming, WebSockets, and automatic export.
 - Multi-institution tenancy, institutional SSO, additional LMS implementations, LMS rubric passback, and localized interfaces.
 
@@ -149,6 +150,11 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 | ExportBatch / ExportItem | Actor, approved score snapshot, external target, result, retry state, timestamps |
 | AnswerGroupRun / AnswerGroup / AnswerGroupMember | Phases 12–13: assignment + leaf-question scope, pinned submission-version checksums, question region/template revision, recognizer/processing versions, run status and staleness; per-run group labels and memberships; each eligible answer accounted exactly once as grouped, ungrouped, blank, unreadable, unsupported, or failed |
 | AnswerRecognition | Phases 12–13: private answer-crop object key, recognized text/representation, confidence, engine version; same course access and retention protections as IdentityRead, never mixed with identity evidence |
+| StudentRegistration | Phases 14–18: self-asserted email/name/password, status (pending/approved/rejected/revoked), approved roster-enrollment link, actor/time audit; never auto-linked by claimed identity |
+| CodeProject / ProjectVersion | Phases 15–18: course + linked Canvas assignment, availability/due dates, attempt limit/cooldown, common package requirements, publish state; immutable published snapshots of tests, criteria, configuration, and environment info |
+| ProjectTest / ManualCriterion | Phases 15–18: versioned test definitions (name, points, visibility, timeout, CLI/function kind, structured cases, matcher expressions, I/O visibility flags) and manual criteria (name, max points, stable identity for score carry-forward) |
+| CodeAttempt / TestRun | Phases 16–18: immutable accepted submission (source archive/checksum, attempt number, state, failure taxonomy); per-version run records with per-test status/score and bounded output |
+| ManualScore / SourceAnnotation / ProjectRelease | Phases 17–18: per-attempt criterion scores/comments with revision checks; text-range annotations tied to file + immutable attempt; course-wide per-project release events with permanent-open feedback |
 
 ### Exam ingestion and identity matching
 
@@ -178,6 +184,41 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 - Runs pin the submission-version checksum, question, template revision/region, and recognizer/processing versions. Membership, version, template/region, or configuration changes mark affected runs stale. Re-running never silently overwrites reviewed manual groupings; prior runs are preserved and stale results are surfaced.
 - **Group grading (confirmed):** groups are finalized before grading — partial grouping is normal, and ungrouped responses are graded individually like any other answer. When grading a question, the instructor/TA grades each group as a unit: applying a grade to a group writes each member's own `GradingResult` and audit entries through the standard transactional save path. Every member result remains independently editable and overridable at any time, and later membership edits do not rewrite already-saved member scores. Groups themselves carry no score and do not affect review approval or export eligibility.
 - Answer crops and recognition text receive the same private-storage, course-authorization, and retention protections as identity crops; identity crops are never accessed or mixed into answer analysis.
+
+### Code projects
+
+**Confirmed scope (M5 / Phases 14–18):** a course-scoped Python code-project workflow, independent of PDF exam grading — exam rules, permissions, review approval, and export are unchanged. This workstream authorizes exactly two exceptions to standing rules: student self-registration for code projects, and non-PDF (code) submissions. An independent workstream — not a prerequisite or successor to Phases 11–13.
+
+**Student identity and access**
+
+- Students self-register without email verification; an instructor explicitly approves each registration and links the login to a course roster enrollment. Never link based on claimed email or name alone; verify identity out of band — the plan cannot guarantee identity without a separate verification process. No student access until approved; approved learner accounts gain no staff, superadmin, or implicit course access. Instructors may add existing users to courses as before; student accounts are managed through the approval workflow, not the superadmin-only path.
+- Account enumeration must be prevented (uniform responses, throttling); CSRF-protected, throttled registration; safe password handling via Django's framework-managed hashing.
+
+**Projects, tests, and configuration**
+
+- Instructors and course TAs create and configure code projects, tests, limits, and manual criteria — a deliberate broadening of TA setup permissions for this domain only; exam setup/membership/export permissions are unchanged.
+- Projects link to an existing Canvas assignment (no creation from Gradely). Publication controls and optional open/due dates govern submissions; a submission accepted before the deadline may finish and count after it; staff may regrade existing attempts after the deadline.
+- Students upload a single Python file or ZIP project, optionally with `requirements.txt`. Instructors/TAs define common package requirements; student requirements may add to them. Instructor requirements are mandatory; incompatible student requirements produce an explicit submission failure. Packages come only from an operator-approved index — direct URLs, editable/local paths, and policy bypasses are forbidden; installation/builds run isolated with limits; resolved exact versions are recorded so regrading is reproducible.
+- Tests support unit-test authoring plus a structured input/output builder for CLI tests and function tests. Function tests name a target function discovered across submitted Python files: exactly one matching file is used; if multiple files match, the only matching file containing an `if __name__ == '__main__':` guard wins, with explicit errors for zero or multiple guards; a missing function is reported explicitly. Discovery never imports student files into the evaluator; the chosen file executes only inside the student sandbox.
+- Function inputs and simple expected outputs accept strings or unquoted Python literal values; authors may instead supply a matcher expression such as `re.match(r'[0-9]+', $result)` evaluated with `$result` bound to the return value in a separate bounded evaluator. Cross-process encoding for literals is safe and typed — never unpickle student-supplied data. Matcher/expression failures are reported to staff without leaking hidden details.
+- Calls cross an isolation boundary; student code is never imported into the evaluator process. Each test has a name, points, visibility, and a configurable timeout defaulting to 60 seconds subject to operator-set hard caps.
+- Visibility rules: after release, visible tests show bounded student stdout/stderr and selected feedback; each visible function test has an author-controlled flag for showing supplied arguments, expected output/matcher details, and actual result — when off, stdout/stderr and diagnostics for that test are suppressed so hidden values are not exposed. After release, hidden tests expose only name, score, and pass/fail to students; instructors/TAs can inspect run output. Hidden test source, expected output, diagnostics, and captured output must never leak via APIs, job errors, logs, artifacts, or student-readable execution resources.
+- Instructors/TAs may define any number of manual grading criteria (name + max points). They enter per-attempt scores and optional comments; after release students see criterion names, maximums, awarded scores, and comments.
+- Instructors/TAs select a text range in a read-only IDE-like source viewer and add annotations tied to the exact file and immutable submission attempt. Authors may edit/delete their own comments; students view annotations on their own attempts after release.
+
+**Release, attempts, and scoring**
+
+- An instructor or TA releases all grades and feedback for one project to the entire course at once — separate from instructor-only Canvas approval/export. Before release students see no grades, test outcomes or output, manual feedback, or annotations. Release is permanent-open for that project: later attempts, grading, and feedback become visible as produced, subject to test visibility rules; release-state enforcement applies to every student API, file, job status, and error path, not merely the UI.
+- The graded attempt is the eligible attempt with the highest automated-test score under the current published version, tie-broken deterministically, plus its manual scores. A missing manual score is not zero — a total is incomplete until all criteria for the selected attempt are graded. All attempts are retained. Test/criterion configurations are immutable versioned snapshots; publishing a new version automatically regrades every retained eligible attempt, carries manual scores/comments forward for unchanged criteria, and requires grading of changed or new criteria. Only current-version scores count; automated regrades never consume student retries. Do not approve/export an incomplete selected attempt or select before relevant regrades finish.
+- Optional attempt limit and cooldown apply together per student/project; the initial submission counts. Infrastructure failures never consume an attempt. Failure states distinguish invalid source, dependency resolution, student runtime/test failures, and infrastructure failures.
+- Operators configure hard limits and safe defaults for upload/archive size, decompression, test count, per-test and total execution time, package installation, CPU, memory, processes, output, disk, queue capacity, and concurrency.
+
+**Isolated execution**
+
+- Student code runs on a dedicated execution service/host provisioned by the operator (it may co-locate with the application host) — the application only talks to it over a defined contract, with a separate queue and concurrency from existing workers. The concrete isolation technology and trust model are recorded in an ADR before implementation; ordinary subprocesses and assumed-secure containers are not sufficient by themselves, and the design must fail closed when protections are unavailable.
+- The runner control plane is protected: never mount application files, credentials, broker/database sockets, or a privileged container socket into submissions. Student processes get no network, an unprivileged identity, a read-only base, an ephemeral filesystem, OS-level CPU/memory/PID/disk/output limits, and an enforced wall-clock kill including descendants. The test evaluator and secret test material stay inaccessible across filesystem/process/network boundaries.
+- Package fetches go through a controlled stage restricted to the approved index; requirements syntax and dependencies are validated; package installation and any native builds are themselves treated as hostile code in the same isolation; credentials/metadata access and arbitrary egress are prevented; resolved artifacts/versions are frozen for reproducible regrading. Supported Python version and artifact retention are operator/ADR selections with explicit deployment prerequisites.
+- Submissions and results live in private storage as immutable records; PostgreSQL-backed `Job`/`JobItem`, after-commit dispatch intent, RabbitMQ on a dedicated queue, ID-only messages, duplicate guards, worker-loss recovery, and rechecked eligibility — no database transaction spans execution or package fetches. Canvas export adapts/reuses existing export/reconciliation services without treating code submissions as PDF exam results or silently overwriting remote outcomes.
 
 ### Outline, rubric, and scoring invariants
 
@@ -212,7 +253,7 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 These apply from the first relevant phase.
 
 - Authorize every server read, mutation, PDF request, job action, and export against course membership. Inaccessible IDs must not reveal other courses' records. Never rely on hidden buttons for authorization.
-- Only the Django superadmin creates application users, through protected Django admin; provide the standard superuser bootstrap command and documented initial-credential handoff/reset procedure. No signup, invitations that create accounts, or instructor-created users. Instructors may add existing users to their courses; TAs cannot self-promote. Prevent removal of the final course instructor. Test admin access separately from course access.
+- Only the Django superadmin creates staff/instructor application users, through protected Django admin; provide the standard superuser bootstrap command and documented initial-credential handoff/reset procedure. No signup, invitations that create staff accounts, or instructor-created users. **Authorized exception (M5):** students may self-register for code projects without email verification; accounts remain unusable until an instructor approves the registration and explicitly links it to a course roster enrollment — never inferred from claimed email/name. Instructors may add existing users to their courses; TAs cannot self-promote. Prevent removal of the final course instructor. Test admin access separately from course access.
 - Use secure, HttpOnly, SameSite cookies, session expiry/revocation, login throttling, CSRF/origin protection on mutations, and schema-based input validation. Configure and test Django/DRF session, CSRF, origin, proxy, and cookie settings rather than assuming defaults cover every endpoint.
 - Validate LMS hosts against deployment configuration. Block private/loopback/link-local destinations for remote LMS connections and revalidate redirect/download destinations to prevent server-side request forgery. Never forward tokens to arbitrary file hosts.
 - Stream PDFs through authenticated same-origin routes with appropriate private caching/content headers. Validate file signature and configured byte/page limits, not just extension. Store files outside the public web directory using opaque keys; prevent path traversal.
@@ -276,6 +317,12 @@ Groups are not numbered toggle targets. Show shortcuts next to the first nine se
 - Instructors and TAs can merge, split, move, and label groups, and create manual groups without a machine suggestion. Edits use revision checks with conflict handling that preserves local input.
 - In the grading workspace, finalized groups are presented as a unit: grading a group applies the grade to every member with a preview of affected answers, writing each member's own result through the normal save path. Ungrouped responses are graded individually. Any member can be overridden individually afterward, and group-assigned results are audited like any other save.
 - Views paginate/stream rather than loading the whole exam; crop previews expose alignment problems before analysis. Everything is keyboard-operable with non-color-only state indicators.
+
+### Code projects (M5)
+
+- **Students:** self-registration (throttled, CSRF-protected, no account-enumeration signals), pending/approved status visibility, course project discovery for approved enrollments, file/ZIP upload with optional `requirements.txt`, attempt limit/cooldown and history, submission progress before release (no grade/feedback leakage), and post-release per-test results honoring visibility rules, manual criterion scores/comments, and source annotations on own attempts.
+- **Staff (instructors and TAs):** project creation/linking to an existing Canvas assignment, availability/due dates, retry settings, common package requirements, versioned test authoring (unit-test source plus structured CLI/function input-output cases, literal arguments/results, matcher expressions, per-test I/O visibility flags, points, timeouts), arbitrary manual criteria, draft/publish lifecycle with regrade progress, per-attempt manual grading, read-only IDE-like source viewer with keyboard-accessible text-range annotations, course-wide release, per-student attempt/result inspection, and instructor-only review approval/export.
+- Hidden test source, expected outputs, diagnostics, and captured output never appear in student-visible DOM, network responses, or downloads; release-state enforcement is server-side on every endpoint. Everything is keyboard-operable with accessible status announcements; form input is preserved on errors.
 
 ## 6. Phases and acceptance gates
 
@@ -447,6 +494,64 @@ Define the product contract and choose the recognizer before building the pipeli
 
 **Gate:** UI workflows are covered by component and browser tests including keyboard operation and accessible states. Group-grading tests prove grading a finalized group writes each member's own audited `GradingResult`, ungrouped answers grade individually, per-answer overrides survive, and groups never affect review/export eligibility. The Phase 11 held-out evaluation report is attached as release evidence; an inconclusive or unrepresentative sample is reported as such, not a pass.
 
+### Phase 14 — Code-project contract, student identity, and enrollment
+
+**Depends on:** nothing new beyond existing auth/course foundations. Parallel track to M4; does not gate M3. First task: amend supporting docs (`ARCHITECTURE.md`, `TESTING.md`, `DEVELOPMENT.md`) and record numbered ADRs for student-identity/authorization and the runner isolation/trust model (the latter may land as a proposed ADR whose final selection gates Phase 16, not Phase 14).
+
+- CSRF-protected, throttled student self-registration with safe password handling and uniform anti-enumeration responses; `StudentRegistration` model with pending/approved/rejected/revoked states and audit.
+- Instructor approval workflow: explicit approve/reject/revoke, link an approved login to a course roster enrollment — never inferred from claimed email/name; uniqueness and concurrency protections; approved learners get a distinct access policy with scoped querysets and no staff privileges.
+- Student-facing registration/status UI and staff approval UI; course roster surfaces pending registrations to instructors.
+- Versioned API/OpenAPI + generated client types; migrations; focused authorization tests proving unapproved/unenrolled students cannot reach any course data and exam authorization is unchanged.
+
+**Gate:** Registration → approval → linked-enrollment flow works end to end; rejection, revocation, duplicate-registration, and concurrency cases behave correctly; account-enumeration and privilege-escalation tests pass; exam authz regression suite unchanged and green.
+
+### Phase 15 — Code project and test configuration
+
+**Depends on:** Phase 14 (approved learner identities and access policies).
+
+- `CodeProject`/`ProjectVersion` domain: link to an existing Canvas assignment, availability/open/due dates, attempt limit/cooldown, common package requirements, draft/publish lifecycle producing immutable versioned snapshots of tests, criteria, configuration, and environment info.
+- `ProjectTest` authoring: name, points, visibility, timeout (default 60s, operator caps), unit-test source, and structured CLI/function cases — literal string/Python-literal arguments and expected outputs, matcher expressions with `$result`, per-test I/O visibility flags. `ManualCriterion` definitions with stable identities defining which edits count as "changed" for score carry-forward.
+- Staff UI (instructors and TAs): project setup, test editor with syntax/name/points/timeout validation, structured I/O case builder, manual-criteria editor, publish flow. Combined points total validated against the Canvas score scale; revisions and safe error responses; course boundaries enforced server-side.
+- Versioned API/OpenAPI + generated client types; publish invalidates prior approvals/exports per existing rules.
+
+**Gate:** Draft/publish/version-snapshot tests prove immutability and regrade triggers; validation rejects bad syntax, unknown functions-at-authoring where checkable, invalid matcher expressions, and points-total mismatches; TA access allowed for project config but not membership/export; unauthorized course access returns 404/403 consistently.
+
+### Phase 16 — Hardened runner, package pipeline, and submission execution
+
+**Depends on:** Phase 15 (published project versions) and the Phase 14 runner-isolation ADR reaching an accepted technology decision — implementation must not start on an unaccepted isolation choice.
+
+- Dedicated execution service/host per the ADR: app talks to it over a defined contract on a separate queue/concurrency; control plane protected — no app files, credentials, broker/DB sockets, or privileged socket mounts into submissions.
+- Student execution: no network, unprivileged identity, read-only base, ephemeral filesystem, OS-level CPU/memory/PID/disk/output limits, enforced wall-clock kill including descendants; fail closed when protections are unavailable. Function discovery and CLI/function test execution happen only inside this boundary; the evaluator process never imports student code and matcher/literal encoding is safe and typed (no unpickling).
+- Package pipeline: controlled fetch stage restricted to the operator-approved index; requirements validation; installs/builds (incl. native) treated as hostile code in the same isolation; no credential/metadata access or arbitrary egress; resolved exact versions frozen for reproducible regrading.
+- Submission intake: safe validation/unpack of Python file or ZIP (reject traversal, links, special files, archive bombs, oversize); optional `requirements.txt` checked against instructor-mandated packages — incompatible requirements produce an explicit submission failure. Private immutable storage; failure taxonomy distinguishes invalid source / dependency resolution / student runtime / infrastructure.
+- `CodeAttempt`/`TestRun` persistence, atomic eligibility enforcement (enrollment, published/open/due state, attempt limit/cooldown, idempotency) under simultaneous requests; `Job`/`JobItem` + RabbitMQ dedicated queue with duplicate guards, worker-loss recovery, rechecked eligibility, ID-only messages; infrastructure failures never consume attempts or double-grade.
+
+**Gate:** Adversarial synthetic submissions prove archive/requirements attacks are rejected; genuine sandbox-boundary tests (not mocks) demonstrate network denial, resource-limit enforcement, descendant kill, and evaluator isolation; timeout/kill, package-install failure/egress-block, duplicate-delivery, worker-recovery, simultaneous-retry, and deadline-crossing tests pass on real RabbitMQ/PostgreSQL; failure-taxonomy tests prove infra failures preserve attempts.
+
+### Phase 17 — Results, regrading, release, annotations, and export
+
+**Depends on:** Phase 16 (durable execution producing per-test results).
+
+- Per-test status/score and bounded-output storage honoring visibility rules; `ManualScore` per attempt+criterion with Decimal validation, revision conflicts, atomic audit; `SourceAnnotation` text-range annotations against immutable source with author ownership, range validation, and audit.
+- Course-wide per-project release by instructor or TA: pre-release students see no grades, outcomes, output, manual feedback, or annotations; post-release feedback opens permanently and new results appear as produced; enforcement on every student API/file/job/error path.
+- Publish-triggered regrade: new version enqueues durable automated regrades for every retained eligible attempt; manual scores/comments carry forward for unchanged criteria; changed/new criteria require grading; partial failures tracked; only current-version scores count; regrades never consume retries.
+- Best-attempt selection: highest automated score under current version, deterministic tie-break, plus that attempt's manual scores; incomplete selected attempt blocks approval/export; selection waits for relevant regrades.
+- Instructor-only review approval and Canvas export adapted from existing services — code totals mapped to the linked assignment's score scale; current version, regrade completeness, membership, and approved snapshot rechecked before each write; uncertain-outcome reconciliation preserved; code submissions never treated as PDF exam results.
+- Staff UI: per-attempt results/manual grading, IDE-like read-only source viewer with annotations, release control, regrade progress, attempt inspection; student UI for post-release results/annotations per §5.
+
+**Gate:** Release before/after access tests (including later attempts and error paths) prove no leakage; hidden-test source/expected/diagnostics never reachable via API, jobs, logs, or artifacts; visibility-flag suppression verified; regrade carry-forward/conflict/version-race tests pass; best-attempt selection, incomplete-vs-zero, and export reconciliation tests pass; annotation ownership/anchor tests pass.
+
+### Phase 18 — Code-project verification and operational gate
+
+**Depends on:** Phase 17.
+
+- End-to-end workflows: registration → approval → project discovery → upload → execution → release → feedback, plus staff configuration/publish/regrade/export paths, all through the real stack.
+- Full adversarial and isolation verification per the Phase 16 gate scope extended to the complete pipeline; package-reproducibility evidence (index snapshot → identical resolved versions across regrade); nondeterministic-program, cancellation, stale in-flight run, and partially-completed-export handling.
+- Operational documentation: runner provisioning/trust assumptions, supported Python version, package mirroring, artifact retention/cleanup, backup/restore coverage for submissions/results, queue/concurrency tuning, incident recovery; deployment checklist updated for the new service.
+- Accessibility and core-workflow checks for all new student/staff surfaces.
+
+**Gate:** CI passes all Python/frontend lint, typecheck, pytest (incl. PostgreSQL concurrency and real RabbitMQ/Celery), Vitest, OpenAPI/type drift, Playwright, Django deployment checks, and frontend build for the whole product. Sandbox isolation evidence comes from genuine boundary tests, not mocks. Backup restoration and interrupted-job recovery succeed for code-project data. Record remaining risks and verification evidence in `docs/PROGRESS.md`; absent live Canvas verification is reported as a release blocker for live export, not hidden by passing mocks.
+
 ## 7. Verification and agent execution protocol
 
 ### Required working procedure
@@ -475,6 +580,7 @@ Define the product contract and choose the recognizer before building the pipeli
 | M2 | Score edge-case tests, transactional conflict tests, two-session grading workflow |
 | M3 | Independently verified totals, export failure/retry tests, accessibility checks, recovery record, release checklist |
 | M4 | Held-out grouping evaluation report (precision, false merges, coverage, per-type breakdowns), propagation audit/override tests, stale-run preservation evidence, real broker/worker recovery |
+| M5 | Genuine sandbox-isolation evidence (adversarial submissions, resource limits, evaluator separation), hidden-data leakage tests, release-policy enforcement across all student surfaces, package-reproducibility record, concurrency/recovery tests, approval/export reconciliation evidence |
 
 ## 8. Decisions to confirm when relevant
 
@@ -499,5 +605,9 @@ The defaults below permit implementation to begin. Record any user overrides and
 | Answer grouping scope | Confirmed: uploaded-scan exams only, confirmed packets, one marked leaf-question region; Canvas imports unsupported initially | Phases 11–13 |
 | Group grading semantics | Confirmed: groups finalized first (partial grouping allowed); grading a group writes each member's own editable, audited result; ungrouped answers grade individually; per-answer override anytime | Phases 11–13 |
 | Machine groups | Confirmed: proposals only — instructor/TA merge, split, move, label, and manual grouping always available; uncertainty stays visible | Phases 11–13 |
+| Code-project student onboarding | Confirmed: self-registration without email verification; explicit instructor approval + roster-enrollment link required before any access; never inferred from claimed identity | Phase 14 |
+| Code-project staff permissions | Confirmed: instructors and TAs configure projects/tests/criteria/limits and release feedback; exam setup/membership/export permissions unchanged; Canvas approval/export stays instructor-only | Phase 15 |
+| Code-runner isolation | Confirmed direction: dedicated operator-provisioned execution service (may co-locate); concrete technology/trust model via accepted ADR before Phase 16 implementation; fail closed | Phase 16 |
+| Code-project grading/release | Confirmed: best automated attempt + manual scores; publish regrades all retained attempts; course-wide permanent-open release by instructor/TA, separate from Canvas approval/export | Phase 17 |
 | Retention and operational ownership | Document a deployment-specific policy before production | Phase 10; production blocker until assigned |
 | Live integration credentials | Use offline adapter until an authorized test course is available | Live release verification only |
