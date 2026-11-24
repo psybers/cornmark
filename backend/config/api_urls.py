@@ -9,6 +9,7 @@ from apps.accounts.api import (
     LoginView,
     LogoutView,
     MeView,
+    StudentRegistrationCreateView,
 )
 from apps.assignments.api_urls import urlpatterns as assignment_urlpatterns
 from apps.courses.api_urls import urlpatterns as course_urlpatterns
@@ -24,6 +25,11 @@ urlpatterns = [
     path("auth/login/", LoginView.as_view(), name="auth-login"),
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("auth/me/", MeView.as_view(), name="auth-me"),
+    path(
+        "registrations/",
+        StudentRegistrationCreateView.as_view(),
+        name="student-registration-create",
+    ),
     *course_urlpatterns,
     *assignment_urlpatterns,
     *grading_urlpatterns,
