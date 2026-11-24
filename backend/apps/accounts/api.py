@@ -9,7 +9,8 @@ the check for authenticated requests.
 
 from typing import Any, ClassVar, cast
 
-from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth import authenticate, login, logout, password_validation
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -22,8 +23,9 @@ from rest_framework.response import Response
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.views import APIView
 
+from apps.accounts import services as registration_services
 from apps.accounts.managers import normalize_email_address
-from apps.accounts.models import User
+from apps.accounts.models import StudentRegistration, User
 
 
 class LoginSerializer(serializers.Serializer[Any]):
@@ -118,3 +120,77 @@ class MeView(APIView):
     def get(self, request: Request) -> Response:
         user = cast(User, request.user)
         return Response(CurrentUserSerializer(user).data)
+
+
+class StudentRegistrationCreateSerializer(serializers.Serializer[Any]):
+    """Self-asserted registration fields (M5, ADR 0038).
+
+    ``password`` is write-only and validated with Django's configured
+    password validators; only its hash is stored, on the registration —
+    no ``User`` exists until instructor approval.
+    """
+
+    email = serializers.EmailField()
+    name = serializers.CharField(max_length=255)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate_password(self, value: str) -> str:
+        try:
+            password_validation.validate_password(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return value
+
+
+class RegistrationSubmitSerializer(serializers.Serializer[Any]):
+    """Uniform acceptance body — identical for new and duplicate emails."""
+
+    status = serializers.CharField()
+
+
+class RegistrationRateThrottle(AnonRateThrottle):
+    """Per-IP throttle on registration submissions (rate from DRF settings).
+
+    Same always-IP keying as ``LoginRateThrottle``: an existing session
+    must not bypass the limit on this AllowAny endpoint.
+    """
+
+    scope = "registration"
+
+    def get_cache_key(self, request: Request, view: object) -> str | None:
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+
+
+class StudentRegistrationCreateView(APIView):
+    """Public self-registration for code projects (M5, ADR 0038).
+
+    Unauthenticated but CSRF-protected (checked explicitly like login) and
+    throttled. The 201 response is uniform whether the email belongs to an
+    existing account, an open registration, or nothing at all — no
+    account-enumeration signal. Submitting grants no access: approval by a
+    course instructor is the only path to a usable login.
+    """
+
+    permission_classes = (AllowAny,)
+    throttle_classes = (RegistrationRateThrottle,)
+    serializer_class = StudentRegistrationCreateSerializer
+
+    @extend_schema(
+        request=StudentRegistrationCreateSerializer,
+        responses={201: RegistrationSubmitSerializer},
+    )
+    def post(self, request: Request) -> Response:
+        # See LoginView: DRF does not enforce CSRF on unauthenticated
+        # APIViews, so the check must be explicit (PLAN.md API contract).
+        SessionAuthentication().enforce_csrf(request)
+        serializer = StudentRegistrationCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        registration_services.submit_registration(
+            email=serializer.validated_data["email"],
+            name=serializer.validated_data["name"],
+            password=serializer.validated_data["password"],
+        )
+        return Response(
+            {"status": StudentRegistration.Status.PENDING},
+            status=status.HTTP_201_CREATED,
+        )

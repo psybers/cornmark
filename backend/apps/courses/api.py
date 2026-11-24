@@ -12,7 +12,7 @@ from typing import Any, ClassVar, cast
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Exists, OuterRef, Prefetch, QuerySet
+from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -23,7 +23,8 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.models import User
+from apps.accounts import services as registration_services
+from apps.accounts.models import StudentRegistration, User
 from apps.courses import services
 from apps.courses.models import Course, CourseMember
 from apps.exams.models import (
@@ -128,9 +129,20 @@ def _course_and_member(request: Request, course_id: str) -> tuple[Course, Course
     return course, membership
 
 
-def _require_instructor(membership: CourseMember) -> None:
+def _require_instructor(
+    membership: CourseMember, *, detail: str = "Only course instructors can manage members."
+) -> None:
     if membership.role != CourseMember.Role.INSTRUCTOR:
-        raise exceptions.PermissionDenied("Only course instructors can manage members.")
+        raise exceptions.PermissionDenied(detail)
+
+
+def _course_and_instructor(request: Request, course_id: str) -> tuple[Course, CourseMember]:
+    """Resolve a course the user instructs, else 404/403 like membership."""
+    course, membership = _course_and_member(request, course_id)
+    _require_instructor(
+        membership, detail="Only course instructors can manage student registrations."
+    )
+    return course, membership
 
 
 class CourseListView(ListAPIView[Course]):
@@ -326,3 +338,204 @@ def _resolve_member(
         raise Http404 from None
     member = get_object_or_404(CourseMember, pk=pk, course_id=int(course_id))
     return membership, member
+
+
+# --- student registrations (M5, ADR 0038) ---------------------------------
+
+
+class RegistrationEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
+    """Roster link shown to instructors deciding a registration."""
+
+    id = serializers.CharField(read_only=True)
+    student_name = serializers.CharField(source="student.name", read_only=True)
+
+    class Meta:
+        model = Enrollment
+        fields: ClassVar[list[str]] = ["id", "student_name", "state"]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class StudentRegistrationSerializer(serializers.ModelSerializer[StudentRegistration]):
+    """Registration record for the instructor approval queue.
+
+    Never exposes ``password_hash`` or internal user linkage beyond the
+    opaque approved-enrollment summary.
+    """
+
+    id = serializers.CharField(read_only=True)
+    enrollment = RegistrationEnrollmentSerializer(read_only=True)
+    decided_by_email = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StudentRegistration
+        fields: ClassVar[list[str]] = [
+            "id",
+            "email",
+            "name",
+            "status",
+            "enrollment",
+            "decided_by_email",
+            "decided_at",
+            "created_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+    def get_decided_by_email(self, obj: StudentRegistration) -> str | None:
+        decider = obj.decided_by
+        return decider.email if decider is not None else None
+
+
+class ApproveRegistrationSerializer(serializers.Serializer[Any]):
+    """Instructor-chosen roster enrollment for an approval."""
+
+    enrollment_id = serializers.IntegerField()
+
+
+def _registration_or_404(registration_id: str) -> StudentRegistration:
+    try:
+        pk = int(registration_id)
+    except ValueError:
+        raise Http404 from None
+    return get_object_or_404(StudentRegistration, pk=pk)
+
+
+def _registration_response(registration: StudentRegistration) -> Response:
+    registration = StudentRegistration.objects.select_related(
+        "enrollment__student", "decided_by"
+    ).get(pk=registration.pk)
+    return Response(StudentRegistrationSerializer(registration).data)
+
+
+class CourseRegistrationListView(ListAPIView[StudentRegistration]):
+    """List the pending queue plus registrations linked to this course.
+
+    Pending registrations are course-agnostic — the roster link is chosen
+    at approval — so every course instructor sees the same pending queue.
+    Decided registrations surface only on the course they were linked to
+    (rejected rows belong to no course and stay in the audit trail).
+    Instructors only; TAs get 403, non-members 404.
+    """
+
+    serializer_class = StudentRegistrationSerializer
+
+    def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
+        super().initial(request, *args, **kwargs)
+        self.course, _membership = _course_and_instructor(request, str(kwargs["course_id"]))
+
+    def get_queryset(self) -> QuerySet[StudentRegistration]:
+        qs = (
+            StudentRegistration.objects.select_related("enrollment__student", "decided_by")
+            .filter(
+                Q(status=StudentRegistration.Status.PENDING) | Q(enrollment__course=self.course)
+            )
+            .order_by("created_at", "id")
+        )
+        status_filter = (self.request.query_params.get("status") or "").strip()
+        if status_filter:
+            if status_filter not in StudentRegistration.Status.values:
+                raise exceptions.ValidationError({"status": "Unknown registration status."})
+            qs = qs.filter(status=status_filter)
+        q = (self.request.query_params.get("q") or "").strip()
+        if q:
+            qs = qs.filter(Q(email__icontains=q) | Q(name__icontains=q))
+        return qs
+
+
+class CourseRegistrationApproveView(APIView):
+    """Approve a pending registration, linking it to an enrollment in this
+    course. The instructor must pick the roster enrollment explicitly —
+    the claimed email/name is never used to infer the link (ADR 0038)."""
+
+    @extend_schema(
+        request=ApproveRegistrationSerializer, responses={200: StudentRegistrationSerializer}
+    )
+    def post(self, request: Request, course_id: str, registration_id: str) -> Response:
+        course, _membership = _course_and_instructor(request, course_id)
+        registration = _registration_or_404(registration_id)
+        serializer = ApproveRegistrationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        enrollment = Enrollment.objects.filter(
+            pk=serializer.validated_data["enrollment_id"], course=course
+        ).first()
+        if enrollment is None:
+            raise exceptions.ValidationError(
+                {"enrollment_id": "Unknown enrollment for this course."}
+            )
+        registration = registration_services.approve_registration(
+            registration=registration,
+            enrollment=enrollment,
+            actor=cast(User, request.user),
+        )
+        return _registration_response(registration)
+
+
+class CourseRegistrationRejectView(APIView):
+    """Reject a pending registration (terminal for that row)."""
+
+    @extend_schema(request=None, responses={200: StudentRegistrationSerializer})
+    def post(self, request: Request, course_id: str, registration_id: str) -> Response:
+        _course, _membership = _course_and_instructor(request, course_id)
+        registration = _registration_or_404(registration_id)
+        registration = registration_services.reject_registration(
+            registration=registration, actor=cast(User, request.user)
+        )
+        return _registration_response(registration)
+
+
+class CourseRegistrationRevokeView(APIView):
+    """Revoke an approval, disabling the learner's login immediately.
+
+    Only reachable for registrations approved into *this* course — other
+    courses' registrations 404 like any out-of-scope record.
+    """
+
+    @extend_schema(request=None, responses={200: StudentRegistrationSerializer})
+    def post(self, request: Request, course_id: str, registration_id: str) -> Response:
+        course, _membership = _course_and_instructor(request, course_id)
+        registration = _registration_or_404(registration_id)
+        enrollment = registration.enrollment
+        if (
+            registration.status != StudentRegistration.Status.APPROVED
+            or enrollment is None
+            or enrollment.course_id != course.pk
+        ):
+            raise Http404
+        registration = registration_services.revoke_registration(
+            registration=registration, actor=cast(User, request.user)
+        )
+        return _registration_response(registration)
+
+
+class LearnerEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
+    """Minimal learner-scope view of the caller's approved enrollments."""
+
+    id = serializers.CharField(read_only=True)
+    course_id = serializers.CharField(read_only=True)
+    course_name = serializers.CharField(source="course.name", read_only=True)
+    student_name = serializers.CharField(source="student.name", read_only=True)
+
+    class Meta:
+        model = Enrollment
+        fields: ClassVar[list[str]] = [
+            "id",
+            "course_id",
+            "course_name",
+            "student_name",
+            "state",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class LearnerEnrollmentListView(ListAPIView[Enrollment]):
+    """List the approved learner's linked roster enrollments (ADR 0038).
+
+    This is the whole learner scope for now: approved students see only
+    their own course link and hold no staff membership, so every course
+    staff endpoint continues to 404 for them. Code-project surfaces arrive
+    in later phases on top of ``learner_enrollments_for_user``.
+    """
+
+    serializer_class = LearnerEnrollmentSerializer
+
+    def get_queryset(self) -> QuerySet[Enrollment]:
+        return services.learner_enrollments_for_user(cast(User, self.request.user))

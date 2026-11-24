@@ -41,7 +41,7 @@ CI runs the backend suite in parallel with pytest-xdist (`-n auto --dist loadfil
 - LMS host restrictions, redirect/download destination validation, credential forwarding boundaries, and sanitized errors/logs.
 - PDF content/signature and byte/page limits, encrypted/unprocessable files, path traversal prevention, private file/crop delivery, and processing time/resource limits.
 - Untrusted names/comments remain text. CSV spreadsheet-formula escaping is verified with hostile-looking fixture values.
-- Student self-registration (M5, planned): CSRF and throttling enforced, uniform anti-enumeration responses, safe password handling, pending/approved/rejected/revoked transitions audited, explicit instructor approval plus roster-enrollment link required before any access, revocation effective on subsequent requests, and no privilege escalation to staff or other courses.
+- Student self-registration (M5): CSRF and throttling enforced, uniform anti-enumeration responses, safe password handling, pending/approved/rejected/revoked transitions audited, explicit instructor approval plus roster-enrollment link required before any access, revocation effective on subsequent requests, and no privilege escalation to staff or other courses.
 
 ### Sync and jobs
 

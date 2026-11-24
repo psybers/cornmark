@@ -31,6 +31,7 @@ from django.test import Client, override_settings
 from django.urls import get_resolver
 from django.urls.resolvers import RoutePattern
 
+from apps.accounts.models import StudentRegistration
 from apps.assignments.models import Question, RubricEntry
 from apps.courses.models import Course, CourseMember
 from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
@@ -50,10 +51,13 @@ API_PREFIX = "/api/v1/"
 # - health: liveness probe, returns only {"status": "ok"}
 # - auth/csrf: CSRF bootstrap required before login
 # - auth/login: the login endpoint itself (throttled + CSRF-checked)
+# - registrations/: M5 student self-registration (throttled + CSRF-checked,
+#   uniform anti-enumeration responses; grants no access until approved)
 PUBLIC_PATHS = {
     "/api/v1/health/",
     "/api/v1/auth/csrf/",
     "/api/v1/auth/login/",
+    "/api/v1/registrations/",
 }
 
 # Authenticated users without memberships: account endpoints respond to
@@ -65,6 +69,9 @@ NON_MEMBER_OK_PATHS = {
     "/api/v1/auth/logout/",
     "/api/v1/courses/",
     "/api/v1/lms/connections/",
+    # Learner scope returns only the caller's own approved-enrollment
+    # links (empty for non-learners) — never other users' data.
+    "/api/v1/learner/enrollments/",
     "/api/v1/schema/",
     "/api/v1/schema/swagger/",
 }
@@ -175,6 +182,11 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             dedup_key=f"audit-job-{uuid.uuid4().hex[:12]}",
             dispatch_pending=False,
         )
+        registration = StudentRegistration.objects.create(
+            email="audit-registration@example.com",
+            name="Audit Registrant",
+            password_hash="!",
+        )
 
         def params(course: Course, assignment: Assignment) -> dict[str, str]:
             member = CourseMember.objects.filter(course=course).order_by("pk").first()
@@ -196,6 +208,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "scan_batch_id": str(scan_batch.pk),
                 "export_batch_id": str(export_batch.pk),
                 "job_id": str(job.pk),
+                "registration_id": str(registration.pk),
             }
 
         yield {
@@ -297,6 +310,7 @@ def test_seeded_records_resolve_for_members(
         f"courses/{p['course_id']}/members/",
         f"courses/{p['course_id']}/members/{p['member_id']}/",
         f"courses/{p['course_id']}/jobs/{p['job_id']}/",
+        f"courses/{p['course_id']}/registrations/",
         f"courses/{p['course_id']}/submission-files/{p['file_id']}/",
         f"courses/{p['course_id']}/assignments/{p['assignment_id']}/outline/",
         f"courses/{p['course_id']}/assignments/{p['assignment_id']}/grading/queue/",
