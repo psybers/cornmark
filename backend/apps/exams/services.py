@@ -10,6 +10,8 @@ import contextlib
 import hashlib
 import json
 import logging
+import re
+from difflib import SequenceMatcher
 from typing import Any
 
 from django.db import transaction
@@ -792,6 +794,138 @@ def _extract_packet_crops(
     return crops
 
 
+# --- Template print-noise subtraction -------------------------------------
+#
+# Identity regions on packet scans contain printed form text (version
+# labels, field labels, instructions) in addition to student handwriting.
+# The template scan is the same blank form, so OCR-ing its identity
+# regions — slightly enlarged to catch text that bleeds into packet
+# crops through scan skew — yields a per-revision dictionary of printed
+# words. Packet reads have those words subtracted before they are
+# stored, so matching and the verify UI see student evidence only.
+
+# Region padding (fraction of the region's own size, with a normalized
+# floor) applied when probing the template: packet crops pick up print
+# just outside the marked rect, so the probe must be a superset.
+_NOISE_PAD_FRACTION = 0.2
+_NOISE_PAD_MIN = 0.01
+# A packet word is dropped when its normalized form equals a noise
+# token exactly (any length — printed single letters like the "C" in
+# "Version C" are noise too), or — for words this long or longer —
+# fuzzy-matches one (OCR is not deterministic across renders:
+# "Version" may read "Versiom").
+_NOISE_FUZZY_MIN_LEN = 4
+_NOISE_FUZZY_RATIO = 0.8
+_NOISE_WORD_RE = re.compile(r"[^0-9a-z]+")
+
+
+def _noise_word(word: str) -> str:
+    """Comparison form for a single word: lowercase alphanumerics only."""
+    return _NOISE_WORD_RE.sub("", word.casefold())
+
+
+def _inflate_identity_region(region: dict[str, Any]) -> dict[str, Any]:
+    """Pad a normalized region rect, clamped to the page."""
+    x, y, w, h = (float(v) for v in region["rect"])
+    pad_x = max(_NOISE_PAD_MIN, w * _NOISE_PAD_FRACTION)
+    pad_y = max(_NOISE_PAD_MIN, h * _NOISE_PAD_FRACTION)
+    nx = max(0.0, x - pad_x)
+    ny = max(0.0, y - pad_y)
+    return {
+        **region,
+        "rect": [nx, ny, min(1.0, x + w + pad_x) - nx, min(1.0, y + h + pad_y) - ny],
+    }
+
+
+def _template_noise_key(revision: TemplateRevision) -> str:
+    """Content-addressed cache key for a revision's print-noise tokens."""
+    material = f"{revision.pk}|{revision.processing_version}"
+    digest = hashlib.sha256(material.encode()).hexdigest()
+    return f"template-noise/{digest[:32]}.json"
+
+
+def _probe_template_noise(*, revision: TemplateRevision) -> frozenset[str]:
+    """OCR the template scan's identity regions; return printed words."""
+    pdf_bytes = default_store.open(revision.object_key).read()
+    regions = identity_regions(revision.regions)
+    pngs: list[bytes] = []
+    for page_index in range(revision.page_count):
+        page_regions = [
+            _inflate_identity_region(r) for r in regions if int(r.get("page", -1)) == page_index
+        ]
+        if not page_regions:
+            continue
+        # The template scan defines the coordinate space — no rotation.
+        pairs = extract_crops(
+            pdf_bytes,
+            page_index=page_index,
+            regions=page_regions,
+            rotation_degrees=0.0,
+        )
+        pngs.extend(png for _kind, png in pairs)
+    if not pngs:
+        return frozenset()
+    results = ocr.recognize_crops(pngs, tag="template-noise")
+    tokens: set[str] = set()
+    for result in results:
+        for line in str(result.get("text") or "").splitlines():
+            for word in line.split():
+                token = _noise_word(word)
+                if token:
+                    tokens.add(token)
+    return frozenset(tokens)
+
+
+def _template_noise_tokens(*, revision: TemplateRevision) -> frozenset[str]:
+    """Printed-word set for a revision, probed once and cached.
+
+    Best-effort: any probe failure yields an empty set so OCR matching
+    degrades to unfiltered reads rather than failing the item.
+    """
+    key = _template_noise_key(revision)
+    if default_store.exists(key):
+        try:
+            return frozenset(json.loads(default_store.open(key).read()))
+        except (ValueError, OSError):
+            pass
+    try:
+        tokens = _probe_template_noise(revision=revision)
+    except Exception:
+        logger.exception("Template print-noise probe failed for revision %s", revision.pk)
+        return frozenset()
+    with contextlib.suppress(OSError):
+        default_store.put(key, json.dumps(sorted(tokens)).encode())
+    return tokens
+
+
+def _is_noise_word(word: str, noise: frozenset[str]) -> bool:
+    token = _noise_word(word)
+    if not token:
+        return False
+    if token in noise:
+        return True
+    if len(token) < _NOISE_FUZZY_MIN_LEN:
+        return False
+    return any(SequenceMatcher(None, token, known).ratio() >= _NOISE_FUZZY_RATIO for known in noise)
+
+
+def _strip_print_noise(text: str, noise: frozenset[str]) -> str:
+    """Remove printed-form words from engine text, keeping the rest.
+
+    Word-level subtraction handles lines where handwriting and print
+    merged; words that merely resemble a noise token are only dropped
+    at the fuzzy threshold so student text is not eaten.
+    """
+    if not noise or not text:
+        return text
+    kept_lines = []
+    for line in text.splitlines():
+        kept = [w for w in line.split() if not _is_noise_word(w, noise)]
+        if kept:
+            kept_lines.append(" ".join(kept))
+    return "\n".join(kept_lines)
+
+
 def _preview_crop_object_key(
     *,
     course_id: int,
@@ -940,6 +1074,11 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
         # Warm the verify-UI crop cache with the same rendered bytes.
         _warm_preview_crop(packet=packet, revision=revision, crop=crop, rotation=rotation)
         stored.append((crop, object_key, crop["png"]))
+    # Printed form text (version labels, field labels) is not student
+    # evidence: probe the blank template once per revision and subtract
+    # its words from each read. Cached in the private store; a probe
+    # failure degrades to unfiltered reads.
+    noise_tokens = _template_noise_tokens(revision=revision)
     results = ocr.recognize_crops([png for _c, _k, png in stored])
     version = ocr.engine_version()
     _ensure_not_cancelled(job)
@@ -951,6 +1090,7 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
         IdentityRead.objects.filter(packet=packet).delete()
         for (crop, object_key, _png), result in zip(stored, results, strict=True):
             error = result.get("error")
+            raw_text = _strip_print_noise(str(result.get("text") or ""), noise_tokens)
             IdentityRead.objects.create(
                 packet=packet,
                 ordinal=crop["ordinal"],
@@ -959,11 +1099,11 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
                 page=crop["page"],
                 crop_object_key=object_key,
                 template_revision=revision,
-                raw_text=str(result.get("text") or ""),
+                raw_text=raw_text,
                 normalized_text=(
-                    ocr.normalize_id(str(result.get("text") or ""))
+                    ocr.normalize_id(raw_text)
                     if crop["kind"] == "id"
-                    else ocr.normalize_name(str(result.get("text") or ""))
+                    else ocr.normalize_name(raw_text)
                 )[:500],
                 confidence=result.get("confidence"),
                 engine=ocr.ENGINE_NAME,
