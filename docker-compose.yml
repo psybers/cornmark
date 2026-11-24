@@ -195,6 +195,11 @@ services:
       # internal package network so hostile build code cannot reach the
       # /v1/runs control API.
       RUNNER_PROXY_HOST: runner-proxy
+      # Docker network install containers join for package fetches.
+      # Must equal the runner-pkg network's real name — the fixed
+      # `name:` below makes it gradely-runner-pkg; override both
+      # together for a second stack on one host.
+      RUNNER_PACKAGE_NETWORK: ${RUNNER_PACKAGE_NETWORK:-gradely-runner-pkg}
       RUNNER_AUTH_TOKEN: ${RUNNER_AUTH_TOKEN:-}
       RUNNER_MAX_CONCURRENT: ${RUNNER_MAX_CONCURRENT:-2}
       RUNNER_CPU: ${RUNNER_CPU:-1.0}
@@ -290,4 +295,11 @@ volumes:
 
 networks:
   runner-pkg:
+    # Fixed Docker network name (no project prefix) so it matches the
+    # runner's RUNNER_PACKAGE_NETWORK default (gradely-runner-pkg):
+    # install containers join this network by name via the Docker API.
+    # If another Gradely stack shares this host, override the name via
+    # a project-scoped override file AND set RUNNER_PACKAGE_NETWORK to
+    # the same value.
+    name: gradely-runner-pkg
     internal: true
