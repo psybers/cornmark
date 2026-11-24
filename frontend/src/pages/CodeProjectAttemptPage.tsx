@@ -1,0 +1,702 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router";
+
+import {
+  ApiError,
+  createAttemptAnnotation,
+  deleteAttemptAnnotation,
+  getAttemptFiles,
+  getAttemptResults,
+  getCourse,
+  getProjectAttempt,
+  getProjectReview,
+  listAttemptAnnotations,
+  listAttemptScores,
+  staffAttemptSourceUrl,
+  updateAttemptAnnotation,
+  upsertManualScore,
+  type Annotation,
+  type SourceFilesDocument,
+  type StaffAttempt,
+  type StaffAttemptResults,
+  type StaffCriterionScore,
+} from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorDetail(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
+const ATTEMPT_STATE_CLASS: Record<string, string> = {
+  pending: "bg-amber-100 text-amber-800",
+  completed: "bg-emerald-100 text-emerald-800",
+  failed: "bg-red-100 text-red-800",
+  cancelled: "bg-slate-200 text-slate-700",
+};
+
+interface RunDetails {
+  exit_code?: number | null;
+  stdout?: string;
+  stderr?: string;
+  truncated?: boolean;
+  cases?: unknown[];
+}
+
+function runDetails(run: { details: unknown }): RunDetails {
+  return run.details && typeof run.details === "object"
+    ? (run.details as RunDetails)
+    : {};
+}
+
+function ManualScoreRow({
+  courseId,
+  projectId,
+  attemptId,
+  criterion,
+  onSaved,
+}: {
+  courseId: string;
+  projectId: number;
+  attemptId: number;
+  criterion: StaffCriterionScore;
+  onSaved: () => void;
+}) {
+  const [score, setScore] = useState(criterion.score ?? "");
+  const [comment, setComment] = useState(criterion.comment ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await upsertManualScore(courseId, projectId, attemptId, criterion.stable_key, {
+        score: score === "" ? null : score,
+        comment,
+        expected_revision: criterion.score_revision,
+      });
+      setSaved(true);
+      onSaved();
+    } catch (e) {
+      setError(errorDetail(e, "Failed to save score."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <tr className="border-t border-slate-100 align-top">
+      <td className="px-3 py-2">
+        <div className="font-medium">{criterion.name}</div>
+        <div className="text-xs text-slate-500">
+          max {criterion.max_points}
+          {criterion.graded_by_email ? ` · graded by ${criterion.graded_by_email}` : ""}
+          {criterion.graded_at
+            ? ` · ${new Date(criterion.graded_at).toLocaleString()}`
+            : ""}
+          {criterion.needs_regrade ? (
+            <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
+              regrade pending
+            </span>
+          ) : null}
+        </div>
+        {error ? (
+          <p role="alert" className="mt-1 text-xs text-red-700">
+            {error}
+          </p>
+        ) : null}
+        {saved ? <p className="mt-1 text-xs text-emerald-700">Saved.</p> : null}
+      </td>
+      <td className="px-3 py-2">
+        <input
+          type="text"
+          inputMode="decimal"
+          value={score}
+          onChange={(e) => setScore(e.target.value)}
+          placeholder="score"
+          aria-label={`Score for ${criterion.name}`}
+          className="w-24 rounded border border-slate-300 px-2 py-1 text-sm"
+        />
+      </td>
+      <td className="px-3 py-2">
+        <input
+          type="text"
+          value={comment}
+          onChange={(e) => setComment(e.target.value)}
+          placeholder="comment"
+          aria-label={`Comment for ${criterion.name}`}
+          className="w-full min-w-48 rounded border border-slate-300 px-2 py-1 text-sm"
+        />
+      </td>
+      <td className="px-3 py-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void save()}
+          className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        >
+          Save
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+function SourceFileView({
+  courseId,
+  projectId,
+  attemptId,
+  filePath,
+  text,
+  annotations,
+  onAnnotationsChanged,
+}: {
+  courseId: string;
+  projectId: number;
+  attemptId: number;
+  filePath: string;
+  text: string;
+  annotations: Annotation[];
+  onAnnotationsChanged: () => void;
+}) {
+  const preRef = useRef<HTMLPreElement>(null);
+  const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  const [body, setBody] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editBody, setEditBody] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const fileAnnotations = annotations.filter((a) => a.file_path === filePath);
+
+  function captureSelection() {
+    const pre = preRef.current;
+    const sel = window.getSelection();
+    if (!pre || !sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      setSelection(null);
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    if (!pre.contains(range.commonAncestorContainer)) {
+      setSelection(null);
+      return;
+    }
+    // The <pre> renders the file text as a single text node, so DOM
+    // character offsets equal archive offsets.
+    const start = range.startOffset;
+    const end = range.endOffset;
+    if (end <= start) {
+      setSelection(null);
+      return;
+    }
+    setSelection({ start, end });
+  }
+
+  async function addAnnotation() {
+    if (!selection || !body.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await createAttemptAnnotation(courseId, projectId, attemptId, {
+        file_path: filePath,
+        start_offset: selection.start,
+        end_offset: selection.end,
+        body: body.trim(),
+      });
+      setBody("");
+      setSelection(null);
+      onAnnotationsChanged();
+    } catch (e) {
+      setError(errorDetail(e, "Failed to add annotation."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveEdit(annotation: Annotation) {
+    setBusy(true);
+    setError(null);
+    try {
+      await updateAttemptAnnotation(courseId, projectId, attemptId, annotation.id, {
+        body: editBody,
+        expected_revision: annotation.revision,
+      });
+      setEditingId(null);
+      onAnnotationsChanged();
+    } catch (e) {
+      setError(errorDetail(e, "Failed to update annotation."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeAnnotation(annotation: Annotation) {
+    setBusy(true);
+    setError(null);
+    try {
+      await deleteAttemptAnnotation(
+        courseId,
+        projectId,
+        attemptId,
+        annotation.id,
+        annotation.revision,
+      );
+      onAnnotationsChanged();
+    } catch (e) {
+      setError(errorDetail(e, "Failed to delete annotation."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <pre
+        ref={preRef}
+        onMouseUp={captureSelection}
+        className="max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
+      >
+        {text}
+      </pre>
+      {selection ? (
+        <div className="rounded border border-sky-200 bg-sky-50 p-3">
+          <p className="mb-2 text-xs text-sky-800">
+            Annotating characters {selection.start}–{selection.end} of {filePath}
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Annotation comment"
+              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+            <button
+              type="button"
+              disabled={busy || !body.trim()}
+              onClick={() => void addAnnotation()}
+              className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+            >
+              Add annotation
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className="text-xs text-slate-500">
+          Select text in the file above to attach an annotation.
+        </p>
+      )}
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      {fileAnnotations.length > 0 ? (
+        <ul className="space-y-2">
+          {fileAnnotations.map((a) => (
+            <li key={a.id} className="rounded border border-slate-200 bg-white p-3 text-sm">
+              {a.deleted ? (
+                <p className="text-slate-400 line-through">{a.body}</p>
+              ) : editingId === a.id ? (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={editBody}
+                    onChange={(e) => setEditBody(e.target.value)}
+                    className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void saveEdit(a)}
+                    className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditingId(null)}
+                    className="rounded bg-slate-200 px-3 py-1 text-xs font-medium text-slate-700"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-mono text-xs text-slate-500">
+                      {a.start_offset}–{a.end_offset}
+                      {a.author_email ? ` · ${a.author_email}` : ""}
+                    </p>
+                    <p className="mt-0.5">{a.body}</p>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => {
+                        setEditingId(a.id);
+                        setEditBody(a.body);
+                      }}
+                      className="rounded bg-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-300"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void removeAnnotation(a)}
+                      className="rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-200"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+export function CodeProjectAttemptPage() {
+  usePageTitle("Attempt inspection");
+  const { courseId, projectId, attemptId } = useParams<{
+    courseId: string;
+    projectId: string;
+    attemptId: string;
+  }>();
+  const pid = projectId ? Number(projectId) : NaN;
+  const aid = attemptId ? Number(attemptId) : NaN;
+
+  const [attempt, setAttempt] = useState<StaffAttempt | null>(null);
+  const [results, setResults] = useState<StaffAttemptResults | null>(null);
+  const [scores, setScores] = useState<StaffCriterionScore[] | null>(null);
+  const [files, setFiles] = useState<SourceFilesDocument | null>(null);
+  const [annotations, setAnnotations] = useState<Annotation[] | null>(null);
+  const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [expandedRuns, setExpandedRuns] = useState<Set<number>>(new Set());
+  const [courseName, setCourseName] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
+    try {
+      const [att, res, scr, fil, ann, course] = await Promise.all([
+        getProjectAttempt(courseId, pid, aid),
+        getAttemptResults(courseId, pid, aid),
+        listAttemptScores(courseId, pid, aid).catch(() => [] as StaffCriterionScore[]),
+        getAttemptFiles(courseId, pid, aid).catch(() => ({ files: [] }) as SourceFilesDocument),
+        listAttemptAnnotations(courseId, pid, aid).catch(() => [] as Annotation[]),
+        getCourse(courseId).catch(() => null),
+      ]);
+      setAttempt(att);
+      setResults(res);
+      setScores(scr);
+      setFiles(fil);
+      setAnnotations(ann);
+      if (course) setCourseName(course.name);
+      setError(null);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load attempt."));
+    }
+  }, [courseId, pid, aid]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  // Refresh review selection context (which attempt is selected) for the header.
+  const [selectedElsewhere, setSelectedElsewhere] = useState<number | null>(null);
+  useEffect(() => {
+    if (!courseId || !Number.isInteger(pid)) return;
+    let cancelled = false;
+    void getProjectReview(courseId, pid)
+      .then((rev) => {
+        if (cancelled) return;
+        const student = rev.students.find((s) => s.selected_attempt_id === aid);
+        setSelectedElsewhere(student ? student.enrollment_id : null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, pid, aid, results]);
+
+  function refreshAnnotations() {
+    if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
+    void listAttemptAnnotations(courseId, pid, aid)
+      .then(setAnnotations)
+      .catch(() => undefined);
+  }
+
+  if (error && !attempt) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (!attempt || !results || scores === null || files === null || annotations === null) {
+    return <LoadingState label="Loading attempt…" />;
+  }
+
+  const currentFile = files.files.find((f) => f.path === selectedFile) ?? files.files[0];
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <Link
+          to={`/courses/${courseId}/code-projects/${pid}/submissions`}
+          className="text-sm text-sky-700 hover:underline"
+        >
+          ← Submissions &amp; review
+        </Link>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-bold">
+              {attempt.student_name} — attempt {attempt.attempt_number}
+            </h1>
+            <p className="text-sm text-slate-600">
+              {courseName ? `${courseName} · ` : ""}
+              <span
+                className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[attempt.state] ?? "bg-slate-200 text-slate-700"}`}
+              >
+                {attempt.state}
+                {attempt.failure_kind ? ` (${attempt.failure_kind.replaceAll("_", " ")})` : ""}
+              </span>
+              {" · "}grading version {attempt.project_version}
+              {selectedElsewhere !== null ? " · selected for review" : ""}
+            </p>
+          </div>
+          <a
+            href={staffAttemptSourceUrl(courseId!, pid, aid)}
+            className="rounded bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            download
+          >
+            Download source archive
+          </a>
+        </div>
+        {attempt.failure_detail ? (
+          <p className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+            {attempt.failure_detail}
+          </p>
+        ) : null}
+        {attempt.requirements_text ? (
+          <details className="mt-2 text-sm">
+            <summary className="cursor-pointer text-sky-700">Requirements text</summary>
+            <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs">
+              {attempt.requirements_text}
+            </pre>
+          </details>
+        ) : null}
+      </div>
+
+      <section
+        aria-labelledby="results-heading"
+        className="rounded-lg border border-slate-200 bg-white p-6"
+      >
+        <h2 id="results-heading" className="text-lg font-semibold">
+          Automated results
+        </h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Automated {results.totals.automated_total} · manual{" "}
+          {results.totals.manual_total}
+          {results.totals.complete ? "" : " · incomplete"}
+        </p>
+        {results.tests.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">No test runs recorded.</p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {results.tests.map((run) => {
+              const expanded = expandedRuns.has(run.id);
+              const details = runDetails(run);
+              return (
+                <li key={run.id} className="rounded border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedRuns((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(run.id)) next.delete(run.id);
+                        else next.add(run.id);
+                        return next;
+                      })
+                    }
+                    className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm"
+                    aria-expanded={expanded}
+                  >
+                    <span className="font-medium">{run.name}</span>
+                    <span className="text-xs text-slate-600">
+                      <span
+                        className={`mr-2 rounded px-1.5 py-0.5 font-medium ${
+                          run.status === "passed"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : run.status === "failed"
+                              ? "bg-red-100 text-red-800"
+                              : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {run.status}
+                      </span>
+                      score {run.score}
+                      {run.points !== null ? ` / ${run.points}` : ""}
+                      {details.exit_code !== null && details.exit_code !== undefined
+                        ? ` · exit ${details.exit_code}`
+                        : ""}
+                    </span>
+                  </button>
+                  {expanded ? (
+                    <div className="border-t border-slate-100 px-3 py-2 text-xs">
+                      {details.stdout ? (
+                        <div>
+                          <p className="font-semibold text-slate-600">
+                            stdout{details.truncated ? " (truncated)" : ""}
+                          </p>
+                          <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                            {details.stdout}
+                          </pre>
+                        </div>
+                      ) : null}
+                      {details.stderr ? (
+                        <div className="mt-2">
+                          <p className="font-semibold text-slate-600">stderr</p>
+                          <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                            {details.stderr}
+                          </pre>
+                        </div>
+                      ) : null}
+                      {details.cases && details.cases.length > 0 ? (
+                        <div className="mt-2">
+                          <p className="font-semibold text-slate-600">cases</p>
+                          <ul className="mt-1 list-disc pl-5">
+                            {details.cases.map((c, j) => (
+                              <li key={j}>
+                                {typeof c === "string" ? c : JSON.stringify(c)}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                      {!details.stdout && !details.stderr &&
+                      !(details.cases && details.cases.length > 0) ? (
+                        <pre className="max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                          {JSON.stringify(run.details, null, 2)}
+                        </pre>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="manual-heading"
+        className="rounded-lg border border-slate-200 bg-white p-6"
+      >
+        <h2 id="manual-heading" className="text-lg font-semibold">
+          Manual criteria
+        </h2>
+        {scores.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">
+            No manual criteria configured for this project version.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-3 py-2">Criterion</th>
+                  <th className="px-3 py-2">Score</th>
+                  <th className="px-3 py-2">Comment</th>
+                  <th className="px-3 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {scores.map((criterion) => (
+                  <ManualScoreRow
+                    // Remount when the persisted score revision changes so
+                    // fields reflect the latest saved values.
+                    key={`${criterion.stable_key}:${criterion.score_revision}`}
+                    courseId={courseId!}
+                    projectId={pid}
+                    attemptId={aid}
+                    criterion={criterion}
+                    onSaved={() => void load()}
+                  />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="source-heading"
+        className="rounded-lg border border-slate-200 bg-white p-6"
+      >
+        <h2 id="source-heading" className="text-lg font-semibold">
+          Source &amp; annotations
+        </h2>
+        {files.files.length === 0 ? (
+          <p className="mt-3 text-sm text-slate-500">
+            No source files available for this attempt.
+          </p>
+        ) : (
+          <div className="mt-3 grid gap-4 md:grid-cols-[16rem_1fr]">
+            <ul className="max-h-96 space-y-1 overflow-auto rounded border border-slate-200 p-2">
+              {files.files.map((f) => (
+                <li key={f.path}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFile(f.path)}
+                    className={`w-full rounded px-2 py-1 text-left font-mono text-xs hover:bg-slate-100 ${
+                      currentFile?.path === f.path ? "bg-sky-100 text-sky-900" : "text-slate-700"
+                    }`}
+                  >
+                    {f.path}
+                    {f.text === null ? " (binary)" : ""}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <div>
+              {currentFile ? (
+                currentFile.text === null ? (
+                  <p className="text-sm text-slate-500">
+                    {currentFile.path} is binary ({currentFile.size} bytes) and cannot be
+                    displayed.
+                  </p>
+                ) : (
+                  <SourceFileView
+                    courseId={courseId!}
+                    projectId={pid}
+                    attemptId={aid}
+                    filePath={currentFile.path}
+                    text={currentFile.text}
+                    annotations={annotations}
+                    onAnnotationsChanged={refreshAnnotations}
+                  />
+                )
+              ) : (
+                <EmptyState title="Select a file" />
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

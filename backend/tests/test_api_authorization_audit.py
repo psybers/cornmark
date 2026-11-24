@@ -17,8 +17,10 @@ Role-level enforcement (instructor vs TA) is covered by the per-app
 authorization tests in ``apps/*/tests/``.
 """
 
+import io
 import re
 import uuid
+import zipfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -52,11 +54,13 @@ from apps.projects.models import (
     CodeProject,
     ManualCriterion,
     ManualScore,
+    ProjectExportBatch,
     ProjectTest,
     ProjectVersion,
     SourceAnnotation,
     TestRun,
 )
+from apps.storage import default_store
 
 API_PREFIX = "/api/v1/"
 
@@ -222,6 +226,18 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             attempt_number=1,
             state=CodeAttempt.State.COMPLETED,
         )
+        # P17-02: the staff/learner source-files routes 404 without a
+        # stored archive, so seed a minimal ZIP in private storage.
+        archive_buf = io.BytesIO()
+        with zipfile.ZipFile(archive_buf, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("main.py", b"print('audit')\n")
+        archive_bytes = archive_buf.getvalue()
+        archive_key = f"audit/{uuid.uuid4().hex}/source.zip"
+        default_store.put(archive_key, archive_bytes)
+        attempt.archive_object_key = archive_key
+        attempt.archive_checksum = "0" * 64
+        attempt.archive_size = len(archive_bytes)
+        attempt.save(update_fields=["archive_object_key", "archive_checksum", "archive_size"])
         # P17-01 rows so the results/score/annotation routes resolve real
         # records: criterion_key addresses ManualScore upsert/history,
         # annotation_id the annotation detail/history, run_id the
@@ -252,6 +268,15 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             points=project_test.points,
             status=TestRun.Status.PASSED,
             score=1,
+        )
+        # P17-02 row so the project export detail/reconcile/retry routes
+        # resolve a real ProjectExportBatch (its ``batch_id`` converter is
+        # distinct from the grading ExportBatch param).
+        project_export_batch = ProjectExportBatch.objects.create(
+            project=project,
+            results_revision=0,
+            version=1,
+            destination={},
         )
         job = Job.objects.create(
             course=lms_course,
@@ -284,6 +309,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "packet_id": str(packet.pk),
                 "scan_batch_id": str(scan_batch.pk),
                 "export_batch_id": str(export_batch.pk),
+                "project_export_batch_id": str(project_export_batch.pk),
                 "job_id": str(job.pk),
                 "registration_id": str(registration.pk),
                 "project_id": str(project.pk),
@@ -311,7 +337,12 @@ def _concrete(route: str, params: dict[str, str]) -> str:
         # ``batch_id`` is ambiguous: scan-batch routes want the
         # ScanBatch pk, export routes want the ExportBatch pk.
         if name == "batch_id":
-            key = "scan_batch_id" if "exam-batches" in route else "export_batch_id"
+            if "exam-batches" in route:
+                key = "scan_batch_id"
+            elif "code-projects" in route:
+                key = "project_export_batch_id"
+            else:
+                key = "export_batch_id"
             return params[key]
         return params[name]
 
@@ -409,6 +440,10 @@ def test_seeded_records_resolve_for_members(
         f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/annotations/{p['annotation_id']}/",
         f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/annotations/{p['annotation_id']}/history/",
         f"courses/{p['course_id']}/code-projects/{p['project_id']}/release/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/review/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/exports/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/exports/{p['project_export_batch_id']}/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/files/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-template/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-batches/{e['scan_batch_id']}/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-packets/{e['packet_id']}/file/",
