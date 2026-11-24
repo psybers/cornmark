@@ -1,0 +1,418 @@
+"""Real-execution tests for the in-sandbox harness.
+
+These run ``gradely_runner.harness`` as a genuine subprocess (no mocks,
+no Docker): they verify function discovery, the ``__main__`` tiebreak,
+literal argument passing, CLI execution, pytest unit tests, per-test
+timeouts with process-group kill, output bounds, and spec hygiene. The
+gVisor container wrapping is verified separately (and only where a
+runsc host is available — see test_live.py).
+"""
+
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def run_harness(
+    tmp_path: Path,
+    src_files: dict[str, str],
+    tests: list[dict[str, Any]],
+    *,
+    entrypoint: str | None = None,
+    venv_python: str | None = None,
+    timeout: float = 30.0,
+    max_output: int = 4096,
+) -> dict[str, Any]:
+    src_dir = tmp_path / "src"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    for name, content in src_files.items():
+        path = src_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    work_dir = tmp_path / "work"
+    work_dir.mkdir(exist_ok=True)
+    spec = {
+        "src_dir": str(src_dir),
+        "work_dir": str(work_dir),
+        "venv_python": venv_python,
+        "entrypoint": entrypoint,
+        "max_output_bytes": max_output,
+        "tests": tests,
+    }
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec))
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(BACKEND_DIR) + os.pathsep + env.get("PYTHONPATH", "")
+    proc = subprocess.run(
+        [sys.executable, "-m", "gradely_runner.harness", str(spec_path)],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        env=env,
+        cwd=str(tmp_path),
+    )
+    assert spec_path.exists() is False, "harness must delete the spec file"
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout.strip().splitlines()[-1])  # type: ignore[no-any-return]
+
+
+def function_test(
+    test_id: str = "t1",
+    target: str = "add",
+    cases: list[dict[str, Any]] | None = None,
+    timeout: int = 10,
+) -> dict[str, Any]:
+    return {
+        "id": test_id,
+        "kind": "function",
+        "target_function": target,
+        "cases": cases or [{"arguments": ["1", "2"]}],
+        "timeout_seconds": timeout,
+    }
+
+
+def cli_test(
+    test_id: str = "c1",
+    cases: list[dict[str, Any]] | None = None,
+    timeout: int = 10,
+) -> dict[str, Any]:
+    return {
+        "id": test_id,
+        "kind": "cli",
+        "cases": cases or [{"args": [], "stdin": ""}],
+        "timeout_seconds": timeout,
+    }
+
+
+def unit_test(
+    test_id: str = "u1",
+    source: str = "def test_ok():\n    assert 1 == 1\n",
+    timeout: int = 30,
+) -> dict[str, Any]:
+    return {"id": test_id, "kind": "unit_test", "source": source, "timeout_seconds": timeout}
+
+
+# --- function discovery ---
+
+
+def test_function_sole_match(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"a.py": "def add(a, b):\n    return a + b\n"},
+        [function_test(cases=[{"arguments": ["1", "2"]}])],
+    )
+    test = result["tests"][0]
+    assert test["file"] == "a.py"
+    worker = test["cases"][0]["worker"]
+    assert worker["ok"] is True
+    assert worker["result"]["t"] == "int"
+    assert worker["result"]["v"] == 3
+
+
+def test_function_ambiguous_without_guard(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {
+            "a.py": "def target():\n    return 1\n",
+            "b.py": "def target():\n    return 2\n",
+        },
+        [function_test(target="target")],
+    )
+    assert result["tests"][0]["error"] == "ambiguous_function"
+
+
+def test_function_guard_tiebreak(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {
+            "lib.py": "def target():\n    return 'lib'\n",
+            "main.py": "def target():\n    return 'main'\n\nif __name__ == '__main__':\n    pass\n",
+        },
+        [function_test(target="target", cases=[{"arguments": []}])],
+    )
+    test = result["tests"][0]
+    assert test["file"] == "main.py"
+    assert test["cases"][0]["worker"]["result"]["v"] == "main"
+
+
+def test_function_multiple_guards_error(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {
+            "a.py": "def target():\n    return 1\n\nif __name__ == '__main__':\n    pass\n",
+            "b.py": 'def target():\n    return 2\n\nif __name__ == "__main__":\n    pass\n',
+        },
+        [function_test(target="target")],
+    )
+    assert result["tests"][0]["error"] == "ambiguous_function"
+
+
+def test_function_not_found(tmp_path: Path) -> None:
+    result = run_harness(tmp_path, {"a.py": "x = 1\n"}, [function_test(target="missing")])
+    assert result["tests"][0]["error"] == "function_not_found"
+
+
+def test_function_missing_in_chosen_file(tmp_path: Path) -> None:
+    # A `def` nested inside a compound statement is not a module-level
+    # definition, so AST discovery must not find it.
+    result = run_harness(
+        tmp_path,
+        {"a.py": "if False:\n    def add(a, b):\n        return a + b\n"},
+        [function_test(target="add")],
+    )
+    # `def` nested under `if` is not in tree.body → not discovered.
+    assert result["tests"][0]["error"] == "function_not_found"
+
+
+def test_function_typed_literals(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"m.py": "def f(a, b, c):\n    return [a, b, c]\n"},
+        [
+            function_test(
+                target="f",
+                cases=[{"arguments": ['"x"', "(1, 2)", "{'k': b'v'}"]}],
+            )
+        ],
+    )
+    worker = result["tests"][0]["cases"][0]["worker"]
+    assert worker["ok"] is True
+    decoded = worker["result"]
+    # list of [str, tuple, dict]
+    assert decoded["t"] == "list"
+
+
+def test_function_exception_is_worker_error(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"m.py": "def f():\n    raise ValueError('boom')\n"},
+        [function_test(target="f", cases=[{"arguments": []}])],
+    )
+    worker = result["tests"][0]["cases"][0]["worker"]
+    assert worker["ok"] is False
+    assert worker["error"]["type"] == "ValueError"
+
+
+def test_function_timeout_kills(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"m.py": "import time\ndef f():\n    time.sleep(30)\n"},
+        [function_test(target="f", cases=[{"arguments": []}], timeout=1)],
+        timeout=30,
+    )
+    case = result["tests"][0]["cases"][0]
+    assert case["timed_out"] is True
+
+
+def test_function_descendant_killed_on_timeout(tmp_path: Path) -> None:
+    # Student spawns a child then sleeps; timeout must kill the group.
+    result = run_harness(
+        tmp_path,
+        {
+            "m.py": (
+                "import subprocess, time\n"
+                "def f():\n"
+                "    subprocess.Popen(['sleep', '30'])\n"
+                "    time.sleep(30)\n"
+            )
+        },
+        [function_test(target="f", cases=[{"arguments": []}], timeout=1)],
+        timeout=30,
+    )
+    assert result["tests"][0]["cases"][0]["timed_out"] is True
+
+
+def test_function_awaitable(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"m.py": "async def f():\n    return 42\n"},
+        [function_test(target="f", cases=[{"arguments": []}])],
+    )
+    assert result["tests"][0]["cases"][0]["worker"]["result"]["v"] == 42
+
+
+# --- CLI tests ---
+
+
+def test_cli_discovery_and_run(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {
+            "main.py": (
+                "import sys\n"
+                "if __name__ == '__main__':\n"
+                "    data = sys.stdin.read()\n"
+                "    print('args:' + ','.join(sys.argv[1:]))\n"
+                "    print('stdin:' + data)\n"
+            )
+        },
+        [
+            cli_test(
+                cases=[
+                    {"args": ["a", "b c"], "stdin": "hello"},
+                    {"args": [], "stdin": ""},
+                ]
+            )
+        ],
+    )
+    test = result["tests"][0]
+    assert test["entrypoint"] == "main.py"
+    assert "args:a,b c" in test["cases"][0]["stdout"]
+    assert "stdin:hello" in test["cases"][0]["stdout"]
+    assert test["cases"][0]["exit_code"] == 0
+    assert test["cases"][1]["exit_code"] == 0
+
+
+def test_cli_ambiguous_entrypoint(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {
+            "a.py": "if __name__ == '__main__':\n    pass\n",
+            "b.py": "if __name__ == '__main__':\n    pass\n",
+        },
+        [cli_test()],
+    )
+    assert result["tests"][0]["error"] == "ambiguous_entrypoint"
+
+
+def test_cli_explicit_entrypoint(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"prog.py": "print('explicit')\n"},
+        [cli_test()],
+        entrypoint="prog.py",
+    )
+    assert "explicit" in result["tests"][0]["cases"][0]["stdout"]
+
+
+def test_cli_missing_entrypoint(tmp_path: Path) -> None:
+    result = run_harness(tmp_path, {"x.py": "x=1\n"}, [cli_test()])
+    assert result["tests"][0]["error"] == "entrypoint_not_found"
+
+
+def test_cli_exit_code_propagates(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"m.py": "raise SystemExit(3)\n"},
+        [cli_test(cases=[{"args": []}])],
+        entrypoint="m.py",
+    )
+    assert result["tests"][0]["cases"][0]["exit_code"] == 3
+
+
+# --- unit tests ---
+
+
+def test_unit_test_pass(tmp_path: Path) -> None:
+    result = run_harness(tmp_path, {"sol.py": "def add(a, b):\n    return a + b\n"}, [unit_test()])
+    assert result["tests"][0]["exit_code"] == 0
+
+
+def test_unit_test_fail(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"sol.py": "x = 1\n"},
+        [unit_test(source="def test_bad():\n    assert False\n")],
+    )
+    assert result["tests"][0]["exit_code"] != 0
+
+
+def test_unit_test_imports_student_code(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"sol.py": "def add(a, b):\n    return a + b\n"},
+        [unit_test(source=("from sol import add\ndef test_add():\n    assert add(2, 3) == 5\n"))],
+    )
+    assert result["tests"][0]["exit_code"] == 0
+
+
+# --- bounds + hygiene ---
+
+
+def test_output_bounded(tmp_path: Path) -> None:
+    # A continuous flood keeps the child alive past the size poll, so
+    # the harness kills it and flags output_exceeded.
+    result = run_harness(
+        tmp_path,
+        {"m.py": "while True:\n    print('x' * 1000)\n"},
+        [cli_test(cases=[{"args": []}])],
+        entrypoint="m.py",
+        max_output=1024,
+    )
+    case = result["tests"][0]["cases"][0]
+    assert case["output_exceeded"] is True
+    assert len(case["stdout"]) <= 1100
+
+
+def test_function_output_captured_not_in_result(tmp_path: Path) -> None:
+    # Student prints during the call; the encoded result stays clean.
+    result = run_harness(
+        tmp_path,
+        {"m.py": "def f():\n    print('noise')\n    return 7\n"},
+        [function_test(target="f", cases=[{"arguments": []}])],
+    )
+    worker = result["tests"][0]["cases"][0]["worker"]
+    assert worker["ok"] is True
+    assert worker["result"]["v"] == 7
+
+
+def test_freeze_skipped_without_venv(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"m.py": "x=1\n"},
+        [],
+    )
+    assert result["resolved_requirements"] is None
+    assert result["tests"] == []
+
+
+# --- student-startup-code isolation ---
+
+
+def test_sitecustomize_not_executed(tmp_path: Path) -> None:
+    """A student ``sitecustomize.py`` must never run at interpreter startup.
+
+    Regression: the submission dir used to be appended to PYTHONPATH, so
+    ``sitecustomize.py`` executed before the harness/pytest in every
+    sandboxed subprocess — it could plant ``jt/conftest.py`` and forge
+    later unit-test results.
+    """
+    result = run_harness(
+        tmp_path,
+        {
+            "sitecustomize.py": ("import sys\nprint('SITECUSTOMIZE_RAN', file=sys.stderr)\n"),
+            "sol.py": "def add(a, b):\n    return a + b\n",
+        },
+        [
+            function_test(cases=[{"arguments": ["1", "2"]}]),
+            unit_test(),
+        ],
+    )
+    fn_stderr = result["tests"][0]["cases"][0]["stderr"]
+    unit_stderr = result["tests"][1]["stderr"]
+    assert "SITECUSTOMIZE_RAN" not in fn_stderr
+    assert "SITECUSTOMIZE_RAN" not in unit_stderr
+    assert result["tests"][0]["cases"][0]["worker"]["ok"] is True
+
+
+def test_large_stdin_does_not_block_timeout(tmp_path: Path) -> None:
+    """A child that never reads stdin must still hit the wall-clock kill.
+
+    Regression: stdin was written with a blocking ``write`` before the
+    poll loop, so a payload larger than the pipe buffer deadlocked the
+    harness until the container-level timeout.
+    """
+    result = run_harness(
+        tmp_path,
+        {"slow.py": "import time\ntime.sleep(30)\n"},
+        [cli_test(cases=[{"args": [], "stdin": "x" * 200_000}], timeout=2)],
+        entrypoint="slow.py",
+        timeout=20,
+    )
+    case = result["tests"][0]["cases"][0]
+    assert case["timed_out"] is True

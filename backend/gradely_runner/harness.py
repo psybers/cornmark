@@ -1,0 +1,666 @@
+"""In-sandbox test harness (runs inside the gVisor container only).
+
+Invoked as::
+
+    python /opt/gradely/gradely_runner/harness.py SPEC_JSON_PATH
+    python -m gradely_runner.harness --worker   # stdin: worker spec JSON
+
+The harness reads the (pre-sanitized) spec, deletes it immediately so
+student code never sees it on disk, then executes each test in a bounded
+subprocess with wall-clock timeout and process-group kill (descendants
+included). It captures bounded stdout/stderr and returns raw outcomes —
+comparison, literal decoding, and matcher evaluation all happen in the
+runner *service*, outside the sandbox.
+
+What the sandbox never receives: expected outputs, matcher expressions,
+or resolved package metadata. Function/CLI case *arguments* are passed
+to workers over stdin pipes, never written to disk.
+
+The final result document is the only stdout write; diagnostics go to
+stderr. A compromised student process can at worst corrupt its own
+test's reported outcome — it cannot reach other tests, the evaluator,
+or the control plane (no network, read-only mounts, cgroup limits,
+wall-clock container kill as backstop).
+"""
+
+import ast
+import asyncio
+import importlib.util
+import inspect
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import suppress
+from pathlib import Path
+from typing import Any
+
+from gradely_runner import literals
+
+RESULT_MARKER = "__GRADELY_RESULT__ "
+DEFAULT_MAX_OUTPUT = 65536
+# Must exceed the largest sanitized spec the service can emit; the run
+# contract caps the request body at 24 MiB and the spec is a strict
+# subset of it (expected outputs/matchers stripped).
+MAX_SPEC_BYTES = 32 * 1024 * 1024
+_POLL_SECONDS = 0.05
+_KILL_GRACE_SECONDS = 0.2
+_STDIN_CHUNK = 4096
+
+
+class HarnessError(Exception):
+    """Harness-level failure (reported as infrastructure, not a test fail)."""
+
+
+def _load_spec(path: str) -> dict[str, Any]:
+    spec_path = Path(path)
+    try:
+        raw = spec_path.read_bytes()
+    except OSError as exc:
+        raise HarnessError(f"cannot read spec: {exc}") from exc
+    # Remove the spec before any student code can run: arguments for
+    # hidden cases must not remain on the sandbox filesystem.
+    with suppress(OSError):
+        spec_path.unlink()
+    if len(raw) > MAX_SPEC_BYTES:
+        raise HarnessError("spec is too large.")
+    try:
+        spec = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        raise HarnessError(f"spec is not valid JSON: {exc}") from exc
+    if not isinstance(spec, dict):
+        raise HarnessError("spec must be a JSON object.")
+    return spec
+
+
+def _python_for(spec: dict[str, Any]) -> str:
+    venv = spec.get("venv_python")
+    if isinstance(venv, str) and venv:
+        return venv
+    return sys.executable
+
+
+def _has_main_guard(tree: ast.AST) -> bool:
+    """True when the module contains ``if __name__ == '__main__':``."""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.If):
+            continue
+        test = node.test
+        if not isinstance(test, ast.Compare):
+            continue
+        left = test.left
+        comparators = test.comparators
+        if (
+            isinstance(left, ast.Name)
+            and left.id == "__name__"
+            and len(comparators) == 1
+            and isinstance(comparators[0], ast.Constant)
+            and comparators[0].value == "__main__"
+        ):
+            return True
+        # __name__ == "__main__" may also appear reversed.
+        if (
+            comparators
+            and isinstance(comparators[0], ast.Name)
+            and comparators[0].id == "__name__"
+            and isinstance(left, ast.Constant)
+            and left.value == "__main__"
+        ):
+            return True
+    return False
+
+
+def _iter_python_files(src_dir: Path) -> list[Path]:
+    files: list[Path] = []
+    for path in sorted(src_dir.rglob("*.py")):
+        if path.is_file():
+            files.append(path)
+    return files
+
+
+def _find_function_defs(path: Path, name: str) -> bool:
+    """AST-only check: does this file define ``name`` at module level?"""
+    try:
+        tree = ast.parse(path.read_bytes(), filename=str(path))
+    except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
+        return False
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return True
+    return False
+
+
+def _discover_function(src_dir: Path, name: str) -> tuple[str | None, str | None]:
+    """Locate the file defining ``name``; returns (relpath, error)."""
+    candidates: list[tuple[Path, bool]] = []
+    for path in _iter_python_files(src_dir):
+        if not _find_function_defs(path, name):
+            continue
+        try:
+            tree = ast.parse(path.read_bytes(), filename=str(path))
+        except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
+            guard = False
+        else:
+            guard = _has_main_guard(tree)
+        candidates.append((path, guard))
+    if not candidates:
+        return None, "function_not_found"
+    if len(candidates) == 1:
+        return str(candidates[0][0].relative_to(src_dir)), None
+    guarded = [p for p, g in candidates if g]
+    if len(guarded) == 1:
+        return str(guarded[0].relative_to(src_dir)), None
+    if not guarded:
+        return None, "ambiguous_function"
+    return None, "ambiguous_function"
+
+
+def _discover_entrypoint(src_dir: Path) -> tuple[str | None, str | None]:
+    """Find the sole ``__main__``-guarded file for CLI tests."""
+    guarded: list[Path] = []
+    for path in _iter_python_files(src_dir):
+        try:
+            tree = ast.parse(path.read_bytes(), filename=str(path))
+        except (SyntaxError, ValueError, UnicodeDecodeError, OSError):
+            continue
+        if _has_main_guard(tree):
+            guarded.append(path)
+    if len(guarded) == 1:
+        return str(guarded[0].relative_to(src_dir)), None
+    if not guarded:
+        return None, "entrypoint_not_found"
+    return None, "ambiguous_entrypoint"
+
+
+def _run_limited(
+    cmd: list[str],
+    *,
+    stdin_bytes: bytes | None,
+    cwd: Path,
+    env: dict[str, str],
+    timeout: float,
+    max_output: int,
+) -> dict[str, Any]:
+    """Run ``cmd`` with stdin payload, wall-clock timeout, output caps.
+
+    stdout/stderr go to temp files so output larger than a pipe buffer
+    cannot deadlock the child; sizes are polled and the process group is
+    killed (SIGKILL, descendants included) on timeout or output flood.
+    After the child exits its process group is killed again to reap any
+    detached descendants before results are read.
+    """
+    result: dict[str, Any] = {
+        "exit_code": None,
+        "stdout": "",
+        "stderr": "",
+        "timed_out": False,
+        "output_exceeded": False,
+        "spawn_error": None,
+        "truncated": False,
+    }
+    with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
+        try:
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE if stdin_bytes is not None else subprocess.DEVNULL,
+                stdout=out_f,
+                stderr=err_f,
+                cwd=str(cwd),
+                env=env,
+                start_new_session=True,
+            )
+        except OSError as exc:
+            result["spawn_error"] = f"{type(exc).__name__}: {exc}"
+            return result
+        stdin_stream = proc.stdin
+        stdin_pending = stdin_bytes is not None and stdin_stream is not None
+        if stdin_pending and stdin_stream is not None:
+            # Non-blocking so a child that never reads stdin cannot
+            # deadlock us before the wall-clock/output checks run.
+            os.set_blocking(stdin_stream.fileno(), False)
+        stdin_view = memoryview(stdin_bytes) if stdin_bytes is not None else None
+        stdin_off = 0
+        try:
+            deadline = time.monotonic() + timeout
+            killed = False
+            while proc.poll() is None:
+                now = time.monotonic()
+                if stdin_pending and stdin_stream is not None and stdin_view is not None:
+                    if stdin_off >= len(stdin_view):
+                        with suppress(OSError):
+                            stdin_stream.close()
+                        stdin_pending = False
+                    else:
+                        try:
+                            written = os.write(
+                                stdin_stream.fileno(),
+                                stdin_view[stdin_off : stdin_off + _STDIN_CHUNK],
+                            )
+                            stdin_off += written
+                        except OSError:
+                            pass
+                out_size = os.fstat(out_f.fileno()).st_size
+                err_size = os.fstat(err_f.fileno()).st_size
+                if out_size > max_output or err_size > max_output:
+                    result["output_exceeded"] = True
+                    _kill_group(proc.pid)
+                    killed = True
+                    break
+                if now >= deadline:
+                    result["timed_out"] = True
+                    _kill_group(proc.pid)
+                    killed = True
+                    break
+                time.sleep(_POLL_SECONDS)
+            try:
+                proc.wait(timeout=_KILL_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                _kill_group(proc.pid)
+                proc.wait()
+            # Reap any descendant that escaped the direct kill (e.g.
+            # double-forked) while it still shares our process group.
+            _kill_group(proc.pid)
+            result["exit_code"] = proc.returncode
+            if killed and result["timed_out"]:
+                pass
+            elif killed:
+                result["exit_code"] = -9
+        finally:
+            if proc.poll() is None:
+                _kill_group(proc.pid)
+                proc.wait()
+            if stdin_stream is not None:
+                with suppress(OSError):
+                    stdin_stream.close()
+        out_f.seek(0)
+        err_f.seek(0)
+        out_bytes = out_f.read()
+        err_bytes = err_f.read()
+    result["stdout"] = _tail_text(out_bytes, max_output)
+    result["stderr"] = _tail_text(err_bytes, max_output)
+    if len(out_bytes) > max_output or len(err_bytes) > max_output:
+        result["truncated"] = True
+    return result
+
+
+def _kill_group(pid: int) -> None:
+    with suppress(ProcessLookupError, PermissionError, OSError):
+        os.killpg(pid, signal.SIGKILL)
+
+
+def _tail_text(data: bytes, limit: int) -> str:
+    text = data.decode("utf-8", errors="replace")
+    if len(text) > limit:
+        return "…" + text[-limit:]
+    return text
+
+
+def _worker_env(spec: dict[str, Any]) -> dict[str, str]:
+    env = dict(os.environ)
+    # The submission directory is deliberately NOT placed on PYTHONPATH:
+    # a student-shipped ``sitecustomize.py``/``usercustomize.py`` at the
+    # project root would otherwise execute at interpreter startup in
+    # every sandboxed subprocess (workers, pytest, CLI, pip freeze) —
+    # before the harness reads its spec — letting student code plant
+    # persistent state (e.g. ``/work/jt/conftest.py``) that forges later
+    # test outcomes. Workers insert ``src`` into ``sys.path`` themselves
+    # after startup; pytest does the same via the ``-c`` shim in
+    # ``_run_unit_test``; CLI entrypoints get their directory from the
+    # script path. Only the image's own trusted ``PYTHONPATH``
+    # (``/opt/gradely``, which provides ``gradely_runner``) is preserved
+    # so student modules can never shadow the harness.
+    pylibs = os.path.join(spec["work_dir"], "pylibs")
+    extra = [pylibs] if os.path.isdir(pylibs) else []
+    # Drop empty PYTHONPATH elements: an empty entry resolves to the
+    # process cwd (the submission dir for workers), which would put
+    # student ``sitecustomize.py`` back on the startup import path.
+    existing = [p for p in env.get("PYTHONPATH", "").split(os.pathsep) if p]
+    env["PYTHONPATH"] = os.pathsep.join(existing + extra)
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    return env
+
+
+def _worker_spec_payload(
+    spec: dict[str, Any], relpath: str, function: str, args: list[str]
+) -> bytes:
+    return json.dumps(
+        {
+            "src_dir": spec["src_dir"],
+            "work_dir": spec["work_dir"],
+            "file": relpath,
+            "function": function,
+            "arguments": args,
+        }
+    ).encode("utf-8")
+
+
+def run_function_case(
+    spec: dict[str, Any],
+    *,
+    relpath: str,
+    function: str,
+    arg_sources: list[str],
+    timeout: float,
+    max_output: int,
+) -> dict[str, Any]:
+    """Invoke the worker subprocess for one function-test case."""
+    worker_cmd = [
+        _python_for(spec),
+        "-m",
+        "gradely_runner.harness",
+        "--worker",
+    ]
+    outcome = _run_limited(
+        worker_cmd,
+        stdin_bytes=_worker_spec_payload(spec, relpath, function, arg_sources),
+        cwd=Path(spec["src_dir"]),
+        env=_worker_env(spec),
+        timeout=timeout,
+        max_output=max_output,
+    )
+    parsed = _extract_worker_result(outcome["stdout"])
+    outcome["worker"] = parsed
+    return outcome
+
+
+def _extract_worker_result(stdout: str) -> dict[str, Any]:
+    """Parse the last ``__GRADELY_RESULT__`` line from worker stdout."""
+    marker = None
+    for line in stdout.splitlines():
+        if line.startswith(RESULT_MARKER):
+            marker = line[len(RESULT_MARKER) :]
+    if marker is None:
+        return {"ok": False, "error": {"type": "ProtocolError", "message": "no result marker"}}
+    try:
+        payload = json.loads(marker)
+    except json.JSONDecodeError:
+        return {"ok": False, "error": {"type": "ProtocolError", "message": "bad result JSON"}}
+    if not isinstance(payload, dict):
+        return {"ok": False, "error": {"type": "ProtocolError"}}
+    return payload
+
+
+def _worker_main() -> int:
+    """Worker entry: read spec on stdin, call the function, emit result."""
+    raw = sys.stdin.buffer.read(MAX_SPEC_BYTES + 1)
+    if len(raw) > MAX_SPEC_BYTES:
+        _emit_worker_error("SpecTooLarge", "worker spec too large")
+        return 2
+    try:
+        spec = json.loads(raw)
+    except json.JSONDecodeError:
+        _emit_worker_error("BadSpec", "worker spec is not valid JSON")
+        return 2
+    src_dir = Path(spec["src_dir"])
+    relpath = spec["file"]
+    function_name = spec["function"]
+    arg_sources = spec["arguments"]
+
+    def fail(exc_type: str, message: str) -> int:
+        _emit_worker_error(exc_type, message)
+        return 2
+
+    target = src_dir / relpath
+    if not target.is_file() or not str(target.resolve()).startswith(str(src_dir.resolve())):
+        return fail("FileNotFound", f"student file {relpath!r} not found")
+    sys.path.insert(0, str(src_dir))
+    module_name = "gradely_student_" + Path(relpath).stem.replace("-", "_")
+    try:
+        module_spec = importlib.util.spec_from_file_location(module_name, target)
+        if module_spec is None or module_spec.loader is None:
+            return fail("ImportError", "cannot load student module")
+        module = importlib.util.module_from_spec(module_spec)
+        sys.modules[module_name] = module
+        module_spec.loader.exec_module(module)
+    except BaseException as exc:  # student import-time failure is data
+        return fail(type(exc).__name__, str(exc)[:2000])
+    func = getattr(module, function_name, None)
+    if func is None or not callable(func):
+        return fail("MissingFunction", f"{function_name!r} not found in {relpath}")
+    try:
+        args = [literals.literal_eval_source(src, where="argument") for src in arg_sources]
+    except literals.LiteralError as exc:
+        return fail("BadLiteral", str(exc))
+    try:
+        result = func(*args)
+        if inspect.isawaitable(result):
+            result = asyncio.run(_resolve_awaitable(result))
+    except BaseException as exc:
+        return fail(type(exc).__name__, str(exc)[:2000])
+    try:
+        encoded = literals.encode_result(result)
+    except literals.LiteralError as exc:
+        return fail("UnsupportedResult", str(exc))
+    sys.stdout.write(RESULT_MARKER + json.dumps({"ok": True, "result": encoded}) + "\n")
+    sys.stdout.flush()
+    return 0
+
+
+async def _resolve_awaitable(awaitable: Any) -> Any:
+    """Adapt an arbitrary awaitable to a coroutine ``asyncio.run`` accepts."""
+    return await awaitable
+
+
+def _emit_worker_error(exc_type: str, message: str) -> None:
+    payload = {"ok": False, "error": {"type": exc_type, "message": message[:2000]}}
+    sys.stdout.write(RESULT_MARKER + json.dumps(payload) + "\n")
+    sys.stdout.flush()
+
+
+def _sanitize_test_id(test_id: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in test_id)[:80] or "test"
+
+
+def _run_unit_test(
+    spec: dict[str, Any], test: dict[str, Any], timeout: float, max_output: int
+) -> dict[str, Any]:
+    src_dir = Path(spec["src_dir"])
+    jt_dir = Path(spec["work_dir"]) / "jt"
+    jt_dir.mkdir(parents=True, exist_ok=True)
+    jt_path = jt_dir / f"{_sanitize_test_id(test['id'])}.py"
+    jt_path.write_text(test.get("source") or "", encoding="utf-8")
+    # Run pytest through a ``-c`` shim that puts the submission directory
+    # on ``sys.path`` only AFTER interpreter startup. ``python -m pytest``
+    # with the src dir on PYTHONPATH would let a student ``sitecustomize``
+    # run before pytest — and a planted ``conftest.py`` in the shared
+    # ``jt`` tmpfs could then forge every later unit-test result.
+    shim = (
+        "import sys; sys.path.insert(0, "
+        + repr(str(src_dir))
+        + "); import pytest; raise SystemExit(pytest.main(sys.argv[1:]))"
+    )
+    try:
+        cmd = [
+            _python_for(spec),
+            "-c",
+            shim,
+            str(jt_path),
+            "-p",
+            "no:cacheprovider",
+            "-q",
+            "--tb=short",
+            "-o",
+            "addopts=",
+        ]
+        return _run_limited(
+            cmd,
+            stdin_bytes=None,
+            cwd=src_dir,
+            env=_worker_env(spec),
+            timeout=timeout,
+            max_output=max_output,
+        )
+    finally:
+        with suppress(OSError):
+            jt_path.unlink()
+
+
+def _freeze_requirements(spec: dict[str, Any]) -> str | None:
+    venv = spec.get("venv_python")
+    if not isinstance(venv, str) or not venv:
+        return None
+    outcome = _run_limited(
+        [venv, "-m", "pip", "freeze"],
+        stdin_bytes=None,
+        cwd=Path(spec["work_dir"]),
+        env=_worker_env(spec),
+        timeout=60,
+        max_output=262144,
+    )
+    if outcome["spawn_error"] or outcome["timed_out"] or outcome["exit_code"] != 0:
+        return None
+    text = outcome["stdout"].strip()
+    return text or ""
+
+
+def run(spec_path: str) -> dict[str, Any]:
+    """Execute all tests in the spec; return the harness result document."""
+    spec = _load_spec(spec_path)
+    src_dir = Path(spec["src_dir"])
+    max_output = int(spec.get("max_output_bytes") or DEFAULT_MAX_OUTPUT)
+    tests = spec.get("tests") or []
+    resolved_requirements = _freeze_requirements(spec)
+
+    function_cache: dict[str, tuple[str | None, str | None]] = {}
+    entrypoint_cache: tuple[str | None, str | None] | None = None
+    results: list[dict[str, Any]] = []
+
+    for test in tests:
+        test_id = str(test.get("id") or "")
+        kind = test.get("kind")
+        timeout = float(test.get("timeout_seconds") or 60)
+        base: dict[str, Any] = {"id": test_id, "kind": kind}
+        try:
+            if kind == "unit_test":
+                outcome = _run_unit_test(spec, test, timeout, max_output)
+                base.update(
+                    {
+                        "exit_code": outcome["exit_code"],
+                        "stdout": outcome["stdout"],
+                        "stderr": outcome["stderr"],
+                        "timed_out": outcome["timed_out"],
+                        "output_exceeded": outcome["output_exceeded"],
+                        "spawn_error": outcome["spawn_error"],
+                        "truncated": outcome["truncated"],
+                    }
+                )
+            elif kind == "cli":
+                nonlocal_entry = spec.get("entrypoint")
+                entrypoint: str | None
+                entry_err: str | None
+                if nonlocal_entry:
+                    entrypoint, entry_err = str(nonlocal_entry), None
+                else:
+                    if entrypoint_cache is None:
+                        entrypoint_cache = _discover_entrypoint(src_dir)
+                    entrypoint, entry_err = entrypoint_cache or (None, None)
+                if entry_err or not entrypoint:
+                    base.update({"error": entry_err or "entrypoint_not_found", "cases": []})
+                elif not (src_dir / entrypoint).is_file():
+                    base.update({"error": "entrypoint_not_found", "cases": []})
+                else:
+                    cases_out = []
+                    for case in test.get("cases") or []:
+                        cmd = [
+                            _python_for(spec),
+                            str(src_dir / entrypoint),
+                            *[str(a) for a in case.get("args") or []],
+                        ]
+                        stdin_text = case.get("stdin") or ""
+                        outcome = _run_limited(
+                            cmd,
+                            stdin_bytes=stdin_text.encode("utf-8"),
+                            cwd=src_dir,
+                            env=_worker_env(spec),
+                            timeout=timeout,
+                            max_output=max_output,
+                        )
+                        cases_out.append(
+                            {
+                                "exit_code": outcome["exit_code"],
+                                "stdout": outcome["stdout"],
+                                "stderr": outcome["stderr"],
+                                "timed_out": outcome["timed_out"],
+                                "output_exceeded": outcome["output_exceeded"],
+                                "spawn_error": outcome["spawn_error"],
+                                "truncated": outcome["truncated"],
+                            }
+                        )
+                    base["cases"] = cases_out
+                    base["entrypoint"] = entrypoint
+            elif kind == "function":
+                target = str(test.get("target_function") or "")
+                if target not in function_cache:
+                    function_cache[target] = _discover_function(src_dir, target)
+                relpath, disc_err = function_cache[target]
+                if disc_err or not relpath:
+                    base.update({"error": disc_err or "function_not_found", "cases": []})
+                else:
+                    cases_out = []
+                    for case in test.get("cases") or []:
+                        # Sanitized specs carry bare literal-source strings;
+                        # accept {"literal": ...} dicts too for robustness.
+                        arg_sources = [
+                            item.get("literal", "")
+                            if isinstance(item, dict)
+                            else item
+                            if isinstance(item, str)
+                            else ""
+                            for item in case.get("arguments") or []
+                        ]
+                        outcome = run_function_case(
+                            spec,
+                            relpath=relpath,
+                            function=target,
+                            arg_sources=arg_sources,
+                            timeout=timeout,
+                            max_output=max_output,
+                        )
+                        worker = outcome.pop("worker", {})
+                        cases_out.append(
+                            {
+                                "exit_code": outcome["exit_code"],
+                                "stdout": outcome["stdout"],
+                                "stderr": outcome["stderr"],
+                                "timed_out": outcome["timed_out"],
+                                "output_exceeded": outcome["output_exceeded"],
+                                "spawn_error": outcome["spawn_error"],
+                                "truncated": outcome["truncated"],
+                                "worker": worker,
+                            }
+                        )
+                    base["cases"] = cases_out
+                    base["file"] = relpath
+            else:
+                base.update({"error": "unknown_test_kind", "cases": []})
+        except Exception as exc:  # harness bug must not kill the batch
+            base.update({"error": f"harness_error:{type(exc).__name__}", "cases": []})
+        results.append(base)
+
+    return {
+        "ok": True,
+        "resolved_requirements": resolved_requirements,
+        "tests": results,
+    }
+
+
+def main(argv: list[str]) -> int:
+    if argv and argv[0] == "--worker":
+        return _worker_main()
+    if len(argv) != 1:
+        sys.stderr.write("usage: harness.py SPEC_JSON_PATH | --worker\n")
+        return 2
+    try:
+        result = run(argv[0])
+    except Exception as exc:  # report, never traceback into student view
+        result = {"ok": False, "error": f"{type(exc).__name__}: {exc}", "tests": []}
+    sys.stdout.write(json.dumps(result) + "\n")
+    sys.stdout.flush()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

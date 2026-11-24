@@ -15,7 +15,7 @@ This document defines verification methods and required evidence. [PLAN.md](PLAN
 | Browser | Playwright | Real React + Django + PostgreSQL workflows with fake Canvas and deterministic OCR |
 | Contract | OpenAPI validation and generated-type drift checks | API/client agreement, decimal representation, error schema, documented pagination |
 | Live integration | Authorized Canvas test course; local OCR engine smoke/evaluation | Provider and engine behavior that test doubles cannot verify |
-| Code-runner boundary (M5, planned) | Real sandboxed execution environment per the accepted runner-isolation ADR | Network denial, resource limits, descendant kill, evaluator separation — genuine boundary tests, never mocks |
+| Code-runner boundary (M5, P16-01) | `backend/tests/runner/` — real subprocess harness execution plus `tests/runner/test_live.py` for the gVisor boundary (`RUNNER_LIVE=1`, Linux/runsc host only — skipped on macOS/other hosts) | Network denial, resource limits, descendant kill, evaluator separation — genuine boundary tests, never mocks |
 
 Use focused tests for changed behavior and all checks required by the current gate. Do not add tests that merely mirror implementation details. No coverage percentage is specified; critical behavioral evidence is mandatory.
 
@@ -95,9 +95,22 @@ Prove that:
 
 A separate two-browser-session test verifies conflict display, preserved local input, comparison/reload/reapply, and refreshed progress. Merely showing a conflict API response does not verify that UI behavior.
 
-### Code projects (M5, planned)
+### Code projects (M5)
 
-Apply when Phases 14–18 are implemented; see PLAN.md §6 for the governing gates.
+Phases 14–15 are implemented; Phase 16 is in progress. The runner boundary
+layer landed in P16-01: `backend/tests/runner/` covers contract validation,
+archive/requirements policy, literal/matcher safety, real harness execution
+(function discovery, CLI/unit tests, timeouts with process-group kill,
+output bounds, spec hygiene), service orchestration against a scripted
+Docker client (container configs, fail-closed runtime checks, evaluation),
+the package-proxy allowlist, HTTP plumbing, and the app-side client —
+195 tests, all host-independent. Genuine gVisor-boundary evidence
+(`test_live.py`: runsc registration, sandbox image, end-to-end evaluate,
+network denial, wall-clock kill) requires a Linux host with runsc and is
+explicitly unverified until run there (`RUNNER_LIVE=1`).
+
+Remaining M5 coverage applies as later Phase 16–18 issues land; see
+PLAN.md §6 for the governing gates.
 
 - Registration → approval → linked-enrollment flow end to end; rejection, revocation, duplicate-registration, and concurrency cases; unapproved/unenrolled students cannot reach any course data; exam authorization regression suite unchanged.
 - Project/test configuration: immutable publish-version snapshots, regrade triggers, points-total validation against the Canvas score scale, TA access for project config but not membership/export, consistent 404/403 for unauthorized course access.

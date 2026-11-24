@@ -90,6 +90,7 @@ INSTALLED_APPS = [
     "apps.assignments",
     "apps.grading",
     "apps.projects",
+    "apps.runner",
 ]
 
 MIDDLEWARE = [
@@ -254,6 +255,14 @@ CELERY_TASK_QUEUES = (
         Exchange("heavy", type="direct"),  # type: ignore[no-untyped-call]
         routing_key="heavy",
     ),
+    # Code-project execution dispatch (M5, ADR 0039): job kinds that call
+    # the isolated runner service publish here so sandbox waits cannot
+    # starve routine or heavy work; consumed by `runner-worker`.
+    Queue(  # type: ignore[no-untyped-call]
+        "runner",
+        Exchange("runner", type="direct"),  # type: ignore[no-untyped-call]
+        routing_key="runner",
+    ),
 )
 CELERY_TASK_ACKS_LATE = True
 CELERY_TASK_REJECT_ON_WORKER_LOST = True
@@ -366,7 +375,7 @@ EXAM_OCR_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_OCR_TIMEOUT_SECONDS", 120)
 # Code projects (M5, Phase 15+): operator-set bounds recorded into each
 # published ProjectVersion's environment snapshot and enforced by the
 # authoring/execution phases that follow.
-CODE_PROJECT_PYTHON_VERSION = _env_str("GRADELY_CODE_PROJECT_PYTHON_VERSION", "3.12")
+CODE_PROJECT_PYTHON_VERSION = _env_str("GRADELY_CODE_PROJECT_PYTHON_VERSION", "3.13")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "GRADELY_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )
@@ -379,6 +388,20 @@ CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS = _env_int(
     "GRADELY_CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS", 50
 )
 CODE_PROJECT_MAX_TEST_CASES = _env_int("GRADELY_CODE_PROJECT_MAX_TEST_CASES", 100)
+
+# Isolated code runner (M5, Phase 16, ADR 0039): the application reaches
+# the dedicated execution service only over its narrow HTTP contract.
+# The runner is a separate container/host with no shared filesystem,
+# credentials, broker, or database sockets; it fails closed when gVisor
+# (runsc) is unavailable. ``CODE_RUNNER_URL`` points at the service
+# (Compose service name ``runner`` by default; set a remote host URL for
+# the separate-host topology). ``CODE_RUNNER_TOKEN`` must match the
+# runner's RUNNER_AUTH_TOKEN when the operator enables it.
+CODE_RUNNER_URL = _env_str("GRADELY_CODE_RUNNER_URL", "http://runner:8080")
+CODE_RUNNER_TOKEN = _env_str("GRADELY_CODE_RUNNER_TOKEN", "")
+# HTTP timeout must exceed the runner's own worst-case wall clock
+# (RUNNER_MAX_RUN_SECONDS + RUNNER_PACKAGE_TIMEOUT_SECONDS) plus slack.
+CODE_RUNNER_TIMEOUT_SECONDS = _env_int("GRADELY_CODE_RUNNER_TIMEOUT_SECONDS", 2500)
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
