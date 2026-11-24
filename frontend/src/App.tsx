@@ -13,6 +13,7 @@ import { CourseDetailPage } from "./pages/CourseDetailPage";
 import { RosterPage } from "./pages/RosterPage";
 import { HomePage } from "./pages/HomePage";
 import { LoginPage } from "./pages/LoginPage";
+import { RegisterPage } from "./pages/RegisterPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -51,6 +52,7 @@ export const appRoutes = (
     />
     <Route path="settings" element={<SettingsPage />} />
     <Route path="login" element={<LoginPage />} />
+    <Route path="register" element={<RegisterPage />} />
     <Route path="*" element={<NotFoundPage />} />
   </Route>
 );

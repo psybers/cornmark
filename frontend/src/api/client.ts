@@ -1357,3 +1357,117 @@ export function getQuestionComments(
     `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/questions/${questionId}/comments/`,
   );
 }
+
+// --- Student registration + learner identity (P14-03, ADR 0038) -------------
+
+export type StudentRegistration = components["schemas"]["StudentRegistration"];
+export type StudentRegistrationCreate =
+  components["schemas"]["StudentRegistrationCreate"];
+export type RegistrationSubmitResponse =
+  paths["/api/v1/registrations/"]["post"]["responses"][201]["content"]["application/json"];
+
+export type CourseRegistrationListResponse =
+  paths["/api/v1/courses/{course_id}/registrations/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type LearnerEnrollment = components["schemas"]["LearnerEnrollment"];
+export type LearnerEnrollmentListResponse =
+  paths["/api/v1/learner/enrollments/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type LearnerRegistration =
+  paths["/api/v1/learner/registration/"]["get"]["responses"][200]["content"]["application/json"];
+
+/**
+ * Public self-registration for code projects. The 201 response is uniform
+ * whether the email is new or already registered — the UI must not infer
+ * account existence from it (ADR 0038).
+ */
+export function submitStudentRegistration(
+  body: StudentRegistrationCreate,
+): Promise<RegistrationSubmitResponse> {
+  return apiFetch<RegistrationSubmitResponse>("/api/v1/registrations/", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+/** Fetch every course registration page; the API paginates at 50 rows. */
+export async function listAllCourseRegistrations(
+  courseId: string,
+): Promise<StudentRegistration[]> {
+  const all: StudentRegistration[] = [];
+  let url: string | null = `/api/v1/courses/${courseId}/registrations/`;
+  while (url) {
+    const page: CourseRegistrationListResponse =
+      await apiFetch<CourseRegistrationListResponse>(url);
+    all.push(...page.results);
+    const next = page.next;
+    url = next
+      ? `${new URL(next, window.location.origin).pathname}${new URL(next, window.location.origin).search}`
+      : null;
+  }
+  return all;
+}
+
+function registrationActionUrl(
+  courseId: string,
+  registrationId: string,
+  action: "approve" | "reject" | "revoke",
+): string {
+  return `/api/v1/courses/${courseId}/registrations/${registrationId}/${action}/`;
+}
+
+/** Approve a pending registration, explicitly linked to a roster enrollment. */
+export function approveCourseRegistration(
+  courseId: string,
+  registrationId: string,
+  enrollmentId: number,
+): Promise<StudentRegistration> {
+  return apiFetch<StudentRegistration>(
+    registrationActionUrl(courseId, registrationId, "approve"),
+    { method: "POST", body: JSON.stringify({ enrollment_id: enrollmentId }) },
+  );
+}
+
+export function rejectCourseRegistration(
+  courseId: string,
+  registrationId: string,
+): Promise<StudentRegistration> {
+  return apiFetch<StudentRegistration>(
+    registrationActionUrl(courseId, registrationId, "reject"),
+    { method: "POST" },
+  );
+}
+
+export function revokeCourseRegistration(
+  courseId: string,
+  registrationId: string,
+): Promise<StudentRegistration> {
+  return apiFetch<StudentRegistration>(
+    registrationActionUrl(courseId, registrationId, "revoke"),
+    { method: "POST" },
+  );
+}
+
+/** Fetch every approved learner enrollment page for the signed-in learner. */
+export async function listAllLearnerEnrollments(): Promise<LearnerEnrollment[]> {
+  const all: LearnerEnrollment[] = [];
+  let url: string | null = "/api/v1/learner/enrollments/";
+  while (url) {
+    const page: LearnerEnrollmentListResponse =
+      await apiFetch<LearnerEnrollmentListResponse>(url);
+    all.push(...page.results);
+    const next = page.next;
+    url = next
+      ? `${new URL(next, window.location.origin).pathname}${new URL(next, window.location.origin).search}`
+      : null;
+  }
+  return all;
+}
+
+/**
+ * The signed-in user's own student registration (approved learners only —
+ * pending registrations have no account and staff get a 404).
+ */
+export function getLearnerRegistration(): Promise<LearnerRegistration> {
+  return apiFetch<LearnerRegistration>("/api/v1/learner/registration/");
+}

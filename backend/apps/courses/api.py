@@ -539,3 +539,84 @@ class LearnerEnrollmentListView(ListAPIView[Enrollment]):
 
     def get_queryset(self) -> QuerySet[Enrollment]:
         return services.learner_enrollments_for_user(cast(User, self.request.user))
+
+
+class LearnerRegistrationEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
+    """Learner-scope view of the registration's linked roster enrollment."""
+
+    id = serializers.CharField(read_only=True)
+    course_id = serializers.CharField(read_only=True)
+    course_name = serializers.CharField(source="course.name", read_only=True)
+    student_name = serializers.CharField(source="student.name", read_only=True)
+
+    class Meta:
+        model = Enrollment
+        fields: ClassVar[list[str]] = [
+            "id",
+            "course_id",
+            "course_name",
+            "student_name",
+            "state",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class LearnerRegistrationSerializer(serializers.ModelSerializer[StudentRegistration]):
+    """The caller's own registration record for status display (ADR 0038).
+
+    Exposes only self-asserted fields and the opaque enrollment summary —
+    never ``password_hash`` or staff-side decision internals beyond the
+    deciding instructor's email.
+    """
+
+    id = serializers.CharField(read_only=True)
+    enrollment = LearnerRegistrationEnrollmentSerializer(read_only=True)
+    decided_by_email = serializers.SerializerMethodField()
+
+    class Meta:
+        model = StudentRegistration
+        fields: ClassVar[list[str]] = [
+            "id",
+            "email",
+            "name",
+            "status",
+            "enrollment",
+            "decided_by_email",
+            "decided_at",
+            "created_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+    def get_decided_by_email(self, obj: StudentRegistration) -> str | None:
+        decider = obj.decided_by
+        return decider.email if decider is not None else None
+
+
+class LearnerRegistrationView(APIView):
+    """Return the caller's own student registration, or 404.
+
+    Pending registrations have no ``User`` (the account is created only at
+    approval), so a reachable registration here is approved in practice —
+    revoked rows deactivate the login and rejected rows never get one. If
+    a user ever accumulates multiple registration rows (revoke →
+    re-register → re-approve), the approved row wins; otherwise the most
+    recent row is returned. Users with no registration (staff, unrelated
+    accounts) get the same 404 as any out-of-scope record.
+    """
+
+    serializer_class = LearnerRegistrationSerializer
+
+    def get(self, request: Request) -> Response:
+        user = cast(User, request.user)
+        qs = StudentRegistration.objects.filter(user=user).select_related(
+            "enrollment__course",
+            "enrollment__student",
+            "decided_by",
+        )
+        registration = (
+            qs.filter(status=StudentRegistration.Status.APPROVED).first()
+            or qs.order_by("-created_at", "-id").first()
+        )
+        if registration is None:
+            raise Http404
+        return Response(LearnerRegistrationSerializer(registration).data)

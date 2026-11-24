@@ -1444,6 +1444,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learner/registration/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Return the caller's own student registration, or 404.
+         *
+         *     Pending registrations have no ``User`` (the account is created only at
+         *     approval), so a reachable registration here is approved in practice —
+         *     revoked rows deactivate the login and rejected rows never get one. If
+         *     a user ever accumulates multiple registration rows (revoke →
+         *     re-register → re-approve), the approved row wins; otherwise the most
+         *     recent row is returned. Users with no registration (staff, unrelated
+         *     accounts) get the same 404 as any out-of-scope record.
+         */
+        get: operations["learner_registration_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lms/connections/": {
         parameters: {
             query?: never;
@@ -2019,6 +2046,51 @@ export interface components {
         };
         /** @description Minimal learner-scope view of the caller's approved enrollments. */
         LearnerEnrollment: {
+            readonly id: string;
+            readonly course_id: string;
+            readonly course_name: string;
+            readonly student_name: string;
+            /**
+             * @description * `active` - Active
+             *     * `inactive` - Inactive
+             * @enum {string}
+             */
+            readonly state: "active" | "inactive";
+        };
+        /**
+         * @description The caller's own registration record for status display (ADR 0038).
+         *
+         *     Exposes only self-asserted fields and the opaque enrollment summary —
+         *     never ``password_hash`` or staff-side decision internals beyond the
+         *     deciding instructor's email.
+         */
+        LearnerRegistration: {
+            readonly id: string;
+            /**
+             * Email address
+             * Format: email
+             */
+            readonly email: string;
+            /** Claimed name */
+            readonly name: string;
+            /**
+             * @description * `pending` - Pending
+             *     * `approved` - Approved
+             *     * `rejected` - Rejected
+             *     * `revoked` - Revoked
+             * @default pending
+             * @enum {string}
+             */
+            readonly status: "pending" | "approved" | "rejected" | "revoked";
+            readonly enrollment: components["schemas"]["LearnerRegistrationEnrollment"];
+            readonly decided_by_email: string | null;
+            /** Format: date-time */
+            readonly decided_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        /** @description Learner-scope view of the registration's linked roster enrollment. */
+        LearnerRegistrationEnrollment: {
             readonly id: string;
             readonly course_id: string;
             readonly course_name: string;
@@ -10047,6 +10119,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedLearnerEnrollmentList"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    learner_registration_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerRegistration"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */

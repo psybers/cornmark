@@ -10,6 +10,7 @@ import {
   type RosterEnrollment,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue";
 import { usePageTitle } from "../lib/usePageTitle";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
@@ -27,7 +28,7 @@ export function RosterPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const [rows, setRows] = useState<RosterEnrollment[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [canSync, setCanSync] = useState(false);
+  const [isInstructor, setIsInstructor] = useState(false);
   const [lastRosterSync, setLastRosterSync] = useState<string | null>(null);
   const [syncError, setSyncError] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +43,7 @@ export function RosterPage() {
       ]);
       setRows(allRows);
       setJobs(j.results);
-      setCanSync(course.role === "instructor");
+      setIsInstructor(course.role === "instructor");
       setLastRosterSync(course.last_roster_sync_at);
       setSyncError(course.last_sync_error ?? "");
       setError(null);
@@ -104,7 +105,7 @@ export function RosterPage() {
                 : " · Never synced"}
             </p>
           </div>
-          {canSync ? (
+          {isInstructor ? (
             <button
               type="button"
               disabled={Boolean(activeJob)}
@@ -208,6 +209,10 @@ export function RosterPage() {
           </table>
         </div>
       )}
+
+      {isInstructor && courseId ? (
+        <StudentRegistrationQueue courseId={courseId} enrollments={rows} />
+      ) : null}
     </div>
   );
 }
