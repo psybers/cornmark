@@ -33,6 +33,7 @@ from django.core.management.base import BaseCommand
 from apps.exams.models import ExamPacket, IdentityRead, ScanBatch, TemplateRevision
 from apps.jobs.models import Job
 from apps.lms.models import SubmissionFile
+from apps.projects.models import CodeAttempt, TestRun
 from apps.storage import BackupInProgressError, default_store
 
 
@@ -45,6 +46,11 @@ def _referenced_object_keys() -> set[str]:
         (ExamPacket.objects.all(), "object_key"),
         (IdentityRead.objects.all(), "crop_object_key"),
         (SubmissionFile.objects.all(), "object_key"),
+        # M5 code projects: immutable submission archives and offloaded
+        # per-test run payloads are retained academic records — without
+        # these the sweep would delete them as "orphans".
+        (CodeAttempt.objects.all(), "archive_object_key"),
+        (TestRun.objects.all(), "output_object_key"),
     ):
         keys.update(k for k in qs.values_list(field, flat=True) if k)
     return keys

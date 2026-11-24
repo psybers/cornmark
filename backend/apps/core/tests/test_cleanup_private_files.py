@@ -4,14 +4,19 @@ import fcntl
 import os
 import time
 from collections.abc import Iterator
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 from django.conf import settings
 from django.core.management import call_command
 from django.test import override_settings
+from django.utils import timezone
 
-from apps.lms.models import SubmissionFile
+from apps.accounts.models import User
+from apps.courses.models import Course
+from apps.lms.models import Assignment, Enrollment, LmsConnection, Student, SubmissionFile
+from apps.projects.models import CodeAttempt, CodeProject, ProjectVersion, TestRun
 from apps.storage import default_store
 
 
@@ -95,6 +100,65 @@ def test_cleanup_defers_while_backup_holds_lock(private_root: Path) -> None:
     # Lock released → the next sweep proceeds normally.
     call_command("cleanup_private_files", min_age_hours=1, commit=True)
     assert not default_store.exists("oldorphans/old.pdf")
+
+
+@pytest.mark.django_db
+def test_cleanup_protects_code_project_files(private_root: Path) -> None:
+    """M5 records: submission archives and offloaded run payloads are
+    retained academic data — the sweep must never treat them as orphans
+    (P18-02 regression: they were missing from the referenced-key set)."""
+    course = Course.objects.create(name="Bio 101")
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email="conn@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://course.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="Learner")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p1",
+        name="Project 1",
+        points_possible=Decimal("20"),
+    )
+    project = CodeProject.objects.create(course=course, assignment=assignment)
+    version = ProjectVersion.objects.create(
+        project=project,
+        version=1,
+        snapshot={},
+        checksum="0" * 64,
+        published_at=timezone.now(),
+    )
+    archive_key = "projects/1/attempts/1/source.zip"
+    output_key = "projects/1/attempts/1/runs/7.json"
+    attempt = CodeAttempt.objects.create(
+        project=project,
+        enrollment=enrollment,
+        project_version=version,
+        attempt_number=1,
+        archive_object_key=archive_key,
+        archive_checksum="a" * 64,
+        state=CodeAttempt.State.COMPLETED,
+    )
+    TestRun.objects.create(
+        attempt=attempt,
+        project_version=version,
+        test_ref="7",
+        status=TestRun.Status.PASSED,
+        output_object_key=output_key,
+    )
+    _put(archive_key, b"archive")
+    _put(output_key, b"output")
+    _put("projects/1/orphan.bin")
+    _age(archive_key, 30 * 24 * 3600)
+    _age(output_key, 30 * 24 * 3600)
+    _age("projects/1/orphan.bin", 30 * 24 * 3600)
+
+    call_command("cleanup_private_files", min_age_hours=1, commit=True)
+
+    assert default_store.exists(archive_key)
+    assert default_store.exists(output_key)
+    assert not default_store.exists("projects/1/orphan.bin")
 
 
 @pytest.mark.django_db
