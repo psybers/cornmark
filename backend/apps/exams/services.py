@@ -9,6 +9,7 @@ revision. Authorization (instructor-only) is enforced at the API layer.
 import contextlib
 import hashlib
 import json
+import logging
 from typing import Any
 
 from django.db import transaction
@@ -42,6 +43,8 @@ from apps.lms.models import Assignment, Enrollment, SubmissionVersion
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
 from config.exceptions import ConflictError
+
+logger = logging.getLogger(__name__)
 
 MAX_REGIONS = 200
 MAX_ROTATION_DEGREES = 10.0
@@ -477,6 +480,17 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
             status=BatchStatus.FAILED, error=str(exc)[:500]
         )
         raise
+
+    # Queue OCR automatically so identity suggestions are ready before
+    # the instructor reaches Verify Matches. Reached only on success —
+    # both except branches re-raise — and a failure here must not fail
+    # the already-split batch.
+    try:
+        assignment = template.assignment
+        if _packets_needing_ocr(assignment.course, assignment=assignment):
+            enqueue_ocr(assignment, actor=batch.uploaded_by)
+    except Exception:
+        logger.exception("OCR enqueue failed for scan batch %s", batch.pk)
 
 
 def _chunk_orders(order: list[int], size: int) -> list[list[int]]:
