@@ -1,0 +1,162 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { CodeProjectsPage } from "./CodeProjectsPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  lms_connection: null,
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const PROJECT_LIST_ITEM = {
+  id: 2,
+  assignment_id: 5,
+  assignment_name: "Project 1",
+  points_possible: "10.00",
+  state: "draft",
+  open_at: null,
+  due_at: null,
+  attempt_limit: 3,
+  revision: 0,
+  active_version: null,
+  combined_total: "10.00",
+  points_match: true,
+};
+
+const ASSIGNMENTS = {
+  results: [
+    {
+      id: "5",
+      name: "Project 1",
+      points_possible: "10.00",
+      published: true,
+      external_assignment_id: "ext-5",
+      has_template: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+    },
+    {
+      id: "6",
+      name: "Project 2",
+      points_possible: "20.00",
+      published: true,
+      external_assignment_id: "ext-6",
+      has_template: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+    },
+  ],
+  next: null,
+};
+
+function stubFetch(onPost?: (body: unknown) => Response) {
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const parsed = init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    requests.push({ url, method, body: parsed });
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/1/" && method === "GET") {
+      return Promise.resolve(jsonResponse(COURSE));
+    }
+    if (url === "/api/v1/courses/1/code-projects/" && method === "GET") {
+      return Promise.resolve(jsonResponse([PROJECT_LIST_ITEM]));
+    }
+    if (url === "/api/v1/courses/1/code-projects/" && method === "POST") {
+      return Promise.resolve(
+        onPost ? onPost(parsed) : jsonResponse({ id: 9 }, 201),
+      );
+    }
+    if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse(ASSIGNMENTS));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/1/code-projects"]}>
+      <Routes>
+        <Route path="/courses/:courseId/code-projects" element={<CodeProjectsPage />} />
+        <Route path="/courses/:courseId/code-projects/:projectId" element={<div>Project detail</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("CodeProjectsPage", () => {
+  it("lists projects with state and points totals", async () => {
+    stubFetch();
+    renderPage();
+    expect(await screen.findByText("Project 1")).toBeInTheDocument();
+    expect(screen.getByText("Draft")).toBeInTheDocument();
+    expect(screen.getByText("10.00 / 10.00")).toBeInTheDocument();
+  });
+
+  it("creates a project linked to an existing assignment", async () => {
+    const requests = stubFetch((body) =>
+      jsonResponse({ id: 9, ...(body as object) }, 201),
+    );
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Attempt limit"), { target: { value: "2" } });
+    fireEvent.change(screen.getByLabelText(/Required packages/), {
+      target: { value: "numpy>=1.26\npandas" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await waitFor(() =>
+      expect(
+        requests.some((r) => r.url.endsWith("/code-projects/") && r.method === "POST"),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.body).toMatchObject({
+      assignment_id: 6,
+      attempt_limit: 2,
+      required_packages: ["numpy>=1.26", "pandas"],
+    });
+    // Successful create navigates to the project editor.
+    expect(await screen.findByText("Project detail")).toBeInTheDocument();
+  });
+
+  it("disables already-linked assignments in the selector", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const select = screen.getByLabelText(/Canvas assignment/) as HTMLSelectElement;
+    const linked = Array.from(select.options).find((o) => o.value === "5");
+    expect(linked?.disabled).toBe(true);
+    expect(linked?.textContent).toContain("already a project");
+  });
+});

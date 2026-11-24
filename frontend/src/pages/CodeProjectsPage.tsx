@@ -1,0 +1,391 @@
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+
+import {
+  ApiError,
+  createCodeProject,
+  getCourse,
+  listAllAssignments,
+  listCodeProjects,
+  type Assignment,
+  type CodeProjectListItem,
+} from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorDetail(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
+function toDateTimeLocal(iso: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fromDateTimeLocal(value: string): string | null {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+export function CodeProjectsPage() {
+  usePageTitle("Code projects");
+  const { courseId } = useParams<{ courseId: string }>();
+  const navigate = useNavigate();
+  const [projects, setProjects] = useState<CodeProjectListItem[] | null>(null);
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [courseName, setCourseName] = useState("");
+  const [role, setRole] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!courseId) return;
+    try {
+      const [course, p, a] = await Promise.all([
+        getCourse(courseId),
+        listCodeProjects(courseId),
+        listAllAssignments(courseId),
+      ]);
+      setProjects(p);
+      setAssignments(a);
+      setCourseName(course.name);
+      setRole(course.role);
+      setError(null);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load code projects."));
+    }
+  }, [courseId]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  const isStaff = role === "instructor" || role === "ta";
+  const linkedAssignmentIds = new Set(projects?.map((p) => p.assignment_id) ?? []);
+
+  if (error && !projects) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (!projects) {
+    return <LoadingState label="Loading code projects…" />;
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link to={`/courses/${courseId}`} className="text-sm text-sky-700 hover:underline">
+          ← {courseName || "Course"}
+        </Link>
+        <div className="mt-2 flex items-center justify-between">
+          <h1 className="text-2xl font-bold">Code projects</h1>
+          {isStaff && !showCreate ? (
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            >
+              New project
+            </button>
+          ) : null}
+        </div>
+        <p className="mt-1 text-sm text-slate-600">
+          Python projects linked to existing Canvas assignments. Instructors and TAs can
+          configure tests, criteria, and publishing.
+        </p>
+      </div>
+
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+
+      {showCreate && courseId ? (
+        <CreateProjectForm
+          courseId={courseId}
+          assignments={assignments}
+          linkedAssignmentIds={linkedAssignmentIds}
+          onCancel={() => setShowCreate(false)}
+          onCreated={(project) => {
+            setShowCreate(false);
+            void navigate(`/courses/${courseId}/code-projects/${project.id}`);
+          }}
+        />
+      ) : null}
+
+      {projects.length === 0 ? (
+        <EmptyState
+          title="No code projects yet"
+          description={
+            isStaff
+              ? "Create a project to link a Canvas assignment to Gradely test authoring."
+              : "No code projects have been configured for this course."
+          }
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50">
+              <tr>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Assignment
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Points
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  State
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Configured / Canvas max
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Open / Due
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Attempts
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {projects.map((p) => (
+                <tr key={p.id} className="border-b border-slate-100 last:border-0">
+                  <td className="px-4 py-3">
+                    <Link
+                      to={`/courses/${courseId}/code-projects/${p.id}`}
+                      className="text-sky-700 hover:underline"
+                    >
+                      {p.assignment_name}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3">{p.points_possible}</td>
+                  <td className="px-4 py-3">
+                    {p.state === "published" ? (
+                      <span className="text-emerald-700">
+                        Published{p.active_version ? ` (v${p.active_version.version})` : ""}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">Draft</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3">
+                    {p.combined_total} / {p.points_possible}
+                    {p.points_match ? null : (
+                      <span className="ml-2 text-amber-700">(mismatch)</span>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-slate-600">
+                    {p.open_at ? new Date(p.open_at).toLocaleString() : "—"}
+                    {" / "}
+                    {p.due_at ? new Date(p.due_at).toLocaleString() : "—"}
+                  </td>
+                  <td className="px-4 py-3">
+                    {p.attempt_limit === null ? "Unlimited" : p.attempt_limit}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface CreateProjectFormProps {
+  courseId: string;
+  assignments: Assignment[];
+  linkedAssignmentIds: Set<number>;
+  onCancel: () => void;
+  onCreated: (project: { id: number }) => void;
+}
+
+function CreateProjectForm({
+  courseId,
+  assignments,
+  linkedAssignmentIds,
+  onCancel,
+  onCreated,
+}: CreateProjectFormProps) {
+  const [assignmentId, setAssignmentId] = useState("");
+  const [openAt, setOpenAt] = useState("");
+  const [dueAt, setDueAt] = useState("");
+  const [attemptLimit, setAttemptLimit] = useState("");
+  const [cooldownSeconds, setCooldownSeconds] = useState("");
+  const [packages, setPackages] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    const limit = attemptLimit.trim() === "" ? null : Number(attemptLimit);
+    const cooldown = cooldownSeconds.trim() === "" ? null : Number(cooldownSeconds);
+    if ((limit !== null && !Number.isFinite(limit)) || (cooldown !== null && !Number.isFinite(cooldown))) {
+      setError("Attempt limit and cooldown must be numbers.");
+      setSubmitting(false);
+      return;
+    }
+    try {
+      const project = await createCodeProject(courseId, {
+        assignment_id: Number(assignmentId),
+        open_at: fromDateTimeLocal(openAt),
+        due_at: fromDateTimeLocal(dueAt),
+        attempt_limit: limit,
+        // DurationField accepts a plain seconds count.
+        cooldown: cooldown === null ? null : String(cooldown),
+        required_packages: packages
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => line.length > 0),
+      });
+      onCreated(project);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to create project."));
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => void handleSubmit(e)}
+      className="space-y-4 rounded-lg border border-slate-200 bg-white p-6"
+      aria-label="New code project"
+    >
+      <h2 className="text-lg font-semibold">New code project</h2>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="cp-assignment" className="block text-sm font-medium">
+            Canvas assignment
+          </label>
+          <select
+            id="cp-assignment"
+            required
+            value={assignmentId}
+            onChange={(e) => setAssignmentId(e.target.value)}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          >
+            <option value="">Select an assignment…</option>
+            {assignments.map((a) => {
+              const linked = linkedAssignmentIds.has(Number(a.id));
+              return (
+                <option key={a.id} value={a.id} disabled={linked}>
+                  {a.name} ({a.points_possible} pts){linked ? " — already a project" : ""}
+                </option>
+              );
+            })}
+          </select>
+          <p className="mt-1 text-xs text-slate-500">
+            Projects link to an existing LMS assignment; Gradely never creates assignments.
+            An assignment worth 0 points cannot be published with scored tests.
+          </p>
+        </div>
+        <div>
+          <label htmlFor="cp-attempt-limit" className="block text-sm font-medium">
+            Attempt limit
+          </label>
+          <input
+            id="cp-attempt-limit"
+            type="number"
+            min={1}
+            value={attemptLimit}
+            onChange={(e) => setAttemptLimit(e.target.value)}
+            placeholder="Unlimited"
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="cp-open-at" className="block text-sm font-medium">
+            Opens at (optional)
+          </label>
+          <input
+            id="cp-open-at"
+            type="datetime-local"
+            value={openAt}
+            onChange={(e) => setOpenAt(e.target.value)}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="cp-due-at" className="block text-sm font-medium">
+            Due at (optional)
+          </label>
+          <input
+            id="cp-due-at"
+            type="datetime-local"
+            value={dueAt}
+            onChange={(e) => setDueAt(e.target.value)}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="cp-cooldown" className="block text-sm font-medium">
+            Cooldown between attempts (seconds, optional)
+          </label>
+          <input
+            id="cp-cooldown"
+            type="number"
+            min={1}
+            value={cooldownSeconds}
+            onChange={(e) => setCooldownSeconds(e.target.value)}
+            placeholder="None"
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="cp-packages" className="block text-sm font-medium">
+            Required packages (one per line, optional)
+          </label>
+          <textarea
+            id="cp-packages"
+            value={packages}
+            onChange={(e) => setPackages(e.target.value)}
+            rows={3}
+            placeholder={"numpy>=1.26\npandas"}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-sm"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            Instructor-mandated packages every submission must satisfy; student requirements may
+            only add to these.
+          </p>
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={submitting || !assignmentId}
+          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        >
+          {submitting ? "Creating…" : "Create project"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export { toDateTimeLocal };

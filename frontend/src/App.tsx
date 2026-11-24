@@ -1,5 +1,7 @@
 import { Route, Routes } from "react-router";
 
+import { CodeProjectPage } from "./pages/CodeProjectPage";
+import { CodeProjectsPage } from "./pages/CodeProjectsPage";
 import { ExamTemplatePage } from "./pages/ExamTemplatePage";
 import { GradingMatrixPage } from "./pages/GradingMatrixPage";
 import { ReviewPage } from "./pages/ReviewPage";
@@ -22,6 +24,11 @@ export const appRoutes = (
     <Route index element={<HomePage />} />
     <Route path="courses/:courseId" element={<CourseDetailPage />} />
     <Route path="courses/:courseId/roster" element={<RosterPage />} />
+    <Route path="courses/:courseId/code-projects" element={<CodeProjectsPage />} />
+    <Route
+      path="courses/:courseId/code-projects/:projectId"
+      element={<CodeProjectPage />}
+    />
     <Route
       path="courses/:courseId/assignments/:assignmentId/exam-template"
       element={<ExamTemplatePage />}

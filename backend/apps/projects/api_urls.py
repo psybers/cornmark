@@ -5,6 +5,7 @@ from django.urls import path
 from apps.projects.api import (
     CriterionCreateView,
     CriterionDetailView,
+    CriterionReorderView,
     ProjectDetailView,
     ProjectListCreateView,
     ProjectPublishView,
@@ -12,6 +13,7 @@ from apps.projects.api import (
     ProjectVersionListView,
     TestCreateView,
     TestDetailView,
+    TestReorderView,
 )
 
 urlpatterns = [
@@ -46,6 +48,11 @@ urlpatterns = [
         name="code-project-test-create",
     ),
     path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/tests/reorder/",
+        TestReorderView.as_view(),
+        name="code-project-test-reorder",
+    ),
+    path(
         "courses/<str:course_id>/code-projects/<int:project_id>/tests/<int:test_id>/",
         TestDetailView.as_view(),
         name="code-project-test-detail",
@@ -54,6 +61,11 @@ urlpatterns = [
         "courses/<str:course_id>/code-projects/<int:project_id>/criteria/",
         CriterionCreateView.as_view(),
         name="code-project-criterion-create",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/criteria/reorder/",
+        CriterionReorderView.as_view(),
+        name="code-project-criterion-reorder",
     ),
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/criteria/<int:criterion_id>/",
