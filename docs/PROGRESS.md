@@ -1427,3 +1427,7 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Not run** — Playwright e2e: no spec under `frontend/e2e/` covers code projects (specs cover exam/grading/lms/outline/review/rubric/conflict/smoke workflows); Phase 15 has no browser-level acceptance requirement beyond component coverage, which is green (CodeProjectPage/CodeProjectsPage/caseForms). Live Compose `web` image predates the merged endpoints (same caveat as P14 gate); evidence is at `origin/main` HEAD.
 - **Verdict — Phase 15 gate: PASS** on all five criteria.
 - **Next task** — Phase 16 (hardened runner/package pipeline/submission execution) is blocked on the Phase 14 runner-isolation ADR (ADR 0039) reaching an accepted technology decision; do not start implementation on the Proposed ADR. Consider hardening matcher `ast.Subscript` string-key handling when Phase 16 defines matcher evaluation.
+
+### ADR 0039 accepted — gVisor runner isolation (user decision)
+
+- **Decision** — ADR 0039 moved Proposed → Accepted: gVisor (`runsc`) is the per-execution sandbox for student code and package installs/builds; fail closed, never plain runc. Execution service supports same-host container (default) or separate operator host behind the same contract. PLAN.md §8 decision row updated. Phase 16 (#143) unblocked.

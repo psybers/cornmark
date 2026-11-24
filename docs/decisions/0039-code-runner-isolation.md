@@ -1,10 +1,10 @@
 # ADR 0039: Code-runner isolation technology and operational trust model
 
-- Status: Proposed — the concrete isolation technology selection is an
-  open evaluation that must reach Accepted before Phase 16
-  implementation begins (PLAN.md §6 Phase 16 dependency). The
-  service-boundary direction below is confirmed; the sandbox mechanism
-  is not yet selected.
+- Status: Accepted — gVisor (`runsc`) selected as the per-execution
+  sandbox technology (user decision, 2026-11-24). The execution
+  service may run as a container on the application host or on a
+  separate operator-provisioned host; the application contract is
+  identical either way, with same-host container as the default.
 - Source: [PLAN.md](../../PLAN.md) §1 (M5), §3 "Code projects —
   isolated execution", §4 security requirements, §6 Phases 14/16/18,
   §8 decision rows; [ADR 0008](0008-deployment.md) (user-managed Docker
@@ -69,18 +69,33 @@ This list records the options identified for evaluation; it is not a
 completed benchmark. No performance or escape-resistance measurements
 exist yet — inventing them would violate ADR conventions.
 
-## Decision (proposed)
+## Decision
 
-Propose adopting the confirmed service boundary — a dedicated,
+Adopt the confirmed service boundary — a dedicated,
 operator-provisioned execution service reached only through a defined
-contract on a separate RabbitMQ queue with its own concurrency — with
-the per-execution sandbox technology selected from the candidates
-above based on an evaluation performed before Phase 16 implementation.
-gVisor and nsjail-style sandboxing on a co-located service, and
-host-level isolation as the fallback, are the leading candidates; the
-evaluation must produce genuine boundary evidence (not mocks) per the
-Phase 16 gate. Until an option is accepted here, Phase 16
-implementation must not start.
+contract on a separate RabbitMQ queue with its own concurrency —
+with **gVisor (`runsc`)** as the per-execution sandbox technology.
+Each student execution and each package install/build runs inside a
+gVisor-sandboxed container: user-space kernel intercepting syscalls,
+no network, unprivileged identity, read-only base, ephemeral
+filesystem, cgroup/OCI CPU/memory/PID/disk/output limits, and an
+enforced wall-clock kill including descendants. The runner fails
+closed when the gVisor runtime is unavailable — it never falls back
+to plain runc.
+
+The execution service supports two deployment topologies behind the
+same contract: a container on the application host (default,
+simplest operations) or a separate operator-provisioned host/VM
+(maximum isolation). Host selection is an operator/deployment
+decision recorded per deployment, not a code fork. nsjail-style
+sandboxing remains the documented fallback if gVisor proves
+inoperable on a target host; Kata/Firecracker were rejected as
+disproportionate for the user-managed Compose deployment, and plain
+hardened containers remain insufficient per PLAN.md.
+
+Python version, package-index mirroring topology, artifact retention,
+and concrete resource-limit values remain operator selections to be
+recorded per deployment before go-live (Phase 18).
 
 ## Rationale
 
