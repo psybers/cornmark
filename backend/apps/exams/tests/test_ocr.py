@@ -363,16 +363,25 @@ def test_ocr_failure_preserves_manual_path(
 def test_enqueue_scopes_items_to_pending_candidates(
     packets: list[ExamPacket], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _stub_ocr(monkeypatch, ["Alice A", "00123"] * 2)
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
     assignment = packets[0].assignment
-    job, created = services.enqueue_ocr(assignment, actor=None)
-    assert created
-    assert job.kind == services.KIND_OCR_MATCH
+    # The split auto-enqueues OCR; enqueue_ocr dedups onto the active
+    # job covering both pending candidates.
+    job = Job.objects.get(kind=services.KIND_OCR_MATCH)
     assert job.total_items == len(packets)
-    # Dedup: second enqueue returns the same active job.
     job2, created2 = services.enqueue_ocr(assignment, actor=None)
     assert not created2
     assert job2.pk == job.pk
+
+    # Once the job is terminal, a packet that still needs OCR gets a
+    # fresh job scoped to just the pending packets.
+    _run_ocr(packets[0])
+    Job.objects.filter(pk=job.pk).update(status=Job.Status.SUCCEEDED)
+    job3, created3 = services.enqueue_ocr(assignment, actor=None)
+    assert created3
+    assert job3.total_items == 1
+    keys = set(JobItem.objects.filter(job=job3).values_list("key", flat=True))
+    assert keys == {str(packets[1].pk)}
 
 
 @pytest.mark.django_db
@@ -428,7 +437,9 @@ def test_api_run_ocr_and_suggestion_endpoint(
     base = f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
 
     resp = client.post(f"{base}/exam-ocr/")
-    assert resp.status_code == 201, resp.content
+    # Split already auto-enqueued OCR, so the endpoint dedups (200);
+    # 201 only when no active job covers the course.
+    assert resp.status_code in (200, 201), resp.content
     assert resp.json()["kind"] == services.KIND_OCR_MATCH
 
     # Run the job items for real (stub engine).
@@ -605,6 +616,40 @@ def test_approximate_never_overrides_exact_ambiguous(
     packet.refresh_from_db()
     assert packet.suggestion["status"] == "ambiguous"
     assert packet.suggested_enrollment_id is None
+
+
+@pytest.mark.django_db
+def test_approximate_id_match_uses_raw_text_for_confusables(
+    packets: list[ExamPacket],
+    connection: LmsConnection,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """G→6 vs g→9 needs case: normalized_text is already case-folded,
+    so approximate ID scoring must read raw_text or every G arrives
+    as g and maps to 9."""
+    target = Student.objects.create(
+        connection=connection,
+        provider_user_id="u-g6",
+        name="Grace Six",
+        sis_user_id="06653594",
+    )
+    decoy = Student.objects.create(
+        connection=connection,
+        provider_user_id="u-g9",
+        name="Gail Nine",
+        sis_user_id="09953594",
+    )
+    for st in (target, decoy):
+        Enrollment.objects.create(course=course, student=st)
+    packet = packets[0]
+    # Empty name read isolates the ID evidence; "0GG53594" is how the
+    # engine read 06653594 on a real scan.
+    _stub_ocr(monkeypatch, ["", "0GG53594"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggested_enrollment_id == _enrollment(target, course).pk
 
 
 # --- similarity helpers (pure, no DB) ------------------------------------

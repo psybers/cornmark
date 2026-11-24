@@ -72,7 +72,11 @@ def main() -> None:
             )
 
         name_texts = [t for t in [ocr.normalize_name(text_of(name_res))] if t]
-        id_texts = [t for t in [ocr.normalize_id(text_of(id_res))] if t]
+        # Exact lookups use the normalized form; approximate scoring
+        # needs the raw text so the case-sensitive confusable map
+        # (G→6 vs g→9) survives — normalize_id case-folds it away.
+        id_raw_texts = [t for t in [text_of(id_res)] if t]
+        id_texts = [t for t in [ocr.normalize_id(t) for t in id_raw_texts] if t]
 
         # phase 1: exact evidence
         id_cands = set()
@@ -102,7 +106,7 @@ def main() -> None:
             scored = []
             for i, st in enumerate(roster):
                 score, idi, nam = ocr.approximate_score(
-                    id_texts=id_texts,
+                    id_texts=id_raw_texts,
                     name_texts=name_texts,
                     roster_ids=[st["id"]],
                     roster_name=st["name"],
