@@ -745,8 +745,8 @@ def test_template_print_noise_is_subtracted_from_reads(
     _stub_ocr(
         monkeypatch,
         ["Version C\nAlice A", "00123"],
-        # Probe crops follow region order: name region, then id region.
-        noise_texts=["Version C", "ID:"],
+        # The probe is one padded union crop per page (page 0 here).
+        noise_texts=["Version C\nPrinted Name\nNUID"],
     )
     _run_ocr(packet)
     packet.refresh_from_db()
