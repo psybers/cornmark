@@ -26,6 +26,9 @@ Keyboard shortcuts (see the on-page help):
     n          assign a fresh class id and advance
     s          toggle multi-select on the current crop
     p          mark crop pending again (clears the label)
+    i          toggle the enhanced-ink crop variant (.<name>.ink.png,
+               handwriting tinted dark red) when extract_crops.py
+               emitted one; missing variants fall back to the plain crop
 
 Bulk labeling: check thumbnails (or shift+click for a range, or `s`
 on the current crop) to select many crops, then "Apply panel values
@@ -210,6 +213,7 @@ INDEX_HTML = """<!doctype html>
     <button class="act" id="applybtn">Apply panel values to selected</button>
     <span class="meta" id="bulkmsg"></span>
     <label id="pendflt" title="show only crops that still need a verdict"><input type="checkbox" id="pendonly"> needs judgment</label>
+    <label id="inkflt" title="show the student-ink enhanced variant (handwriting tinted dark red) when extract_crops.py emitted a .ink.png beside the crop"><input type="checkbox" id="inktgl"> enhanced ink</label>
     <span class="meta" id="viscount"></span>
   </div>
   <div id="thumbgrip" title="drag to resize thumbnail pane"></div>
@@ -222,6 +226,7 @@ INDEX_HTML = """<!doctype html>
     <kbd>1</kbd> mc <kbd>2</kbd> short <kbd>3</kbd> unknown &middot;
     <kbd>Enter</kbd> class→next &middot; <kbd>n</kbd> new class &middot;
     <kbd>s</kbd> select crop &middot; <kbd>p</kbd> pending &middot;
+    <kbd>i</kbd> enhanced ink &middot;
     checkbox / shift+click thumbnails = multi-select, then
     &ldquo;Apply panel values&rdquo; labels all selected at once &middot;
     &ldquo;needs judgment&rdquo; filter hides already-labeled crops
@@ -239,6 +244,9 @@ try {
 } catch (e) { sel = new Set(); }
 let lastThumb = -1;       // position in the visible list for shift+click
 let pendingOnly = localStorage.getItem('ag_pending_only') === '1';
+// enhanced-ink variant toggle: extract_crops.py writes <name>.ink.png
+// beside each crop when the ink enhancer produced one
+let ink = localStorage.getItem('ag_ink') === '1';
 // bulk-staging: while crops are selected the panel edits stage values
 // for "Apply panel values to selected" instead of autosaving the
 // previewed crop. staged mirrors {answer_kind, verdict, blank} and
@@ -310,6 +318,28 @@ async function loadQuestion(qid) {
 
 function crop() { return crops[cur]; }
 
+// crop_path -> the .ink.png sibling when the ink toggle is on
+function imgPath(cropPath) {
+  return ink ? cropPath.replace(/\.png$/, '.ink.png') : cropPath;
+}
+// set an <img> to the ink variant, falling back to the plain crop when
+// no enhanced file exists (404) — never leaves a broken image
+function setCropImg(imgEl, cropPath) {
+  const primary = imgPath(cropPath);
+  imgEl.onerror = () => {
+    imgEl.onerror = null;
+    if (primary !== cropPath)
+      imgEl.src = '/img?path=' + encodeURIComponent(cropPath);
+  };
+  imgEl.src = '/img?path=' + encodeURIComponent(primary);
+}
+function toggleInk() {
+  ink = !ink;
+  localStorage.setItem('ag_ink', ink ? '1' : '0');
+  $('inktgl').checked = ink;
+  renderAll();
+}
+
 // keep `staged` in sync with the selection: non-null iff sel.size > 0,
 // initialized from the previewed crop's current values. Also toggles
 // single-crop Save/Pending buttons off while bulk staging is active.
@@ -350,7 +380,7 @@ function renderAll() {
   st.textContent = c.status === 'pending' ? 'pending' :
     (c.verdict || c.status);
   st.className = 'badge' + (c.status === 'pending' ? '' : ' held');
-  $('crop').src = '/img?path=' + encodeURIComponent(c.crop_path);
+  setCropImg($('crop'), c.crop_path);
   if (!staged) {
     $('ntext').value = c.normalized_text || '';
     $('oset').value = c.option_set || '';
@@ -528,6 +558,9 @@ $('pendonly').onchange = e => {
   renderAll();
 };
 
+$('inktgl').checked = ink;
+$('inktgl').onchange = () => toggleInk();
+
 async function applyBulk() {
   const here = crops.filter(c => sel.has(c.crop_id)).map(c => c.crop_id);
   if (here.length === 0 || here.length !== sel.size) {
@@ -675,6 +708,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'n') { $('eclass').value = Q.next_class;
                         if (!staged) save(true); }
   else if (k === 's') { toggleSel(c.crop_id); }
+  else if (k === 'i') { toggleInk(); }
   else if (k === 'p') $('pendbtn').click();
   else if (k === 'Enter') { $('eclass').focus(); }
 });

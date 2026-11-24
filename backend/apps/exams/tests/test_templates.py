@@ -180,15 +180,15 @@ def test_extract_crops_produces_kind_tagged_pngs() -> None:
         {"kind": RegionKind.NAME, "page": 2, "rect": [0.1, 0.1, 0.4, 0.05]},
     ]
     crops = extract_crops(PDF_BYTES, page_index=1, regions=regions)
-    assert [kind for kind, _ in crops] == [RegionKind.ID]
-    assert crops[0][1].startswith(b"\x89PNG")
+    assert [c["kind"] for c in crops] == [RegionKind.ID]
+    assert crops[0]["png"].startswith(b"\x89PNG")
 
 
 @pytest.mark.django_db
 def test_extract_crops_rotation_applies() -> None:
     regions = [{"kind": RegionKind.NAME, "page": 0, "rect": [0.4, 0.45, 0.2, 0.1]}]
     rotated = extract_crops(PDF_BYTES, page_index=0, regions=regions, rotation_degrees=5.0)
-    assert rotated[0][1].startswith(b"\x89PNG")
+    assert rotated[0]["png"].startswith(b"\x89PNG")
 
 
 # --- render sandbox bounds ----------------------------------------------
@@ -218,10 +218,10 @@ def test_extract_crops_match_raster_scan_content() -> None:
         {"kind": RegionKind.NAME, "page": 0, "rect": BLANK_RECT},
     ]
     crops = extract_crops(scan, page_index=0, regions=regions)
-    assert [kind for kind, _ in crops] == ["name", "id", "name"]
-    name_lum = _mean_luminance(crops[0][1])
-    id_lum = _mean_luminance(crops[1][1])
-    blank_lum = _mean_luminance(crops[2][1])
+    assert [c["kind"] for c in crops] == ["name", "id", "name"]
+    name_lum = _mean_luminance(crops[0]["png"])
+    id_lum = _mean_luminance(crops[1]["png"])
+    blank_lum = _mean_luminance(crops[2]["png"])
     # Black name marker ≈ 0, gray ID marker ≈ 160, untouched area ≈ 255.
     assert name_lum < 60
     assert 120 < id_lum < 210
@@ -238,8 +238,8 @@ def test_extract_crops_rotation_preserves_region_contents() -> None:
     rotated = extract_crops(scan, page_index=0, regions=regions, rotation_degrees=5.0)
     # Both crops contain the black marker: rotation is applied around the
     # page center before cropping, so the rect still covers it.
-    assert _mean_luminance(plain[0][1]) < 60
-    assert _mean_luminance(rotated[0][1]) < 90
+    assert _mean_luminance(plain[0]["png"]) < 60
+    assert _mean_luminance(rotated[0]["png"]) < 90
 
 
 # --- service tests -----------------------------------------------------

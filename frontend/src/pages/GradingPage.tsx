@@ -21,6 +21,7 @@ import {
 
 import {
   ApiError,
+  examPacketFileUrl,
   getGradingProgress,
   getGradingQueue,
   getGradingWorkspace,
@@ -32,10 +33,12 @@ import {
   type GradingProgress,
   type GradingQueue,
   type GradingWorkspace,
+  type InkVariant,
   type ViewerStateResponse,
 } from "../api/client";
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { GradingControls } from "../components/GradingControls";
+import { InkToggle } from "../components/InkToggle";
 import {
   MAX_ZOOM as PDF_MAX_ZOOM,
   MIN_ZOOM as PDF_MIN_ZOOM,
@@ -129,6 +132,7 @@ export function GradingPage() {
   const [rotation, setRotation] = useState(0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [numPages, setNumPages] = useState<number | null>(null);
+  const [ink, setInk] = useState<InkVariant>("");
   const [restoreAnchor, setRestoreAnchor] = useState<{ x: number; y: number } | null>(null);
   const pageSizeRef = useRef<{ w: number; h: number; page: number } | null>(null);
   // Measures PdfPane's inner viewport (below its toolbar) — the area
@@ -636,6 +640,22 @@ export function GradingPage() {
     [workspace, fileId],
   );
 
+  // Packet-backed versions expose an ink-enhanced PDF variant of the
+  // same packet scan (same page count/order, handwriting tinted dark
+  // red). Canvas-imported files have no packet and keep the plain URL.
+  const pdfUrl = useMemo(() => {
+    if (fileId === null || !courseId) return null;
+    const packetId = workspace?.packet_id ?? null;
+    if (
+      ink === "enhance" &&
+      packetId !== null &&
+      currentFile?.page_count === workspace?.packet_page_count
+    ) {
+      return examPacketFileUrl(courseId, aid, packetId, "enhance");
+    }
+    return fileUrl(courseId, fileId);
+  }, [workspace, ink, fileId, currentFile, courseId, aid]);
+
   const selectableFiles = useMemo(
     () => workspace?.files.filter((f) => f.status === "imported") ?? [],
     [workspace],
@@ -947,7 +967,7 @@ export function GradingPage() {
           <div className="min-h-0 flex-1">
             {fileId !== null && currentFile ? (
               <PdfPane
-                url={fileUrl(courseId!, fileId)}
+                url={pdfUrl ?? ""}
                 page={page}
                 onPageChange={goToPage}
                 zoom={zoom}
@@ -986,6 +1006,10 @@ export function GradingPage() {
                 }
                 toolbarEnd={
                   <>
+                    {workspace.packet_id != null &&
+                    currentFile?.page_count === workspace.packet_page_count ? (
+                      <InkToggle value={ink} onChange={setInk} />
+                    ) : null}
                     {questionId !== null ? (
                       <button
                         type="button"

@@ -20,7 +20,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.assignments.models import Question
-from apps.exams import matching, ocr
+from apps.exams import ink_core, matching, ocr
 from apps.exams.models import (
     BatchStatus,
     ExamPacket,
@@ -787,14 +787,14 @@ def _extract_packet_crops(
             align_pdf=template_pdf,
             align_page=page_index,
         )
-        for region, (kind, png) in zip(page_regions, pairs, strict=True):
+        for region, item in zip(page_regions, pairs, strict=True):
             crops.append(
                 {
                     "ordinal": len(crops),
                     "region": region,
-                    "kind": kind,
+                    "kind": item["kind"],
                     "page": page_index,
-                    "png": png,
+                    "png": item["png"],
                 }
             )
     return crops
@@ -825,6 +825,9 @@ _NOISE_PROBE_VERSION = 2
 # Scan→template alignment pipeline version, mixed into the preview
 # crop cache key (bump when the estimator/warp changes).
 _ALIGN_PIPELINE_VERSION = "scan-align-v1"
+# Student-ink enhancement pipeline version, mixed into enhanced-variant
+# cache keys only (bump when ink_core changes; plain keys are unaffected).
+_INK_PIPELINE_VERSION = ink_core.INK_PIPELINE_VERSION
 # A packet word is dropped when its normalized form equals a noise
 # token exactly (any length — printed single letters like the "C" in
 # "Version C" are noise too), or — for words this long or longer —
@@ -894,7 +897,7 @@ def _probe_template_noise(*, revision: TemplateRevision) -> frozenset[str]:
             regions=page_regions,
             rotation_degrees=0.0,
         )
-        pngs.extend(png for _kind, png in pairs)
+        pngs.extend(item["png"] for item in pairs)
     if not pngs:
         return frozenset()
     results = ocr.recognize_crops(pngs, tag="template-noise")
@@ -968,13 +971,15 @@ def _preview_crop_object_key(
     page: int,
     region: dict[str, Any],
     rotation: float,
+    ink: str = "",
 ) -> str:
     """Content-addressed key for one preview crop PNG.
 
     The digest covers everything that determines the rendered bytes:
     the packet PDF checksum, the template revision (regions/settings
     are immutable per revision), the page, the region, the rotation,
-    and the processing pipeline pin.
+    the processing pipeline pin, and — for enhanced variants — the ink
+    pipeline pin so plain and ``ink=enhance`` crops never collide.
     """
     material = "|".join(
         [
@@ -990,6 +995,7 @@ def _preview_crop_object_key(
             # template's processing_version.
             _ALIGN_PIPELINE_VERSION,
         ]
+        + ([ink, _INK_PIPELINE_VERSION] if ink else [])
     )
     digest = hashlib.sha256(material.encode()).hexdigest()
     return f"packet-crops/{course_id}/{assignment_id}/{packet_id}/{digest[:32]}.png"
@@ -1016,7 +1022,7 @@ def _warm_preview_crop(
     default_store.put(key, crop["png"])
 
 
-def packet_identity_crops(*, packet: ExamPacket) -> list[dict[str, Any]]:
+def packet_identity_crops(*, packet: ExamPacket, ink: str = "") -> list[dict[str, Any]]:
     """Identity-region crops for the verify UI, served from a render cache.
 
     Crop bytes are deterministic per (packet PDF, template revision,
@@ -1024,6 +1030,15 @@ def packet_identity_crops(*, packet: ExamPacket) -> list[dict[str, Any]]:
     once into a content-addressed private object and read back
     afterwards. OCR runs warm the same keys, so suggested packets are
     usually already cached.
+
+    ``ink="enhance"`` serves the student-ink enhanced variant instead:
+    the same crops with handwriting tinted dark red. Enhanced bytes
+    are cached under their own content-addressed keys (the key material
+    carries the ink pipeline pin), so both variants coexist and the
+    plain cache is never overwritten. When the sandbox cannot produce
+    an enhanced crop (low alignment confidence, implausible mask) the
+    plain bytes are served under the enhanced key — the ink pipeline
+    version still busts the cache on any algorithm change.
     """
     revision = packet.template.current_revision
     if revision is None:
@@ -1032,6 +1047,7 @@ def packet_identity_crops(*, packet: ExamPacket) -> list[dict[str, Any]]:
     regions = identity_regions(revision.regions)
     course_id = packet.assignment.course_id
     assignment_id = packet.assignment_id
+    enhance = ink == "enhance"
     pdf_bytes: bytes | None = None
     template_pdf: bytes | None = None
     out: list[dict[str, Any]] = []
@@ -1049,10 +1065,28 @@ def packet_identity_crops(*, packet: ExamPacket) -> list[dict[str, Any]]:
                 page=page_index,
                 region=region,
                 rotation=rotation,
+                ink=ink,
             )
             for region in page_regions
         ]
-        rendered: list[tuple[str, bytes]] | None = None
+        plain_keys = (
+            [
+                _preview_crop_object_key(
+                    course_id=course_id,
+                    assignment_id=assignment_id,
+                    packet_id=packet.pk,
+                    packet_sha=packet.sha256,
+                    revision=revision,
+                    page=page_index,
+                    region=region,
+                    rotation=rotation,
+                )
+                for region in page_regions
+            ]
+            if enhance
+            else keys
+        )
+        rendered: list[dict[str, Any]] | None = None
         for idx, (region, key) in enumerate(zip(page_regions, keys, strict=True)):
             if default_store.exists(key):
                 png = default_store.open(key).read()
@@ -1069,8 +1103,17 @@ def packet_identity_crops(*, packet: ExamPacket) -> list[dict[str, Any]]:
                         rotation_degrees=rotation,
                         align_pdf=template_pdf,
                         align_page=page_index,
+                        with_ink=enhance,
                     )
-                kind, png = rendered[idx]
+                item = rendered[idx]
+                kind = item["kind"]
+                ink_png = item.get("ink_png")
+                # Warm the plain-variant cache too when it is missing —
+                # the sandbox already produced those bytes.
+                if enhance and not default_store.exists(plain_keys[idx]):
+                    with contextlib.suppress(OSError):
+                        default_store.put(plain_keys[idx], item["png"])
+                png = ink_png if enhance and ink_png else item["png"]
                 default_store.put(key, png)
             out.append({"kind": kind, "page": page_index, "png": png})
     return out

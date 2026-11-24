@@ -334,8 +334,12 @@ export type ExamRegion = {
 export type ExamTemplateSettings = { rotation_degrees?: number };
 
 export type CropPreviewResponse = {
-  crops: { kind: string; image: string }[];
+  crops: { kind: string; image: string; image_enhanced?: string }[];
 };
+
+/** Student-ink enhancement variant: "" serves original bytes, "enhance"
+ * returns the dark-red-tinted render of detected handwriting. */
+export type InkVariant = "" | "enhance";
 
 function examBase(courseId: string, assignmentId: number): string {
   return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-template`;
@@ -389,10 +393,12 @@ export function previewExamTemplateCrops(
   revisionId: number,
   file: File,
   page: number,
+  ink?: "enhance" | "both",
 ): Promise<CropPreviewResponse> {
   const form = new FormData();
   form.append("file", file);
   form.append("page", String(page));
+  if (ink) form.append("ink", ink);
   return apiFetch<CropPreviewResponse>(
     `${examBase(courseId, assignmentId)}/revisions/${revisionId}/preview-crops/`,
     { method: "POST", body: form },
@@ -520,8 +526,10 @@ export function batchPageImageUrl(
   assignmentId: number,
   batchId: number,
   page: number,
+  ink: InkVariant = "",
 ): string {
-  return `${batchBase(courseId, assignmentId)}/${batchId}/pages/${page}/render/`;
+  const base = `${batchBase(courseId, assignmentId)}/${batchId}/pages/${page}/render/`;
+  return ink ? `${base}?ink=${ink}` : base;
 }
 
 /** Same-origin URL for a rendered packet page (session cookie auth).
@@ -536,9 +544,14 @@ export function packetPageImageUrl(
   packetId: number,
   page: number,
   pageOrderVersion?: number,
+  ink: InkVariant = "",
 ): string {
   const base = `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-packets/${packetId}/pages/${page}/render/`;
-  return pageOrderVersion === undefined ? base : `${base}?v=${pageOrderVersion}`;
+  const params = new URLSearchParams();
+  if (pageOrderVersion !== undefined) params.set("v", String(pageOrderVersion));
+  if (ink) params.set("ink", ink);
+  const query = params.toString();
+  return query ? `${base}?${query}` : base;
 }
 
 // --- Verify Matches (P03-04) ---------------------------------------------
@@ -782,8 +795,10 @@ export function examPacketFileUrl(
   courseId: string,
   assignmentId: number,
   packetId: number,
+  ink: InkVariant = "",
 ): string {
-  return `${packetsBase(courseId, assignmentId)}/${packetId}/file/`;
+  const base = `${packetsBase(courseId, assignmentId)}/${packetId}/file/`;
+  return ink ? `${base}?ink=${ink}` : base;
 }
 
 export function runExamOcr(
@@ -810,9 +825,11 @@ export function examPacketCrops(
   courseId: string,
   assignmentId: number,
   packetId: number,
+  ink: InkVariant = "",
 ): Promise<{ crops: IdentityCrop[] }> {
+  const base = `${packetsBase(courseId, assignmentId)}/${packetId}/crops/`;
   return apiFetch<{ crops: IdentityCrop[] }>(
-    `${packetsBase(courseId, assignmentId)}/${packetId}/crops/`,
+    ink ? `${base}?ink=${ink}` : base,
   );
 }
 

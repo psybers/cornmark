@@ -59,6 +59,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0039](0039-code-runner-isolation.md) | Code-runner isolation technology and operational trust model | Accepted — gVisor (runsc); Phase 16 unblocked |
 | [0040](0040-answer-recognizer-selection.md) | Answer-recognizer selection for answer grouping (Phase 11) | Proposed — recognition quality UNVERIFIED pending human labels; gates Phase 12 integration |
 | [0041](0041-scan-page-alignment.md) | Scan-page alignment before template-region cropping | Accepted |
+| [0042](0042-student-ink-enhancement.md) | Student-ink enhancement for aligned scan views | Accepted |
 
 ## Pending decisions
 

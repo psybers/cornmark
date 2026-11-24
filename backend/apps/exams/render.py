@@ -113,6 +113,7 @@ def render_page_png(
     dpi: float = DEFAULT_DPI,
     align_pdf: bytes | None = None,
     align_page: int = 0,
+    ink: str | None = None,
 ) -> bytes:
     """Render one page to PNG bytes (0-based index).
 
@@ -122,6 +123,10 @@ def render_page_png(
     sandbox, identity when confidence is low) so normalized regions
     and overlays land correctly. Pass the template PDF for packet
     scans; omit for template/batch renders.
+
+    ``ink="enhance"`` returns the student-ink enhanced variant (hand-
+    writing tinted dark red) of the same render; the plain variant is
+    unchanged and never replaced.
     """
     result = _run_in_sandbox(
         _payload(
@@ -133,6 +138,7 @@ def render_page_png(
                 base64.b64encode(align_pdf).decode("ascii") if align_pdf is not None else None
             ),
             align_page=align_page,
+            ink=ink,
         )
     )
     png_b64 = result.get("png_b64")
@@ -150,7 +156,8 @@ def extract_crops(
     dpi: float = DEFAULT_DPI,
     align_pdf: bytes | None = None,
     align_page: int = 0,
-) -> list[tuple[str, bytes]]:
+    with_ink: bool = False,
+) -> list[dict[str, Any]]:
     """Render ``page_index`` once and cut each normalized region on it.
 
     ``regions`` entries carry ``kind`` and ``rect`` ``[x, y, w, h]`` in
@@ -160,8 +167,10 @@ def extract_crops(
     ``align_pdf``/``align_page``
     optionally reference a template PDF page to deskew/align the
     (already manually rotated) scan render into template space
-    (identity transform on low confidence). Returns ``(kind,
-    png_bytes)`` pairs in region order.
+    (identity transform on low confidence). ``with_ink`` additionally
+    returns an ``ink_png`` student-ink enhanced variant per crop
+    (``None`` when enhancement is unavailable). Returns ``{kind, png,
+    ink_png}`` dicts in region order.
     """
     if not regions:
         return []
@@ -177,16 +186,61 @@ def extract_crops(
                 base64.b64encode(align_pdf).decode("ascii") if align_pdf is not None else None
             ),
             align_page=align_page,
+            with_ink=with_ink,
         )
     )
     crops = result.get("crops")
     if not isinstance(crops, list):
         raise RenderError("PDF crops could not be extracted.")
-    return [
-        (str(c.get("kind", "region")), base64.b64decode(str(c.get("png_b64", ""))))
-        for c in crops
-        if isinstance(c, dict) and c.get("png_b64")
-    ]
+    out: list[dict[str, Any]] = []
+    for c in crops:
+        if not isinstance(c, dict) or not c.get("png_b64"):
+            continue
+        ink_png_b64 = c.get("ink_png_b64")
+        out.append(
+            {
+                "kind": str(c.get("kind", "region")),
+                "png": base64.b64decode(str(c["png_b64"])),
+                "ink_png": (
+                    base64.b64decode(str(ink_png_b64))
+                    if isinstance(ink_png_b64, str) and ink_png_b64
+                    else None
+                ),
+            }
+        )
+    return out
+
+
+def render_enhanced_pdf(
+    pdf_bytes: bytes,
+    *,
+    page_count: int,
+    align_pdf: bytes | None = None,
+    dpi: float = DEFAULT_DPI,
+) -> bytes:
+    """Rasterize every page with student-ink enhancement into a PDF.
+
+    Returns an image-only PDF (one page per input page, same order) so
+    PDF viewers render the dark-red handwriting tint exactly like the
+    per-page PNG variant. ``align_pdf`` is the template PDF used as the
+    ink-mask reference (packet scans); pass ``None`` to enhance without
+    a template (all pages stay plain).
+    """
+    result = _run_in_sandbox(
+        _payload(
+            pdf_bytes,
+            op="enhanced_pdf",
+            dpi=dpi,
+            align_pdf_b64=(
+                base64.b64encode(align_pdf).decode("ascii") if align_pdf is not None else None
+            ),
+            page_count=page_count,
+        )
+    )
+    pdf_b64 = result.get("pdf_b64")
+    if not isinstance(pdf_b64, str):
+        raise RenderError("Enhanced PDF could not be rendered.")
+    return base64.b64decode(pdf_b64)
 
 
 def extract_packet_pdfs(pdf_bytes: bytes, orders: list[list[int]]) -> list[bytes]:

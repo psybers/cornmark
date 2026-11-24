@@ -712,6 +712,8 @@ class GradingVersionWorkspaceSerializer(serializers.Serializer[dict[str, Any]]):
         child=WorkspaceQuestionRegionSerializer(many=True), read_only=True
     )
     results = WorkspaceResultSerializer(many=True, read_only=True)
+    packet_id = serializers.IntegerField(read_only=True, allow_null=True)
+    packet_page_count = serializers.IntegerField(read_only=True, allow_null=True)
 
 
 class ViewerStateSerializer(_StrictSerializer):

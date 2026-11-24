@@ -221,8 +221,8 @@ def test_extract_crops_aligns_shifted_scan() -> None:
     aligned = extract_crops(scan_pdf, page_index=0, regions=regions, align_pdf=template_pdf)
     assert len(unaligned) == len(aligned) == 1
     # The marker moved with the scan; only the aligned crop catches it.
-    assert _crop_luminance(aligned[0][1]) < _crop_luminance(unaligned[0][1])
-    assert _crop_luminance(aligned[0][1]) < 100.0
+    assert _crop_luminance(aligned[0]["png"]) < _crop_luminance(unaligned[0]["png"])
+    assert _crop_luminance(aligned[0]["png"]) < 100.0
 
 
 def test_render_page_png_align_returns_png() -> None:
@@ -261,7 +261,7 @@ def test_rotation_applies_before_alignment() -> None:
     assert len(aligned) == 1
     # Marker fills the crop when rotation+alignment compose correctly
     # (~1); the double-counted order leaves ~3° residual skew (~19).
-    assert _crop_luminance(aligned[0][1]) < 8.0
+    assert _crop_luminance(aligned[0]["png"]) < 8.0
 
 
 def test_align_page_out_of_range_degrades_to_identity() -> None:
@@ -281,4 +281,4 @@ def test_align_page_out_of_range_degrades_to_identity() -> None:
     )
     assert len(out_of_range) == 1
     # Identity degrade returns the scan untouched → identical crop bytes.
-    assert out_of_range[0][1] == unaligned[0][1]
+    assert out_of_range[0]["png"] == unaligned[0]["png"]
