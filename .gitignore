@@ -236,3 +236,8 @@ coverage/
 # Editor swap files
 *.swp
 *.swo
+
+# Answer-grouping benchmark crops contain real student handwriting and are
+# regenerated locally via scripts/answer-grouping/extract_crops.py — never commit.
+benchmarks/answer-grouping/crops/
+benchmarks/answer-grouping/out/
