@@ -1,0 +1,86 @@
+name: Runner live (gVisor)
+
+# Live sandbox-boundary verification (RUNNER_LIVE=1). Requires a real
+# Linux Docker host with the gVisor `runsc` runtime — macOS dev machines
+# cannot provide it, so this runs on GitHub's ubuntu runners instead.
+#
+# Intentionally NOT part of the per-commit CI workflow: it installs
+# runsc, rebuilds the sandbox image, and executes real containers, so it
+# only runs when runner-related code changes on main, or on demand via
+# workflow_dispatch (e.g. to produce Phase 16 gate evidence).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "backend/gradely_runner/**"
+      - "backend/apps/runner/**"
+      - "backend/tests/runner/**"
+      - "backend/sandbox.Dockerfile"
+      - "backend/runner_service.Dockerfile"
+      - "docker-compose.yml"
+      - ".github/workflows/runner-live.yml"
+
+concurrency:
+  group: runner-live-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    name: RUNNER_LIVE sandbox tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install gVisor runsc
+        run: |
+          set -euo pipefail
+          curl -fsSL https://gvisor.dev/archive.key | \
+            sudo gpg --dearmor -o /usr/share/keyrings/gvisor-archive-keyring.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/gvisor-archive-keyring.gpg] https://storage.googleapis.com/gvisor/releases release main" | \
+            sudo tee /etc/apt/sources.list.d/gvisor.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq runsc
+          runsc --version
+
+      - name: Register runsc with Docker and restart daemon
+        run: |
+          set -euo pipefail
+          RUNSC_PATH="$(command -v runsc)"
+          EXISTING=$(cat /etc/docker/daemon.json 2>/dev/null || echo '{}')
+          echo "$EXISTING" | jq --arg p "$RUNSC_PATH" \
+            '.runtimes = ((.runtimes // {}) + {runsc: {path: $p}})' | \
+            sudo tee /etc/docker/daemon.json > /dev/null
+          sudo systemctl restart docker
+          for i in $(seq 1 30); do
+            docker info --format '{{json .Runtimes}}' | grep -q runsc && exit 0
+            sleep 2
+          done
+          echo "runsc not registered after docker restart" >&2
+          docker info --format '{{json .Runtimes}}' >&2
+          exit 1
+
+      - name: Build sandbox image
+        working-directory: ${{ github.workspace }}
+        run: docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
+
+      - name: Create internal package network
+        run: docker network create --internal gradely-runner-pkg || true
+
+      - uses: astral-sh/setup-uv@v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+
+      - name: Install backend deps
+        run: uv sync --frozen
+
+      - name: Run live gVisor tests
+        env:
+          RUNNER_LIVE: "1"
+        run: uv run pytest tests/runner/test_live.py -v
