@@ -1901,7 +1901,7 @@ def _remote_submissions_by_user(
     user wins so read-back resolves the current remote state.
     """
     submissions: dict[str, Any] = {}
-    page = 1
+    page: int | str = 1
     while True:
         chunk = adapter.list_submissions(course_id, assignment_id, page=page, per_page=100)
         for submission in chunk.items:

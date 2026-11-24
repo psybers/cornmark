@@ -184,13 +184,14 @@ class Command(BaseCommand):
         original = FakeLMSAdapter.list_roster
 
         def measure_list_roster(
-            self: Any, course_id: str, page: int = 1, per_page: int = 50
+            self: Any, course_id: str, page: int | str = 1, per_page: int = 50
         ) -> ProviderPage[Any]:
             if course_id == MEASURE_COURSE_ID:
                 users = list(fixtures.STAFF_PROVIDER_USERS) + list(measure_users)
-                start = (page - 1) * per_page
+                page_num = int(page)
+                start = (page_num - 1) * per_page
                 chunk = users[start : start + per_page]
-                next_page = page + 1 if start + per_page < len(users) else None
+                next_page = page_num + 1 if start + per_page < len(users) else None
                 return ProviderPage(items=chunk, next_page=next_page)
             return original(self, course_id, page, per_page)
 

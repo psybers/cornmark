@@ -31,7 +31,7 @@ def adapter() -> FakeLMSAdapter:
 def _all_pages[T](fetch: Callable[..., ProviderPage[T]], **kwargs: object) -> list[T]:
     """Drain a paginated adapter method."""
     items: list[T] = []
-    page = 1
+    page: int | str = 1
     while True:
         result = fetch(page=page, **kwargs)
         items.extend(result.items)
