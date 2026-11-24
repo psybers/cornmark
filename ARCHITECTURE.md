@@ -2,7 +2,7 @@
 
 ## Purpose and authority
 
-This document explains system boundaries, data flows, integrity controls, and unresolved design choices. [PLAN.md](PLAN.md) is authoritative for functionality, phases, milestones, and acceptance gates. All phases (0–10) are implemented and verified through their acceptance gates — see [docs/PROGRESS.md](docs/PROGRESS.md) for recorded evidence; live Canvas read/passback verification remains an open release blocker. [DEVELOPMENT.md](DEVELOPMENT.md) covers setup/change procedures; [TESTING.md](TESTING.md) covers verification; [AGENTS.md](AGENTS.md) defines agent working instructions.
+This document explains system boundaries, data flows, integrity controls, and unresolved design choices. [PLAN.md](PLAN.md) is authoritative for functionality, phases, milestones, and acceptance gates. Phases 0–10 are implemented and verified through their acceptance gates — see [docs/PROGRESS.md](docs/PROGRESS.md) for recorded evidence; live Canvas read/passback verification remains an open release blocker. M4 grouped grading (Phases 11–13) and M5 code projects (Phases 14–18) are confirmed post-release milestones in PLAN.md; they are planned scope, not implemented — the M5-specific boundary notes below describe the confirmed direction, not current code. [DEVELOPMENT.md](DEVELOPMENT.md) covers setup/change procedures; [TESTING.md](TESTING.md) covers verification; [AGENTS.md](AGENTS.md) defines agent working instructions.
 
 ## System shape
 
@@ -46,6 +46,10 @@ All modules below are implemented; check `docs/PROGRESS.md` for verification sta
 
 DRF serializers validate transport input. Permission policies and scoped querysets enforce access. Services enforce business rules and transaction boundaries. Database constraints enforce uniqueness and relationships. React renders server results and retains editable input; it does not own authoritative score math, permissions, or Canvas credentials.
 
+### Planned M5 code-projects boundary (not yet implemented)
+
+PLAN.md Phases 14–18 add a course-scoped Python code-project workflow, independent of PDF exam grading, authorizing exactly two exceptions to standing rules: student self-registration and non-PDF (code) submissions. Under [ADR 0038](docs/decisions/0038-student-identity-and-learner-access.md), students self-register without email verification; an instructor must explicitly approve each registration and link the login to a course roster enrollment — never inferred from claimed email or name — before any access. Approved learners get a distinct, narrowly scoped access policy and no staff privileges; exam authorization is unchanged. Student code executes on a dedicated operator-provisioned execution service reached only over a defined contract, on a separate RabbitMQ queue/concurrency from existing workers; the concrete sandbox technology and trust model are an open selection recorded in [ADR 0039](docs/decisions/0039-code-runner-isolation.md) (Proposed) and must be accepted before Phase 16 implementation.
+
 ## Browser/API contract
 
 - One origin serves React at `/`, JSON at `/api/v1/`, and authenticated private-file endpoints. Vite proxies backend paths in development. Production SPA fallback must preserve API/file errors.
@@ -57,7 +61,9 @@ DRF serializers validate transport input. Permission policies and scoped queryse
 
 ## Authorization and trust boundaries
 
-Only the Django superadmin creates login users. Instructors manage course membership among existing users; Canvas learners are separate records and never automatically become users. Instructor/TA status belongs to a course membership, not a global account role. Django staff/superuser flags must not implicitly grant ordinary course API access or bypass domain invariants through administrative editing.
+Only the Django superadmin creates staff/instructor login users. Instructors manage course membership among existing users; Canvas learners are separate records and never automatically become users. Instructor/TA status belongs to a course membership, not a global account role. Django staff/superuser flags must not implicitly grant ordinary course API access or bypass domain invariants through administrative editing.
+
+**Authorized M5 exception (planned, Phase 14):** students may self-register for code projects without email verification; accounts remain unusable until an instructor approves the registration and explicitly links it to a course roster enrollment — never inferred from claimed email or name. Approved learner accounts receive a distinct access policy with scoped querysets and no staff privileges; exam authorization is unchanged. See [ADR 0038](docs/decisions/0038-student-identity-and-learner-access.md).
 
 Instructors configure assignments, manage exam ingestion/matches, grade, approve review, and export. TAs grade and view authorized results; they cannot edit setup, manage members, or export. Every list, detail, mutation, file/crop request, and job action must enforce course access server-side. Protect the final course instructor from removal.
 
@@ -110,7 +116,7 @@ Celery with RabbitMQ owns delivery/execution; PostgreSQL Job/JobItem records own
 
 Treat delivery/execution as potentially duplicated. Use idempotent bounded work units and database guards against concurrent duplicate effects. Configure/test acknowledgments, redelivery, publisher confirmation, durable queues/messages, retries/backoff, worker-loss recovery, and graceful shutdown. Do not claim exactly-once processing or blindly retry uncertain Canvas writes.
 
-Separate expensive PDF/OCR routing from routine sync/export work with bounded worker concurrency and resource/time limits. Messages contain internal record IDs; workers load current database state and private files, checking permissions/eligibility before effects. Cancellation is cooperative between units. Keep RabbitMQ credentials private and access restricted to application infrastructure. Persist broker data and test recovery alongside application records/files; PostgreSQL remains the recovery source for application intent.
+Separate expensive PDF/OCR routing from routine sync/export work with bounded worker concurrency and resource/time limits. Planned M5 code execution adds a further separation: student submissions run on a dedicated execution service over a defined contract on its own queue, never inside application workers (ADR 0039). Messages contain internal record IDs; workers load current database state and private files, checking permissions/eligibility before effects. Cancellation is cooperative between units. Keep RabbitMQ credentials private and access restricted to application infrastructure. Persist broker data and test recovery alongside application records/files; PostgreSQL remains the recovery source for application intent.
 
 No request-spawned background threads and no database transactions held across Canvas network calls. Reprocessing produces reviewable proposals rather than silently replacing confirmed data.
 
@@ -128,6 +134,7 @@ All architecture decisions needed for implementation were resolved during the ph
 |---|---|
 | Deployment policy | Off-host backup destination, named operational owners, retention/deletion/audit periods, and a TLS-terminated deployment rehearsal; before production (procedures in [docs/operations.md](docs/operations.md), P10-03) |
 | Live Canvas verification | Authorized test course/token for live read/passback verification; release blocker per PLAN.md — fake-adapter evidence does not establish live compatibility |
+| Code-runner isolation technology | Concrete sandbox/trust-model selection for the M5 execution service; [ADR 0039](docs/decisions/0039-code-runner-isolation.md) is Proposed and must be accepted before Phase 16 implementation |
 
 Resolved during implementation (kept for traceability): runtime/dependency versions ([ADR 0010](docs/decisions/0010-backend-toolchain-versions.md), [0011](docs/decisions/0011-frontend-toolchain-versions.md)), web server/routing ([0013](docs/decisions/0013-reference-deployment-and-routing.md)), recoverable dispatch via the Celery beat sweeper ([0017](docs/decisions/0017-job-dispatch-and-recovery.md)), PDF library ([0018](docs/decisions/0018-pdf-validation-and-private-file-import.md)), OCR engine ([0019](docs/decisions/0019-local-ocr-engine-and-match-evidence.md)), decimal capacity ([0014](docs/decisions/0014-decimal-point-capacity.md)) and upstream precision ([0015](docs/decisions/0015-upstream-point-precision.md)), export reconciliation ([0035](docs/decisions/0035-export-reconciliation-and-repair.md)) and in-flight race policy ([0036](docs/decisions/0036-export-in-flight-race-policy.md)).
 
