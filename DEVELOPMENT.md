@@ -63,6 +63,7 @@ Read configured project files and CI before running a command. Do not invent a p
 - Useful commands: `docker compose up -d --build`, `docker compose exec web python manage.py migrate`, `docker compose exec worker celery -A config call core.smoke`, `docker compose logs -f heavy-worker` (OCR/PDF jobs), `./scripts/celery-broker-smoke.sh`, `docker compose exec web python manage.py cleanup_private_files [--min-age-hours N] [--commit]` (orphan private-file sweep, dry-run by default), `docker compose exec web python manage.py purge_terminal_jobs --older-than-days N [--commit]` (terminal job-history retention purge, dry-run by default), `docker compose down` (`-v` also removes volumes — destructive).
 - Host-side caveat: Docker Compose interpolates `$` in `.env` values; avoid `$` in secrets or escape as `$$`. DB/broker passwords may contain URI-reserved characters — Compose passes them as `DB_*`/`AMQP_*` components and Django settings percent-encodes them into `DATABASE_URL`/`CELERY_BROKER_URL`; explicit `*_URL` values still take precedence.
 - Production deployment, upgrade, backup/restore, broker recovery, secrets rotation, and the ownership/retention decisions still required before go-live are documented in [docs/operations.md](docs/operations.md) (P10-03).
+- **Planned M5 addition:** code-project execution will run on a dedicated operator-provisioned execution service reached over a defined contract on a separate RabbitMQ queue/concurrency (ADR 0039, Proposed — technology selection pending). It will add a Compose service/host and worker invocation once implemented; no commands exist yet, and the sandbox runtime requirements will be documented here and in operations.md when Phase 16 lands.
 
 ## Configuration and secrets
 
@@ -72,7 +73,9 @@ Keep local environment files ignored. Do not put secrets into frontend-prefixed/
 
 ## Development data and account access
 
-Only the Django superadmin creates login accounts through protected admin (`/admin/` requires a staff login; the accounts admin additionally requires `is_superuser`, so ordinary model permissions cannot grant account administration). Initial credentials must use the documented handoff/reset procedure; do not commit default production passwords. Instructors manage course membership among existing users. Do not add signup or account-creating invitations. Canvas student records remain independent of login users.
+Only the Django superadmin creates staff/instructor login accounts through protected admin (`/admin/` requires a staff login; the accounts admin additionally requires `is_superuser`, so ordinary model permissions cannot grant account administration). Initial credentials must use the documented handoff/reset procedure; do not commit default production passwords. Instructors manage course membership among existing users. Canvas student records remain independent of login users.
+
+**M5 exception (planned, Phase 14 — ADR 0038):** student self-registration for code projects is an authorized exception to the no-signup rule; accounts stay unusable until an instructor approves the registration and explicitly links it to a course roster enrollment. Until Phase 14 lands, do not add signup or account-creating endpoints.
 
 ### Authentication, sessions, and credential handoff (P01-01, ADR 0003)
 

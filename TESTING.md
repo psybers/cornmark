@@ -15,6 +15,7 @@ This document defines verification methods and required evidence. [PLAN.md](PLAN
 | Browser | Playwright | Real React + Django + PostgreSQL workflows with fake Canvas and deterministic OCR |
 | Contract | OpenAPI validation and generated-type drift checks | API/client agreement, decimal representation, error schema, documented pagination |
 | Live integration | Authorized Canvas test course; local OCR engine smoke/evaluation | Provider and engine behavior that test doubles cannot verify |
+| Code-runner boundary (M5, planned) | Real sandboxed execution environment per the accepted runner-isolation ADR | Network denial, resource limits, descendant kill, evaluator separation — genuine boundary tests, never mocks |
 
 Use focused tests for changed behavior and all checks required by the current gate. Do not add tests that merely mirror implementation details. No coverage percentage is specified; critical behavioral evidence is mandatory.
 
@@ -40,6 +41,7 @@ CI runs the backend suite in parallel with pytest-xdist (`-n auto --dist loadfil
 - LMS host restrictions, redirect/download destination validation, credential forwarding boundaries, and sanitized errors/logs.
 - PDF content/signature and byte/page limits, encrypted/unprocessable files, path traversal prevention, private file/crop delivery, and processing time/resource limits.
 - Untrusted names/comments remain text. CSV spreadsheet-formula escaping is verified with hostile-looking fixture values.
+- Student self-registration (M5, planned): CSRF and throttling enforced, uniform anti-enumeration responses, safe password handling, pending/approved/rejected/revoked transitions audited, explicit instructor approval plus roster-enrollment link required before any access, revocation effective on subsequent requests, and no privilege escalation to staff or other courses.
 
 ### Sync and jobs
 
@@ -92,6 +94,18 @@ Prove that:
 - Audit records and current state commit together or both roll back.
 
 A separate two-browser-session test verifies conflict display, preserved local input, comparison/reload/reapply, and refreshed progress. Merely showing a conflict API response does not verify that UI behavior.
+
+### Code projects (M5, planned)
+
+Apply when Phases 14–18 are implemented; see PLAN.md §6 for the governing gates.
+
+- Registration → approval → linked-enrollment flow end to end; rejection, revocation, duplicate-registration, and concurrency cases; unapproved/unenrolled students cannot reach any course data; exam authorization regression suite unchanged.
+- Project/test configuration: immutable publish-version snapshots, regrade triggers, points-total validation against the Canvas score scale, TA access for project config but not membership/export, consistent 404/403 for unauthorized course access.
+- Submission intake: archive/requirements attack rejection (traversal, links, special files, bombs, oversize), incompatible student requirements producing explicit submission failure, failure taxonomy distinguishing invalid source / dependency resolution / student runtime / infrastructure, and infrastructure failures never consuming attempts.
+- Runner boundary: genuine sandbox tests (not mocks) proving network denial, OS-level resource limits, wall-clock kill including descendants, evaluator separation (student code never imported into the evaluator), and fail-closed behavior when protections are unavailable. Package fetches restricted to the approved index with frozen resolved versions for reproducible regrading.
+- Jobs: dedicated queue/concurrency, duplicate delivery, worker-loss recovery, simultaneous-retry, deadline-crossing, and cancellation handling on real RabbitMQ/PostgreSQL with ID-only messages.
+- Release/feedback: pre-release students see no grades, outcomes, output, manual feedback, or annotations on any API/file/job/error path; hidden-test source/expected/diagnostics/outputs never reachable via API, jobs, logs, or artifacts; per-test visibility flags suppress stdout/stderr and diagnostics when off.
+- Regrade/selection/export: manual-score carry-forward for unchanged criteria, changed/new criteria requiring grading, best-attempt selection with deterministic tie-break, incomplete selected attempt blocking approval/export, and export reconciliation preserving uncertain-outcome handling.
 
 ### Review/export
 
