@@ -254,7 +254,29 @@ pseudonymous manifest keys). Keyboard shortcuts are listed at the bottom
 of the page (`[`/`]` switch questions, `h`/`j` or arrows move between
 crops, `b`/`u`/`x`/`r` set verdicts, `1`/`2`/`3` set answer kind,
 `Enter` assigns the class and jumps to the next pending crop, `n`
-assigns a fresh class, `p` marks the crop pending again).
+assigns a fresh class, `s` toggles multi-select on the current crop,
+`p` marks the crop pending again).
+
+### Bulk labeling
+
+Many answers repeat across a question, so the tool supports applying
+one label to many crops at once. Check a crop's thumbnail checkbox (or
+shift+click a thumbnail to select a range, or press `s` on the current
+crop) to build a selection — the "selected: N" bar shows the count and
+how many selected crops belong to the question on screen. Selections
+persist in `sessionStorage` across questions and page refreshes.
+
+With crops selected, **Apply panel values to selected** posts the
+panel's verdict/answer_kind/`normalized_text`/`option_set`/
+`equivalence_class` to every selected crop via `POST /api/label-bulk`
+(the same per-row validation and atomic CSV rewrite as single saves,
+returning per-row results). Bulk apply is restricted to a single
+question per request: equivalence class ids are namespaced
+`q<question_id>-c<n>`, so a class id is only meaningful inside its own
+question — a selection spanning questions is rejected with a message
+rather than silently remapped. "all in question" selects every crop of
+the current question; "clear" empties the selection; `p` also drops
+the current crop from the selection.
 
 ## Adding labeled data
 
