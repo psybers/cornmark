@@ -24,7 +24,16 @@ Keyboard shortcuts (see the on-page help):
     1 2 3      answer kind: mc / short_answer / unknown
     Enter      in the class box: assign class and jump to next pending
     n          assign a fresh class id and advance
+    s          toggle multi-select on the current crop
     p          mark crop pending again (clears the label)
+
+Bulk labeling: check thumbnails (or shift+click for a range, or `s`
+on the current crop) to select many crops, then "Apply panel values
+to selected" posts the panel's verdict/kind/text/class to all of them
+at once via /api/label-bulk. Bulk apply is restricted to one question
+per request because equivalence class ids are question-namespaced; a
+selection spanning questions is rejected with a message. Selections
+persist in sessionStorage across questions and refresh.
 """
 
 import argparse
@@ -128,11 +137,21 @@ INDEX_HTML = """<!doctype html>
   .cls { display:inline-block; margin:2px 4px 2px 0; }
   #thumbs { display:flex; flex-wrap:wrap; gap:4px; padding:8px 12px;
             border-top:1px solid var(--bd); max-height:130px; overflow-y:auto; }
+  #thumbs .thumb { position:relative; display:inline-block; }
   #thumbs img { height:56px; border:2px solid transparent; cursor:pointer;
-                background:#fff; }
+                background:#fff; display:block; }
   #thumbs img.cur { border-color:var(--acc); }
   #thumbs img.done { border-color:#22c55e; }
   #thumbs img.pending { border-color:#f59e0b; }
+  #thumbs .thumb.sel img { outline:3px solid #b45309; outline-offset:-3px; }
+  #thumbs input[type=checkbox] { position:absolute; top:2px; left:2px;
+                z-index:1; margin:0; cursor:pointer; }
+  #bulk { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+          padding:6px 12px; border-top:1px solid var(--bd);
+          background:#fffbeb; font-size:13px; }
+  #bulk .meta { color:#475569; font-size:12px; }
+  #bulk button.act { padding:3px 8px; font-size:12px; }
+  #bulk button.act:disabled { opacity:.45; cursor:default; }
   #help { font-size:11px; color:#64748b; padding:4px 12px;
           border-top:1px solid var(--bd); }
   kbd { background:#f1f5f9; border:1px solid var(--bd); border-radius:3px;
@@ -176,6 +195,13 @@ INDEX_HTML = """<!doctype html>
       <div class="meta" id="saved" style="margin-top:8px;font-size:12px"></div>
     </div>
   </div>
+  <div id="bulk">
+    <strong id="selcount">selected: 0</strong>
+    <button class="act" id="selall">all in question</button>
+    <button class="act" id="selnone">clear</button>
+    <button class="act" id="applybtn">Apply panel values to selected</button>
+    <span class="meta" id="bulkmsg"></span>
+  </div>
   <div id="thumbs"></div>
   <div id="help">
     <kbd>[</kbd><kbd>]</kbd> question &middot;
@@ -184,7 +210,9 @@ INDEX_HTML = """<!doctype html>
     <kbd>r</kbd> readable &middot;
     <kbd>1</kbd> mc <kbd>2</kbd> short <kbd>3</kbd> unknown &middot;
     <kbd>Enter</kbd> class→next &middot; <kbd>n</kbd> new class &middot;
-    <kbd>p</kbd> pending
+    <kbd>s</kbd> select crop &middot; <kbd>p</kbd> pending &middot;
+    checkbox / shift+click thumbnails = multi-select, then
+    &ldquo;Apply panel values&rdquo; labels all selected at once
   </div>
 </div>
 <script>
@@ -192,6 +220,12 @@ let Q = null;            // current question payload
 let crops = [];          // crops in current question
 let cur = 0;             // index into crops
 let labeler = localStorage.getItem('ag_labeler') || '';
+// multi-select state: crop_ids persist across questions/refresh
+let sel = new Set();
+try {
+  sel = new Set(JSON.parse(sessionStorage.getItem('ag_sel') || '[]'));
+} catch (e) { sel = new Set(); }
+let lastThumb = -1;       // index for shift+click range select
 
 const $ = id => document.getElementById(id);
 $('labeler').value = labeler;
@@ -295,15 +329,105 @@ function renderVerdicts() {
 function renderThumbs() {
   const t = $('thumbs'); t.innerHTML = '';
   crops.forEach((c,i) => {
+    const wrap = document.createElement('span');
+    wrap.className = 'thumb' + (sel.has(c.crop_id) ? ' sel' : '');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = sel.has(c.crop_id);
+    box.title = 'select ' + c.crop_id;
+    box.onclick = e => { e.stopPropagation(); toggleSel(c.crop_id); };
     const img = document.createElement('img');
     img.src = '/img?path=' + encodeURIComponent(c.crop_path) + '&w=120';
     img.className = c.status === 'pending' ? 'pending' : 'done';
     if (i === cur) img.classList.add('cur');
-    img.title = c.crop_id + ' ' + c.writer_id + ' [' + c.split + ']';
-    img.onclick = () => { cur = i; renderAll(); };
-    t.appendChild(img);
+    img.title = c.crop_id + ' ' + c.writer_id + ' [' + c.split + ']' +
+      (sel.has(c.crop_id) ? ' (selected)' : '');
+    img.onclick = e => {
+      if (e.shiftKey && lastThumb >= 0) {
+        const [a, b] = [Math.min(lastThumb, i), Math.max(lastThumb, i)];
+        for (let j = a; j <= b; j++) sel.add(crops[j].crop_id);
+        saveSel();
+      }
+      lastThumb = i;
+      cur = i; renderAll();
+    };
+    wrap.appendChild(box); wrap.appendChild(img);
+    t.appendChild(wrap);
   });
+  renderSelBar();
 }
+
+function toggleSel(cid) {
+  if (sel.has(cid)) sel.delete(cid); else sel.add(cid);
+  saveSel();
+}
+
+function saveSel() {
+  sessionStorage.setItem('ag_sel', JSON.stringify([...sel]));
+  renderSelBar();
+  renderThumbs();
+}
+
+function renderSelBar() {
+  const here = crops.filter(c => sel.has(c.crop_id)).length;
+  $('selcount').textContent = 'selected: ' + sel.size +
+    (sel.size ? ' (' + here + ' in this question)' : '');
+  const btn = $('applybtn');
+  const spans = sel.size > here;
+  btn.disabled = sel.size === 0 || spans;
+  $('bulkmsg').textContent = spans ?
+    'selection spans multiple questions — bulk apply works within one question' :
+    (sel.size ? 'applies the panel verdict/kind/text/class to all selected' : '');
+}
+
+$('selall').onclick = () => {
+  for (const c of crops) sel.add(c.crop_id);
+  saveSel();
+};
+$('selnone').onclick = () => { sel.clear(); saveSel(); };
+
+async function applyBulk() {
+  const here = crops.filter(c => sel.has(c.crop_id)).map(c => c.crop_id);
+  if (here.length === 0 || here.length !== sel.size) {
+    $('bulkmsg').textContent =
+      'selection spans multiple questions — bulk apply works within one question';
+    return;
+  }
+  const c = crop(); if (!c) return;
+  const p = {
+    crop_ids: here,
+    answer_kind: c.answer_kind || 'unknown',
+    verdict: c.verdict || '',
+    blank: !!c.blank,
+    normalized_text: $('ntext').value.trim(),
+    option_set: $('oset').value.trim(),
+    equivalence_class: $('eclass').value.trim(),
+    labeler: labeler,
+  };
+  try {
+    const r = await api('/api/label-bulk', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(p)
+    });
+    const ok = r.results.filter(x => x.ok).length;
+    const bad = r.results.filter(x => !x.ok);
+    for (const v of r.crops) {
+      const t = crops.find(c => c.crop_id === v.crop_id);
+      if (t) Object.assign(t, v);
+    }
+    if (r.question) { Q.classes = r.question.classes;
+                      Q.next_class = r.question.next_class; }
+    sel.clear();
+    sessionStorage.setItem('ag_sel', '[]');
+    $('bulkmsg').textContent = 'applied to ' + ok + ' crop(s)' +
+      (bad.length ? '; failed: ' + bad.map(b => b.crop_id).join(', ') : '');
+    $('saved').textContent = 'bulk saved ' + new Date().toLocaleTimeString();
+    renderAll(); loadQuestions();
+  } catch (e) {
+    $('bulkmsg').textContent = 'bulk apply failed: ' + e;
+  }
+}
+$('applybtn').onclick = applyBulk;
 
 function setField(field, val) {
   const c = crop(); c[field] = val;
@@ -368,6 +492,8 @@ $('pendbtn').onclick = async () => {
   await api('/api/pending', {method:'POST',
     headers:{'Content-Type':'application/json'},
     body: JSON.stringify({crop_id: crop().crop_id})});
+  sel.delete(crop().crop_id);
+  sessionStorage.setItem('ag_sel', JSON.stringify([...sel]));
   const r = await api('/api/question/' + Q.question_id);
   Q = r; crops = r.crops;
   cur = crops.findIndex(c => c.crop_id === crop().crop_id);
@@ -394,6 +520,7 @@ document.addEventListener('keydown', e => {
   else if (k === '2') setField('answer_kind','short_answer');
   else if (k === '3') setField('answer_kind','unknown');
   else if (k === 'n') { $('eclass').value = Q.next_class; save(true); }
+  else if (k === 's') { toggleSel(c.crop_id); }
   else if (k === 'p') $('pendbtn').click();
   else if (k === 'Enter') { $('eclass').focus(); }
 });
@@ -557,14 +684,125 @@ class LabelStore:
 
     # ---- writes -------------------------------------------------------
 
+    def _apply_label(self, row, fields):
+        """Mutate one manifest row + labels entry in memory.
+
+        Caller must hold ``self.lock`` and call ``_write_csvs`` after
+        applying the batch. Raises ValueError before mutating on
+        invalid input, so a failed row leaves state untouched.
+        """
+        crop_id = row["crop_id"]
+        verdict = fields.get("verdict", "")
+        # the UI sends verdict="readable" + blank=true for blank crops
+        if fields.get("blank") in (True, "true", "1") and verdict in (
+            "",
+            "readable",
+        ):
+            verdict = "blank"
+        if verdict != "" and verdict not in VERDICTS:
+            raise ValueError(f"unknown verdict: {verdict!r}")
+        kind = fields.get("answer_kind", "unknown")
+        labeler = (fields.get("labeler") or "").strip()
+        ntext = (fields.get("normalized_text") or "").strip()
+        oset = (fields.get("option_set") or "").strip()
+        eclass = (fields.get("equivalence_class") or "").strip()
+
+        if (
+            verdict == ""
+            and kind == "unknown"
+            and not any([ntext, oset, eclass])
+            and not labeler
+        ):
+            # nothing recorded -> treat as pending reset only if asked
+            pass
+
+        blank, verd, status = VERDICT_MAP.get(verdict, PENDING_MAP)
+
+        # A crop is "labeled" once it has a verdict OR content.
+        has_content = bool(ntext or oset or eclass)
+        if verd == "" and has_content:
+            verd = "readable"
+            blank = "false"
+            status = "labeled"
+        if verd == "" and kind != "unknown":
+            verd = "readable"
+            blank = "false"
+            status = "labeled"
+
+        if status == "pending":
+            row["answer_kind"] = ""
+            row["label_status"] = "pending"
+            row["blank"] = ""
+            row["verdict"] = ""
+            self.labels.pop(crop_id, None)
+        else:
+            row["answer_kind"] = kind if kind in ANSWER_KINDS else "unknown"
+            row["label_status"] = "labeled"
+            row["blank"] = blank
+            row["verdict"] = verd
+            self.labels[crop_id] = {
+                "dataset_version": row["dataset_version"],
+                "crop_id": crop_id,
+                "normalized_text": ntext,
+                "option_set": oset,
+                "equivalence_class": eclass,
+                "labeler": labeler or "unlabeled",
+                "labeled_at": date.today().isoformat(),
+            }
+        return self.crop_view(row)
+
+    def _write_csvs(self):
+        write_csv_atomic(self.manifest_path, MANIFEST_FIELDS, self.manifest)
+        # keep labels csv in manifest order for stable diffs
+        ordered = [
+            self.labels[r["crop_id"]]
+            for r in self.manifest
+            if r["crop_id"] in self.labels
+        ]
+        write_csv_atomic(self.labels_path, LABEL_FIELDS, ordered)
+
     def save_label(self, crop_id, fields):
         """Persist one crop's label. Returns the fresh crop view."""
         with self.lock:
             row = self.by_crop.get(crop_id)
             if row is None:
                 raise KeyError(crop_id)
+            view = self._apply_label(row, fields)
+            self._write_csvs()
+            return view
+
+    def save_labels_bulk(self, crop_ids, fields):
+        """Persist one shared label across many crops.
+
+        Bulk apply is restricted to a single question: equivalence
+        class ids are namespaced per question (``q<qid>-c<n>``), so a
+        class id is only meaningful inside its own question's crop
+        set. Returns ``{"results": [...], "crops": [...]}`` with a
+        per-row ok/error outcome; unknown crop ids fail per row while
+        a cross-question selection or bad verdict fails the whole
+        request (ValueError) before anything is written.
+        """
+        with self.lock:
+            rows = []
+            results = []
+            for cid in crop_ids:
+                row = self.by_crop.get(cid)
+                if row is None:
+                    results.append(
+                        {"crop_id": cid, "ok": False,
+                         "error": "unknown crop_id"}
+                    )
+                else:
+                    rows.append(row)
+            qids = {r["question_id"] for r in rows}
+            if len(qids) > 1:
+                raise ValueError(
+                    "bulk apply requires all selected crops to belong "
+                    "to the same question"
+                )
+            # validate the shared verdict once so a bad value fails the
+            # request before any row is touched
             verdict = fields.get("verdict", "")
-            # the UI sends verdict="readable" + blank=true for blank crops
             if fields.get("blank") in (True, "true", "1") and verdict in (
                 "",
                 "readable",
@@ -572,64 +810,35 @@ class LabelStore:
                 verdict = "blank"
             if verdict != "" and verdict not in VERDICTS:
                 raise ValueError(f"unknown verdict: {verdict!r}")
-            kind = fields.get("answer_kind", "unknown")
-            labeler = (fields.get("labeler") or "").strip()
-            ntext = (fields.get("normalized_text") or "").strip()
-            oset = (fields.get("option_set") or "").strip()
-            eclass = (fields.get("equivalence_class") or "").strip()
-
-            if (
-                verdict == ""
-                and kind == "unknown"
-                and not any([ntext, oset, eclass])
-                and not labeler
-            ):
-                # nothing recorded -> treat as pending reset only if asked
-                pass
-
-            blank, verd, status = VERDICT_MAP.get(verdict, PENDING_MAP)
-
-            # A crop is "labeled" once it has a verdict OR content.
-            has_content = bool(ntext or oset or eclass)
-            if verd == "" and has_content:
-                verd = "readable"
-                blank = "false"
-                status = "labeled"
-            if verd == "" and kind != "unknown":
-                verd = "readable"
-                blank = "false"
-                status = "labeled"
-
-            if status == "pending":
-                row["answer_kind"] = ""
-                row["label_status"] = "pending"
-                row["blank"] = ""
-                row["verdict"] = ""
-                self.labels.pop(crop_id, None)
-            else:
-                row["answer_kind"] = kind if kind in ANSWER_KINDS else "unknown"
-                row["label_status"] = "labeled"
-                row["blank"] = blank
-                row["verdict"] = verd
-                self.labels[crop_id] = {
-                    "dataset_version": row["dataset_version"],
-                    "crop_id": crop_id,
-                    "normalized_text": ntext,
-                    "option_set": oset,
-                    "equivalence_class": eclass,
-                    "labeler": labeler or "unlabeled",
-                    "labeled_at": date.today().isoformat(),
-                }
-
-            write_csv_atomic(self.manifest_path, MANIFEST_FIELDS, self.manifest)
-            # keep labels csv in manifest order for stable diffs
-            ordered = [
-                self.labels[r["crop_id"]]
-                for r in self.manifest
-                if r["crop_id"] in self.labels
-            ]
-            write_csv_atomic(self.labels_path, LABEL_FIELDS, ordered)
-            return self.crop_view(row)
+            views = []
+            applied = set()
+            for row in rows:
+                try:
+                    views.append(self._apply_label(row, fields))
+                except ValueError as e:
+                    results.append(
+                        {"crop_id": row["crop_id"], "ok": False,
+                         "error": str(e)}
+                    )
+                else:
+                    applied.add(row["crop_id"])
+            if views:
+                self._write_csvs()
+            # report results in request order, successes included
+            ordered_results = []
+            for cid in crop_ids:
+                if cid in applied:
+                    ordered_results.append({"crop_id": cid, "ok": True})
+                elif any(r["crop_id"] == cid for r in results):
+                    ordered_results.append(
+                        next(r for r in results if r["crop_id"] == cid)
+                    )
+            payload = {"results": ordered_results, "crops": views}
+            if qids:
+                payload["question"] = self.question_payload(
+                    next(iter(qids))
+                )
+            return payload
 
     def mark_pending(self, crop_id):
         with self.lock:
@@ -641,13 +850,7 @@ class LabelStore:
             row["blank"] = ""
             row["verdict"] = ""
             self.labels.pop(crop_id, None)
-            write_csv_atomic(self.manifest_path, MANIFEST_FIELDS, self.manifest)
-            ordered = [
-                self.labels[r["crop_id"]]
-                for r in self.manifest
-                if r["crop_id"] in self.labels
-            ]
-            write_csv_atomic(self.labels_path, LABEL_FIELDS, ordered)
+            self._write_csvs()
             return self.crop_view(row)
 
 
@@ -725,6 +928,20 @@ class Handler(BaseHTTPRequestHandler):
                     "next_class": payload["next_class"],
                 }
             )
+        if u.path == "/api/label-bulk":
+            crop_ids = body.get("crop_ids")
+            if not isinstance(crop_ids, list) or not crop_ids:
+                return self._json(
+                    {"error": "crop_ids must be a non-empty list"}, 400
+                )
+            if not all(isinstance(c, str) for c in crop_ids):
+                return self._json(
+                    {"error": "crop_ids must be strings"}, 400
+                )
+            try:
+                return self._json(self.store.save_labels_bulk(crop_ids, body))
+            except ValueError as e:
+                return self._json({"error": str(e)}, 400)
         if u.path == "/api/pending":
             crop_id = body.get("crop_id", "")
             try:
