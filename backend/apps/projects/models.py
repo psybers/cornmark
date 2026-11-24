@@ -444,3 +444,179 @@ class TestRun(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name or self.test_ref} ({self.status})"
+
+
+class ProjectRelease(models.Model):
+    """Course-wide release event for one project (P17-01, PLAN.md §3).
+
+    Release is permanent-open: once a row exists, every student surface
+    for the project may expose post-release results/feedback as they are
+    produced, subject to per-test visibility rules. There is no unrelease
+    path; a second release request returns the existing row.
+    """
+
+    project = models.OneToOneField(CodeProject, on_delete=models.CASCADE, related_name="release")
+    released_at = models.DateTimeField()
+    released_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        return f"release for {self.project_id}"
+
+
+class ManualScore(models.Model):
+    """One staff-entered score/comment for an attempt + manual criterion.
+
+    Keyed by the criterion's ``stable_key`` (never the mutable draft
+    row id) so scores survive criterion renames/reorders and can carry
+    forward across published versions (P17-02 regrade). ``criterion_name``
+    and ``max_points`` are snapshots taken at write time so student-facing
+    documents stay meaningful if the criterion is later edited or
+    deleted. A missing row — or a row with ``score=None`` — is *not*
+    graded and never counts as zero: an attempt's manual total is
+    incomplete until every criterion in the graded version has a score.
+    """
+
+    attempt = models.ForeignKey(CodeAttempt, on_delete=models.CASCADE, related_name="manual_scores")
+    criterion_key = models.UUIDField(help_text="ManualCriterion.stable_key identity at write time.")
+    criterion_name = models.CharField(max_length=200)
+    max_points = models.DecimalField(max_digits=8, decimal_places=2)
+    score = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Awarded points; null means comment-only/ungraded, never zero.",
+    )
+    comment = models.TextField(blank=True, default="")
+    revision = models.PositiveIntegerField(default=0)
+    graded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    last_grader = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    graded_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(
+                fields=("attempt", "criterion_key"), name="uniq_manual_score_per_criterion"
+            ),
+            models.CheckConstraint(
+                condition=Q(score__isnull=True) | Q(score__gte=0),
+                name="manualscore_score_nonneg",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.criterion_name} on attempt {self.attempt_id}"
+
+
+class ManualScoreEntry(models.Model):
+    """Append-only audit of one ManualScore save (mirrors GradingResultEntry)."""
+
+    score = models.ForeignKey(ManualScore, on_delete=models.CASCADE, related_name="entries")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    revision = models.PositiveIntegerField()
+    before = models.JSONField(null=True, blank=True)
+    after = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"manual score {self.score_id} rev {self.revision} by {self.actor_id}"
+
+
+class SourceAnnotation(models.Model):
+    """A staff text-range annotation on one immutable attempt's source file.
+
+    ``file_path`` is the canonical ZIP member name inside the attempt's
+    stored archive; ``start_offset``/``end_offset`` are character offsets
+    into the member's UTF-8 decoded text (``end`` exclusive). The
+    attempt archive is immutable, so the anchor cannot drift. Deletion is
+    a soft delete (``deleted_at``) so the audit trail survives; students
+    only ever see non-deleted annotations after course release.
+    """
+
+    class Action(models.TextChoices):
+        CREATED = "created", _("Created")
+        UPDATED = "updated", _("Updated")
+        DELETED = "deleted", _("Deleted")
+
+    attempt = models.ForeignKey(CodeAttempt, on_delete=models.CASCADE, related_name="annotations")
+    file_path = models.CharField(max_length=500)
+    start_offset = models.PositiveIntegerField()
+    end_offset = models.PositiveIntegerField()
+    body = models.TextField()
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    revision = models.PositiveIntegerField(default=0)
+    deleted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("file_path", "start_offset", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=Q(start_offset__lt=models.F("end_offset")),
+                name="sourceannotation_valid_range",
+            ),
+        )
+        indexes = (models.Index(fields=("attempt", "deleted_at")),)
+
+    def __str__(self) -> str:
+        return f"annotation on {self.file_path}:{self.start_offset}-{self.end_offset}"
+
+
+class SourceAnnotationEntry(models.Model):
+    """Append-only audit of annotation create/edit/delete.
+
+    ``before``/``after`` carry full row snapshots; ``after`` is null on
+    delete. Rows are never updated or deleted by application code.
+    """
+
+    annotation = models.ForeignKey(
+        SourceAnnotation, on_delete=models.CASCADE, related_name="entries"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    action = models.CharField(max_length=20, choices=SourceAnnotation.Action.choices)
+    revision = models.PositiveIntegerField()
+    before = models.JSONField(null=True, blank=True)
+    after = models.JSONField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"annotation {self.annotation_id} {self.action} rev {self.revision}"
