@@ -130,15 +130,23 @@ def approve_registration(
 
     The enrollment must be active; the caller is responsible for having
     verified the actor is an instructor of the enrollment's course. All
-    state checks and writes serialize on the registration row, and the
-    partial unique constraints on ``enrollment``/``user`` make concurrent
-    approvals of different registrations to the same target fail closed.
+    state checks and writes serialize on the registration row and the
+    enrollment row (a concurrent roster-sync state change cannot slip
+    between the check and the commit), and the partial unique
+    constraints on ``enrollment``/``user`` make concurrent approvals of
+    different registrations to the same target fail closed.
     """
     try:
         with transaction.atomic():
             locked = _locked_registration(registration)
             if locked.status != StudentRegistration.Status.PENDING:
                 raise ConflictError("This registration is no longer pending.")
+            # Lock the enrollment row so its state cannot change between
+            # this check and the commit (ADR 0038 approval/enrollment race).
+            try:
+                enrollment = Enrollment.objects.select_for_update().get(pk=enrollment.pk)
+            except Enrollment.DoesNotExist as exc:
+                raise ConflictError("The selected enrollment is no longer available.") from exc
             if enrollment.state != Enrollment.State.ACTIVE:
                 raise exceptions.ValidationError(
                     {"enrollment_id": "The selected enrollment is not active."}

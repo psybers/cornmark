@@ -116,9 +116,7 @@ def _register(
     # Re-registration after reject/revoke leaves multiple rows per email;
     # the highest pk is the newest submission.
     registration = (
-        StudentRegistration.objects.filter(email=email.strip().lower())
-        .order_by("-id")
-        .first()
+        StudentRegistration.objects.filter(email=email.strip().lower()).order_by("-id").first()
     )
     assert registration is not None
     return registration
