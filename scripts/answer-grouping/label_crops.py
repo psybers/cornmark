@@ -564,6 +564,14 @@ class LabelStore:
             if row is None:
                 raise KeyError(crop_id)
             verdict = fields.get("verdict", "")
+            # the UI sends verdict="readable" + blank=true for blank crops
+            if fields.get("blank") in (True, "true", "1") and verdict in (
+                "",
+                "readable",
+            ):
+                verdict = "blank"
+            if verdict != "" and verdict not in VERDICTS:
+                raise ValueError(f"unknown verdict: {verdict!r}")
             kind = fields.get("answer_kind", "unknown")
             labeler = (fields.get("labeler") or "").strip()
             ntext = (fields.get("normalized_text") or "").strip()
@@ -705,6 +713,8 @@ class Handler(BaseHTTPRequestHandler):
                 view = self.store.save_label(crop_id, body)
             except KeyError:
                 return self._json({"error": "unknown crop_id"}, 404)
+            except ValueError as e:
+                return self._json({"error": str(e)}, 400)
             # fresh class list for the question
             qid = self.store.by_crop[crop_id]["question_id"]
             payload = self.store.question_payload(qid)
