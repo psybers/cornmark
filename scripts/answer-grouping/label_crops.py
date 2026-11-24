@@ -136,7 +136,10 @@ INDEX_HTML = """<!doctype html>
   button.act.warn.on { background:#b45309; border-color:#b45309; }
   .cls { display:inline-block; margin:2px 4px 2px 0; }
   #thumbs { display:flex; flex-wrap:wrap; gap:4px; padding:8px 12px;
-            border-top:1px solid var(--bd); max-height:130px; overflow-y:auto; }
+            border-top:1px solid var(--bd); height:195px; overflow-y:auto;
+            flex:none; }
+  #thumbgrip { height:8px; flex:none; cursor:ns-resize; }
+  #thumbgrip:hover { background:#e2e8f0; }
   #thumbs .thumb { position:relative; display:inline-block; }
   #thumbs img { height:56px; border:2px solid transparent; cursor:pointer;
                 background:#fff; display:block; }
@@ -145,7 +148,12 @@ INDEX_HTML = """<!doctype html>
   #thumbs img.pending { border-color:#f59e0b; }
   #thumbs .thumb.sel img { outline:3px solid #b45309; outline-offset:-3px; }
   #thumbs input[type=checkbox] { position:absolute; top:2px; left:2px;
-                z-index:1; margin:0; cursor:pointer; }
+                z-index:1; margin:0; cursor:pointer; width:26px; height:26px;
+                accent-color:var(--acc); }
+  #pendflt { display:flex; align-items:center; gap:5px; font-size:13px;
+             cursor:pointer; }
+  #pendflt input[type=checkbox] { width:18px; height:18px; margin:0;
+             cursor:pointer; accent-color:var(--acc); }
   #bulk { display:flex; gap:8px; align-items:center; flex-wrap:wrap;
           padding:6px 12px; border-top:1px solid var(--bd);
           background:#fffbeb; font-size:13px; }
@@ -201,7 +209,10 @@ INDEX_HTML = """<!doctype html>
     <button class="act" id="selnone">clear</button>
     <button class="act" id="applybtn">Apply panel values to selected</button>
     <span class="meta" id="bulkmsg"></span>
+    <label id="pendflt" title="show only crops that still need a verdict"><input type="checkbox" id="pendonly"> needs judgment</label>
+    <span class="meta" id="viscount"></span>
   </div>
+  <div id="thumbgrip" title="drag to resize thumbnail pane"></div>
   <div id="thumbs"></div>
   <div id="help">
     <kbd>[</kbd><kbd>]</kbd> question &middot;
@@ -212,7 +223,8 @@ INDEX_HTML = """<!doctype html>
     <kbd>Enter</kbd> class→next &middot; <kbd>n</kbd> new class &middot;
     <kbd>s</kbd> select crop &middot; <kbd>p</kbd> pending &middot;
     checkbox / shift+click thumbnails = multi-select, then
-    &ldquo;Apply panel values&rdquo; labels all selected at once
+    &ldquo;Apply panel values&rdquo; labels all selected at once &middot;
+    &ldquo;needs judgment&rdquo; filter hides already-labeled crops
   </div>
 </div>
 <script>
@@ -225,7 +237,8 @@ let sel = new Set();
 try {
   sel = new Set(JSON.parse(sessionStorage.getItem('ag_sel') || '[]'));
 } catch (e) { sel = new Set(); }
-let lastThumb = -1;       // index for shift+click range select
+let lastThumb = -1;       // position in the visible list for shift+click
+let pendingOnly = localStorage.getItem('ag_pending_only') === '1';
 
 const $ = id => document.getElementById(id);
 $('labeler').value = labeler;
@@ -233,6 +246,31 @@ $('labeler').onchange = e => {
   labeler = e.target.value.trim();
   localStorage.setItem('ag_labeler', labeler);
 };
+
+// ---- resizable thumbnail pane ---------------------------------------
+// default 195px (~50% taller than the old 130px max-height); drag the
+// #thumbgrip strip above #thumbs, height persists in localStorage
+const thumbsEl = $('thumbs');
+function setThumbH(h) {
+  h = Math.max(60, Math.min(600, Math.round(h)));
+  thumbsEl.style.height = h + 'px';
+}
+const savedThumbH = parseInt(localStorage.getItem('ag_thumb_h') || '', 10);
+setThumbH(isNaN(savedThumbH) ? 195 : savedThumbH);
+$('thumbgrip').addEventListener('mousedown', e => {
+  e.preventDefault();
+  const startY = e.clientY, startH = thumbsEl.offsetHeight;
+  document.body.style.userSelect = 'none';
+  const move = ev => setThumbH(startH + (startY - ev.clientY));
+  const up = () => {
+    document.body.style.userSelect = '';
+    localStorage.setItem('ag_thumb_h', thumbsEl.offsetHeight);
+    document.removeEventListener('mousemove', move);
+    document.removeEventListener('mouseup', up);
+  };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+});
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -326,9 +364,62 @@ function renderVerdicts() {
   }
 }
 
+// "needs judgment" = the same unlabeled state the pending tracker and
+// thumbnail 'pending'/'done' classes use: status pending or no verdict
+function needsJudgment(c) {
+  return c.status === 'pending' || !c.verdict;
+}
+// indices into `crops` that are currently displayed (all, or pending only)
+function visList() {
+  const out = [];
+  for (let i = 0; i < crops.length; i++)
+    if (!pendingOnly || needsJudgment(crops[i])) out.push(i);
+  return out;
+}
+function updateVisCount() {
+  $('viscount').textContent = pendingOnly ?
+    'showing ' + visList().length + ' of ' + crops.length : '';
+}
+// move `cur` within the visible list; no wraparound (matches old keys)
+function stepCrop(d) {
+  const vis = visList();
+  if (!vis.length) return;
+  const pos = vis.indexOf(cur);
+  if (pos >= 0) {
+    const n = pos + d;
+    if (n >= 0 && n < vis.length) { cur = vis[n]; renderAll(); }
+    return;
+  }
+  // current crop is hidden by the filter: nearest visible in direction d
+  let pick = -1;
+  for (const v of vis) {
+    if (d > 0 && v > cur) { pick = v; break; }
+    if (d < 0 && v < cur) pick = v;
+  }
+  if (pick < 0) pick = vis[d > 0 ? 0 : vis.length - 1];
+  cur = pick; renderAll();
+}
+// first visible index after `i` (wraps to first visible); -1 if none
+function nextVisibleAfter(i) {
+  const vis = visList();
+  for (const v of vis) if (v > i) return v;
+  return vis.length ? vis[0] : -1;
+}
+// if the filter is on and the current crop no longer needs judgment,
+// move to the next visible crop; returns true when `cur` changed
+function ensureVisible() {
+  if (!pendingOnly || !crop() || needsJudgment(crop())) return false;
+  const n = nextVisibleAfter(cur);
+  if (n < 0) return false;
+  cur = n;
+  return true;
+}
+
 function renderThumbs() {
   const t = $('thumbs'); t.innerHTML = '';
-  crops.forEach((c,i) => {
+  const vis = visList();
+  vis.forEach((ci, vi) => {
+    const c = crops[ci];
     const wrap = document.createElement('span');
     wrap.className = 'thumb' + (sel.has(c.crop_id) ? ' sel' : '');
     const box = document.createElement('input');
@@ -339,21 +430,22 @@ function renderThumbs() {
     const img = document.createElement('img');
     img.src = '/img?path=' + encodeURIComponent(c.crop_path) + '&w=120';
     img.className = c.status === 'pending' ? 'pending' : 'done';
-    if (i === cur) img.classList.add('cur');
+    if (ci === cur) img.classList.add('cur');
     img.title = c.crop_id + ' ' + c.writer_id + ' [' + c.split + ']' +
       (sel.has(c.crop_id) ? ' (selected)' : '');
     img.onclick = e => {
       if (e.shiftKey && lastThumb >= 0) {
-        const [a, b] = [Math.min(lastThumb, i), Math.max(lastThumb, i)];
-        for (let j = a; j <= b; j++) sel.add(crops[j].crop_id);
+        const [a, b] = [Math.min(lastThumb, vi), Math.max(lastThumb, vi)];
+        for (let j = a; j <= b; j++) sel.add(crops[vis[j]].crop_id);
         saveSel();
       }
-      lastThumb = i;
-      cur = i; renderAll();
+      lastThumb = vi;
+      cur = ci; renderAll();
     };
     wrap.appendChild(box); wrap.appendChild(img);
     t.appendChild(wrap);
   });
+  updateVisCount();
   renderSelBar();
 }
 
@@ -385,6 +477,14 @@ $('selall').onclick = () => {
   saveSel();
 };
 $('selnone').onclick = () => { sel.clear(); saveSel(); };
+
+$('pendonly').checked = pendingOnly;
+$('pendonly').onchange = e => {
+  pendingOnly = e.target.checked;
+  localStorage.setItem('ag_pending_only', pendingOnly ? '1' : '0');
+  ensureVisible();
+  renderAll();
+};
 
 async function applyBulk() {
   const here = crops.filter(c => sel.has(c.crop_id)).map(c => c.crop_id);
@@ -422,6 +522,7 @@ async function applyBulk() {
     $('bulkmsg').textContent = 'applied to ' + ok + ' crop(s)' +
       (bad.length ? '; failed: ' + bad.map(b => b.crop_id).join(', ') : '');
     $('saved').textContent = 'bulk saved ' + new Date().toLocaleTimeString();
+    ensureVisible();
     renderAll(); loadQuestions();
   } catch (e) {
     $('bulkmsg').textContent = 'bulk apply failed: ' + e;
@@ -475,15 +576,16 @@ async function save(advance) {
     $('saved').textContent = 'saved ' + new Date().toLocaleTimeString();
     renderClasses(); renderKinds(); renderVerdicts(); renderThumbs();
     if (advance) advancePending();
+    else if (ensureVisible()) renderAll();
     loadQuestions();
   } catch (e) { $('saved').textContent = 'save failed: ' + e; }
 }
 
 function advancePending() {
-  const n = crops.findIndex((c,i) => i > cur && c.status === 'pending');
+  const n = crops.findIndex((c,i) => i > cur && needsJudgment(c));
   if (n >= 0) { cur = n; renderAll(); return; }
   // wrap: first pending anywhere
-  const m = crops.findIndex(c => c.status === 'pending');
+  const m = crops.findIndex(needsJudgment);
   if (m >= 0 && m !== cur) { cur = m; renderAll(); }
 }
 
@@ -509,9 +611,8 @@ document.addEventListener('keydown', e => {
   const k = e.key;
   if (k === '[') { navQuestion(-1); }
   else if (k === ']') { navQuestion(1); }
-  else if (k === 'ArrowLeft' || k === 'h') { if (cur>0){cur--;renderAll();} }
-  else if (k === 'ArrowRight' || k === 'j' || k === 'l') {
-    if (cur < crops.length-1) {cur++;renderAll();} }
+  else if (k === 'ArrowLeft' || k === 'h') { stepCrop(-1); }
+  else if (k === 'ArrowRight' || k === 'j' || k === 'l') { stepCrop(1); }
   else if (k === 'b') setVerdict('blank');
   else if (k === 'u') setVerdict('unreadable');
   else if (k === 'x') setVerdict('unsupported');
