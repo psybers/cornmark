@@ -11,7 +11,8 @@ Produces, under the output dir:
 
 - ``crops/<packet_id>/q<question_id>.png`` — one PNG per marked
   question region per confirmed packet, cut with the production
-  ``apps.exams.render.extract_crops`` path (150 dpi, template rotation).
+  ``apps.exams.render.extract_crops`` path (150 dpi, template rotation,
+  scan→template page alignment).
 - ``packets.json`` — per-packet metadata: ids, enrollment/student,
   detected exam version, page map, revision pin.
 - ``manifest.csv`` — ``answer-crops-manifest.csv`` schema rows, all
@@ -62,9 +63,9 @@ def _ocr_engine():
     return _engine
 
 
-def detect_version(pdf_bytes: bytes) -> str | None:
+def detect_version(pdf_bytes: bytes, template_pdf: bytes) -> str | None:
     """OCR the page-1 header strip for the printed 'Version X' label."""
-    png = render.render_page_png(pdf_bytes, 0, dpi=150.0)
+    png = render.render_page_png(pdf_bytes, 0, dpi=150.0, align_pdf=template_pdf, align_page=0)
     img = Image.open(io.BytesIO(png)).convert("RGB")
     strip = img.crop((0, 0, img.width, int(img.height * 0.15)))
     buf = io.BytesIO()
@@ -89,9 +90,8 @@ def main() -> None:
         .first()
     )
     assert revision is not None
-    question_regions = [
-        r for r in revision.regions if r.get("kind") == "question"
-    ]
+    template_pdf = default_store.open(revision.object_key).read()
+    question_regions = [r for r in revision.regions if r.get("kind") == "question"]
     regions_by_page: dict[int, list[dict]] = {}
     for region in question_regions:
         regions_by_page.setdefault(int(region["page"]), []).append(region)
@@ -99,9 +99,7 @@ def main() -> None:
     from apps.assignments.models import Question
 
     question_ids = {int(r["question_id"]) for r in question_regions}
-    questions = {
-        q.pk: q for q in Question.objects.filter(pk__in=question_ids)
-    }
+    questions = {q.pk: q for q in Question.objects.filter(pk__in=question_ids)}
 
     packets = (
         ExamPacket.objects.filter(assignment_id=ASSIGNMENT_ID, status="confirmed")
@@ -116,7 +114,7 @@ def main() -> None:
     manifest_rows = []
     for packet in packets:
         pdf_bytes = default_store.open(packet.object_key).read()
-        version = detect_version(pdf_bytes)
+        version = detect_version(pdf_bytes, template_pdf)
         packet_dir = os.path.join(crops_root, str(packet.pk))
         os.makedirs(packet_dir, exist_ok=True)
         student = packet.enrollment.student if packet.enrollment else None
@@ -140,9 +138,9 @@ def main() -> None:
                 pdf_bytes,
                 page_index=page_index,
                 regions=page_regions,
-                rotation_degrees=float(
-                    (revision.settings or {}).get("rotation_degrees", 0.0)
-                ),
+                rotation_degrees=float((revision.settings or {}).get("rotation_degrees", 0.0)),
+                align_pdf=template_pdf,
+                align_page=page_index,
             )
             # extract_crops returns (kind, png) in the order of the
             # regions passed on that page; page_regions preserves the

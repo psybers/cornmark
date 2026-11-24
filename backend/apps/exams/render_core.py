@@ -13,6 +13,8 @@ import pypdfium2 as pdfium
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
 
+from apps.exams import align_core
+
 MAX_RENDER_PIXELS = 4_000_000
 MIN_DPI = 36.0
 MAX_DPI = 300.0
@@ -67,13 +69,49 @@ def page_sizes(pdf_bytes: bytes) -> list[dict[str, float]]:
         pdf.close()
 
 
-def render_page_png(pdf_bytes: bytes, page_index: int, dpi: float) -> str:
+def _align_to_template(
+    scan_img: Image.Image,
+    align_pdf_b64: str | None,
+    align_page: int,
+    dpi: float,
+) -> Image.Image:
+    """Warp a scan-page render into template coordinate space.
+
+    Renders the referenced template page at the same DPI, estimates the
+    scan→template transform (rotation + translation; identity when
+    confidence is low), and returns the scan warped to the template
+    pixel size. ``align_pdf_b64=None`` returns the scan unchanged.
+    """
+    if not align_pdf_b64:
+        return scan_img
+    template_pdf = pdfium.PdfDocument(base64.b64decode(align_pdf_b64))
+    try:
+        template_img = _render_page(template_pdf, int(align_page), dpi)
+    finally:
+        template_pdf.close()
+    estimate = align_core.estimate_alignment(scan_img, template_img)
+    if not estimate.applied:
+        # Low confidence: keep the scan exactly as rendered (status
+        # quo) rather than resampling it into template space.
+        return scan_img
+    return align_core.apply_alignment(scan_img, estimate, template_img.size)
+
+
+def render_page_png(
+    pdf_bytes: bytes,
+    page_index: int,
+    dpi: float,
+    align_pdf_b64: str | None = None,
+    align_page: int = 0,
+) -> str:
     """Return base64 PNG for one rendered page."""
     pdf = pdfium.PdfDocument(pdf_bytes)
     try:
         img = _render_page(pdf, page_index, dpi)
     finally:
         pdf.close()
+    if align_pdf_b64:
+        img = _align_to_template(img, align_pdf_b64, align_page, dpi)
     return _png_b64(img)
 
 
@@ -84,6 +122,8 @@ def extract_crops(
     regions: list[dict[str, Any]],
     rotation_degrees: float,
     dpi: float,
+    align_pdf_b64: str | None = None,
+    align_page: int = 0,
 ) -> list[dict[str, str]]:
     """Cut normalized regions from one rendered page → [{kind, png_b64}]."""
     targets = [r for r in regions if int(r.get("page", -1)) == page_index]
@@ -94,6 +134,8 @@ def extract_crops(
         img = _render_page(pdf, page_index, dpi)
     finally:
         pdf.close()
+    if align_pdf_b64:
+        img = _align_to_template(img, align_pdf_b64, align_page, dpi)
     if rotation_degrees:
         img = img.rotate(
             -rotation_degrees,
@@ -152,12 +194,16 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
     op = request.get("op")
     if op == "sizes":
         return {"sizes": page_sizes(pdf_bytes)}
+    align_pdf_b64 = request.get("align_pdf_b64")
+    align_page = int(request.get("align_page", 0))
     if op == "render":
         return {
             "png_b64": render_page_png(
                 pdf_bytes,
                 int(request.get("page", 0)),
                 float(request.get("dpi", 150.0)),
+                align_pdf_b64=align_pdf_b64 if isinstance(align_pdf_b64, str) else None,
+                align_page=align_page,
             )
         }
     if op == "crops":
@@ -168,6 +214,8 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
                 regions=list(request.get("regions") or []),
                 rotation_degrees=float(request.get("rotation_degrees", 0.0)),
                 dpi=float(request.get("dpi", 150.0)),
+                align_pdf_b64=align_pdf_b64 if isinstance(align_pdf_b64, str) else None,
+                align_page=align_page,
             )
         }
     if op == "extract_packets":

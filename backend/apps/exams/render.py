@@ -106,9 +106,35 @@ def page_sizes(pdf_bytes: bytes) -> list[PageSize]:
     ]
 
 
-def render_page_png(pdf_bytes: bytes, page_index: int, *, dpi: float = DEFAULT_DPI) -> bytes:
-    """Render one page to PNG bytes (0-based index)."""
-    result = _run_in_sandbox(_payload(pdf_bytes, op="render", page=page_index, dpi=dpi))
+def render_page_png(
+    pdf_bytes: bytes,
+    page_index: int,
+    *,
+    dpi: float = DEFAULT_DPI,
+    align_pdf: bytes | None = None,
+    align_page: int = 0,
+) -> bytes:
+    """Render one page to PNG bytes (0-based index).
+
+    ``align_pdf``/``align_page`` optionally reference a template PDF
+    page: the rendered scan page is warped into the template's
+    coordinate space (rotation + translation estimated inside the
+    sandbox, identity when confidence is low) so normalized regions
+    and overlays land correctly. Pass the template PDF for packet
+    scans; omit for template/batch renders.
+    """
+    result = _run_in_sandbox(
+        _payload(
+            pdf_bytes,
+            op="render",
+            page=page_index,
+            dpi=dpi,
+            align_pdf_b64=(
+                base64.b64encode(align_pdf).decode("ascii") if align_pdf is not None else None
+            ),
+            align_page=align_page,
+        )
+    )
     png_b64 = result.get("png_b64")
     if not isinstance(png_b64, str):
         raise RenderError("PDF page could not be rendered.")
@@ -122,13 +148,17 @@ def extract_crops(
     regions: list[dict[str, Any]],
     rotation_degrees: float = 0.0,
     dpi: float = DEFAULT_DPI,
+    align_pdf: bytes | None = None,
+    align_page: int = 0,
 ) -> list[tuple[str, bytes]]:
     """Render ``page_index`` once and cut each normalized region on it.
 
     ``regions`` entries carry ``kind`` and ``rect`` ``[x, y, w, h]`` in
     normalized top-left coordinates. ``rotation_degrees`` is applied
-    around the page center before cropping. Returns ``(kind, png_bytes)``
-    pairs in region order.
+    around the page center before cropping. ``align_pdf``/``align_page``
+    optionally reference a template PDF page to deskew/align the scan
+    render into template space first (identity transform on low
+    confidence). Returns ``(kind, png_bytes)`` pairs in region order.
     """
     if not regions:
         return []
@@ -140,6 +170,10 @@ def extract_crops(
             regions=regions,
             rotation_degrees=rotation_degrees,
             dpi=dpi,
+            align_pdf_b64=(
+                base64.b64encode(align_pdf).decode("ascii") if align_pdf is not None else None
+            ),
+            align_page=align_page,
         )
     )
     crops = result.get("crops")
