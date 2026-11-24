@@ -50,6 +50,7 @@ def _select_for_enrollment(attempts: list[CodeAttempt], version: ProjectVersion)
             "manual_total": None,
             "combined_total": None,
             "complete": False,
+            "attempts_considered": len(attempts),
         }
     best: CodeAttempt | None = None
     best_runs: list[Any] = []
