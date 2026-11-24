@@ -20,7 +20,7 @@ The primary workflow is **connect → sync course roster → import LMS PDFs or 
 | M1: Assignment preparation | 2–5 | An instructor syncs a roster, imports LMS PDFs or splits/matches exam batches, and publishes a valid outline and rubrics. |
 | M2: Grading MVP | 6–8 | Multiple graders safely grade, resume work, and resolve conflicting edits. |
 | M3: Release candidate | 9–10 | An instructor reviews and exports verified totals; deployment and recovery are documented and tested. |
-| M4: Grouped grading pilot | 11 | An instructor or TA groups similar answers per leaf question and propagates a grade within a group, with every answer retaining its own editable result. |
+| M4: Grouped grading pilot | 11–13 | An instructor or TA groups similar answers per leaf question and propagates a grade within a group, with every answer retaining its own editable result. |
 
 M2 is a usable internal grading pilot. M3 is required before production use. M4 is a post-release enhancement; it does not gate the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
 
@@ -38,7 +38,7 @@ M2 is a usable internal grading pilot. M3 is required before production use. M4 
 ### Explicitly deferred
 
 - Scanner hardware integration and non-PDF image uploads. Scanners produce PDFs uploaded by instructors.
-- Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals. Answer-content recognition is in scope only for the Phase 11 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
+- Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals. Answer-content recognition is in scope only for the Phases 11–13 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
 - Non-PDF submissions, anonymous grading, multiple independent assessments of the same answer, and grader-score aggregation.
 - Live collaborative text editing, automatic work claiming, WebSockets, and automatic export.
 - Multi-institution tenancy, institutional SSO, additional LMS implementations, LMS rubric passback, and localized interfaces.
@@ -147,15 +147,15 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 | SavedComment | Course + question + author, text, usage metadata; course-authorized suggestions only |
 | Job / JobItem | Sync/download/export status, attempts, progress, deduplication key, sanitized errors |
 | ExportBatch / ExportItem | Actor, approved score snapshot, external target, result, retry state, timestamps |
-| AnswerGroupRun / AnswerGroup / AnswerGroupMember | Phase 11: assignment + leaf-question scope, pinned submission-version checksums, question region/template revision, recognizer/processing versions, run status and staleness; per-run group labels and memberships; each eligible answer accounted exactly once as grouped, ungrouped, blank, unreadable, unsupported, or failed |
-| AnswerRecognition | Phase 11: private answer-crop object key, recognized text/representation, confidence, engine version; same course access and retention protections as IdentityRead, never mixed with identity evidence |
+| AnswerGroupRun / AnswerGroup / AnswerGroupMember | Phases 12–13: assignment + leaf-question scope, pinned submission-version checksums, question region/template revision, recognizer/processing versions, run status and staleness; per-run group labels and memberships; each eligible answer accounted exactly once as grouped, ungrouped, blank, unreadable, unsupported, or failed |
+| AnswerRecognition | Phases 12–13: private answer-crop object key, recognized text/representation, confidence, engine version; same course access and retention protections as IdentityRead, never mixed with identity evidence |
 
 ### Exam ingestion and identity matching
 
 **Confirmed requirements:** course-level Canvas roster sync, blank-template-based splitting, multi-batch PDF uploads, instructor-marked name/ID regions, and a match-review page showing the cropped images and suggested student with manual override. OCR-assisted matching is a first-release goal; manual matching must remain fully usable when recognition fails.
 
 - Exam assignments have an ingestion mode: Canvas submissions or uploaded scans. Uploaded exams still link to a Canvas assignment for points and grade passback; no external submission ID is required. **Confirmed:** the instructor selects an existing Canvas assignment; creating Canvas assignments from Gradely is out of scope.
-- The instructor uploads a blank PDF template and marks name/ID rectangles on specific pages. Store normalized coordinates, page dimensions, and template version. Preview extracted regions on an actual scan and allow rotation/alignment adjustment; template crops must not silently use invalid coordinates. The instructor may also mark a region per leaf question; these frame the grading workspace's default view for that question and, for uploaded exams, may additionally define the answer region analyzed by Phase 11 answer grouping. They are never identity/OCR-identity evidence in any case.
+- The instructor uploads a blank PDF template and marks name/ID rectangles on specific pages. Store normalized coordinates, page dimensions, and template version. Preview extracted regions on an actual scan and allow rotation/alignment adjustment; template crops must not silently use invalid coordinates. The instructor may also mark a region per leaf question; these frame the grading workspace's default view for that question and, for uploaded exams, may additionally define the answer region analyzed by Phases 11–13 answer grouping. They are never identity/OCR-identity evidence in any case.
 - **Confirmed fixed-length splitting:** every student's ordered packet has exactly the blank template's page count, including intentionally blank pages. Split each batch into consecutive packets of that size; batches must contain complete packets and cannot silently carry leftover pages into another batch. A page count not divisible by the template count blocks finalizing that batch until corrected/reuploaded. Never discard blank pages automatically. Preview boundaries and allow page-order/boundary correction while preserving the fixed packet size and source provenance; variable-length exams are out of scope. Divisible counts alone do not establish correct boundaries, so provide packet previews for detecting misordered/missing scans.
 - Multiple batches append candidates to the same exam. Preserve original PDFs and a mapping from every derived page to batch/source page. Detect exact duplicate uploads and student collisions across all batches; a new batch never overwrites an earlier submission.
 - Run PDF validation/rendering, splitting, crops, and OCR as retry-safe jobs with progress, cancellation, per-candidate failures, resource limits, and recovery after worker restart. Pin processing versions and record results. Template changes create a revision; reprocessing produces reviewable proposals rather than replacing confirmed work.
@@ -168,7 +168,7 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 
 ### Similar-answer grouping
 
-**Confirmed scope (Phase 11 / M4):** grouping similar answers is a review and grade-propagation aid for uploaded-scan exams only — confirmed packets with eligible active submission versions, one selected leaf question at a time. Canvas-imported submissions, unconfirmed packets, and questions without exactly one marked question region are unsupported, not silently approximated.
+**Confirmed scope (Phases 11–13 / M4):** grouping similar answers is a review and grade-propagation aid for uploaded-scan exams only — confirmed packets with eligible active submission versions, one selected leaf question at a time. Canvas-imported submissions, unconfirmed packets, and questions without exactly one marked question region are unsupported, not silently approximated.
 
 - The pipeline extracts the answer crop from the correct confirmed packet page, assesses crop quality, recognizes the response with a locally run answer-type-appropriate recognizer, compares safe normalized representations, and proposes reviewable candidate groups. The image remains the source of truth; recognition confidence is evidence, not proof. No external model APIs or runtime model downloads of student data.
 - Equivalence is conservative: exact normalized text or selected-choice symbols; mathematical equivalence only where semantics are established under explicitly supported assumptions (e.g. exact rational arithmetic shows `1/2` equals `0.5`); never conflate differing domains, units, variables, signs, or constraints; never execute arbitrary recognized text; no fuzzy similarity or transitive chaining may merge answers on its own. Questions requiring method-based distinctions stay individually reviewed.
@@ -411,17 +411,40 @@ Tasks:
 
 **Gate:** CI passes Python/frontend lint and typechecks, pytest domain/PostgreSQL integration tests, Vitest component tests, OpenAPI/type drift checks, Playwright workflows, real Celery/RabbitMQ integration checks, Django deployment checks with production configuration, and the frontend build. A fresh developer can launch the documented demo. Backup restoration and interrupted-job recovery succeed. Record remaining risks and verification evidence; absent live integration verification must be reported as a release blocker for live LMS deployment, not hidden by passing mocks.
 
-### Phase 11 — Similar-answer grouping and grade propagation
+### Phase 11 — Similar-answer benchmark and recognizer selection
 
-**Depends on:** Phases 3 and 7 (exam packets/question regions and the grading workspace). Post-release enhancement toward M4; does not gate M3.
+**Depends on:** nothing new (consumes Phase 3/7 exam packets and question regions). Post-release enhancement toward M4; does not gate M3.
 
-Implement in reviewable substeps:
+Define the product contract and choose the recognizer before building the pipeline:
 
-- **11A — Benchmark and recognizer selection:** assemble an authorized, human-labeled answer set per answer type (printed and real handwriting evaluated separately; synthetic fixtures for deterministic tests only, never substituted for handwriting evidence). Partition by exam/question/writer to prevent leakage. Define metrics up front — provisional target at least 99% pairwise precision on reviewed held-out proposed within-group pairs, plus false-merge counts/rates, coverage, recall, abstention, and reviewer effort; the user approves final thresholds and datasets before release claims. Evaluate RapidOCR as an explicit baseline, appropriate locally runnable handwritten/math recognition candidates, and a manual-only baseline; record license, offline deployment, model provenance, hardware/resource budget, and failure modes, and record the decision in a numbered ADR. If representative scans are unavailable, record recognition quality as unverified — do not claim readiness.
-- **11B — Analysis backend:** answer-crop extraction enforcing the single-region rule from the correct confirmed packet/page (pinning submission-version checksum, question, actual template revision/region, and processing/model versions per run), a typed recognition/comparison adapter, persisted runs/groups/memberships/staleness, and versioned API/OpenAPI + generated client types. Runs execute on the heavy Celery queue through the PostgreSQL Job/JobItem pattern with per-item outcomes, recovery, cancellation, and duplicate guards; resource bounds apply and messages carry record IDs only. Identity crops are never accessed.
-- **11C — Review and grade propagation UI:** the per-question Answer groups view (labels, counts, representative/member crops, recognition evidence, uncertainty, ungrouped/failed/unsupported states, job progress, stale notices), merge/split/move/label edits with revision-checked conflicts, and the explicit apply-grade-to-group action writing per-answer results through the standard save path.
+- Define scope, answer categories, review-status meanings, stale-run behavior, permissions (instructor + TA), crop visibility/retention, and manual-edit concurrency, per §3 "Similar-answer grouping" and §5 "Answer groups".
+- Assemble an authorized, human-labeled answer set per answer type (printed and real handwriting evaluated separately; synthetic fixtures for deterministic tests only, never substituted for handwriting evidence). Partition by exam/question/writer to prevent leakage. Include misalignment, printed prompt/background, blanks, crossed-out/multiple answers, similar-looking symbols, fractions/decimals, signs, units, and domain-sensitive expressions.
+- Define metrics up front — provisional target at least 99% pairwise precision on reviewed held-out proposed within-group pairs, plus false-merge counts/rates, coverage, recall, abstention, and reviewer effort; the user approves final thresholds and datasets before release claims.
+- Evaluate RapidOCR as an explicit baseline, appropriate locally runnable handwritten/math recognition candidates, and a manual-only baseline; record license, offline deployment, model provenance, hardware/resource budget, and failure modes. Record the decision in a numbered ADR.
 
-**Gate:** Focused tests prove eligibility scoping (uploaded exams, confirmed packets, active versions, single-region enforcement including multi-region rejection), course authorization and TA access, correct page/region/rotation, failure/blank/unsupported distinctions, safe comparison and mathematical counterexamples, no false merges from transitive similarity, exactly-once answer accounting, membership uniqueness, revision conflicts, stale-run marking, and preservation of reviewed manual groupings across re-runs. Propagation tests prove each member gets its own audited `GradingResult`, per-answer overrides survive, and groups never affect review/export eligibility. Real PostgreSQL concurrency and RabbitMQ/Celery tests cover dispatch, duplicate delivery, cancellation, and worker recovery. The held-out evaluation report records precision, false-merge counts, coverage, per-answer-type breakdowns, abstention rates, baseline comparison, and reviewer effort with commands/outcomes in `docs/PROGRESS.md`; an inconclusive or unrepresentative sample is reported as such, not a pass.
+**Gate:** The contract, labeled dataset, and metric definitions are documented; recognizer candidates are evaluated against the baselines with a recorded report (precision, false merges, coverage, per-answer-type breakdowns, abstention, reviewer effort, commands/outcomes in `docs/PROGRESS.md`). If representative scans are unavailable, recognition quality is recorded as unverified — not a pass, and dependent phases do not proceed on unverified quality claims.
+
+### Phase 12 — Similar-answer analysis backend
+
+**Depends on:** Phase 11 (selected recognizer and approved metrics).
+
+- Answer-crop extraction enforcing the single-region rule from the correct confirmed packet/page (pinning submission-version checksum, question, actual template revision/region, and processing/model versions per run).
+- A typed recognition/comparison adapter implementing the conservative equivalence rules in §3.
+- Persisted `AnswerGroupRun`/`AnswerGroup`/`AnswerGroupMember`/`AnswerRecognition` records, run staleness marking, membership uniqueness, and exactly-once answer accounting across grouped/ungrouped/blank/unreadable/unsupported/failed states.
+- Versioned API/OpenAPI contract + generated client types.
+- Runs execute on the heavy Celery queue through the PostgreSQL Job/JobItem pattern with per-item outcomes, recovery, cancellation, and duplicate guards; resource bounds apply and messages carry record IDs only. Identity crops are never accessed.
+
+**Gate:** Focused tests prove eligibility scoping (uploaded exams, confirmed packets, active versions, single-region enforcement including multi-region rejection), course authorization and TA access, correct page/region/rotation, failure/blank/unsupported distinctions, safe comparison and mathematical counterexamples, no false merges from transitive similarity, exactly-once answer accounting, membership uniqueness, revision conflicts, stale-run marking, and preservation of reviewed manual groupings across re-runs. Real PostgreSQL concurrency and RabbitMQ/Celery tests cover dispatch, duplicate delivery, cancellation, and worker recovery.
+
+### Phase 13 — Similar-answer review UI and grade propagation
+
+**Depends on:** Phase 12 (analysis API).
+
+- The per-question Answer groups view: labels, counts, representative/member crops, recognition evidence, uncertainty, ungrouped/failed/unsupported states, job progress, and stale notices.
+- Merge/split/move/label edits with revision-checked conflicts; machine groups remain proposals — instructor/TA manual grouping always available.
+- The explicit apply-grade-to-group action writing per-answer results through the standard save path.
+
+**Gate:** UI workflows are covered by component and browser tests including keyboard operation and accessible states. Propagation tests prove each member gets its own audited `GradingResult`, per-answer overrides survive, and groups never affect review/export eligibility. The Phase 11 held-out evaluation report is attached as release evidence; an inconclusive or unrepresentative sample is reported as such, not a pass.
 
 ## 7. Verification and agent execution protocol
 
@@ -472,8 +495,8 @@ The defaults below permit implementation to begin. Record any user overrides and
 | Identity correction after grading | Confirmed: scores follow the corrected packet; audited instructor confirmation; reject unresolved student collisions | Phases 3, 6, 9 |
 | Score precision | Confirmed: grading inputs up to two decimals; calculated rounding half up to two decimals | Phase 6 |
 | Unresolved exam matches | Confirmed: block assignment-wide review approval/export until confirmed or explicitly excluded | Phase 9 |
-| Answer grouping scope | Confirmed: uploaded-scan exams only, confirmed packets, one marked leaf-question region; Canvas imports unsupported initially | Phase 11 |
-| Group grading semantics | Confirmed: grade once + explicit apply-to-group propagation; every answer keeps its own editable, audited result | Phase 11 |
-| Machine groups | Confirmed: proposals only — instructor/TA merge, split, move, label, and manual grouping always available; uncertainty stays visible | Phase 11 |
+| Answer grouping scope | Confirmed: uploaded-scan exams only, confirmed packets, one marked leaf-question region; Canvas imports unsupported initially | Phases 11–13 |
+| Group grading semantics | Confirmed: grade once + explicit apply-to-group propagation; every answer keeps its own editable, audited result | Phases 11–13 |
+| Machine groups | Confirmed: proposals only — instructor/TA merge, split, move, label, and manual grouping always available; uncertainty stays visible | Phases 11–13 |
 | Retention and operational ownership | Document a deployment-specific policy before production | Phase 10; production blocker until assigned |
 | Live integration credentials | Use offline adapter until an authorized test course is available | Live release verification only |
