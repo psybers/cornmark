@@ -213,12 +213,14 @@ def _token_f1(a: str, b: str) -> float:
 def id_similarity(ocr_texts: list[str], roster_ids: list[str]) -> float:
     """Best similarity between OCR ID-region text and roster IDs.
 
-    Compares the full normalized form (case-folded, whitespace-free —
-    leading zeros preserved) and, as a secondary signal, the digit-only
-    form with confusable letters mapped to digits (``g``→9, ``l``→1,
-    ``o``→0, …) so letter contamination (e.g. a stray "NUID" prefix or
-    ``9`` read as ``g``) does not dominate. Returns 0.0 when either
-    side is empty.
+    ``ocr_texts`` must be RAW engine text, not normalized_text — the
+    digit-only variant relies on case (``G``→6 vs ``g``→9) and
+    ``normalize_id`` case-folds it away. Compares the full normalized
+    form (case-folded, whitespace-free — leading zeros preserved) and,
+    as a secondary signal, the digit-only form with confusable letters
+    mapped to digits (``g``→9, ``l``→1, ``o``→0, …) so letter
+    contamination (e.g. a stray "NUID" prefix or ``9`` read as ``g``)
+    does not dominate. Returns 0.0 when either side is empty.
     """
     best = 0.0
     for ocr_text in ocr_texts:

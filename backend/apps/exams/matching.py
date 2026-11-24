@@ -412,6 +412,10 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
     )
     id_texts = [r.normalized_text for r in usable if r.kind == "id"]
     name_texts = [r.normalized_text for r in usable if r.kind == "name"]
+    # Approximate ID scoring needs the raw read: normalized_text is
+    # already case-folded, which would collapse the case-sensitive
+    # confusable map (G→6 vs g→9) before _digits sees it.
+    id_raw_texts = [r.raw_text for r in usable if r.kind == "id"]
 
     enrollments = list(
         Enrollment.objects.filter(
@@ -486,7 +490,7 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
         for enr in enrollments:
             st = enr.student
             score, id_sim, name_sim = ocr.approximate_score(
-                id_texts=id_texts,
+                id_texts=id_raw_texts,
                 name_texts=name_texts,
                 roster_ids=[i for i in (st.sis_user_id, st.login_id) if i],
                 roster_name=st.name,
