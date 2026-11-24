@@ -38,3 +38,125 @@ class User(AbstractUser):
 
     def __str__(self) -> str:
         return self.email
+
+
+class StudentRegistration(models.Model):
+    """Self-registered code-project student account request (M5, ADR 0038).
+
+    Created by the unauthenticated, CSRF-protected, throttled registration
+    endpoint. The registrant's password is stored only as a Django password
+    hash in ``password_hash`` — no ``User`` row exists until an instructor
+    approves, so a pending registration can never authenticate. Approval
+    links the account to a specific course ``Enrollment`` chosen explicitly
+    by the instructor; the link is never inferred from the claimed
+    email/name. Rejected and revoked rows are retained for audit and do
+    not block a fresh registration for the same email.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        APPROVED = "approved", _("Approved")
+        REJECTED = "rejected", _("Rejected")
+        REVOKED = "revoked", _("Revoked")
+
+    email = models.EmailField(_("email address"))
+    name = models.CharField(_("claimed name"), max_length=255)
+    # Django password hash (``make_password``) copied onto the ``User`` at
+    # approval. Never serialized by the API, logged, or shown in admin.
+    password_hash = models.CharField(max_length=255)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    # Set at approval; SET_NULL preserves the audit record if the user is
+    # ever deleted. ``enrollment`` keeps the roster link after revocation
+    # for history — access is governed by ``status``, not link presence.
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="student_registration",
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="student_registrations",
+    )
+    # Latest instructor decision (approve/reject/revoke); the full history
+    # lives in ``StudentRegistrationEvent``.
+    decided_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="student_registration_decisions",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = (
+            # At most one open (pending or approved) registration per
+            # normalized email; rejected/revoked rows may re-register.
+            models.UniqueConstraint(
+                fields=("email",),
+                condition=models.Q(status__in=("pending", "approved")),
+                name="unique_open_student_registration",
+            ),
+            # One roster enrollment backs at most one approved login.
+            models.UniqueConstraint(
+                fields=("enrollment",),
+                condition=models.Q(status="approved"),
+                name="unique_approved_registration_enrollment",
+            ),
+            models.UniqueConstraint(
+                fields=("user",),
+                condition=models.Q(status="approved"),
+                name="unique_approved_registration_user",
+            ),
+        )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.email = normalize_email_address(self.email)
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.email} ({self.status})"
+
+
+class StudentRegistrationEvent(models.Model):
+    """Append-only audit of registration lifecycle transitions (ADR 0038).
+
+    ``actor`` is null for the self-service submission event; instructor
+    decisions record the acting user. ``enrollment`` records the roster
+    link chosen at approval time.
+    """
+
+    class Action(models.TextChoices):
+        SUBMITTED = "submitted", _("Submitted")
+        APPROVED = "approved", _("Approved")
+        REJECTED = "rejected", _("Rejected")
+        REVOKED = "revoked", _("Revoked")
+
+    registration = models.ForeignKey(
+        StudentRegistration, on_delete=models.CASCADE, related_name="events"
+    )
+    action = models.CharField(max_length=20, choices=Action.choices)
+    actor = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+
+    def __str__(self) -> str:
+        return f"{self.registration_id} {self.action} at {self.created_at}"

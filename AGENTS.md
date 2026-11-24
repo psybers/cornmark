@@ -33,7 +33,7 @@ Use only the stack and boundaries established in PLAN.md: Django/DRF, PostgreSQL
 
 ## Security and authorization requirements
 
-- Only the Django superadmin creates users. No signup/account-creation invitations; instructors may add existing users to courses. Staff flags do not imply ordinary course access. Learner roster records are not login users.
+- Only the Django superadmin creates staff/instructor users. No signup/account-creation invitations; instructors may add existing users to courses. Staff flags do not imply ordinary course access. Learner roster records are not login users. **Authorized M5 exception (ADR 0038):** students may self-register for code projects; accounts stay unusable until an instructor approves the registration and explicitly links it to a course roster enrollment — never inferred from claimed email/name.
 - Authorize every course list/detail/mutation, job action, PDF/crop request, and export server-side. TAs cannot edit setup/membership, manage exam ingestion/matching, or export. Preserve the final instructor.
 - Keep PDFs/crops private and tokens encrypted/server-side. Enforce host/redirect restrictions, file validation/limits, safe paths, processing resource bounds, CSRF, secure sessions, and throttling as required by PLAN.md.
 - Do not log/commit secrets, credential-bearing URLs, student PDFs, identity OCR, or comments. Use synthetic data; demo mode never writes to live Canvas.
