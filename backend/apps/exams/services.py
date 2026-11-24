@@ -804,11 +804,18 @@ def _extract_packet_crops(
 # words. Packet reads have those words subtracted before they are
 # stored, so matching and the verify UI see student evidence only.
 
-# Region padding (fraction of the region's own size, with a normalized
-# floor) applied when probing the template: packet crops pick up print
-# just outside the marked rect, so the probe must be a superset.
-_NOISE_PAD_FRACTION = 0.2
-_NOISE_PAD_MIN = 0.01
+# The probe covers the union of a page's identity regions plus this
+# normalized margin on each side: packet crops pick up printed text
+# (version labels, field labels) that bleeds in from just outside the
+# marked rects through scan skew, and on real forms that text sits in
+# the same header band — e.g. "Version A" a few percent above the name
+# field. The margin is deliberately generous but stays clear of the
+# question area so distant printed words cannot collide with student
+# names.
+_NOISE_MARGIN = 0.06
+# Probe-algorithm version, mixed into the cache key so a widened probe
+# does not reuse tokens learned under an older geometry.
+_NOISE_PROBE_VERSION = 2
 # A packet word is dropped when its normalized form equals a noise
 # token exactly (any length — printed single letters like the "C" in
 # "Version C" are noise too), or — for words this long or longer —
@@ -824,35 +831,51 @@ def _noise_word(word: str) -> str:
     return _NOISE_WORD_RE.sub("", word.casefold())
 
 
-def _inflate_identity_region(region: dict[str, Any]) -> dict[str, Any]:
-    """Pad a normalized region rect, clamped to the page."""
-    x, y, w, h = (float(v) for v in region["rect"])
-    pad_x = max(_NOISE_PAD_MIN, w * _NOISE_PAD_FRACTION)
-    pad_y = max(_NOISE_PAD_MIN, h * _NOISE_PAD_FRACTION)
-    nx = max(0.0, x - pad_x)
-    ny = max(0.0, y - pad_y)
-    return {
-        **region,
-        "rect": [nx, ny, min(1.0, x + w + pad_x) - nx, min(1.0, y + h + pad_y) - ny],
-    }
+def _noise_probe_regions(regions: list[dict[str, Any]], page_count: int) -> list[dict[str, Any]]:
+    """One padded union rect per page covering all identity regions."""
+    probes: list[dict[str, Any]] = []
+    for page_index in range(page_count):
+        boxes = [
+            [float(v) for v in r["rect"]] for r in regions if int(r.get("page", -1)) == page_index
+        ]
+        if not boxes:
+            continue
+        x0 = min(b[0] for b in boxes)
+        y0 = min(b[1] for b in boxes)
+        x1 = max(b[0] + b[2] for b in boxes)
+        y1 = max(b[1] + b[3] for b in boxes)
+        nx = max(0.0, x0 - _NOISE_MARGIN)
+        ny = max(0.0, y0 - _NOISE_MARGIN)
+        probes.append(
+            {
+                "kind": "probe",
+                "page": page_index,
+                "rect": [
+                    nx,
+                    ny,
+                    min(1.0, x1 + _NOISE_MARGIN) - nx,
+                    min(1.0, y1 + _NOISE_MARGIN) - ny,
+                ],
+            }
+        )
+    return probes
 
 
 def _template_noise_key(revision: TemplateRevision) -> str:
     """Content-addressed cache key for a revision's print-noise tokens."""
-    material = f"{revision.pk}|{revision.processing_version}"
+    material = f"{_NOISE_PROBE_VERSION}|{revision.pk}|{revision.processing_version}"
     digest = hashlib.sha256(material.encode()).hexdigest()
     return f"template-noise/{digest[:32]}.json"
 
 
 def _probe_template_noise(*, revision: TemplateRevision) -> frozenset[str]:
-    """OCR the template scan's identity regions; return printed words."""
+    """OCR the template scan's identity band; return printed words."""
     pdf_bytes = default_store.open(revision.object_key).read()
     regions = identity_regions(revision.regions)
     pngs: list[bytes] = []
+    probe_regions = _noise_probe_regions(regions, revision.page_count)
     for page_index in range(revision.page_count):
-        page_regions = [
-            _inflate_identity_region(r) for r in regions if int(r.get("page", -1)) == page_index
-        ]
+        page_regions = [r for r in probe_regions if int(r.get("page", -1)) == page_index]
         if not page_regions:
             continue
         # The template scan defines the coordinate space — no rotation.
