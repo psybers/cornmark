@@ -97,7 +97,9 @@ function AttemptResults({
                     {t.passed ? "passed" : "failed"}
                   </span>
                   {t.score}
-                  {t.points !== null ? ` / ${t.points}` : ""}
+                  {/* Hidden tests omit points/kind/cases entirely; only
+                      name/score/passed are guaranteed by the API. */}
+                  {t.points ? ` / ${t.points}` : ""}
                 </span>
               </button>
               {openRun === i ? (
@@ -118,11 +120,11 @@ function AttemptResults({
                       </pre>
                     </div>
                   ) : null}
-                  {t.cases.length > 0 ? (
+                  {(t.cases ?? []).length > 0 ? (
                     <div>
                       <p className="font-semibold text-slate-600">cases</p>
                       <ul className="mt-1 list-disc pl-5">
-                        {t.cases.map((c, j) => (
+                        {(t.cases ?? []).map((c, j) => (
                           <li key={j}>{typeof c === "string" ? c : JSON.stringify(c)}</li>
                         ))}
                       </ul>
