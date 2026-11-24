@@ -88,7 +88,15 @@ def main() -> None:
         if id_cands:
             if len(id_cands) == 1:
                 only = next(iter(id_cands))
-                if name_cands - {only}:
+                # Same-name roster duplicates are non-discriminating,
+                # not contradictory — mirror matching.py.
+                only_name = ocr.normalize_name(roster[only]["name"])
+                contradicting = {
+                    i
+                    for i in name_cands - {only}
+                    if ocr.normalize_name(roster[i]["name"]) != only_name
+                }
+                if contradicting:
                     status = "ambiguous"
                 else:
                     status, chosen, basis = "suggested", only, "id"

@@ -633,6 +633,62 @@ def test_approximate_never_overrides_exact_ambiguous(
 
 
 @pytest.mark.django_db
+def test_duplicate_names_do_not_block_unique_id_suggestion(
+    packets: list[ExamPacket],
+    student_a: Student,
+    connection: LmsConnection,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Same-name roster duplicates are non-discriminating, not conflicting.
+
+    Two students named "Alice A" — the name read matches both, but the
+    exact ID identifies one. The duplicate name must not turn a unique
+    ID match ambiguous (real corpus case: two "Alex Doe"s).
+    """
+    twin = Student.objects.create(
+        connection=connection,
+        provider_user_id="u-a-twin",
+        name="Alice A",
+        sis_user_id="00777",
+    )
+    Enrollment.objects.create(course=course, student=twin)
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggestion["basis"] == "id"
+    assert packet.suggested_enrollment_id == _enrollment(student_a, course).pk
+    assert any("share this name" in r for r in packet.suggestion["reasons"])
+
+
+@pytest.mark.django_db
+def test_duplicate_names_without_id_stay_ambiguous(
+    packets: list[ExamPacket],
+    student_a: Student,
+    connection: LmsConnection,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Name-only evidence still cannot pick between same-name students."""
+    twin = Student.objects.create(
+        connection=connection,
+        provider_user_id="u-a-twin2",
+        name="Alice A",
+        sis_user_id="00778",
+    )
+    Enrollment.objects.create(course=course, student=twin)
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "99999"])
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    # "99999" matches no roster ID; name alone is ambiguous between the twins.
+    assert packet.suggestion["status"] == "ambiguous"
+    assert packet.suggested_enrollment_id is None
+
+
+@pytest.mark.django_db
 def test_approximate_id_match_uses_raw_text_for_confusables(
     packets: list[ExamPacket],
     connection: LmsConnection,

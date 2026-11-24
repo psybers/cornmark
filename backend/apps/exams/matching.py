@@ -452,8 +452,17 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
     if id_candidates:
         if len(id_candidates) == 1:
             only = next(iter(id_candidates.values()))
-            others = set(name_candidates) - {only.pk}
-            if others:
+            # Name candidates sharing the chosen student's own normalized
+            # name are duplicate roster names — consistent but
+            # non-discriminating evidence, not a contradiction. Only a
+            # differently-named candidate conflicts with the ID match.
+            chosen_name = ocr.normalize_name(only.student.name)
+            contradicting = {
+                pk
+                for pk, enr in name_candidates.items()
+                if pk != only.pk and ocr.normalize_name(enr.student.name) != chosen_name
+            }
+            if contradicting:
                 status = "ambiguous"
                 reasons.append(
                     "Recognized ID points to one student but the name "
@@ -464,8 +473,14 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
                 basis = "id"
                 chosen = only
                 reasons.append("Unique exact institutional-ID match.")
+                shared = len(name_candidates) - (1 if only.pk in name_candidates else 0)
                 if only.pk in name_candidates:
                     reasons.append("Name evidence is consistent.")
+                if shared:
+                    reasons.append(
+                        f"{shared} other roster student(s) share this name; "
+                        "the unique ID discriminates."
+                    )
         else:
             status = "ambiguous"
             reasons.append(f"Recognized ID matches {len(id_candidates)} students on the roster.")
