@@ -26,6 +26,8 @@ from rest_framework import exceptions
 
 from apps.accounts.models import StudentRegistration, User
 from apps.courses.models import Course, CourseMember
+from apps.jobs import services as job_services
+from apps.jobs import tasks as job_tasks
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import get_handler, queue_for_kind
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
@@ -901,6 +903,64 @@ def test_handler_persists_multiple_runs_and_bounds_details(
     cli_run = runs[str(cli_test.id)]
     assert cli_run.status == TestRun.Status.FAILED
     assert cli_run.score == Decimal("0.00")
+
+
+def test_cancelled_job_cancels_attempt_without_consuming_limit(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    """Instructor job cancel must terminal-state the attempt.
+
+    Regression: a skipped JobItem used to leave the CodeAttempt
+    ``pending`` forever — consuming the attempt limit/cooldown with no
+    recovery path.
+    """
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    attempt = _submit_pending(private_root, project, user)
+    job = Job.objects.get(pk=attempt.job_id)
+    job_services.request_cancel(job)
+    assert job_tasks._run_job_body(job.pk) is True
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.CANCELLED
+    # The cancelled attempt never ran, so it does not consume the limit.
+    attempt2, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created2 and attempt2.attempt_number == 2
+
+
+def test_handler_unexpected_error_marks_infrastructure(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Non-runner exceptions must not strand the attempt ``pending``."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    attempt = _submit_pending(private_root, project, user)
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        raise RuntimeError("unexpected transport bug")
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    item, job = _run_attempt(attempt)
+    with pytest.raises(submissions.AttemptRunFailed):
+        submissions.run_attempt_item(item, job)
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.FAILED
+    assert attempt.failure_kind == CodeAttempt.FailureKind.INFRASTRUCTURE
+    # Infrastructure failure refunded the attempt: resubmission allowed.
+    attempt2, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created2 and attempt2.attempt_number == 2
 
 
 # --- API surface ---

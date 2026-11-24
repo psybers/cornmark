@@ -28,6 +28,7 @@ import logging
 import re
 import uuid
 import zipfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import PurePosixPath
@@ -594,14 +595,40 @@ def run_attempt_item(item: JobItem, job: Job) -> None:
     Idempotent under at-least-once delivery: terminal attempts no-op, and
     the claim lease guarantees only one live worker runs an item. The
     runner call happens with no DB transaction held; all persistence is
-    a single short atomic block afterwards.
+    a single short atomic block afterwards. Any unexpected failure is
+    classified ``infrastructure`` so the attempt never consumes the
+    student's limit — a stranded ``pending`` attempt would.
     """
     attempt = _attempt_from_item(item)
     if attempt is None:
         return
-    attempt.refresh_from_db(fields=["state"])
-    if attempt.state != CodeAttempt.State.PENDING:
-        return  # completed/failed/cancelled by an earlier delivery
+    try:
+        attempt.refresh_from_db(fields=["state"])
+        if attempt.state != CodeAttempt.State.PENDING:
+            return  # completed/failed/cancelled by an earlier delivery
+        _execute_attempt(attempt)
+    except AttemptRunFailed:
+        raise
+    except Exception as exc:
+        # Last-resort classification for paths the inner handlers do not
+        # cover (client construction, contract violations, bugs): the
+        # attempt must reach a terminal state or it would stay ``pending``
+        # forever — pending attempts consume the limit and cooldown.
+        kind = CodeAttempt.FailureKind.INFRASTRUCTURE.value
+        try:
+            _mark_attempt(
+                attempt,
+                state=CodeAttempt.State.FAILED,
+                failure_kind=kind,
+                failure_detail=sanitize_error(exc),
+            )
+        except Exception:
+            logger.exception("Could not mark attempt %s failed", attempt.pk)
+        raise AttemptRunFailed(kind, str(exc)) from exc
+
+
+def _execute_attempt(attempt: CodeAttempt) -> None:
+    """Run one pending attempt through the runner and persist results."""
     if not _learner_still_eligible(attempt):
         _mark_attempt(
             attempt,
@@ -686,7 +713,37 @@ def run_attempt_item(item: JobItem, job: Job) -> None:
         raise AttemptRunFailed(kind, str(exc)) from exc
 
 
-register_job_kind(KIND_ATTEMPT_RUN, run_attempt_item, queue="runner")
+def _abandon_attempt_items(job: Job, keys: Sequence[str], reason: str) -> None:
+    """Terminal-state attempts behind items skipped without running.
+
+    Job cancellation skips pending items; the attempts they point at must
+    not linger ``pending`` forever — pending attempts consume the
+    student's limit/cooldown and identical-content resubmissions dedupe
+    onto them. Mark them ``cancelled`` so the learner can submit again.
+    """
+    attempt_ids: list[int] = []
+    for key in keys:
+        if not key.startswith(_ITEM_KEY_PREFIX):
+            continue
+        try:
+            attempt_ids.append(int(key[len(_ITEM_KEY_PREFIX) :]))
+        except ValueError:
+            continue
+    if not attempt_ids:
+        return
+    CodeAttempt.objects.filter(pk__in=attempt_ids, state=CodeAttempt.State.PENDING).update(
+        state=CodeAttempt.State.CANCELLED,
+        failure_detail=f"Execution {reason} before the attempt ran.",
+        finished_at=timezone.now(),
+    )
+
+
+register_job_kind(
+    KIND_ATTEMPT_RUN,
+    run_attempt_item,
+    queue="runner",
+    on_abandoned=_abandon_attempt_items,
+)
 
 
 __all__ = [
