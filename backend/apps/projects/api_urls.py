@@ -15,6 +15,19 @@ from apps.projects.api import (
     TestDetailView,
     TestReorderView,
 )
+from apps.projects.results_api import (
+    LearnerAttemptAnnotationsView,
+    LearnerAttemptResultsView,
+    ProjectReleaseView,
+    StaffAnnotationDetailView,
+    StaffAnnotationHistoryView,
+    StaffAnnotationListCreateView,
+    StaffAttemptResultsView,
+    StaffManualScoreDetailView,
+    StaffManualScoreHistoryView,
+    StaffManualScoreListView,
+    StaffRunOutputView,
+)
 from apps.projects.submissions_api import (
     LearnerAttemptDetailView,
     LearnerProjectListView,
@@ -80,6 +93,52 @@ urlpatterns = [
         CriterionDetailView.as_view(),
         name="code-project-criterion-detail",
     ),
+    # P17-01: course-wide release + results/manual scores/annotations.
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/release/",
+        ProjectReleaseView.as_view(),
+        name="code-project-release",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/results/",
+        StaffAttemptResultsView.as_view(),
+        name="code-project-attempt-results",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/runs/<int:run_id>/output/",
+        StaffRunOutputView.as_view(),
+        name="code-project-run-output",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/scores/",
+        StaffManualScoreListView.as_view(),
+        name="code-project-score-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/scores/<uuid:criterion_key>/",
+        StaffManualScoreDetailView.as_view(),
+        name="code-project-score-detail",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/scores/<uuid:criterion_key>/history/",
+        StaffManualScoreHistoryView.as_view(),
+        name="code-project-score-history",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/annotations/",
+        StaffAnnotationListCreateView.as_view(),
+        name="code-project-annotation-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/annotations/<int:annotation_id>/",
+        StaffAnnotationDetailView.as_view(),
+        name="code-project-annotation-detail",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/annotations/<int:annotation_id>/history/",
+        StaffAnnotationHistoryView.as_view(),
+        name="code-project-annotation-history",
+    ),
     # P16-02: staff attempt inspection (instructor + TA).
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/attempts/",
@@ -111,5 +170,16 @@ urlpatterns = [
         "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/",
         LearnerAttemptDetailView.as_view(),
         name="learner-code-project-attempt-detail",
+    ),
+    # P17-01: post-release learner results/annotations (release-gated).
+    path(
+        "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/results/",
+        LearnerAttemptResultsView.as_view(),
+        name="learner-code-project-attempt-results",
+    ),
+    path(
+        "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/annotations/",
+        LearnerAttemptAnnotationsView.as_view(),
+        name="learner-code-project-attempt-annotations",
     ),
 ]
