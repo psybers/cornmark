@@ -4,7 +4,7 @@
 - Source: [PLAN.md](../../PLAN.md) §3 (identity matching rules), §4, §6 Phase 3; [ARCHITECTURE.md](../../ARCHITECTURE.md) open decisions; [ADR 0007](0007-exam-processing.md); local evaluation run 2026-11-16 (evidence below).
 - Affected phases: 3 (tasks 3B/3C, gate), 6 and 9 (post-grading correction / export integration evidence deferred per the confirmed phase-dependency interpretation).
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: [ADR 0037](0037-ocr-engine-rapidocr-v6.md) — engine selection only (PP-OCRv4 → PP-OCRv6); the alignment, normalization, and confidence decisions in this record still stand.
 
 ## Context and problem
 

@@ -36,7 +36,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0016](0016-lms-credential-storage.md) | LMS token encryption, host validation, connection lifecycle | Accepted |
 | [0017](0017-job-dispatch-and-recovery.md) | Durable job tracking and recoverable dispatch | Accepted |
 | [0018](0018-pdf-validation-and-private-file-import.md) | PDF validation library, file limits, and private file import | Accepted |
-| [0019](0019-local-ocr-engine-and-match-evidence.md) | Local OCR engine (RapidOCR/PP-OCRv4) and match-evidence processing | Accepted |
+| [0019](0019-local-ocr-engine-and-match-evidence.md) | Local OCR engine (RapidOCR/PP-OCRv4) and match-evidence processing | Accepted; engine selection superseded by [0037](0037-ocr-engine-rapidocr-v6.md) |
 | [0020](0020-server-side-pdf-rendering.md) | Server-side PDF page rendering and identity-crop extraction (pypdfium2) | Accepted |
 | [0021](0021-scan-batch-packet-splitting.md) | Scan batch splitting into fixed-size packets with provenance | Accepted |
 | [0022](0022-packet-match-confirmation.md) | Packet-to-enrollment confirmation and submission creation | Accepted |
@@ -54,6 +54,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0034](0034-grading-viewer-state.md) | Per-user saved grading views and file rotation | Accepted |
 | [0035](0035-export-reconciliation-and-repair.md) | Export outcome reconciliation and wrong-student repair | Accepted |
 | [0036](0036-export-in-flight-race-policy.md) | Export in-flight race policy | Accepted |
+| [0037](0037-ocr-engine-rapidocr-v6.md) | OCR engine upgrade to RapidOCR 3.x (PP-OCRv6) | Accepted |
 
 ## Pending decisions
 
