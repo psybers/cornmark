@@ -278,9 +278,11 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     "EXCEPTION_HANDLER": "config.exceptions.exception_handler",
-    # Login throttling: attempts per minute per IP (see .env.example).
+    # Login/registration throttling: attempts per minute per IP (see
+    # .env.example). Registration is the M5 public self-signup surface.
     "DEFAULT_THROTTLE_RATES": {
         "login": _env_str("DJANGO_LOGIN_THROTTLE_RATE", "10/min"),
+        "registration": _env_str("DJANGO_REGISTRATION_THROTTLE_RATE", "10/min"),
     },
     # Decimal points serialize as strings in JSON (PLAN.md API contract).
     "COERCE_DECIMAL_TO_STRING": True,

@@ -3,7 +3,7 @@ from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
-from apps.accounts.models import User
+from apps.accounts.models import StudentRegistration, StudentRegistrationEvent, User
 
 
 @admin.register(User)
@@ -63,3 +63,34 @@ class UserAdmin(DjangoUserAdmin):  # type: ignore[type-arg]
             },
         ),
     )
+
+
+class _ReadOnlyAuditAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Read-only audit surface: registrations are created via the public
+    endpoint and decided through the instructor approval workflow, never
+    by hand. ``password_hash`` is excluded so credential material is never
+    rendered."""
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: object = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: object = None) -> bool:
+        return False
+
+
+@admin.register(StudentRegistration)
+class StudentRegistrationAdmin(_ReadOnlyAuditAdmin):
+    list_display = ("email", "name", "status", "created_at", "decided_at")
+    list_filter = ("status",)
+    search_fields = ("email", "name")
+    exclude = ("password_hash",)
+
+
+@admin.register(StudentRegistrationEvent)
+class StudentRegistrationEventAdmin(_ReadOnlyAuditAdmin):
+    list_display = ("registration", "action", "actor", "created_at")
+    list_filter = ("action",)
+    raw_id_fields = ("registration", "actor", "enrollment")

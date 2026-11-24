@@ -12,8 +12,9 @@ from django.db import transaction
 from rest_framework import exceptions
 
 from apps.accounts.managers import normalize_email_address
-from apps.accounts.models import User
+from apps.accounts.models import StudentRegistration, User
 from apps.courses.models import Course, CourseMember, CourseMemberRemoval
+from apps.lms.models import Enrollment
 from config.exceptions import ConflictError
 
 if TYPE_CHECKING:
@@ -26,6 +27,32 @@ def membership_for(user: User, course: Course) -> CourseMember | None:
 
 def courses_for_user(user: User) -> "QuerySet[Course]":
     return Course.objects.filter(members__user=user).distinct()
+
+
+def learner_enrollments_for_user(user: User) -> "QuerySet[Enrollment]":
+    """Roster enrollments backing the user's approved learner registrations.
+
+    This is the entire learner scope for M5 (ADR 0038): an approved
+    student reaches only their linked enrollment's course and, in later
+    phases, that course's code-project surfaces. Learners hold no
+    ``CourseMember`` row, so every staff queryset above continues to
+    exclude them; revocation takes effect because the registration's
+    status leaves ``approved``.
+    """
+    return (
+        Enrollment.objects.filter(
+            student_registrations__user=user,
+            student_registrations__status=StudentRegistration.Status.APPROVED,
+        )
+        .select_related("student", "course")
+        .distinct()
+        .order_by("student__name", "id")
+    )
+
+
+def learner_courses_for_user(user: User) -> "QuerySet[Course]":
+    """Courses a learner may see code-project surfaces for (M5, ADR 0038)."""
+    return Course.objects.filter(enrollments__in=learner_enrollments_for_user(user)).distinct()
 
 
 def instructor_count(course: Course) -> int:
