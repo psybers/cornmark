@@ -30,6 +30,7 @@ from django.core.management import call_command
 from django.test import Client, override_settings
 from django.urls import get_resolver
 from django.urls.resolvers import RoutePattern
+from django.utils import timezone
 
 from apps.accounts.models import StudentRegistration
 from apps.assignments.models import Question, RubricEntry
@@ -39,12 +40,20 @@ from apps.grading.models import ExportBatch, GradingResult
 from apps.jobs.models import Job
 from apps.lms.models import (
     Assignment,
+    Enrollment,
     LmsConnection,
+    Student,
     Submission,
     SubmissionFile,
     SubmissionVersion,
 )
-from apps.projects.models import CodeProject, ManualCriterion, ProjectTest
+from apps.projects.models import (
+    CodeAttempt,
+    CodeProject,
+    ManualCriterion,
+    ProjectTest,
+    ProjectVersion,
+)
 
 API_PREFIX = "/api/v1/"
 
@@ -189,6 +198,26 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
         criterion = ManualCriterion.objects.create(
             project=project, name="Audit criterion", max_points=1
         )
+        # CodeAttempt row so the P16-02 attempt routes resolve a real
+        # record: staff attempt list/detail/source and the learner
+        # attempt detail all take ``attempt_id``.
+        student = Student.objects.create(
+            connection=connection, provider_user_id="audit-student-1", name="Audit Student"
+        )
+        enrollment = Enrollment.objects.create(course=lms_course, student=student)
+        project_version = ProjectVersion.objects.create(
+            project=project,
+            version=1,
+            snapshot={},
+            checksum="0" * 64,
+            published_at=timezone.now(),
+        )
+        attempt = CodeAttempt.objects.create(
+            project=project,
+            enrollment=enrollment,
+            project_version=project_version,
+            attempt_number=1,
+        )
         job = Job.objects.create(
             course=lms_course,
             kind="audit",
@@ -225,6 +254,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "project_id": str(project.pk),
                 "test_id": str(project_test.pk),
                 "criterion_id": str(criterion.pk),
+                "attempt_id": str(attempt.pk),
             }
 
         yield {
@@ -331,6 +361,8 @@ def test_seeded_records_resolve_for_members(
         f"courses/{p['course_id']}/assignments/{p['assignment_id']}/outline/",
         f"courses/{p['course_id']}/assignments/{p['assignment_id']}/grading/queue/",
         f"courses/{p['course_id']}/assignments/{p['assignment_id']}/grading/versions/{p['version_id']}/results/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/",
+        f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-template/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-batches/{e['scan_batch_id']}/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-packets/{e['packet_id']}/file/",

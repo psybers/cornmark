@@ -921,6 +921,7 @@ def test_cancelled_job_cancels_attempt_without_consuming_limit(
     user, _e = learner
     project = _published_project(course, assignment, owner, attempt_limit=1)
     attempt = _submit_pending(private_root, project, user)
+    assert attempt.job_id is not None
     job = Job.objects.get(pk=attempt.job_id)
     job_services.request_cancel(job)
     assert job_tasks._run_job_body(job.pk) is True
