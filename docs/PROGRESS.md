@@ -1513,3 +1513,9 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
   - `uv run pytest apps/jobs/tests/test_broker_integration.py::TestExamJobRecovery::test_exam_ocr_job_recovers_after_heavy_worker_kill -q` — **1 passed** (real RabbitMQ + heavy-worker subprocess).
   - `uv run pytest apps/projects apps/exams apps/jobs -n auto --dist loadfile -q` — **335 passed** (includes the real-broker module; no skips).
 - **Not done / unchanged** — no production code changed; dedup behavior and view permissions untouched. Remaining P16-GATE blockers unchanged: `RUNNER_LIVE=1` live tests on a Linux runsc host, and the unrelated `exam-workflow.spec.ts` browser failure triage.
+
+### Answer-grouping labeling tool — bulk-staging fix (issue #129 follow-up)
+
+- **Bug** — with the "needs judgment" filter on, clicking a kind/verdict/class button autosaved (`save()`) the *previewed* crop; the server's kind-implies-readable rule labeled it, `ensureVisible()` jumped to the next filtered crop, the panel repopulated from that crop (looked reset), and the labeled crop dropped out of the filtered list (looked reordered). Apply could also appear disabled mid-flow.
+- **Fix** — bulk-staging mode: while `sel.size > 0` the panel edits stage `{answer_kind, verdict, blank}` (text inputs already DOM-resident) for "Apply panel values to selected" instead of autosaving the preview. `syncStage()` keeps staged in sync with the selection (init from preview crop, cleared on apply/clear/question change); kind/verdict buttons highlight staged values and survive preview switches; class buttons and `n` no longer autosave while staged; Enter in `equivalence_class` triggers `applyBulk()`; single-crop Save/Mark-pending disable with an explanatory tooltip; `bulkmsg` shows "bulk mode" guidance. Filter-off and no-selection behavior unchanged.
+- **Verification** — `python3 -m py_compile` clean; extracted page JS passes `node --check`. Restart labeling server to pick up.

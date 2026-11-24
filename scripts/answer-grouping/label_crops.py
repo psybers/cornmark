@@ -239,6 +239,11 @@ try {
 } catch (e) { sel = new Set(); }
 let lastThumb = -1;       // position in the visible list for shift+click
 let pendingOnly = localStorage.getItem('ag_pending_only') === '1';
+// bulk-staging: while crops are selected the panel edits stage values
+// for "Apply panel values to selected" instead of autosaving the
+// previewed crop. staged mirrors {answer_kind, verdict, blank} and
+// survives preview switches; the text inputs already live in the DOM.
+let staged = null;
 
 const $ = id => document.getElementById(id);
 $('labeler').value = labeler;
@@ -298,11 +303,41 @@ async function loadQuestion(qid) {
   // jump to first pending crop, else first
   cur = crops.findIndex(c => c.status === 'pending');
   if (cur < 0) cur = 0;
+  syncStage();
   renderAll();
   await loadQuestions();
 }
 
 function crop() { return crops[cur]; }
+
+// keep `staged` in sync with the selection: non-null iff sel.size > 0,
+// initialized from the previewed crop's current values. Also toggles
+// single-crop Save/Pending buttons off while bulk staging is active.
+function syncStage() {
+  if (sel.size > 0) {
+    if (!staged) {
+      const c = crop();
+      staged = c ? {answer_kind: c.answer_kind || '',
+                    verdict: c.verdict || '', blank: !!c.blank} : null;
+    }
+  } else {
+    staged = null;
+  }
+  const bulk = sel.size > 0;
+  const tip = 'disabled while crops are selected — use Apply or clear the selection';
+  $('savebtn').disabled = bulk;
+  $('pendbtn').disabled = bulk;
+  $('savebtn').title = bulk ? tip : '';
+  $('pendbtn').title = bulk ? tip : '';
+}
+function panelKind() {
+  if (staged) return staged.answer_kind;
+  const c = crop(); return c ? (c.answer_kind || '') : '';
+}
+function panelVerdict() {
+  if (staged) return staged.verdict;
+  const c = crop(); return c ? (c.verdict || '') : '';
+}
 
 function renderAll() {
   const c = crop(); if (!c) return;
@@ -316,9 +351,11 @@ function renderAll() {
     (c.verdict || c.status);
   st.className = 'badge' + (c.status === 'pending' ? '' : ' held');
   $('crop').src = '/img?path=' + encodeURIComponent(c.crop_path);
-  $('ntext').value = c.normalized_text || '';
-  $('oset').value = c.option_set || '';
-  $('eclass').value = c.equivalence_class || '';
+  if (!staged) {
+    $('ntext').value = c.normalized_text || '';
+    $('oset').value = c.option_set || '';
+    $('eclass').value = c.equivalence_class || '';
+  }
   renderClasses(); renderKinds(); renderVerdicts(); renderThumbs();
   loadQuestions();
 }
@@ -331,12 +368,12 @@ function renderClasses() {
     const b = document.createElement('button');
     b.className = 'act cls';
     b.textContent = cl.id + ' (' + cl.count + ')';
-    b.onclick = () => { $('eclass').value = cl.id; save(); };
+    b.onclick = () => { $('eclass').value = cl.id; if (!staged) save(); };
     bb.appendChild(b);
   }
   const nb = document.createElement('button');
   nb.className = 'act cls'; nb.textContent = '+ new class';
-  nb.onclick = () => { $('eclass').value = Q.next_class; save(); };
+  nb.onclick = () => { $('eclass').value = Q.next_class; if (!staged) save(); };
   bb.appendChild(nb);
 }
 
@@ -344,7 +381,7 @@ function renderKinds() {
   const bb = $('kindbtns'); bb.innerHTML = '';
   for (const k of ['mc','short_answer','unknown']) {
     const b = document.createElement('button');
-    b.className = 'act' + (crop().answer_kind === k ? ' on' : '');
+    b.className = 'act' + (panelKind() === k ? ' on' : '');
     b.textContent = k === 'short_answer' ? 'short answer' : k;
     b.onclick = () => setField('answer_kind', k);
     bb.appendChild(b);
@@ -356,7 +393,7 @@ function renderVerdicts() {
   const order = ['readable','blank','unreadable','unsupported'];
   for (const v of order) {
     const b = document.createElement('button');
-    b.className = 'act' + (crop().verdict === v ? ' on' : '') +
+    b.className = 'act' + (panelVerdict() === v ? ' on' : '') +
       (v === 'blank' || v === 'unreadable' || v === 'unsupported' ? ' warn' : '');
     b.textContent = v;
     b.onclick = () => setVerdict(v);
@@ -456,8 +493,11 @@ function toggleSel(cid) {
 
 function saveSel() {
   sessionStorage.setItem('ag_sel', JSON.stringify([...sel]));
+  syncStage();
   renderSelBar();
   renderThumbs();
+  renderKinds();
+  renderVerdicts();
 }
 
 function renderSelBar() {
@@ -469,7 +509,9 @@ function renderSelBar() {
   btn.disabled = sel.size === 0 || spans;
   $('bulkmsg').textContent = spans ?
     'selection spans multiple questions — bulk apply works within one question' :
-    (sel.size ? 'applies the panel verdict/kind/text/class to all selected' : '');
+    (staged ?
+      'bulk mode: panel values stage for the selected crops — clear the selection to edit this crop alone' :
+      (sel.size ? 'applies the panel verdict/kind/text/class to all selected' : ''));
 }
 
 $('selall').onclick = () => {
@@ -493,12 +535,13 @@ async function applyBulk() {
       'selection spans multiple questions — bulk apply works within one question';
     return;
   }
-  const c = crop(); if (!c) return;
+  const c = crop();
   const p = {
     crop_ids: here,
-    answer_kind: c.answer_kind || 'unknown',
-    verdict: c.verdict || '',
-    blank: !!c.blank,
+    answer_kind: staged ? (staged.answer_kind || 'unknown')
+                        : (c && c.answer_kind ? c.answer_kind : 'unknown'),
+    verdict: staged ? staged.verdict : (c ? (c.verdict || '') : ''),
+    blank: staged ? !!staged.blank : !!(c && c.blank),
     normalized_text: $('ntext').value.trim(),
     option_set: $('oset').value.trim(),
     equivalence_class: $('eclass').value.trim(),
@@ -519,6 +562,8 @@ async function applyBulk() {
                       Q.next_class = r.question.next_class; }
     sel.clear();
     sessionStorage.setItem('ag_sel', '[]');
+    staged = null;
+    syncStage();
     $('bulkmsg').textContent = 'applied to ' + ok + ' crop(s)' +
       (bad.length ? '; failed: ' + bad.map(b => b.crop_id).join(', ') : '');
     $('saved').textContent = 'bulk saved ' + new Date().toLocaleTimeString();
@@ -531,11 +576,16 @@ async function applyBulk() {
 $('applybtn').onclick = applyBulk;
 
 function setField(field, val) {
+  if (staged) { staged[field] = val; renderKinds(); return; }
   const c = crop(); c[field] = val;
   save();
 }
 
 function setVerdict(v) {
+  if (staged) {
+    staged.verdict = v; staged.blank = (v === 'blank');
+    renderVerdicts(); return;
+  }
   const c = crop();
   if (v === 'readable') { c.verdict = 'readable'; c.blank = false; }
   else if (v === 'blank') { c.verdict = 'readable'; c.blank = true; }
@@ -602,7 +652,9 @@ $('pendbtn').onclick = async () => {
   renderAll(); loadQuestions();
 };
 $('ntext').onkeydown = e => { if (e.key === 'Enter') { $('eclass').focus(); } };
-$('eclass').onkeydown = e => { if (e.key === 'Enter') save(true); };
+$('eclass').onkeydown = e => {
+  if (e.key === 'Enter') { if (staged) applyBulk(); else save(true); }
+};
 $('oset').onkeydown = e => { if (e.key === 'Enter') $('eclass').focus(); };
 
 document.addEventListener('keydown', e => {
@@ -620,7 +672,8 @@ document.addEventListener('keydown', e => {
   else if (k === '1') setField('answer_kind','mc');
   else if (k === '2') setField('answer_kind','short_answer');
   else if (k === '3') setField('answer_kind','unknown');
-  else if (k === 'n') { $('eclass').value = Q.next_class; save(true); }
+  else if (k === 'n') { $('eclass').value = Q.next_class;
+                        if (!staged) save(true); }
   else if (k === 's') { toggleSel(c.crop_id); }
   else if (k === 'p') $('pendbtn').click();
   else if (k === 'Enter') { $('eclass').focus(); }
