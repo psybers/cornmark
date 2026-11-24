@@ -1,0 +1,261 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { CodeProjectAttemptPage } from "./CodeProjectAttemptPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = { id: "1", name: "Bio 101", role: "instructor" };
+
+const ATTEMPT = {
+  id: 7,
+  attempt_number: 2,
+  student_name: "Ada Learner",
+  state: "completed",
+  failure_kind: null,
+  failure_detail: "",
+  project_version: 3,
+  requirements_text: "",
+  submitted_at: "2026-11-20T10:00:00Z",
+  finished_at: "2026-11-20T10:05:00Z",
+  archive_checksum: "abc",
+};
+
+const RESULTS = {
+  attempt_id: 7,
+  version: { id: 12, version: 3 },
+  state: "completed",
+  tests: [
+    {
+      id: 31,
+      name: "unit suite",
+      kind: "unit_test",
+      points: "12.00",
+      status: "passed",
+      score: "12.00",
+      details: { exit_code: 0, stdout: "3 passed", stderr: "" },
+    },
+  ],
+  manual_criteria: [
+    {
+      stable_key: "11111111-1111-1111-1111-111111111111",
+      name: "style",
+      max_points: "8.00",
+      position: 0,
+      score: "6.00",
+      comment: "Mostly clean",
+      score_revision: 2,
+      graded_by_email: "instructor@example.com",
+      graded_at: "2026-11-21T09:00:00Z",
+      needs_regrade: false,
+    },
+  ],
+  totals: {
+    automated_total: "12.00",
+    manual_total: "6.00",
+    combined_total: "18.00",
+    manual_complete: true,
+    automated_complete: true,
+    complete: true,
+  },
+};
+
+const SCORES = RESULTS.manual_criteria;
+
+const FILES = {
+  files: [{ path: "solution.py", size: 24, text: "def main():\n    return 1\n" }],
+};
+
+const ANNOTATIONS = [
+  {
+    id: 9,
+    attempt_id: 7,
+    file_path: "solution.py",
+    start_offset: 0,
+    end_offset: 3,
+    body: "Nice start.",
+    revision: 1,
+    author_email: "ta@example.com",
+    deleted: false,
+    created_at: "2026-11-21T10:00:00Z",
+  },
+];
+
+const REVIEW = {
+  results_revision: 4,
+  version: { id: 12, version: 3 },
+  approval_current: false,
+  approval: null,
+  counts: { complete: 1 },
+  students: [
+    {
+      enrollment_id: "e1",
+      student_name: "Ada Learner",
+      provider_user_id: "s1",
+      state: "complete",
+      selected_attempt_id: 7,
+      attempt_number: 2,
+      automated_total: "12.00",
+      manual_total: "6.00",
+      combined_total: "18.00",
+      complete: true,
+      pending_regrade_attempts: 0,
+    },
+  ],
+  regrade: {
+    pending_attempts: 0,
+    active: false,
+    job_id: null,
+    job_status: null,
+    total_items: 0,
+    completed_items: 0,
+    failed_items: 0,
+  },
+};
+
+function stubFetch() {
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
+    }
+    const method = init?.method ?? "GET";
+    let body: unknown;
+    if (typeof init?.body === "string") {
+      try {
+        body = JSON.parse(init.body);
+      } catch {
+        body = init.body;
+      }
+    }
+    requests.push({ url, method, body });
+    const base = "/api/v1/courses/1/code-projects/2/attempts/7";
+    if (url === "/api/v1/courses/1/") return Promise.resolve(jsonResponse(COURSE));
+    if (url === `${base}/`) return Promise.resolve(jsonResponse(ATTEMPT));
+    if (url === `${base}/results/`) return Promise.resolve(jsonResponse(RESULTS));
+    if (url === `${base}/scores/`) return Promise.resolve(jsonResponse(SCORES));
+    if (url === `${base}/files/`) return Promise.resolve(jsonResponse(FILES));
+    if (url === `${base}/annotations/` && method === "GET") {
+      return Promise.resolve(jsonResponse(ANNOTATIONS));
+    }
+    if (url.startsWith(`${base}/scores/`) && method === "PUT") {
+      return Promise.resolve(jsonResponse({ ...SCORES[0], score: "7.00" }));
+    }
+    if (url.startsWith(`${base}/annotations/`) && method === "PATCH") {
+      return Promise.resolve(jsonResponse({ ...ANNOTATIONS[0], body: "Updated." }));
+    }
+    if (url.startsWith(`${base}/annotations/`) && method === "DELETE") {
+      return Promise.resolve(jsonResponse({ ...ANNOTATIONS[0], deleted: true }));
+    }
+    if (url === "/api/v1/courses/1/code-projects/2/review/") {
+      return Promise.resolve(jsonResponse(REVIEW));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/courses/1/code-projects/2/submissions/7"]}>
+      <Routes>
+        <Route
+          path="/courses/:courseId/code-projects/:projectId/submissions/:attemptId"
+          element={<CodeProjectAttemptPage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("CodeProjectAttemptPage", () => {
+  it("renders attempt header, automated runs, manual criteria, source and annotations", async () => {
+    stubFetch();
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: /Ada Learner — attempt 2/ }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/selected for review/)).toBeInTheDocument();
+    // Run row expands to show bounded output (a11y: aria-expanded).
+    const runButton = screen.getByRole("button", { name: /unit suite/ });
+    expect(runButton).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(runButton);
+    expect(runButton).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByText("3 passed")).toBeInTheDocument();
+    // Manual criterion row with labeled inputs (a11y).
+    expect(screen.getByLabelText("Score for style")).toHaveValue("6.00");
+    expect(screen.getByLabelText("Comment for style")).toHaveValue("Mostly clean");
+    // Source file + existing annotation render.
+    expect(await screen.findByText("Nice start.")).toBeInTheDocument();
+    expect(screen.getByText(/ta@example\.com/)).toBeInTheDocument();
+    // Source archive download link present.
+    expect(screen.getByRole("link", { name: "Download source archive" })).toHaveAttribute(
+      "href",
+      "/api/v1/courses/1/code-projects/2/attempts/7/source/",
+    );
+  });
+
+  it("saves a manual score with the criterion revision (CAS)", async () => {
+    const requests = stubFetch();
+    renderPage();
+    const scoreInput = await screen.findByLabelText("Score for style");
+    await userEvent.clear(scoreInput);
+    await userEvent.type(scoreInput, "7.00");
+    // There are two "Save" buttons (score row + possibly annotation edit);
+    // scope to the criterion row via the input's row.
+    const row = scoreInput.closest("tr")!;
+    await userEvent.click(row.querySelector("button")!);
+    await waitFor(() => {
+      const put = requests.find(
+        (r) =>
+          r.method === "PUT" &&
+          r.url.includes("/scores/11111111-1111-1111-1111-111111111111/"),
+      );
+      expect(put).toBeDefined();
+      expect(put?.body).toMatchObject({
+        score: "7.00",
+        comment: "Mostly clean",
+        expected_revision: 2,
+      });
+    });
+  });
+
+  it("edits and deletes an annotation with revision checks", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Nice start.");
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const editInput = screen.getByDisplayValue("Nice start.");
+    await userEvent.clear(editInput);
+    await userEvent.type(editInput, "Updated note.");
+    // Scope to the annotation <li> so we don't hit the manual-score Save.
+    const editRow = editInput.closest("li")!;
+    await userEvent.click(within(editRow).getByRole("button", { name: "Save" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) => r.method === "PATCH" && r.url.includes("/annotations/9/"),
+      );
+      expect(patch).toBeDefined();
+      expect(patch?.body).toMatchObject({ body: "Updated note.", expected_revision: 1 });
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => {
+      const del = requests.find(
+        (r) => r.method === "DELETE" && r.url.includes("/annotations/9/"),
+      );
+      expect(del).toBeDefined();
+    });
+  });
+});
