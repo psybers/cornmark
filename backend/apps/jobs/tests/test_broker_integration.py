@@ -704,8 +704,10 @@ class TestExamJobRecovery:
         settings.PRIVATE_FILE_ROOT = broker.private_root
         _unused, assignment, instructor, packets = _exam_fixture(broker)
 
-        job, created = exam_services.enqueue_ocr(assignment, actor=instructor)
-        assert created
+        # split_scan_batch auto-enqueues OCR for the pending packets, so
+        # the job may already exist; enqueue_ocr dedups onto the active
+        # job either way and the returned row is the one under test.
+        job, _created = exam_services.enqueue_ocr(assignment, actor=instructor)
 
         heavy = _Worker(broker.env, broker.faults.parent / "heavy-worker.log")
         heavy.start("heavy", nodename="heavy@%h")
