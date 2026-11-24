@@ -139,9 +139,12 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     await expect(packet1.getByRole("img", { name: /name crop/ })).toBeVisible();
     await expect(packet1.getByRole("img", { name: /id crop/ })).toBeVisible();
 
-    // OCR read detail is inspectable per region.
+    // OCR read detail is inspectable per region. Read labels no longer
+    // carry the packet page index, so match the kind + raw text.
     await packet1.getByRole("button", { name: /Show OCR text/ }).click();
-    await expect(packet1.getByText(/name p1/)).toBeVisible();
+    await expect(
+      packet1.locator("li", { hasText: "name: Casey Learner" }),
+    ).toBeVisible();
     await expect(packet1.getByText(/Casey Learner/).first()).toBeVisible();
 
     // Instructor overrides the incorrect suggestion → Blake Student.
