@@ -91,18 +91,21 @@ def engine_version() -> str:
     return str(version) if version else "unknown"
 
 
-def recognize_crops(pngs: list[bytes]) -> list[dict[str, Any]]:
+def recognize_crops(pngs: list[bytes], *, tag: str = "identity") -> list[dict[str, Any]]:
     """Run OCR on crop PNGs; returns per-image result dicts in order.
 
     Each result is ``{text, confidence, lines, error?}``; a per-image
     engine failure comes back as an error entry rather than raising —
-    the caller records it on that crop's IdentityRead.
+    the caller records it on that crop's IdentityRead. ``tag`` labels
+    the call's purpose in the sandbox payload (ignored by the engine;
+    tests use it to distinguish probe calls from packet reads).
     """
     if not pngs:
         return []
     result = _run_in_sandbox(
         {
             "op": "recognize",
+            "tag": tag,
             "images_b64": [base64.b64encode(p).decode("ascii") for p in pngs],
         }
     )

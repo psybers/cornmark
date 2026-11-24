@@ -124,10 +124,24 @@ def student_b(connection: LmsConnection, course: Course) -> Student:
     return st
 
 
-def _stub_ocr(monkeypatch: pytest.MonkeyPatch, texts: list[str]) -> None:
-    """Stub the engine boundary: one result per crop PNG, in order."""
+def _stub_ocr(
+    monkeypatch: pytest.MonkeyPatch,
+    texts: list[str],
+    noise_texts: list[str] | None = None,
+) -> None:
+    """Stub the engine boundary: one result per crop PNG, in order.
 
-    def fake_recognize(pngs: list[bytes]) -> list[dict[str, Any]]:
+    ``tag="template-noise"`` calls probe the blank template's printed
+    text — they return ``noise_texts`` (one entry per probe crop) or
+    empty reads when ``None``. Packet reads (``tag="identity"``)
+    return ``texts``.
+    """
+
+    def fake_recognize(pngs: list[bytes], *, tag: str = "identity") -> list[dict[str, Any]]:
+        if tag == "template-noise":
+            probe = noise_texts if noise_texts is not None else [""] * len(pngs)
+            assert len(pngs) == len(probe)
+            return [{"text": t, "confidence": 0.9, "lines": []} for t in probe]
         assert len(pngs) == len(texts)
         return [{"text": t, "confidence": 0.9, "lines": []} for t in texts]
 
@@ -259,7 +273,9 @@ def test_low_confidence_reads_are_not_evidence(
 ) -> None:
     packet = packets[0]
 
-    def fake_recognize(pngs: list[bytes]) -> list[dict[str, Any]]:
+    def fake_recognize(pngs: list[bytes], *, tag: str = "identity") -> list[dict[str, Any]]:
+        if tag == "template-noise":
+            return [{"text": "", "confidence": 0.9, "lines": []} for _ in pngs]
         return [
             {"text": "Alice A", "confidence": 0.2, "lines": []},
             {"text": "00123", "confidence": 0.2, "lines": []},
@@ -303,7 +319,7 @@ def test_confirmed_packet_is_skipped(
     packet.save(update_fields=["status", "enrollment"])
     called = False
 
-    def fake_recognize(pngs: list[bytes]) -> list[dict[str, Any]]:
+    def fake_recognize(pngs: list[bytes], *, tag: str = "identity") -> list[dict[str, Any]]:
         nonlocal called
         called = True
         return [{"text": "x", "confidence": 0.9, "lines": []} for _ in pngs]
@@ -333,7 +349,7 @@ def test_ocr_failure_preserves_manual_path(
 ) -> None:
     packet = packets[0]
 
-    def boom(pngs: list[bytes]) -> list[dict[str, Any]]:
+    def boom(pngs: list[bytes], *, tag: str = "identity") -> list[dict[str, Any]]:
         raise ocr.OcrError("engine exploded")
 
     monkeypatch.setattr(ocr, "recognize_crops", boom)
@@ -714,6 +730,67 @@ def test_duplicate_names_can_be_broken_by_approximate_id(
     assert packet.suggestion["basis"] == "approximate"
     assert packet.suggested_enrollment_id == _enrollment(student_a, course).pk
     assert any("discriminated" in r for r in packet.suggestion["reasons"])
+
+
+@pytest.mark.django_db
+def test_template_print_noise_is_subtracted_from_reads(
+    packets: list[ExamPacket],
+    student_a: Student,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Printed form text probed from the blank template is removed from
+    packet reads before they are stored (real case: "Version C" bleed)."""
+    packet = packets[0]
+    _stub_ocr(
+        monkeypatch,
+        ["Version C\nAlice A", "00123"],
+        # Probe crops follow region order: name region, then id region.
+        noise_texts=["Version C", "ID:"],
+    )
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    name_read = packet.identity_reads.get(kind="name")
+    assert name_read.raw_text == "Alice A"
+    assert packet.identity_reads.get(kind="id").raw_text == "00123"
+    assert packet.suggestion["status"] == "suggested"
+    assert packet.suggested_enrollment_id == _enrollment(student_a, course).pk
+
+
+@pytest.mark.django_db
+def test_print_noise_probe_failure_still_runs_ocr(
+    packets: list[ExamPacket],
+    student_a: Student,
+    course: Course,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A failed template probe degrades to unfiltered reads — it must
+    never fail the OCR item itself."""
+    packet = packets[0]
+    _stub_ocr(monkeypatch, ["Alice A", "00123"])
+
+    def boom(*, revision: Any) -> frozenset[str]:
+        raise RuntimeError("template pdf unreadable")
+
+    monkeypatch.setattr(services, "_probe_template_noise", boom)
+    _run_ocr(packet)
+    packet.refresh_from_db()
+    assert packet.identity_reads.get(kind="name").raw_text == "Alice A"
+    assert packet.suggestion["status"] == "suggested"
+
+
+def test_strip_print_noise_word_rules() -> None:
+    noise = frozenset({"version", "c", "id", "name"})
+    # Exact matches drop at any length; fuzzy only for len >= 4.
+    assert services._strip_print_noise("Version C\nAlice A", noise) == "Alice A"
+    assert services._strip_print_noise("Versiom Alice", noise) == "Alice"
+    assert services._strip_print_noise("Al C", noise) == "Al"
+    # Short words never fuzzy-match: "Ned" vs noise "name" stays.
+    assert services._strip_print_noise("Ned", noise) == "Ned"
+    # Punctuation-only and empty input pass through.
+    assert services._strip_print_noise("---", noise) == "---"
+    assert services._strip_print_noise("", noise) == ""
+    assert services._strip_print_noise("Version C", frozenset()) == "Version C"
 
 
 @pytest.mark.django_db
