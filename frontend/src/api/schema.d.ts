@@ -2627,6 +2627,7 @@ export interface components {
             timeout_seconds?: number;
             source?: string;
             cases?: unknown;
+            target_function?: string;
             show_arguments?: boolean;
             show_expected?: boolean;
             show_actual?: boolean;
@@ -2694,6 +2695,7 @@ export interface components {
             readonly timeout_seconds: number;
             readonly source: string;
             readonly cases: unknown;
+            readonly target_function: string;
             readonly show_arguments: boolean;
             readonly show_expected: boolean;
             readonly show_actual: boolean;
@@ -3089,6 +3091,8 @@ export interface components {
             /** @default  */
             source: string;
             cases?: unknown;
+            /** @default  */
+            target_function: string;
             /** @default false */
             show_arguments: boolean;
             /** @default false */

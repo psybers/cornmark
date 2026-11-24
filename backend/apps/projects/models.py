@@ -183,6 +183,15 @@ class ProjectTest(models.Model):
         blank=True,
         help_text="Structured cli/function cases: literal args/expected outputs, matchers.",
     )
+    target_function = models.CharField(
+        max_length=200,
+        blank=True,
+        default="",
+        help_text=(
+            "Function tests: name of the target function discovered across "
+            "submitted files; unused for unit_test/cli kinds."
+        ),
+    )
     show_arguments = models.BooleanField(
         default=False,
         help_text="Function tests: reveal supplied arguments to students after release.",

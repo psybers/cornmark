@@ -54,7 +54,9 @@ def _project(
 ) -> tuple[Course, CodeProject, CourseMember]:
     course, membership = _course_and_member(request, course_id)
     project = get_object_or_404(
-        CodeProject.objects.select_related("assignment", "active_version"),
+        CodeProject.objects.select_related(
+            "assignment", "active_version", "active_version__published_by"
+        ),
         pk=project_id,
         course=course,
     )
@@ -73,7 +75,9 @@ def _test(
     request: Request, course_id: str, project_id: int, test_id: int
 ) -> tuple[Course, ProjectTest, CourseMember]:
     _course, project, _membership = _project(request, course_id, project_id)
-    test = get_object_or_404(ProjectTest, pk=test_id, project=project)
+    test = get_object_or_404(
+        ProjectTest.objects.select_related("project__course"), pk=test_id, project=project
+    )
     return _course, test, _membership
 
 
@@ -81,7 +85,11 @@ def _criterion(
     request: Request, course_id: str, project_id: int, criterion_id: int
 ) -> tuple[Course, ManualCriterion, CourseMember]:
     _course, project, _membership = _project(request, course_id, project_id)
-    criterion = get_object_or_404(ManualCriterion, pk=criterion_id, project=project)
+    criterion = get_object_or_404(
+        ManualCriterion.objects.select_related("project__course"),
+        pk=criterion_id,
+        project=project,
+    )
     return _course, criterion, _membership
 
 
@@ -97,6 +105,7 @@ class ProjectTestSerializer(serializers.Serializer[dict[str, Any]]):
     timeout_seconds = serializers.IntegerField(read_only=True)
     source = serializers.CharField(read_only=True)  # type: ignore[assignment]
     cases = serializers.JSONField(read_only=True)
+    target_function = serializers.CharField(read_only=True)
     show_arguments = serializers.BooleanField(read_only=True)
     show_expected = serializers.BooleanField(read_only=True)
     show_actual = serializers.BooleanField(read_only=True)
@@ -208,6 +217,9 @@ class TestCreateSerializer(serializers.Serializer[dict[str, Any]]):
     timeout_seconds = serializers.IntegerField(min_value=1, required=False)
     source = serializers.CharField(allow_blank=True, required=False, default="")  # type: ignore[assignment]
     cases = serializers.JSONField(required=False)
+    target_function = serializers.CharField(
+        max_length=200, allow_blank=True, required=False, default=""
+    )
     show_arguments = serializers.BooleanField(required=False, default=False)
     show_expected = serializers.BooleanField(required=False, default=False)
     show_actual = serializers.BooleanField(required=False, default=False)
@@ -224,6 +236,7 @@ class TestUpdateSerializer(serializers.Serializer[dict[str, Any]]):
     timeout_seconds = serializers.IntegerField(min_value=1, required=False)
     source = serializers.CharField(allow_blank=True, required=False)  # type: ignore[assignment]
     cases = serializers.JSONField(required=False)
+    target_function = serializers.CharField(max_length=200, allow_blank=True, required=False)
     show_arguments = serializers.BooleanField(required=False)
     show_expected = serializers.BooleanField(required=False)
     show_actual = serializers.BooleanField(required=False)
@@ -268,6 +281,7 @@ def _test_dict(test: ProjectTest) -> dict[str, Any]:
         "timeout_seconds": test.timeout_seconds,
         "source": test.source,
         "cases": test.cases,
+        "target_function": test.target_function,
         "show_arguments": test.show_arguments,
         "show_expected": test.show_expected,
         "show_actual": test.show_actual,
@@ -339,7 +353,7 @@ class ProjectListCreateView(APIView):
         course, _membership = _course_and_member(request, course_id)
         projects = (
             CodeProject.objects.filter(course=course)
-            .select_related("assignment", "active_version")
+            .select_related("assignment", "active_version", "active_version__published_by")
             .prefetch_related("tests", "manual_criteria")
             .order_by("id")
         )
@@ -504,6 +518,7 @@ class TestCreateView(APIView):
             ),
             source=data.get("source", ""),
             cases=data.get("cases"),
+            target_function=data.get("target_function", ""),
             show_arguments=data.get("show_arguments", False),
             show_expected=data.get("show_expected", False),
             show_actual=data.get("show_actual", False),
@@ -538,6 +553,8 @@ class TestDetailView(APIView):
             source_set="source" in data,
             cases=data.get("cases"),
             cases_set="cases" in data,
+            target_function=data.get("target_function"),
+            target_function_set="target_function" in data,
             show_arguments=data.get("show_arguments"),
             show_expected=data.get("show_expected"),
             show_actual=data.get("show_actual"),

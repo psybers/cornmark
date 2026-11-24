@@ -16430,6 +16430,10 @@
                         "type": "string"
                     },
                     "cases": {},
+                    "target_function": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
                     "show_arguments": {
                         "type": "boolean"
                     },
@@ -16632,6 +16636,10 @@
                     "cases": {
                         "readOnly": true
                     },
+                    "target_function": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "show_arguments": {
                         "type": "boolean",
                         "readOnly": true
@@ -16660,6 +16668,7 @@
                     "show_arguments",
                     "show_expected",
                     "source",
+                    "target_function",
                     "timeout_seconds",
                     "visibility"
                 ]
@@ -18006,6 +18015,11 @@
                         "default": ""
                     },
                     "cases": {},
+                    "target_function": {
+                        "type": "string",
+                        "default": "",
+                        "maxLength": 200
+                    },
                     "show_arguments": {
                         "type": "boolean",
                         "default": false

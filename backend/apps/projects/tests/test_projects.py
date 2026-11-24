@@ -197,17 +197,47 @@ def test_test_kind_rules(project: CodeProject) -> None:
             cases=[{"args": []}],
             show_actual=True,
         )
+    # Function tests require a valid target function name.
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="fn",
+            kind=ProjectTest.Kind.FUNCTION,
+            points=Decimal("2"),
+            cases=[{"args": ["1"], "expected": "2"}],
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="fn",
+            kind=ProjectTest.Kind.FUNCTION,
+            points=Decimal("2"),
+            cases=[{"args": ["1"], "expected": "2"}],
+            target_function="not an identifier!",
+        )
+    # Non-function kinds must not carry a target function.
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="cli",
+            kind=ProjectTest.Kind.CLI,
+            points=Decimal("1"),
+            cases=[{"args": []}],
+            target_function="main",
+        )
     ok = services.create_test(
         project=project,
         name="fn",
         kind=ProjectTest.Kind.FUNCTION,
         points=Decimal("2"),
         cases=[{"args": ["1"], "expected": "2"}],
+        target_function="add",
         show_arguments=True,
         show_expected=True,
         show_actual=True,
     )
     assert ok.position == 0
+    assert ok.target_function == "add"
 
 
 def test_criterion_stable_key_survives_edits(project: CodeProject) -> None:
@@ -243,6 +273,7 @@ def test_publish_creates_immutable_snapshot(project: CodeProject, owner: User) -
     assert snapshot["configuration"]["attempt_limit"] is None
     assert len(snapshot["tests"]) == 1
     assert snapshot["tests"][0]["kind"] == "unit_test"
+    assert snapshot["tests"][0]["target_function"] == ""
     assert snapshot["manual_criteria"][0]["stable_key"] == str(
         ManualCriterion.objects.get(project=project).stable_key
     )

@@ -23,7 +23,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import exceptions
 
@@ -139,15 +139,20 @@ def create_project(
         raise exceptions.ValidationError({"assignment_id": "Assignment not found in this course."})
     if CodeProject.objects.filter(assignment=assignment).exists():
         raise ConflictError("This assignment already has a code project.")
-    return CodeProject.objects.create(
-        course=course,
-        assignment=assignment,
-        open_at=open_at,
-        due_at=due_at,
-        attempt_limit=attempt_limit,
-        cooldown=cooldown,
-        required_packages=packages,
-    )
+    try:
+        return CodeProject.objects.create(
+            course=course,
+            assignment=assignment,
+            open_at=open_at,
+            due_at=due_at,
+            attempt_limit=attempt_limit,
+            cooldown=cooldown,
+            required_packages=packages,
+        )
+    except IntegrityError as exc:
+        # The exists() check above races a concurrent create; the
+        # assignment OneToOne is the authoritative guard.
+        raise ConflictError("This assignment already has a code project.") from exc
 
 
 def update_project(
@@ -226,10 +231,12 @@ def _validate_test_fields(
     timeout_seconds: int,
     source: str,
     cases: Any,
+    target_function: str,
     show_arguments: bool,
     show_expected: bool,
     show_actual: bool,
 ) -> tuple[Decimal, list[Any]]:
+    target_function = target_function or ""
     if not name.strip():
         raise exceptions.ValidationError({"name": "Name is required."})
     if kind not in ProjectTest.Kind.values:
@@ -259,6 +266,17 @@ def _validate_test_fields(
             )
         if source.strip():
             raise exceptions.ValidationError({"source": "Source is only used by unit tests."})
+    if kind == ProjectTest.Kind.FUNCTION:
+        # PLAN.md §3: function tests name a target function discovered
+        # across submitted files; the name must be a Python identifier.
+        if not target_function.strip() or not target_function.strip().isidentifier():
+            raise exceptions.ValidationError(
+                {"target_function": "Function tests require a valid target function name."}
+            )
+    elif target_function.strip():
+        raise exceptions.ValidationError(
+            {"target_function": "Target function is only used by function tests."}
+        )
     # I/O visibility flags are meaningful only for function tests.
     if kind != ProjectTest.Kind.FUNCTION and (show_arguments or show_expected or show_actual):
         raise exceptions.ValidationError(
@@ -283,6 +301,7 @@ def create_test(
     timeout_seconds: int = 60,
     source: str = "",
     cases: Any = None,
+    target_function: str = "",
     show_arguments: bool = False,
     show_expected: bool = False,
     show_actual: bool = False,
@@ -296,6 +315,7 @@ def create_test(
         timeout_seconds=timeout_seconds,
         source=source,
         cases=cases if cases is not None else [],
+        target_function=target_function,
         show_arguments=show_arguments,
         show_expected=show_expected,
         show_actual=show_actual,
@@ -314,6 +334,7 @@ def create_test(
             timeout_seconds=timeout_seconds,
             source=source,
             cases=clean_cases,
+            target_function=(target_function or "").strip(),
             show_arguments=show_arguments,
             show_expected=show_expected,
             show_actual=show_actual,
@@ -337,6 +358,8 @@ def update_test(
     source_set: bool = False,
     cases: Any = None,
     cases_set: bool = False,
+    target_function: str | None = None,
+    target_function_set: bool = False,
     show_arguments: bool | None = None,
     show_expected: bool | None = None,
     show_actual: bool | None = None,
@@ -356,6 +379,9 @@ def update_test(
             ),
             "source": source if source_set else test.source,
             "cases": cases if cases_set else test.cases,
+            "target_function": (
+                (target_function if target_function_set else test.target_function) or ""
+            ),
             "show_arguments": show_arguments if show_arguments is not None else test.show_arguments,
             "show_expected": show_expected if show_expected is not None else test.show_expected,
             "show_actual": show_actual if show_actual is not None else test.show_actual,
@@ -368,6 +394,7 @@ def update_test(
         test.timeout_seconds = eff["timeout_seconds"]
         test.source = eff["source"]
         test.cases = clean_cases
+        test.target_function = eff["target_function"].strip()
         test.show_arguments = eff["show_arguments"]
         test.show_expected = eff["show_expected"]
         test.show_actual = eff["show_actual"]
@@ -472,12 +499,16 @@ def configuration_totals(project: CodeProject) -> dict[str, Any]:
     publish rule as the outline's leaf-total/LMS-maximum match (PLAN.md
     §3 invariant 3 applied to the code-project score scale).
     """
-    test_total = sum((t.points for t in project.tests.all()), ZERO)
-    criteria_total = sum((c.max_points for c in project.manual_criteria.all()), ZERO)
+    # Materialize once: with prefetch_related this stays query-free and
+    # avoids per-project exists() round-trips in list views.
+    tests = list(project.tests.all())
+    criteria = list(project.manual_criteria.all())
+    test_total = sum((t.points for t in tests), ZERO)
+    criteria_total = sum((c.max_points for c in criteria), ZERO)
     combined = test_total + criteria_total
     possible = project.assignment.points_possible
     blockers: list[str] = []
-    if not project.tests.exists() and not project.manual_criteria.exists():
+    if not tests and not criteria:
         blockers.append("the project has no tests or manual criteria")
     elif combined != possible:
         blockers.append(
@@ -503,6 +534,7 @@ def _test_snapshot(test: ProjectTest) -> dict[str, Any]:
         "timeout_seconds": test.timeout_seconds,
         "source": test.source,
         "cases": test.cases,
+        "target_function": test.target_function,
         "show_arguments": test.show_arguments,
         "show_expected": test.show_expected,
         "show_actual": test.show_actual,
@@ -537,9 +569,7 @@ def configuration_snapshot(project: CodeProject) -> dict[str, Any]:
             "open_at": project.open_at.isoformat() if project.open_at else None,
             "due_at": project.due_at.isoformat() if project.due_at else None,
             "attempt_limit": project.attempt_limit,
-            "cooldown_seconds": (
-                int(project.cooldown.total_seconds()) if project.cooldown else None
-            ),
+            "cooldown_seconds": (project.cooldown.total_seconds() if project.cooldown else None),
             "required_packages": project.required_packages,
         },
         "tests": [_test_snapshot(t) for t in project.tests.all()],
@@ -623,6 +653,6 @@ def versions_for(project: CodeProject) -> Any:
 
 
 def project_for(course: Course, project_id: int) -> CodeProject:
-    return CodeProject.objects.select_related("assignment", "active_version").get(
-        pk=project_id, course=course
-    )
+    return CodeProject.objects.select_related(
+        "assignment", "active_version", "active_version__published_by"
+    ).get(pk=project_id, course=course)
