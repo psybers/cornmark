@@ -84,6 +84,12 @@ class CodeProject(models.Model):
         help_text="Immutable snapshot currently in force; null while draft/unpublished.",
     )
     revision = models.PositiveIntegerField(default=0)
+    # P17-02: monotonic counter bumped by every results-relevant mutation
+    # (publish/unpublish, attempt run persistence, regrade runs, manual
+    # score saves). Review approvals and export batches bind it so any
+    # score/selection change invalidates them — the code-project analog
+    # of ``Assignment.grading_revision``.
+    results_revision = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -620,3 +626,108 @@ class SourceAnnotationEntry(models.Model):
 
     def __str__(self) -> str:
         return f"annotation {self.annotation_id} {self.action} rev {self.revision}"
+
+
+class ProjectReviewApproval(models.Model):
+    """Instructor acknowledgment of an exact project results state (P17-02).
+
+    Mirrors ``grading.ReviewApproval``: binds ``results_revision`` plus a
+    snapshot of the per-learner best-attempt selection, totals, and LMS
+    destination reviewed at approval time. Every results-relevant
+    mutation bumps ``CodeProject.results_revision`` and renders the
+    approval stale; export eligibility must be re-established against
+    the new revision (PLAN.md §3/Phase 17).
+    """
+
+    project = models.ForeignKey(
+        CodeProject, on_delete=models.CASCADE, related_name="review_approvals"
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    results_revision = models.PositiveIntegerField()
+    # Published version number the selection was computed under.
+    version = models.PositiveIntegerField()
+    snapshot = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+
+class ProjectExportBatch(models.Model):
+    """One explicit instructor-approved code-project export run (P17-02).
+
+    Created only by instructor action against a *current* review
+    approval; binds ``results_revision``, the published ``version``, LMS
+    destination, and per-student targets at creation so the worker can
+    re-verify them before every remote write (ADR 0035/0036 policies,
+    same as ``grading.ExportBatch``).
+    """
+
+    project = models.ForeignKey(
+        CodeProject, on_delete=models.CASCADE, related_name="export_batches"
+    )
+    approval = models.ForeignKey(
+        ProjectReviewApproval, on_delete=models.SET_NULL, null=True, related_name="export_batches"
+    )
+    job = models.ForeignKey(
+        "jobs.Job", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    results_revision = models.PositiveIntegerField()
+    version = models.PositiveIntegerField()
+    destination = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+
+class ProjectExportItem(models.Model):
+    """One approved learner total and its remote write outcome (P17-02).
+
+    ``provider_user_id``/``intended_total`` are the immutable approved
+    targets captured at batch creation — the worker never recomputes
+    them, it only verifies current state still matches. Statuses mirror
+    ``grading.ExportItem``: ``SENT`` records dispatch so a worker lost
+    mid-request leaves an auditable ambiguous state reconciled to
+    ``UNCERTAIN`` rather than blindly rewritten.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        SENT = "sent", _("Sent")
+        ACCEPTED = "accepted", _("Accepted")
+        FAILED = "failed", _("Failed")
+        UNCERTAIN = "uncertain", _("Uncertain")
+        NOT_SENT = "not_sent", _("Not sent")
+
+    batch = models.ForeignKey(ProjectExportBatch, on_delete=models.CASCADE, related_name="items")
+    attempt = models.ForeignKey(
+        CodeAttempt, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    position = models.PositiveIntegerField(default=0)
+    student_name = models.CharField(max_length=255)
+    provider_user_id = models.CharField(max_length=255)
+    intended_total = models.DecimalField(max_digits=8, decimal_places=2)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True, default="")
+    sent_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("batch", "position"), name="uniq_project_export_item_position"
+            ),
+        )

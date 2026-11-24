@@ -1672,3 +1672,354 @@ export function reorderManualCriteria(
     body: JSON.stringify(body),
   });
 }
+
+// --- Code project submissions/results/review/export (P16-02, P17-01/02) ---
+// Staff attempt/results/manual-score/annotation/release/review/export
+// surfaces plus the learner submit/results/annotations/files surfaces.
+
+export type ReleaseState = components["schemas"]["ReleaseState"];
+export type StaffAttempt = components["schemas"]["StaffAttempt"];
+export type StaffAttemptResults = components["schemas"]["StaffAttemptResults"];
+export type StaffCriterionScore = components["schemas"]["StaffCriterionScore"];
+export type ManualScore = components["schemas"]["ManualScore"];
+export type ManualScoreUpsertBody = components["schemas"]["ManualScoreUpsert"];
+export type ManualScoreEntry = components["schemas"]["ManualScoreEntry"];
+export type Annotation = components["schemas"]["Annotation"];
+export type StudentAnnotation = components["schemas"]["StudentAnnotation"];
+export type AnnotationCreateBody = components["schemas"]["AnnotationCreate"];
+export type PatchedAnnotationUpdateBody = components["schemas"]["PatchedAnnotationUpdate"];
+export type AnnotationEntry = components["schemas"]["AnnotationEntry"];
+export type SourceFilesDocument = components["schemas"]["SourceFilesDocument"];
+export type ReviewDocument = components["schemas"]["ReviewDocument"];
+export type SelectionStudent = components["schemas"]["SelectionStudent"];
+export type RegradeStatus = components["schemas"]["RegradeStatus"];
+export type Approval = components["schemas"]["Approval"];
+export type ProjectExportBatch = components["schemas"]["ProjectExportBatch"];
+export type ProjectExportBatchDetail = components["schemas"]["ProjectExportBatchDetail"];
+export type ProjectExportItem = components["schemas"]["ProjectExportItem"];
+export type LearnerProject = components["schemas"]["LearnerProject"];
+export type LearnerAttempt = components["schemas"]["LearnerAttempt"];
+export type StudentAttemptResults = components["schemas"]["StudentAttemptResults"];
+export type StudentTestResult = components["schemas"]["StudentTestResult"];
+export type StudentManualEntry = components["schemas"]["StudentManualEntry"];
+export type TestRun = components["schemas"]["TestRun"];
+
+function attemptBase(courseId: string, projectId: number, attemptId: number): string {
+  return `${projectsBase(courseId)}/${projectId}/attempts/${attemptId}`;
+}
+
+// --- Release (P17-01) ---
+
+export function getProjectRelease(courseId: string, projectId: number): Promise<ReleaseState> {
+  return apiFetch<ReleaseState>(`${projectsBase(courseId)}/${projectId}/release/`);
+}
+
+export function releaseProject(courseId: string, projectId: number): Promise<ReleaseState> {
+  return apiFetch<ReleaseState>(`${projectsBase(courseId)}/${projectId}/release/`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+// --- Staff attempt inspection (P16-02/P17-01) ---
+
+export function listProjectAttempts(
+  courseId: string,
+  projectId: number,
+): Promise<StaffAttempt[]> {
+  return apiFetch<StaffAttempt[]>(`${projectsBase(courseId)}/${projectId}/attempts/`);
+}
+
+export function getProjectAttempt(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<StaffAttempt> {
+  return apiFetch<StaffAttempt>(attemptBase(courseId, projectId, attemptId) + "/");
+}
+
+export function staffAttemptSourceUrl(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): string {
+  return attemptBase(courseId, projectId, attemptId) + "/source/";
+}
+
+export function getAttemptFiles(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<SourceFilesDocument> {
+  return apiFetch<SourceFilesDocument>(attemptBase(courseId, projectId, attemptId) + "/files/");
+}
+
+export function getAttemptResults(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+  version?: number,
+): Promise<StaffAttemptResults> {
+  const qs = version ? `?version=${version}` : "";
+  return apiFetch<StaffAttemptResults>(
+    attemptBase(courseId, projectId, attemptId) + "/results/" + qs,
+  );
+}
+
+export function getRunOutput(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+  runId: number,
+): Promise<unknown> {
+  return apiFetch<unknown>(
+    `${attemptBase(courseId, projectId, attemptId)}/runs/${runId}/output/`,
+  );
+}
+
+// --- Manual scores (P17-01) ---
+
+export function listAttemptScores(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<StaffCriterionScore[]> {
+  return apiFetch<StaffCriterionScore[]>(
+    attemptBase(courseId, projectId, attemptId) + "/scores/",
+  );
+}
+
+export function upsertManualScore(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+  criterionKey: string,
+  body: ManualScoreUpsertBody,
+): Promise<ManualScore> {
+  return apiFetch<ManualScore>(
+    `${attemptBase(courseId, projectId, attemptId)}/scores/${criterionKey}/`,
+    { method: "PUT", body: JSON.stringify(body) },
+  );
+}
+
+export function getManualScoreHistory(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+  criterionKey: string,
+): Promise<ManualScoreEntry[]> {
+  return apiFetch<ManualScoreEntry[]>(
+    `${attemptBase(courseId, projectId, attemptId)}/scores/${criterionKey}/history/`,
+  );
+}
+
+// --- Source annotations (P17-01) ---
+
+export function listAttemptAnnotations(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<Annotation[]> {
+  return apiFetch<Annotation[]>(attemptBase(courseId, projectId, attemptId) + "/annotations/");
+}
+
+export function createAttemptAnnotation(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+  body: AnnotationCreateBody,
+): Promise<Annotation> {
+  return apiFetch<Annotation>(attemptBase(courseId, projectId, attemptId) + "/annotations/", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateAttemptAnnotation(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+  annotationId: number,
+  body: PatchedAnnotationUpdateBody,
+): Promise<Annotation> {
+  return apiFetch<Annotation>(
+    `${attemptBase(courseId, projectId, attemptId)}/annotations/${annotationId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+export function deleteAttemptAnnotation(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+  annotationId: number,
+  expectedRevision: number,
+): Promise<Annotation> {
+  return apiFetch<Annotation>(
+    `${attemptBase(courseId, projectId, attemptId)}/annotations/${annotationId}/`,
+    { method: "DELETE", body: JSON.stringify({ expected_revision: expectedRevision }) },
+  );
+}
+
+export function getAnnotationHistory(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+  annotationId: number,
+): Promise<AnnotationEntry[]> {
+  return apiFetch<AnnotationEntry[]>(
+    `${attemptBase(courseId, projectId, attemptId)}/annotations/${annotationId}/history/`,
+  );
+}
+
+// --- Review approval, regrade, export (P17-02) ---
+
+export function getProjectReview(
+  courseId: string,
+  projectId: number,
+): Promise<ReviewDocument> {
+  return apiFetch<ReviewDocument>(`${projectsBase(courseId)}/${projectId}/review/`);
+}
+
+export function approveProjectReview(
+  courseId: string,
+  projectId: number,
+): Promise<Approval> {
+  return apiFetch<Approval>(`${projectsBase(courseId)}/${projectId}/review/approve/`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function triggerProjectRegrade(
+  courseId: string,
+  projectId: number,
+): Promise<RegradeStatus> {
+  return apiFetch<RegradeStatus>(`${projectsBase(courseId)}/${projectId}/regrade/`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function listProjectExports(
+  courseId: string,
+  projectId: number,
+): Promise<ProjectExportBatch[]> {
+  return apiFetch<ProjectExportBatch[]>(`${projectsBase(courseId)}/${projectId}/exports/`);
+}
+
+export function startProjectExport(
+  courseId: string,
+  projectId: number,
+): Promise<ProjectExportBatch> {
+  return apiFetch<ProjectExportBatch>(`${projectsBase(courseId)}/${projectId}/exports/`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function getProjectExport(
+  courseId: string,
+  projectId: number,
+  batchId: number,
+): Promise<ProjectExportBatchDetail> {
+  return apiFetch<ProjectExportBatchDetail>(
+    `${projectsBase(courseId)}/${projectId}/exports/${batchId}/`,
+  );
+}
+
+export function reconcileProjectExport(
+  courseId: string,
+  projectId: number,
+  batchId: number,
+): Promise<ProjectExportBatchDetail> {
+  return apiFetch<ProjectExportBatchDetail>(
+    `${projectsBase(courseId)}/${projectId}/exports/${batchId}/reconcile/`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export function retryProjectExport(
+  courseId: string,
+  projectId: number,
+  batchId: number,
+): Promise<ProjectExportBatch> {
+  return apiFetch<ProjectExportBatch>(
+    `${projectsBase(courseId)}/${projectId}/exports/${batchId}/retry/`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+// --- Learner code projects (P16-02/P17-01/02) ---
+
+function learnerProjectsBase(courseId: string): string {
+  return `/api/v1/learner/courses/${courseId}/code-projects`;
+}
+
+export function listLearnerProjects(courseId: string): Promise<LearnerProject[]> {
+  return apiFetch<LearnerProject[]>(`${learnerProjectsBase(courseId)}/`);
+}
+
+export function listLearnerAttempts(
+  courseId: string,
+  projectId: number,
+): Promise<LearnerAttempt[]> {
+  return apiFetch<LearnerAttempt[]>(`${learnerProjectsBase(courseId)}/${projectId}/submissions/`);
+}
+
+export function submitLearnerAttempt(
+  courseId: string,
+  projectId: number,
+  file: File,
+  requirements?: string,
+  submissionKey?: string,
+): Promise<LearnerAttempt> {
+  const form = new FormData();
+  form.append("file", file);
+  if (requirements) form.append("requirements", requirements);
+  if (submissionKey) form.append("submission_key", submissionKey);
+  return apiFetch<LearnerAttempt>(`${learnerProjectsBase(courseId)}/${projectId}/submissions/`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function getLearnerAttempt(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<LearnerAttempt> {
+  return apiFetch<LearnerAttempt>(
+    `${learnerProjectsBase(courseId)}/${projectId}/submissions/${attemptId}/`,
+  );
+}
+
+export function getLearnerAttemptResults(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<StudentAttemptResults> {
+  return apiFetch<StudentAttemptResults>(
+    `${learnerProjectsBase(courseId)}/${projectId}/submissions/${attemptId}/results/`,
+  );
+}
+
+export function listLearnerAttemptAnnotations(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<StudentAnnotation[]> {
+  return apiFetch<StudentAnnotation[]>(
+    `${learnerProjectsBase(courseId)}/${projectId}/submissions/${attemptId}/annotations/`,
+  );
+}
+
+export function getLearnerAttemptFiles(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<SourceFilesDocument> {
+  return apiFetch<SourceFilesDocument>(
+    `${learnerProjectsBase(courseId)}/${projectId}/submissions/${attemptId}/files/`,
+  );
+}

@@ -17,16 +17,27 @@ from apps.projects.api import (
 )
 from apps.projects.results_api import (
     LearnerAttemptAnnotationsView,
+    LearnerAttemptFilesView,
     LearnerAttemptResultsView,
     ProjectReleaseView,
     StaffAnnotationDetailView,
     StaffAnnotationHistoryView,
     StaffAnnotationListCreateView,
+    StaffAttemptFilesView,
     StaffAttemptResultsView,
     StaffManualScoreDetailView,
     StaffManualScoreHistoryView,
     StaffManualScoreListView,
     StaffRunOutputView,
+)
+from apps.projects.review_api import (
+    ProjectExportDetailView,
+    ProjectExportListCreateView,
+    ProjectExportReconcileView,
+    ProjectExportRetryView,
+    ProjectRegradeView,
+    ProjectReviewApproveView,
+    ProjectReviewView,
 )
 from apps.projects.submissions_api import (
     LearnerAttemptDetailView,
@@ -155,6 +166,47 @@ urlpatterns = [
         StaffAttemptSourceView.as_view(),
         name="code-project-attempt-source",
     ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/files/",
+        StaffAttemptFilesView.as_view(),
+        name="code-project-attempt-files",
+    ),
+    # P17-02: best-attempt review approval, regrade trigger, Canvas export.
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/review/",
+        ProjectReviewView.as_view(),
+        name="code-project-review",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/review/approve/",
+        ProjectReviewApproveView.as_view(),
+        name="code-project-review-approve",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/regrade/",
+        ProjectRegradeView.as_view(),
+        name="code-project-regrade",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/exports/",
+        ProjectExportListCreateView.as_view(),
+        name="code-project-export-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/exports/<int:batch_id>/",
+        ProjectExportDetailView.as_view(),
+        name="code-project-export-detail",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/exports/<int:batch_id>/reconcile/",
+        ProjectExportReconcileView.as_view(),
+        name="code-project-export-reconcile",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/exports/<int:batch_id>/retry/",
+        ProjectExportRetryView.as_view(),
+        name="code-project-export-retry",
+    ),
     # P16-02: learner submission/status (approved enrollments only).
     path(
         "learner/courses/<str:course_id>/code-projects/",
@@ -176,6 +228,11 @@ urlpatterns = [
         "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/results/",
         LearnerAttemptResultsView.as_view(),
         name="learner-code-project-attempt-results",
+    ),
+    path(
+        "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/files/",
+        LearnerAttemptFilesView.as_view(),
+        name="learner-code-project-attempt-files",
     ),
     path(
         "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/annotations/",

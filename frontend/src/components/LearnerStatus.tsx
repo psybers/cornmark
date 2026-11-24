@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { Link } from "react-router";
+
 import {
   getLearnerRegistration,
   listAllLearnerEnrollments,
@@ -119,6 +121,13 @@ export function LearnerStatus() {
                 {" — "}
                 {e.student_name}
                 {e.state === "inactive" ? " (roster inactive)" : ""}
+                {" · "}
+                <Link
+                  to={`/learner/courses/${e.course_id}/code-projects`}
+                  className="text-sky-700 hover:underline"
+                >
+                  Code projects
+                </Link>
               </li>
             ))}
           </ul>

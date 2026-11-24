@@ -36,7 +36,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Max, Q, QuerySet
+from django.db.models import F, Max, Q, QuerySet
 from django.http import Http404
 from django.utils import timezone
 from rest_framework import exceptions
@@ -489,15 +489,20 @@ def _map_runner_code(code: str | None) -> str:
     }.get(code or "", CodeAttempt.FailureKind.INFRASTRUCTURE)
 
 
-def _build_run_payload(attempt: CodeAttempt) -> dict[str, Any]:
+def _build_run_payload(
+    attempt: CodeAttempt, version: ProjectVersion | None = None
+) -> dict[str, Any]:
     """Assemble the runner contract request for one attempt.
 
     Reads the immutable archive from private storage and merges the
-    pinned snapshot's instructor requirements with the student's
-    normalized requirements. No database transaction is held here — the
-    store read and the runner call are both outside ``atomic``.
+    snapshot's instructor requirements with the student's normalized
+    requirements. ``version`` defaults to the attempt's pinned version;
+    P17-02 regrades pass the project's *active* version so retained
+    attempts re-execute under the newly published configuration. No
+    database transaction is held here — the store read and the runner
+    call are both outside ``atomic``.
     """
-    version = attempt.project_version
+    version = version or attempt.project_version
     snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
     configuration = snapshot.get("configuration") or {}
     environment = snapshot.get("environment") or {}
@@ -546,9 +551,25 @@ def _bounded_details(
     return {"truncated": True, "bytes": len(encoded)}, object_key
 
 
-def _persist_results(attempt: CodeAttempt, response: dict[str, Any]) -> None:
-    """Write per-test ``TestRun`` rows and complete the attempt atomically."""
-    snapshot = attempt.project_version.snapshot or {}
+def _persist_version_runs(
+    attempt: CodeAttempt,
+    version: ProjectVersion,
+    response: dict[str, Any],
+    *,
+    finish_attempt: bool,
+) -> None:
+    """Write per-test ``TestRun`` rows for ``version`` atomically.
+
+    ``finish_attempt=True`` is the initial execution path: the attempt
+    must still be ``pending`` and transitions to ``completed``.
+    ``finish_attempt=False`` is the P17-02 regrade path: the attempt is
+    already terminal, only ``TestRun`` rows pinned to ``version`` are
+    written (``update_or_create`` keeps redelivery idempotent), and the
+    project's ``results_revision`` still bumps so approvals/exports go
+    stale. Automated regrades never touch attempt state, limits, or
+    cooldowns — they never consume student retries (PLAN.md §3).
+    """
+    snapshot = version.snapshot or {}
     specs = [t for t in (snapshot.get("tests") or []) if isinstance(t, dict)]
     results = {str(t.get("id")): t for t in (response.get("tests") or []) if isinstance(t, dict)}
     resolved = response.get("resolved_requirements")
@@ -559,8 +580,11 @@ def _persist_results(attempt: CodeAttempt, response: dict[str, Any]) -> None:
             .select_related("project_version")
             .get(pk=attempt.pk)
         )
-        if locked.state != CodeAttempt.State.PENDING:
+        expected = CodeAttempt.State.PENDING if finish_attempt else CodeAttempt.State.COMPLETED
+        if locked.state != expected:
             return
+        if not finish_attempt and _runs_cover_version(locked, version, specs):
+            return  # idempotent redelivery: coverage already persisted
         for spec in specs:
             test_ref = str(spec.get("id"))
             result = results.get(test_ref) or {}
@@ -571,22 +595,63 @@ def _persist_results(attempt: CodeAttempt, response: dict[str, Any]) -> None:
                 points if status == TestRun.Status.PASSED and points is not None else Decimal("0")
             )
             details, object_key = _bounded_details(locked, test_ref, result)
-            TestRun.objects.create(
+            TestRun.objects.update_or_create(
                 attempt=locked,
-                project_version=locked.project_version,
+                project_version=version,
                 test_ref=test_ref,
-                name=str(spec.get("name") or "")[:200],
-                kind=str(spec.get("kind") or "")[:20],
-                points=points,
-                status=status,
-                score=score,
-                details=details,
-                output_object_key=object_key,
+                defaults={
+                    "name": str(spec.get("name") or "")[:200],
+                    "kind": str(spec.get("kind") or "")[:20],
+                    "points": points,
+                    "status": status,
+                    "score": score,
+                    "details": details,
+                    "output_object_key": object_key,
+                },
             )
-        locked.state = CodeAttempt.State.COMPLETED
+        update_fields = ["resolved_requirements"]
+        if finish_attempt:
+            locked.state = CodeAttempt.State.COMPLETED
+            locked.finished_at = timezone.now()
+            update_fields += ["state", "finished_at"]
         locked.resolved_requirements = resolved_text[:MAX_RESOLVED_REQUIREMENTS_CHARS]
-        locked.finished_at = timezone.now()
-        locked.save(update_fields=["state", "resolved_requirements", "finished_at"])
+        locked.save(update_fields=update_fields)
+        CodeProject.objects.filter(pk=locked.project_id).update(
+            results_revision=F("results_revision") + 1
+        )
+
+
+def _runs_cover_version(
+    attempt: CodeAttempt, version: ProjectVersion, specs: list[dict[str, Any]] | None = None
+) -> bool:
+    """Whether ``attempt`` already has a ``TestRun`` for every snapshot test."""
+    if specs is None:
+        snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
+        specs = [t for t in (snapshot.get("tests") or []) if isinstance(t, dict)]
+    test_refs = {str(t.get("id")) for t in specs}
+    if not test_refs:
+        # A test-less version is trivially covered; manual criteria
+        # still gate completeness in the totals.
+        return True
+    existing = set(
+        TestRun.objects.filter(attempt=attempt, project_version=version).values_list(
+            "test_ref", flat=True
+        )
+    )
+    return test_refs <= existing
+
+
+def _persist_results(attempt: CodeAttempt, response: dict[str, Any]) -> None:
+    """Write per-test ``TestRun`` rows and complete the attempt atomically."""
+    _persist_version_runs(attempt, attempt.project_version, response, finish_attempt=True)
+
+
+def _persist_regrade_results(
+    attempt: CodeAttempt, version: ProjectVersion, response: dict[str, Any]
+) -> None:
+    """Persist regrade ``TestRun`` rows under ``version`` without touching
+    the completed attempt's state (P17-02)."""
+    _persist_version_runs(attempt, version, response, finish_attempt=False)
 
 
 def run_attempt_item(item: JobItem, job: Job) -> None:
@@ -711,6 +776,32 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             failure_detail=sanitize_error(exc),
         )
         raise AttemptRunFailed(kind, str(exc)) from exc
+    try:
+        _maybe_enqueue_regrade(attempt)
+    except Exception:
+        # A regrade-enqueue failure must not fail the completed attempt;
+        # the next publish or the manual regrade trigger recovers it.
+        logger.exception("Regrade enqueue failed for attempt %s", attempt.pk)
+
+
+def _maybe_enqueue_regrade(attempt: CodeAttempt) -> None:
+    """P17-02: regrade when a newer version published mid-execution.
+
+    The attempt ran against its pinned ``project_version``; if the
+    project's ``active_version`` has since moved on, those results do
+    not count ("only current-version scores count") — enqueue a durable
+    regrade so the attempt is re-executed under the current snapshot.
+    """
+    active_id = (
+        CodeProject.objects.filter(pk=attempt.project_id)
+        .values_list("active_version_id", flat=True)
+        .first()
+    )
+    if active_id is None or active_id == attempt.project_version_id:
+        return
+    from apps.projects import regrade
+
+    regrade.enqueue_attempt_regrade(attempt.project_id, attempt.pk)
 
 
 def _abandon_attempt_items(job: Job, keys: Sequence[str], reason: str) -> None:
@@ -750,6 +841,10 @@ __all__ = [
     "KIND_ATTEMPT_RUN",
     "AttemptRunFailed",
     "PreparedSubmission",
+    # P17-02 regrade plumbing (used by apps.projects.regrade).
+    "_build_run_payload",
+    "_persist_regrade_results",
+    "_runs_cover_version",
     "check_eligibility",
     "learner_enrollment_for",
     "prepare_submission",

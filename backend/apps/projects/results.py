@@ -32,6 +32,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from django.db import IntegrityError, transaction
+from django.db.models import F
 from django.http import Http404
 from django.utils import timezone
 from rest_framework import exceptions
@@ -156,6 +157,26 @@ def _manual_scores_for(attempt: CodeAttempt) -> dict[str, ManualScore]:
     return {str(s.criterion_key): s for s in attempt.manual_scores.all()}
 
 
+def _score_covers_criterion(score: ManualScore, criterion: dict[str, Any]) -> bool:
+    """Whether a stored ManualScore still applies to ``criterion`` (P17-02).
+
+    Manual scores carry forward across published versions only for
+    *unchanged* criteria (PLAN.md §3): the ``stable_key`` match is
+    already enforced by the lookup, so "unchanged" here means the
+    write-time ``criterion_name``/``max_points`` snapshots still equal
+    the graded version's values. A renamed or re-pointed criterion
+    requires regrading — its stale score never counts toward totals.
+    """
+    try:
+        criterion_max = Decimal(str(criterion.get("max_points") or "0"))
+    except InvalidOperation:
+        return False
+    return (
+        score.criterion_name == str(criterion.get("name") or "")
+        and score.max_points == criterion_max
+    )
+
+
 def _totals(
     version: ProjectVersion,
     runs: list[TestRun],
@@ -164,8 +185,9 @@ def _totals(
     """Computed totals for one attempt under one version.
 
     ``complete`` requires every snapshot test to have a run *and* every
-    snapshot criterion to carry a non-null score — a missing manual
-    score is never treated as zero (PLAN.md §3).
+    snapshot criterion to carry a current (unchanged-criterion) non-null
+    score — a missing manual score is never treated as zero, and a score
+    carried onto a changed criterion requires regrading (PLAN.md §3).
     """
     tests = _version_tests(version)
     criteria = _version_criteria(version)
@@ -174,7 +196,7 @@ def _totals(
     manual_complete = True
     for criterion in criteria:
         score = scores.get(str(criterion["stable_key"]))
-        if score is None or score.score is None:
+        if score is None or score.score is None or not _score_covers_criterion(score, criterion):
             manual_complete = False
         else:
             manual_total += score.score
@@ -234,8 +256,14 @@ def _staff_manual_criterion_entry(
                 "score_revision": score.revision,
                 "graded_by_email": (score.graded_by.email if score.graded_by else None),
                 "graded_at": score.graded_at.isoformat() if score.graded_at else None,
+                # P17-02: the stored score no longer matches this version's
+                # criterion (renamed/re-pointed) — it needs regrading
+                # before it counts toward totals again.
+                "needs_regrade": not _score_covers_criterion(score, criterion),
             }
         )
+    else:
+        entry["needs_regrade"] = False
     return entry
 
 
@@ -333,12 +361,15 @@ def _student_test_dict(run: TestRun, spec: dict[str, Any] | None) -> dict[str, A
 
 
 def _student_manual_entry(criterion: dict[str, Any], score: ManualScore | None) -> dict[str, Any]:
+    # A score carried onto a changed criterion is stale: students see it
+    # as ungraded until staff regrade it (never a silent wrong total).
+    current = score is not None and _score_covers_criterion(score, criterion)
     return {
         "stable_key": str(criterion["stable_key"]),
         "name": str(criterion.get("name") or ""),
         "max_points": _decimal_str(Decimal(str(criterion.get("max_points") or "0"))),
-        "score": _decimal_str(score.score) if score is not None else None,
-        "comment": score.comment if score is not None else "",
+        "score": _decimal_str(score.score) if current and score is not None else None,
+        "comment": score.comment if current and score is not None else "",
     }
 
 
@@ -506,6 +537,11 @@ def upsert_manual_score(
             before=before,
             after=_score_snapshot(row),
         )
+        # Every results-relevant mutation bumps the project counter so
+        # review approvals/export batches bound to it go stale (P17-02).
+        CodeProject.objects.filter(pk=attempt.project_id).update(
+            results_revision=F("results_revision") + 1
+        )
     return row
 
 
@@ -537,6 +573,47 @@ def _annotation_snapshot(annotation: SourceAnnotation) -> dict[str, Any]:
         "revision": annotation.revision,
         "deleted": annotation.deleted_at is not None,
     }
+
+
+# Bounds for the staff/learner source-file document feeding the
+# IDE-like viewer: at most this many members, each decoded only up to
+# the annotatable size cap.
+MAX_SOURCE_FILES = 500
+
+
+def archive_files_document(attempt: CodeAttempt) -> dict[str, Any]:
+    """Bounded text view of the attempt's stored source archive.
+
+    Returns ``{"files": [{"path", "size", "text"}]}`` for the read-only
+    source viewer and annotation anchoring: every regular member is
+    listed; ``text`` carries the UTF-8 decode only for members within
+    ``MAX_ANNOTATABLE_FILE_BYTES`` (binary/oversize members get
+    ``text=None``). The stored archive is the exact validated bytes the
+    runner executed, so offsets line up with annotation anchors.
+    """
+    if not attempt.archive_object_key:
+        raise Http404
+    try:
+        archive_bytes = default_store.open(attempt.archive_object_key).read()
+    except (OSError, UnsafeObjectKeyError):
+        raise Http404 from None
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(archive_bytes))
+    except zipfile.BadZipFile:
+        raise Http404 from None
+    files: list[dict[str, Any]] = []
+    with archive:
+        for info in archive.infolist()[:MAX_SOURCE_FILES]:
+            if info.is_dir():
+                continue
+            entry: dict[str, Any] = {"path": info.filename, "size": info.file_size, "text": None}
+            if info.file_size <= MAX_ANNOTATABLE_FILE_BYTES:
+                try:
+                    entry["text"] = archive.read(info).decode("utf-8")
+                except (UnicodeDecodeError, RuntimeError, zipfile.BadZipFile):
+                    entry["text"] = None
+            files.append(entry)
+    return {"files": files}
 
 
 def annotation_document(annotation: SourceAnnotation, *, staff: bool) -> dict[str, Any]:
@@ -768,6 +845,7 @@ def annotation_history(annotation: SourceAnnotation) -> list[dict[str, Any]]:
 __all__ = [
     "annotation_document",
     "annotation_history",
+    "archive_files_document",
     "attempt_results_document",
     "create_annotation",
     "delete_annotation",
