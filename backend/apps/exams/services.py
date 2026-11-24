@@ -705,10 +705,11 @@ def _crop_object_key(course_id: int, assignment_id: int, packet_id: int, digest:
 def _packets_needing_ocr(course: Any, *, assignment: Assignment | None = None) -> list[int]:
     """Candidate packet IDs lacking usable IdentityReads for the revision.
 
-    Reads record the template revision they were produced under, so a
-    template change makes prior reads stale and the packet pending again.
-    A packet whose reads all carry per-crop errors (e.g. an engine
-    failure) has no usable evidence and stays pending for re-OCR.
+    Reads record the template revision and engine they were produced
+    under, so a template change — or an OCR engine upgrade — makes prior
+    reads stale and the packet pending again. A packet whose reads all
+    carry per-crop errors (e.g. an engine failure) has no usable
+    evidence and stays pending for re-OCR.
     """
     qs = ExamPacket.objects.filter(
         assignment__course=course, status=PacketStatus.CANDIDATE
@@ -720,7 +721,9 @@ def _packets_needing_ocr(course: Any, *, assignment: Assignment | None = None) -
         revision_id = packet.template.current_revision_id
         if revision_id is None:
             continue
-        if not packet.identity_reads.filter(template_revision_id=revision_id, error="").exists():
+        if not packet.identity_reads.filter(
+            template_revision_id=revision_id, error="", engine=ocr.ENGINE_NAME
+        ).exists():
             pending.append(packet.pk)
     return pending
 

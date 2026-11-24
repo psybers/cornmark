@@ -33,12 +33,12 @@ from apps.core.proc import (
 
 _BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
-ENGINE_NAME = "rapidocr_onnxruntime"
+ENGINE_NAME = "rapidocr"
 
 # Reads below this engine confidence do not count as match evidence;
 # they stay visible on the IdentityRead for the instructor. 0.5 is a
-# conservative floor for PP-OCRv4 line scores on clean printed crops —
-# real-scan calibration is recorded in docs/PROGRESS.md (ADR 0019).
+# conservative floor carried over from PP-OCRv4 line scores —
+# real-scan calibration is recorded in docs/PROGRESS.md (ADR 0019/0037).
 OCR_CONFIDENCE_FLOOR = 0.5
 
 
