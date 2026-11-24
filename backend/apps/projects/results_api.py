@@ -88,6 +88,7 @@ class StaffCriterionScoreSerializer(serializers.Serializer[dict[str, Any]]):
     score_revision = serializers.IntegerField(read_only=True)
     graded_by_email = serializers.CharField(allow_null=True, read_only=True)
     graded_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    needs_regrade = serializers.BooleanField(read_only=True)
 
 
 class ResultsVersionRefSerializer(serializers.Serializer[dict[str, Any]]):
@@ -149,6 +150,7 @@ class StudentAttemptResultsSerializer(serializers.Serializer[dict[str, Any]]):
     manual_total = serializers.CharField(read_only=True)
     combined_total = serializers.CharField(read_only=True)
     complete = serializers.BooleanField(read_only=True)
+    selected_attempt_id = serializers.IntegerField(allow_null=True, read_only=True)
     submitted_at = serializers.DateTimeField(read_only=True)
     finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
 
@@ -175,6 +177,16 @@ class StudentAnnotationSerializer(serializers.Serializer[dict[str, Any]]):
     body = serializers.CharField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
+
+
+class SourceFileSerializer(serializers.Serializer[dict[str, Any]]):
+    path = serializers.CharField(read_only=True)
+    size = serializers.IntegerField(read_only=True)
+    text = serializers.CharField(allow_null=True, read_only=True)
+
+
+class SourceFilesDocumentSerializer(serializers.Serializer[dict[str, Any]]):
+    files = SourceFileSerializer(many=True, read_only=True)
 
 
 class AnnotationCreateSerializer(serializers.Serializer[dict[str, Any]]):
@@ -283,6 +295,21 @@ class StaffAttemptResultsView(APIView):
         project, attempt = _staff_attempt(request, course_id, project_id, attempt_id)
         version = _version_for_request(project, attempt, request.query_params.get("version"))
         return Response(results.attempt_results_document(attempt, version))
+
+
+class StaffAttemptFilesView(APIView):
+    """GET the attempt's source files for the read-only IDE-like viewer.
+
+    Staff (instructor + TA) only: bounded text members from the
+    immutable stored archive that annotation offsets anchor to.
+    """
+
+    serializer_class = SourceFilesDocumentSerializer
+
+    @extend_schema(responses={200: SourceFilesDocumentSerializer})
+    def get(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
+        _project_obj, attempt = _staff_attempt(request, course_id, project_id, attempt_id)
+        return Response(results.archive_files_document(attempt))
 
 
 class StaffRunOutputView(APIView):
@@ -542,6 +569,19 @@ class StaffAnnotationHistoryView(APIView):
 # --- Learner views ---
 
 
+class LearnerAttemptFilesView(APIView):
+    """GET own attempt's source files post-release (own attempts only)."""
+
+    serializer_class = SourceFilesDocumentSerializer
+
+    @extend_schema(responses={200: SourceFilesDocumentSerializer})
+    def get(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
+        _course, _project_obj, attempt = _learner_attempt(
+            request, course_id, project_id, attempt_id
+        )
+        return Response(results.archive_files_document(attempt))
+
+
 class LearnerAttemptResultsView(APIView):
     """GET own attempt's post-release results (visibility-filtered)."""
 
@@ -552,7 +592,14 @@ class LearnerAttemptResultsView(APIView):
         _course, _project_obj, attempt = _learner_attempt(
             request, course_id, project_id, attempt_id
         )
-        return Response(results.student_results_document(attempt))
+        doc = results.student_results_document(attempt)
+        # P17-02: mark the learner's currently selected (best) attempt so
+        # the UI can badge it; selection stays unresolved while relevant
+        # regrades are pending (selected_attempt_id None for everyone).
+        from apps.projects import selection
+
+        doc["selected_attempt_id"] = selection.selected_attempt_id_for(attempt)
+        return Response(doc)
 
 
 class LearnerAttemptAnnotationsView(APIView):

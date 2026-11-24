@@ -1,7 +1,11 @@
 import { Route, Routes } from "react-router";
 
+import { CodeProjectAttemptPage } from "./pages/CodeProjectAttemptPage";
 import { CodeProjectPage } from "./pages/CodeProjectPage";
+import { CodeProjectSubmissionsPage } from "./pages/CodeProjectSubmissionsPage";
 import { CodeProjectsPage } from "./pages/CodeProjectsPage";
+import { LearnerCodeProjectPage } from "./pages/LearnerCodeProjectPage";
+import { LearnerCodeProjectsPage } from "./pages/LearnerCodeProjectsPage";
 import { ExamTemplatePage } from "./pages/ExamTemplatePage";
 import { GradingMatrixPage } from "./pages/GradingMatrixPage";
 import { ReviewPage } from "./pages/ReviewPage";
@@ -28,6 +32,22 @@ export const appRoutes = (
     <Route
       path="courses/:courseId/code-projects/:projectId"
       element={<CodeProjectPage />}
+    />
+    <Route
+      path="courses/:courseId/code-projects/:projectId/submissions"
+      element={<CodeProjectSubmissionsPage />}
+    />
+    <Route
+      path="courses/:courseId/code-projects/:projectId/submissions/:attemptId"
+      element={<CodeProjectAttemptPage />}
+    />
+    <Route
+      path="learner/courses/:courseId/code-projects"
+      element={<LearnerCodeProjectsPage />}
+    />
+    <Route
+      path="learner/courses/:courseId/code-projects/:projectId"
+      element={<LearnerCodeProjectPage />}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/exam-template"

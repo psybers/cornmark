@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LearnerStatus } from "./LearnerStatus";
@@ -73,7 +74,11 @@ afterEach(() => {
 describe("LearnerStatus", () => {
   it("shows the approved status and linked course for a learner", async () => {
     stubFetch(APPROVED_REGISTRATION);
-    render(<LearnerStatus />);
+    render(
+      <MemoryRouter>
+        <LearnerStatus />
+      </MemoryRouter>,
+    );
 
     expect(
       await screen.findByRole("heading", { name: "Code project registration" }),
@@ -85,7 +90,11 @@ describe("LearnerStatus", () => {
 
   it("falls back to the registration's enrollment when the list is empty", async () => {
     stubFetch(APPROVED_REGISTRATION, []);
-    render(<LearnerStatus />);
+    render(
+      <MemoryRouter>
+        <LearnerStatus />
+      </MemoryRouter>,
+    );
 
     expect(await screen.findByText("Biology 101")).toBeInTheDocument();
   });
@@ -102,7 +111,11 @@ describe("LearnerStatus", () => {
       ),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const { container } = render(<LearnerStatus />);
+    const { container } = render(
+      <MemoryRouter>
+        <LearnerStatus />
+      </MemoryRouter>,
+    );
 
     await waitFor(() =>
       expect(
@@ -119,7 +132,11 @@ describe("LearnerStatus", () => {
 
   it("shows the awaiting-approval copy for a pending registration", async () => {
     stubFetch({ ...APPROVED_REGISTRATION, status: "pending", enrollment: null });
-    render(<LearnerStatus />);
+    render(
+      <MemoryRouter>
+        <LearnerStatus />
+      </MemoryRouter>,
+    );
 
     expect(
       await screen.findByText("Awaiting instructor approval"),
@@ -128,7 +145,11 @@ describe("LearnerStatus", () => {
 
   it("shows the revoked message for a revoked registration", async () => {
     stubFetch({ ...APPROVED_REGISTRATION, status: "revoked" });
-    render(<LearnerStatus />);
+    render(
+      <MemoryRouter>
+        <LearnerStatus />
+      </MemoryRouter>,
+    );
 
     expect(await screen.findByText("Revoked")).toBeInTheDocument();
     expect(screen.getByText(/no longer have student access/i)).toBeInTheDocument();
