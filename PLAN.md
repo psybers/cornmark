@@ -607,7 +607,7 @@ The defaults below permit implementation to begin. Record any user overrides and
 | Machine groups | Confirmed: proposals only — instructor/TA merge, split, move, label, and manual grouping always available; uncertainty stays visible | Phases 11–13 |
 | Code-project student onboarding | Confirmed: self-registration without email verification; explicit instructor approval + roster-enrollment link required before any access; never inferred from claimed identity | Phase 14 |
 | Code-project staff permissions | Confirmed: instructors and TAs configure projects/tests/criteria/limits and release feedback; exam setup/membership/export permissions unchanged; Canvas approval/export stays instructor-only | Phase 15 |
-| Code-runner isolation | Confirmed direction: dedicated operator-provisioned execution service (may co-locate); concrete technology/trust model via accepted ADR before Phase 16 implementation; fail closed | Phase 16 |
+| Code-runner isolation | Confirmed: dedicated operator-provisioned execution service (same-host container default or separate host); gVisor (`runsc`) per-execution sandbox per ADR 0039 (Accepted); fail closed | Phase 16 |
 | Code-project grading/release | Confirmed: best automated attempt + manual scores; publish regrades all retained attempts; course-wide permanent-open release by instructor/TA, separate from Canvas approval/export | Phase 17 |
 | Retention and operational ownership | Document a deployment-specific policy before production | Phase 10; production blocker until assigned |
 | Live integration credentials | Use offline adapter until an authorized test course is available | Live release verification only |
