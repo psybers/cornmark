@@ -43,6 +43,12 @@ x-backend-env: &backend-env
   GRADELY_EXAM_RENDER_TIMEOUT_SECONDS: ${GRADELY_EXAM_RENDER_TIMEOUT_SECONDS:-}
   GRADELY_EXAM_OCR_MAX_MEMORY_BYTES: ${GRADELY_EXAM_OCR_MAX_MEMORY_BYTES:-}
   GRADELY_EXAM_OCR_TIMEOUT_SECONDS: ${GRADELY_EXAM_OCR_TIMEOUT_SECONDS:-}
+  # Isolated code runner (M5, ADR 0039): app-side contract endpoint and
+  # optional shared token (must equal the runner service's
+  # RUNNER_AUTH_TOKEN when set).
+  GRADELY_CODE_RUNNER_URL: ${GRADELY_CODE_RUNNER_URL:-http://runner:8080}
+  GRADELY_CODE_RUNNER_TOKEN: ${GRADELY_CODE_RUNNER_TOKEN:-}
+  GRADELY_CODE_RUNNER_TIMEOUT_SECONDS: ${GRADELY_CODE_RUNNER_TIMEOUT_SECONDS:-}
   # Plain-HTTP localhost reference deployment: disable the production
   # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
   DJANGO_SESSION_COOKIE_SECURE: "0"
@@ -159,7 +165,129 @@ services:
       rabbitmq:
         condition: service_healthy
 
+  # M5 code-project execution (ADR 0039): dedicated runner service with
+  # its own concurrency, reached by app workers only over the narrow
+  # HTTP contract. It holds the Docker socket solely to launch
+  # gVisor-sandboxed containers; submissions never see it. OPERATOR
+  # PREREQUISITE: install the runsc runtime on the host
+  # (https://gvisor.dev/docs/user_guide/install/) and build the sandbox
+  # image — see docs/operations.md. The service fails closed (503
+  # sandbox_unavailable) when runsc is missing; it never falls back to
+  # runc.
+  runner:
+    build:
+      context: .
+      dockerfile: backend/runner_service.Dockerfile
+    environment:
+      RUNNER_DOCKER_SOCKET: /var/run/docker.sock
+      RUNNER_RUNTIME: ${RUNNER_RUNTIME:-runsc}
+      RUNNER_IMAGE_TEMPLATE: ${RUNNER_IMAGE_TEMPLATE:-gradely-runner-sandbox:py{version}}
+      # Host path mounted into this container at the identical path so
+      # per-request workspaces are visible to the Docker daemon when it
+      # resolves bind-mount sources (see RUNNER_WORK_DIR in
+      # backend/gradely_runner/service.py). Must be a path the daemon
+      # can see — on Docker Desktop pick a shared location.
+      RUNNER_WORK_DIR: ${RUNNER_WORK_DIR:-/var/lib/gradely/runner-work}
+      RUNNER_PACKAGE_INDEX_URL: ${RUNNER_PACKAGE_INDEX_URL:-https://pypi.org/simple}
+      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org}
+      # Package installs reach the allowlisting proxy on the dedicated
+      # runner-proxy service — NOT this container, which stays off the
+      # internal package network so hostile build code cannot reach the
+      # /v1/runs control API.
+      RUNNER_PROXY_HOST: runner-proxy
+      RUNNER_AUTH_TOKEN: ${RUNNER_AUTH_TOKEN:-}
+      RUNNER_MAX_CONCURRENT: ${RUNNER_MAX_CONCURRENT:-2}
+      RUNNER_CPU: ${RUNNER_CPU:-1.0}
+      RUNNER_MEMORY: ${RUNNER_MEMORY:-512m}
+      RUNNER_PIDS: ${RUNNER_PIDS:-256}
+      RUNNER_TMPFS_SIZE: ${RUNNER_TMPFS_SIZE:-256m}
+      RUNNER_JT_TMPFS_SIZE: ${RUNNER_JT_TMPFS_SIZE:-64m}
+      RUNNER_PACKAGE_TIMEOUT_SECONDS: ${RUNNER_PACKAGE_TIMEOUT_SECONDS:-600}
+      RUNNER_MAX_RUN_SECONDS: ${RUNNER_MAX_RUN_SECONDS:-1800}
+      RUNNER_MAX_TEST_TIMEOUT_SECONDS: ${RUNNER_MAX_TEST_TIMEOUT_SECONDS:-600}
+      RUNNER_MAX_OUTPUT_BYTES: ${RUNNER_MAX_OUTPUT_BYTES:-65536}
+      RUNNER_MAX_ARCHIVE_BYTES: ${RUNNER_MAX_ARCHIVE_BYTES:-8388608}
+      RUNNER_PYTEST_VERSION: ${RUNNER_PYTEST_VERSION:-9.2.0}
+    volumes:
+      # The runner control plane's only privileged resource; never
+      # mounted into submission containers.
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Host-visible workspace root at the SAME path inside and outside
+      # the container: the Docker daemon resolves bind sources on the
+      # host, so workspaces created under RUNNER_WORK_DIR must exist at
+      # an identical host path.
+      - ${RUNNER_WORK_DIR:-/var/lib/gradely/runner-work}:${RUNNER_WORK_DIR:-/var/lib/gradely/runner-work}
+    networks:
+      - default
+    # NOTE: deliberately NOT on runner-pkg — hostile package-build code
+    # must never reach the /v1/runs API. Its only peer there is
+    # runner-proxy (below).
+    # No published ports: reachable only inside the Compose network
+    # (or configure a remote runner host and point
+    # GRADELY_CODE_RUNNER_URL at it instead).
+
+  # Allowlisting egress proxy for the package-install stage. Attached to
+  # the internal runner-pkg network (reachable by install containers)
+  # and the default network (its only upstream route). Split out of the
+  # runner container so untrusted build code on runner-pkg can reach
+  # this proxy but never the runner control API.
+  runner-proxy:
+    build:
+      context: .
+      dockerfile: backend/runner_service.Dockerfile
+    command: ["python", "-m", "gradely_runner.proxy"]
+    environment:
+      RUNNER_PROXY_PORT: ${RUNNER_PROXY_PORT:-8899}
+      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org}
+    networks:
+      - default
+      - runner-pkg
+    # No published ports.
+
+  # Code-project job kinds (registered by later P16 issues) publish to
+  # the dedicated `runner` queue so sandbox waits cannot starve routine
+  # or heavy work (ADR 0039).
+  runner-worker:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command:
+      [
+        "celery",
+        "-A",
+        "config",
+        "worker",
+        "--loglevel=info",
+        "--concurrency=2",
+        "-Q",
+        "runner",
+      ]
+    environment: *backend-env
+    volumes:
+      - private-files:/data/private-files
+    depends_on:
+      db:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # Build-only target for the student sandbox image. Not started by
+  # `docker compose up`; build explicitly:
+  #   docker compose --profile sandbox build sandbox-image
+  #   docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
+  sandbox-image:
+    build:
+      context: .
+      dockerfile: backend/sandbox.Dockerfile
+    image: gradely-runner-sandbox:py3.13
+    profiles: ["sandbox"]
+    entrypoint: ["python", "-c", "print('sandbox image ready')"]
+
 volumes:
   pgdata:
   rabbitmq-data:
   private-files:
+
+networks:
+  runner-pkg:
+    internal: true

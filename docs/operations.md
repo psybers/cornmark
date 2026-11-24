@@ -16,7 +16,9 @@ first deployment, not as verified fact.
 
 ## 1. Topology
 
-`docker compose up -d --build` starts six services:
+`docker compose up -d --build` starts eight services (six application
+services plus the two M5 code-execution services; the sandbox image is a
+build-profile target, not a running service):
 
 | Service | Image / build | Role | Published ports |
 |---|---|---|---|
@@ -24,8 +26,16 @@ first deployment, not as verified fact.
 | `worker` | same image | Celery worker, `--concurrency=2`, queues `sync,celery` — routine sync/export job kinds | none |
 | `heavy-worker` | same image | Celery worker, `--concurrency=1`, queue `heavy` — CPU-bound PDF/OCR kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
 | `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period (ADR 0017) | none |
+| `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz` + `POST /v1/runs`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
+| `runner-proxy` | same image | Allowlisting HTTP/CONNECT egress proxy for package installs (`python -m gradely_runner.proxy`); sole peer of install containers on the `internal: true` `runner-pkg` network | none |
+| `runner-worker` | same image as `web` | Celery worker, `--concurrency=2`, queue `runner` — code-project job kinds (registered by later P16 issues) so sandbox waits cannot starve routine/heavy work | none |
 | `db` | `postgres:17-alpine` | PostgreSQL — authoritative store for all application records, jobs, progress, audit | none (internal only) |
 | `rabbitmq` | `rabbitmq:3.13-management` | AMQP broker — internal only; management UI on `127.0.0.1:15672` | `127.0.0.1:15672` |
+
+Build-profile target `sandbox-image` (`backend/sandbox.Dockerfile`,
+profile `sandbox`) produces `gradely-runner-sandbox:py3.13` — the
+untrusted-execution image the runner launches per request. It is never
+started by `up`; build it explicitly (§11).
 
 Named volumes:
 
@@ -558,3 +568,116 @@ Blockers that must be cleared before a production deployment:
       (release blocker from P09-06 while unexecuted)
 - [ ] Workload measurements and release budgets recorded (P10-05)
 - [ ] `GRADELY_DEMO_MODE` unset/false
+
+## 11. Code execution runner (M5, ADR 0039)
+
+Student-submitted Python executes **only** inside gVisor (`runsc`)
+containers launched by the dedicated `runner` service — never inside
+application workers, and never under plain `runc`. The runner fails
+closed: if the `runsc` runtime is not registered with Docker it answers
+`503 sandbox_unavailable`/`sandbox_unavailable` errors and launches
+nothing; there is no fallback runtime.
+
+### Host prerequisites (operator, once per host)
+
+1. Install the gVisor runtime on the Docker host —
+   <https://gvisor.dev/docs/user_guide/install/> — and verify:
+   `docker info --format '{{json .Runtimes}}'` lists `runsc`.
+2. Build the sandbox image (unprivileged `65534` user, Python
+   3.13 + pytest pinned by `RUNNER_PYTEST_VERSION`, `gradely_runner`
+   harness at `/opt/gradely`):
+
+   ```sh
+   docker compose --profile sandbox build sandbox-image
+   # or directly: docker build -f backend/sandbox.Dockerfile \
+   #   -t gradely-runner-sandbox:py3.13 .
+   ```
+
+   Additional Python versions get their own tag via
+   `RUNNER_IMAGE_TEMPLATE` (e.g. `gradely-runner-sandbox:py{version}`);
+   a missing image yields `image_unavailable`, also fail-closed.
+3. The `runner-pkg` Compose network is `internal: true` — package-install
+   containers have **no external route** and can reach exactly one peer:
+   the `runner-proxy` service, an allowlisting HTTP/CONNECT proxy
+   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org`,
+   ports 80/443 only, `RUNNER_PACKAGE_INDEX_URL` pinned). The proxy is a
+   separate container precisely so hostile package-build code on
+   `runner-pkg` can never reach the runner's `/v1/runs` API — the `runner`
+   service itself is deliberately not attached to `runner-pkg`. For a
+   co-located (non-Compose) deployment the same in-process proxy can be
+   used, but keep the runner's HTTP port firewalled from the package
+   network or require `RUNNER_AUTH_TOKEN`. Requirements lines that try to
+   bypass the index (URLs, VCS, `-e`, `--index-url`, local paths) are
+   rejected before install (`invalid_requirements`). Resolved versions
+   are frozen via `pip freeze` and returned for reproducible regrading.
+4. `RUNNER_WORK_DIR` must be a host path mounted into the `runner`
+   container at the **identical** path (Compose does this). The Docker
+   daemon resolves bind-mount sources on the host, so per-request
+   workspaces created by the runner must live under a directory the
+   daemon can see; the default `/var/lib/gradely/runner-work` works on
+   Linux hosts, while Docker Desktop operators should point
+   `RUNNER_WORK_DIR` at a shared location (e.g. under `/tmp` or
+   `/Users`). Leaving it unset is only correct when running
+   `gradely_runner.server` directly on the Docker host.
+
+### Configuration
+
+App side (`web`/`worker`/`runner-worker`): `GRADELY_CODE_RUNNER_URL`
+(default `http://runner:8080`), `GRADELY_CODE_RUNNER_TOKEN` (optional
+shared bearer; set `RUNNER_AUTH_TOKEN` on the runner to the same value —
+required for any remotely reachable runner),
+`GRADELY_CODE_RUNNER_TIMEOUT_SECONDS` (must exceed
+`RUNNER_MAX_RUN_SECONDS` + `RUNNER_PACKAGE_TIMEOUT_SECONDS`).
+
+Runner side (`RUNNER_*`, see `.env.example`): `RUNNER_WORK_DIR`
+(host-visible workspace root, see prerequisite 4), concurrency
+(`RUNNER_MAX_CONCURRENT`), per-container CPU/memory/PID/tmpfs bounds,
+wall-clock limits for the package stage and whole execution,
+per-test timeout cap, output/archive byte caps, proxy allowlist. The
+execution container additionally gets `--network none`, read-only
+rootfs, `no-new-privileges`, all capabilities dropped, and tmpfs-only
+scratch; expected outputs/matcher expressions never enter the sandbox
+(the spec is sanitized service-side and deleted by the harness before
+student code runs).
+
+### Health and failure taxonomy
+
+`GET http://runner:8080/healthz` (inside the Compose network) reports
+`runtime_available`; `503`/`sandbox_unavailable` means runsc is missing
+or Docker is unreachable — fix the host, never work around it. Contract
+errors are data (`{"status": "error", "error": {"code": ...}}`):
+`invalid_source`, `invalid_requirements`, `dependency_resolution`,
+`execution_timeout`, per-test `passed`/`failed`/`error`. Transport-level
+unavailability surfaces to app workers as `RunnerUnavailable`
+(retryable) so infrastructure failures never consume student attempts —
+that classification is wired by the P16 job layer.
+
+### Separate-host topology
+
+The same contract supports an operator-provisioned remote runner host:
+run `gradely_runner.server` there (e.g. the `runner` Compose service
+published on a private interface or a VM), install runsc + build the
+sandbox image on that host, set `RUNNER_AUTH_TOKEN`, and point
+`GRADELY_CODE_RUNNER_URL` at it. The package network/proxy topology is
+unchanged — run `gradely_runner.proxy` as a separate container on both
+networks (the Compose `runner-proxy` service) and `gradely_runner.server`
+on the API host only.
+
+### Live verification
+
+`tests/runner/test_live.py` exercises the real gVisor boundary (runtime
+registration, sandbox image, end-to-end evaluate, network denial,
+wall-clock kill). It is skipped unless explicitly enabled and **cannot
+run on macOS** (runsc is Linux-only):
+
+```sh
+RUNNER_LIVE=1 uv run pytest tests/runner/test_live.py -v
+```
+
+Run it on the Linux deployment host after installing runsc and building
+the sandbox image; record results in `docs/PROGRESS.md`. The remainder
+of `tests/runner/` verifies contract validation, archive/requirements
+policy, literal/matcher safety, harness execution semantics (real
+subprocesses, no mocks), service orchestration against a scripted Docker
+client, the package proxy allowlist, HTTP plumbing, and the app-side
+client — all host-independent.
