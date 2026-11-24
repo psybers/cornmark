@@ -1,0 +1,502 @@
+"""P15-01 code-project tests: domain invariants, publish versioning, API authz."""
+
+import hashlib
+import json
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.test import Client
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import StudentRegistration, User
+from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
+from apps.projects import services
+from apps.projects.models import CodeProject, ManualCriterion, ProjectTest, ProjectVersion
+from config.exceptions import ConflictError
+
+BASE = "/api/v1/courses/{course}/code-projects"
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None) -> Course:
+    return Course.objects.create(name="Bio 101")
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p1",
+        name="Project 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def ta(db: None) -> User:
+    return User.objects.create_user(email="ta@example.com", password="pw")
+
+
+@pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="outsider@example.com", password="pw")
+
+
+@pytest.fixture
+def members(course: Course, instructor: User, ta: User) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+
+
+@pytest.fixture
+def project(course: Course, assignment: Assignment) -> CodeProject:
+    return services.create_project(course=course, assignment=assignment)
+
+
+def _url(course: Course) -> str:
+    return BASE.format(course=course.pk) + "/"
+
+
+def _detail(course: Course, project: CodeProject) -> str:
+    return f"{_url(course)}{project.pk}/"
+
+
+def _publishable(project: CodeProject) -> CodeProject:
+    """Give the project a config whose combined total matches the LMS max."""
+    services.create_test(
+        project=project,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("7.00"),
+        source="def test_x(): pass",
+    )
+    services.create_criterion(project=project, name="style", max_points=Decimal("3.00"))
+    return project
+
+
+# --- model/service: creation and field validation ---
+
+
+def test_create_project_links_existing_assignment(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(
+        course=course,
+        assignment=assignment,
+        open_at=timezone.now(),
+        due_at=timezone.now() + timedelta(days=7),
+        attempt_limit=3,
+        cooldown=timedelta(hours=1),
+        required_packages=["numpy>=1.0"],
+    )
+    assert project.state == CodeProject.State.DRAFT
+    assert project.assignment_id == assignment.id
+    assert project.required_packages == ["numpy>=1.0"]
+
+
+def test_create_project_rejects_foreign_assignment(course: Course, assignment: Assignment) -> None:
+    other_course = Course.objects.create(name="Other")
+    foreign = Assignment.objects.create(
+        course=other_course, external_assignment_id="x", name="X", points_possible=Decimal("1")
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(course=course, assignment=foreign)
+    # Same-course second project on one assignment conflicts.
+    services.create_project(course=course, assignment=assignment)
+    with pytest.raises(ConflictError):
+        services.create_project(course=course, assignment=assignment)
+
+
+def test_create_project_validates_schedule_and_packages(
+    course: Course, assignment: Assignment
+) -> None:
+    now = timezone.now()
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(
+            course=course, assignment=assignment, open_at=now, due_at=now - timedelta(days=1)
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(course=course, assignment=assignment, required_packages="numpy")
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(course=course, assignment=assignment, attempt_limit=0)
+
+
+# --- tests and criteria draft rules ---
+
+
+def test_test_kind_rules(project: CodeProject) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="t",
+            kind=ProjectTest.Kind.UNIT_TEST,
+            points=Decimal("1"),
+            source="",
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="t",
+            kind=ProjectTest.Kind.CLI,
+            points=Decimal("1"),
+            cases=[],
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="t",
+            kind=ProjectTest.Kind.UNIT_TEST,
+            points=Decimal("1"),
+            source="x",
+            cases=[{"a": 1}],
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="t",
+            kind=ProjectTest.Kind.CLI,
+            points=Decimal("1"),
+            cases=[{"args": []}],
+            source="print(1)",
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="t",
+            kind=ProjectTest.Kind.UNIT_TEST,
+            points=Decimal("1"),
+            source="x",
+            timeout_seconds=10**9,
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="t",
+            kind=ProjectTest.Kind.UNIT_TEST,
+            points=Decimal("1.005"),
+            source="x",
+        )
+    # Function tests may set I/O visibility flags; others may not.
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="t",
+            kind=ProjectTest.Kind.CLI,
+            points=Decimal("1"),
+            cases=[{"args": []}],
+            show_actual=True,
+        )
+    ok = services.create_test(
+        project=project,
+        name="fn",
+        kind=ProjectTest.Kind.FUNCTION,
+        points=Decimal("2"),
+        cases=[{"args": ["1"], "expected": "2"}],
+        show_arguments=True,
+        show_expected=True,
+        show_actual=True,
+    )
+    assert ok.position == 0
+
+
+def test_criterion_stable_key_survives_edits(project: CodeProject) -> None:
+    criterion = services.create_criterion(project=project, name="Style", max_points=Decimal("2.50"))
+    key = criterion.stable_key
+    services.update_criterion(
+        criterion=criterion,
+        name="Renamed",
+        max_points=Decimal("3.00"),
+        max_points_set=True,
+    )
+    criterion.refresh_from_db()
+    assert criterion.stable_key == key
+    assert criterion.name == "Renamed"
+    with pytest.raises(exceptions.ValidationError):
+        services.update_criterion(criterion=criterion, max_points=Decimal("0"), max_points_set=True)
+    with pytest.raises(exceptions.ValidationError):
+        services.create_criterion(project=project, name="x", max_points=Decimal("-1"))
+
+
+# --- publish lifecycle ---
+
+
+def test_publish_creates_immutable_snapshot(project: CodeProject, owner: User) -> None:
+    _publishable(project)
+    version = services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
+    assert version.version == 1
+    assert project.state == CodeProject.State.PUBLISHED
+    assert project.active_version_id == version.id
+    snapshot = version.snapshot
+    assert snapshot["project_id"] == project.id
+    assert snapshot["configuration"]["attempt_limit"] is None
+    assert len(snapshot["tests"]) == 1
+    assert snapshot["tests"][0]["kind"] == "unit_test"
+    assert snapshot["manual_criteria"][0]["stable_key"] == str(
+        ManualCriterion.objects.get(project=project).stable_key
+    )
+    assert snapshot["totals"]["combined_total"] == "10.00"
+    assert snapshot["environment"]["python_version"]
+    canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
+    assert version.checksum == hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def test_publish_blocked_on_empty_and_points_mismatch(project: CodeProject, owner: User) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        services.publish_project(project=project, actor=owner)
+    services.create_test(
+        project=project,
+        name="t",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("4.00"),
+        source="x",
+    )
+    with pytest.raises(exceptions.ValidationError) as exc:
+        services.publish_project(project=project, actor=owner)
+    assert "do not match" in str(exc.value.detail)
+
+
+def test_republish_appends_version_and_snapshot_stays_immutable(
+    project: CodeProject, owner: User
+) -> None:
+    _publishable(project)
+    v1 = services.publish_project(project=project, actor=owner)
+    # Draft edits after publish do not touch the published snapshot.
+    services.update_test(
+        test=ProjectTest.objects.get(project=project),
+        points=Decimal("5.00"),
+        points_set=True,
+    )
+    services.create_criterion(project=project, name="extra", max_points=Decimal("5.00"))
+    # Now 5 + 3 + 5 = 13 != 10 -> blocked until fixed.
+    with pytest.raises(exceptions.ValidationError):
+        services.publish_project(project=project, actor=owner)
+    services.delete_criterion(criterion=ManualCriterion.objects.get(project=project, name="extra"))
+    # Rebalance: test 5.00 + style 5.00 = 10.00.
+    services.update_criterion(
+        criterion=ManualCriterion.objects.get(project=project, name="style"),
+        max_points=Decimal("5.00"),
+        max_points_set=True,
+    )
+    v2 = services.publish_project(project=project, actor=owner)
+    assert v2.version == 2
+    assert v1.snapshot["tests"][0]["points"] == "7.00"
+    assert v2.snapshot["tests"][0]["points"] == "5.00"
+    assert v1.snapshot["manual_criteria"][0]["max_points"] == "3.00"
+    assert v2.snapshot["manual_criteria"][0]["max_points"] == "5.00"
+    assert ProjectVersion.objects.filter(project=project).count() == 2
+
+
+def test_unpublish_and_delete_rules(project: CodeProject, owner: User) -> None:
+    _publishable(project)
+    services.publish_project(project=project, actor=owner)
+    with pytest.raises(ConflictError):
+        services.delete_project(project=project)
+    services.unpublish_project(project=project)
+    project.refresh_from_db()
+    assert project.state == CodeProject.State.DRAFT
+    assert project.active_version is None
+    assert project.versions.count() == 1
+    # Never-published project deletes cleanly.
+    fresh = services.create_project(
+        course=project.course,
+        assignment=Assignment.objects.create(
+            course=project.course,
+            external_assignment_id="e2",
+            name="P2",
+            points_possible=Decimal("1"),
+        ),
+    )
+    services.delete_project(project=fresh)
+    assert not CodeProject.objects.filter(pk=fresh.pk).exists()
+
+
+def test_revision_conflict_raises_409(project: CodeProject) -> None:
+    services.update_project(project=project, attempt_limit=2)
+    project.refresh_from_db()
+    assert project.revision == 1
+    with pytest.raises(ConflictError):
+        services.update_project(project=project, attempt_limit=5, expected_revision=0)
+    # Child mutations bump the shared project revision too.
+    test = services.create_test(
+        project=project,
+        name="t",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("1"),
+        source="x",
+    )
+    project.refresh_from_db()
+    assert project.revision == 2
+    with pytest.raises(ConflictError):
+        services.delete_test(test=test, expected_revision=1)
+
+
+# --- API: authorization matrix ---
+
+
+def test_requires_login(client: Client, course: Course) -> None:
+    assert client.get(_url(course)).status_code in (401, 403)
+
+
+def test_nonmember_gets_404(client: Client, course: Course, outsider: User) -> None:
+    client.force_login(outsider)
+    assert client.get(_url(course)).status_code == 404
+    assert client.post(_url(course), data={}, content_type="application/json").status_code == 404
+
+
+def test_approved_learner_gets_no_project_access(
+    client: Client, course: Course, assignment: Assignment, members: None
+) -> None:
+    """Learners hold no CourseMember row: every project surface is 404."""
+    project = services.create_project(course=course, assignment=assignment)
+    connection = LmsConnection.objects.create(
+        owner=User.objects.get(email="instructor@example.com"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://learner.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="Learner")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    learner = User.objects.create_user(email="learner@example.com", password="pw")
+    StudentRegistration.objects.create(
+        email="learner@example.com",
+        name="Learner",
+        password_hash="x",
+        status=StudentRegistration.Status.APPROVED,
+        user=learner,
+        enrollment=enrollment,
+    )
+    client.force_login(learner)
+    assert client.get(_url(course)).status_code == 404
+    assert client.get(_detail(course, project)).status_code == 404
+    assert client.post(f"{_detail(course, project)}publish/").status_code == 404
+
+
+def test_ta_can_configure_and_publish(
+    client: Client, course: Course, assignment: Assignment, ta: User, members: None
+) -> None:
+    """Deliberate M5 broadening: TAs get full project-config rights."""
+    client.force_login(ta)
+    resp = client.post(
+        _url(course),
+        data=json.dumps({"assignment_id": assignment.id, "attempt_limit": 2}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    project_id = resp.json()["id"]
+    base = f"{_url(course)}{project_id}"
+    resp = client.post(
+        f"{base}/tests/",
+        data=json.dumps(
+            {
+                "name": "unit",
+                "kind": "unit_test",
+                "points": "7.00",
+                "source": "def test_x(): pass",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201
+    resp = client.post(
+        f"{base}/criteria/",
+        data=json.dumps({"name": "style", "max_points": "3.00"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201
+    doc = resp.json()
+    assert doc["totals"]["points_match"] is True
+    resp = client.post(f"{base}/publish/", data="{}", content_type="application/json")
+    assert resp.status_code == 200
+    assert resp.json()["state"] == "published"
+    assert resp.json()["active_version"]["version"] == 1
+    # Version list + detail.
+    resp = client.get(f"{base}/versions/")
+    assert resp.status_code == 200
+    assert resp.json()[0]["version"] == 1
+    version_id = resp.json()[0]["id"]
+    resp = client.get(f"{base}/versions/{version_id}/")
+    assert resp.status_code == 200
+    assert resp.json()["snapshot"]["totals"]["combined_total"] == "10.00"
+
+
+def test_instructor_publish_blocked_until_points_match(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course),
+        data=json.dumps({"assignment_id": assignment.id}),
+        content_type="application/json",
+    )
+    project_id = resp.json()["id"]
+    base = f"{_url(course)}{project_id}"
+    resp = client.post(f"{base}/publish/", data="{}", content_type="application/json")
+    assert resp.status_code == 400
+    client.post(
+        f"{base}/tests/",
+        data=json.dumps({"name": "t", "kind": "unit_test", "points": "4.00", "source": "x"}),
+        content_type="application/json",
+    )
+    resp = client.post(f"{base}/publish/", data="{}", content_type="application/json")
+    assert resp.status_code == 400
+    assert "do not match" in resp.json()["detail"]
+
+
+def test_revision_conflict_via_api(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course),
+        data=json.dumps({"assignment_id": assignment.id, "attempt_limit": 1}),
+        content_type="application/json",
+    )
+    project = CodeProject.objects.get(pk=resp.json()["id"])
+    detail = _detail(course, project)
+    resp = client.patch(
+        detail,
+        data=json.dumps({"attempt_limit": 3, "expected_revision": 0}),
+        content_type="application/json",
+    )
+    # Project was created at revision 0; the first PATCH with a stale
+    # explicit revision still matches — use a wrong one instead.
+    assert resp.status_code == 200
+    project.refresh_from_db()
+    resp = client.patch(
+        detail,
+        data=json.dumps({"attempt_limit": 4, "expected_revision": 0}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    assert resp.json()["revision"] == project.revision
+
+
+def test_project_is_scoped_to_course(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """A project id from another course is invisible (404, not 403)."""
+    other_course = Course.objects.create(name="Other course")
+    CourseMember.objects.create(
+        course=other_course, user=instructor, role=CourseMember.Role.INSTRUCTOR
+    )
+    other_assignment = Assignment.objects.create(
+        course=other_course,
+        external_assignment_id="o",
+        name="O",
+        points_possible=Decimal("1"),
+    )
+    foreign = services.create_project(course=other_course, assignment=other_assignment)
+    client.force_login(instructor)
+    assert client.get(_detail(course, foreign)).status_code == 404
+    assert client.get(_url(other_course)).json()[0]["id"] == foreign.id

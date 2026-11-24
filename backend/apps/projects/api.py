@@ -1,0 +1,621 @@
+"""Code-project API (P15-01).
+
+Every endpoint requires course membership; non-members — including
+approved learners, who hold no ``CourseMember`` row (ADR 0038) — get the
+same 404 as unrelated users. This domain deliberately grants instructors
+*and* TAs full configuration rights (PLAN.md §3 M5 exception); exam
+setup/membership/export permissions are unchanged. Learner-facing
+project surfaces are later-phase work and are not exposed here.
+
+Mutations return the fresh project document so the editor never has to
+reconcile a partial response. ``expected_revision`` on any mutation is a
+compare-and-swap guard: a stale value returns 409 with the current
+``revision``.
+"""
+
+from typing import Any, cast
+
+from django.conf import settings
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.courses import services as course_services
+from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment
+from apps.projects import services
+from apps.projects.models import (
+    CodeProject,
+    ManualCriterion,
+    ProjectTest,
+    ProjectVersion,
+)
+
+
+def _course_and_member(request: Request, course_id: str) -> tuple[Course, CourseMember]:
+    try:
+        pk = int(course_id)
+    except ValueError:
+        raise Http404 from None
+    course = get_object_or_404(Course, pk=pk)
+    membership = course_services.membership_for(cast(User, request.user), course)
+    if membership is None:
+        raise Http404
+    return course, membership
+
+
+def _project(
+    request: Request, course_id: str, project_id: int
+) -> tuple[Course, CodeProject, CourseMember]:
+    course, membership = _course_and_member(request, course_id)
+    project = get_object_or_404(
+        CodeProject.objects.select_related("assignment", "active_version"),
+        pk=project_id,
+        course=course,
+    )
+    return course, project, membership
+
+
+def _version(
+    request: Request, course_id: str, project_id: int, version_id: int
+) -> tuple[Course, ProjectVersion, CourseMember]:
+    _course, project, membership = _project(request, course_id, project_id)
+    version = get_object_or_404(ProjectVersion, pk=version_id, project=project)
+    return _course, version, membership
+
+
+def _test(
+    request: Request, course_id: str, project_id: int, test_id: int
+) -> tuple[Course, ProjectTest, CourseMember]:
+    _course, project, _membership = _project(request, course_id, project_id)
+    test = get_object_or_404(ProjectTest, pk=test_id, project=project)
+    return _course, test, _membership
+
+
+def _criterion(
+    request: Request, course_id: str, project_id: int, criterion_id: int
+) -> tuple[Course, ManualCriterion, CourseMember]:
+    _course, project, _membership = _project(request, course_id, project_id)
+    criterion = get_object_or_404(ManualCriterion, pk=criterion_id, project=project)
+    return _course, criterion, _membership
+
+
+# --- Serializers ---
+
+
+class ProjectTestSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    kind = serializers.ChoiceField(choices=ProjectTest.Kind.choices, read_only=True)
+    points = serializers.CharField(read_only=True)
+    visibility = serializers.ChoiceField(choices=ProjectTest.Visibility.choices, read_only=True)
+    timeout_seconds = serializers.IntegerField(read_only=True)
+    source = serializers.CharField(read_only=True)  # type: ignore[assignment]
+    cases = serializers.JSONField(read_only=True)
+    show_arguments = serializers.BooleanField(read_only=True)
+    show_expected = serializers.BooleanField(read_only=True)
+    show_actual = serializers.BooleanField(read_only=True)
+    position = serializers.IntegerField(read_only=True)
+
+
+class ManualCriterionSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    stable_key = serializers.UUIDField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    max_points = serializers.CharField(read_only=True)
+    position = serializers.IntegerField(read_only=True)
+
+
+class ProjectVersionRefSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    version = serializers.IntegerField(read_only=True)
+    published_at = serializers.DateTimeField(read_only=True)
+    published_by_email = serializers.CharField(allow_null=True, read_only=True)
+
+
+class ProjectListItemSerializer(serializers.Serializer[dict[str, Any]]):
+    """Compact list-row shape returned by the collection endpoint."""
+
+    id = serializers.IntegerField(read_only=True)
+    assignment_id = serializers.IntegerField(read_only=True)
+    assignment_name = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    state = serializers.ChoiceField(choices=CodeProject.State.choices, read_only=True)
+    open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+    active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
+    combined_total = serializers.CharField(read_only=True)
+    points_match = serializers.BooleanField(read_only=True)
+
+
+class ProjectTotalsSerializer(serializers.Serializer[dict[str, Any]]):
+    test_total = serializers.CharField(read_only=True)
+    criteria_total = serializers.CharField(read_only=True)
+    combined_total = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    points_match = serializers.BooleanField(read_only=True)
+    publish_blockers = serializers.ListField(child=serializers.CharField(), read_only=True)
+
+
+class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    assignment_id = serializers.IntegerField(read_only=True)
+    assignment_name = serializers.CharField(read_only=True)
+    external_assignment_id = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    state = serializers.ChoiceField(choices=CodeProject.State.choices, read_only=True)
+    open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
+    cooldown = serializers.DurationField(allow_null=True, read_only=True)
+    required_packages = serializers.ListField(child=serializers.CharField(), read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+    active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
+    tests = ProjectTestSerializer(many=True, read_only=True)
+    manual_criteria = ManualCriterionSerializer(many=True, read_only=True)
+    totals = ProjectTotalsSerializer(read_only=True)
+
+
+class ProjectVersionSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    version = serializers.IntegerField(read_only=True)
+    published_at = serializers.DateTimeField(read_only=True)
+    published_by_email = serializers.CharField(allow_null=True, read_only=True)
+    checksum = serializers.CharField(read_only=True)
+
+
+class ProjectVersionDetailSerializer(ProjectVersionSerializer):
+    snapshot = serializers.JSONField(read_only=True)
+
+
+class _ProjectFieldsMixin(serializers.Serializer[dict[str, Any]]):
+    """Shared project-config input fields."""
+
+    open_at = serializers.DateTimeField(allow_null=True, required=False)
+    due_at = serializers.DateTimeField(allow_null=True, required=False)
+    attempt_limit = serializers.IntegerField(min_value=1, allow_null=True, required=False)
+    cooldown = serializers.DurationField(allow_null=True, required=False)
+    required_packages = serializers.ListField(
+        child=serializers.CharField(max_length=200), required=False
+    )
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+class ProjectCreateSerializer(_ProjectFieldsMixin):
+    assignment_id = serializers.IntegerField()
+
+
+class ProjectUpdateSerializer(_ProjectFieldsMixin):
+    pass
+
+
+class RevisionOnlySerializer(serializers.Serializer[dict[str, Any]]):
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+class TestCreateSerializer(serializers.Serializer[dict[str, Any]]):
+    name = serializers.CharField(max_length=200)
+    kind = serializers.ChoiceField(choices=ProjectTest.Kind.choices)
+    points = serializers.DecimalField(max_digits=8, decimal_places=2)
+    visibility = serializers.ChoiceField(choices=ProjectTest.Visibility.choices, required=False)
+    timeout_seconds = serializers.IntegerField(min_value=1, required=False)
+    source = serializers.CharField(allow_blank=True, required=False, default="")  # type: ignore[assignment]
+    cases = serializers.JSONField(required=False)
+    show_arguments = serializers.BooleanField(required=False, default=False)
+    show_expected = serializers.BooleanField(required=False, default=False)
+    show_actual = serializers.BooleanField(required=False, default=False)
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+class TestUpdateSerializer(serializers.Serializer[dict[str, Any]]):
+    name = serializers.CharField(max_length=200, required=False)
+    kind = serializers.ChoiceField(choices=ProjectTest.Kind.choices, required=False)
+    points = serializers.DecimalField(
+        max_digits=8, decimal_places=2, allow_null=True, required=False
+    )
+    visibility = serializers.ChoiceField(choices=ProjectTest.Visibility.choices, required=False)
+    timeout_seconds = serializers.IntegerField(min_value=1, required=False)
+    source = serializers.CharField(allow_blank=True, required=False)  # type: ignore[assignment]
+    cases = serializers.JSONField(required=False)
+    show_arguments = serializers.BooleanField(required=False)
+    show_expected = serializers.BooleanField(required=False)
+    show_actual = serializers.BooleanField(required=False)
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+class CriterionCreateSerializer(serializers.Serializer[dict[str, Any]]):
+    name = serializers.CharField(max_length=200)
+    max_points = serializers.DecimalField(max_digits=8, decimal_places=2)
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+class CriterionUpdateSerializer(serializers.Serializer[dict[str, Any]]):
+    name = serializers.CharField(max_length=200, required=False)
+    max_points = serializers.DecimalField(
+        max_digits=8, decimal_places=2, allow_null=True, required=False
+    )
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+# --- Document builders ---
+
+
+def _version_ref(version: ProjectVersion | None) -> dict[str, Any] | None:
+    if version is None:
+        return None
+    return {
+        "id": version.id,
+        "version": version.version,
+        "published_at": version.published_at,
+        "published_by_email": (version.published_by.email if version.published_by else None),
+    }
+
+
+def _test_dict(test: ProjectTest) -> dict[str, Any]:
+    return {
+        "id": test.id,
+        "name": test.name,
+        "kind": test.kind,
+        "points": services._decimal_str(test.points),
+        "visibility": test.visibility,
+        "timeout_seconds": test.timeout_seconds,
+        "source": test.source,
+        "cases": test.cases,
+        "show_arguments": test.show_arguments,
+        "show_expected": test.show_expected,
+        "show_actual": test.show_actual,
+        "position": test.position,
+    }
+
+
+def _criterion_dict(criterion: ManualCriterion) -> dict[str, Any]:
+    return {
+        "id": criterion.id,
+        "stable_key": str(criterion.stable_key),
+        "name": criterion.name,
+        "max_points": services._decimal_str(criterion.max_points),
+        "position": criterion.position,
+    }
+
+
+def project_document(project: CodeProject) -> dict[str, Any]:
+    """Full staff document: config, draft tests/criteria, totals, state."""
+    totals = services.configuration_totals(project)
+    return {
+        "id": project.id,
+        "assignment_id": project.assignment_id,
+        "assignment_name": project.assignment.name,
+        "external_assignment_id": project.assignment.external_assignment_id,
+        "points_possible": totals["points_possible"],
+        "state": project.state,
+        "open_at": project.open_at,
+        "due_at": project.due_at,
+        "attempt_limit": project.attempt_limit,
+        "cooldown": project.cooldown,
+        "required_packages": project.required_packages,
+        "revision": project.revision,
+        "active_version": _version_ref(project.active_version),
+        "tests": [_test_dict(t) for t in project.tests.all()],
+        "manual_criteria": [_criterion_dict(c) for c in project.manual_criteria.all()],
+        "totals": totals,
+    }
+
+
+def _project_list_item(project: CodeProject) -> dict[str, Any]:
+    doc = project_document(project)
+    return {
+        "id": doc["id"],
+        "assignment_id": doc["assignment_id"],
+        "assignment_name": doc["assignment_name"],
+        "points_possible": doc["points_possible"],
+        "state": doc["state"],
+        "open_at": doc["open_at"],
+        "due_at": doc["due_at"],
+        "attempt_limit": doc["attempt_limit"],
+        "revision": doc["revision"],
+        "active_version": doc["active_version"],
+        "combined_total": doc["totals"]["combined_total"],
+        "points_match": doc["totals"]["points_match"],
+    }
+
+
+# --- Views ---
+
+
+class ProjectListCreateView(APIView):
+    """GET lists a course's code projects; POST creates one (staff)."""
+
+    serializer_class = CodeProjectSerializer
+
+    @extend_schema(responses={200: ProjectListItemSerializer(many=True)})
+    def get(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        projects = (
+            CodeProject.objects.filter(course=course)
+            .select_related("assignment", "active_version")
+            .prefetch_related("tests", "manual_criteria")
+            .order_by("id")
+        )
+        return Response([_project_list_item(p) for p in projects])
+
+    @extend_schema(request=ProjectCreateSerializer, responses={201: CodeProjectSerializer})
+    def post(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        serializer = ProjectCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        assignment = get_object_or_404(Assignment, pk=data["assignment_id"], course=course)
+        project = services.create_project(
+            course=course,
+            assignment=assignment,
+            open_at=data.get("open_at"),
+            due_at=data.get("due_at"),
+            attempt_limit=data.get("attempt_limit"),
+            cooldown=data.get("cooldown"),
+            required_packages=data.get("required_packages"),
+        )
+        project = services.project_for(course, project.id)
+        return Response(project_document(project), status=status.HTTP_201_CREATED)
+
+
+class ProjectDetailView(APIView):
+    """GET/PATCH/DELETE one code project (staff)."""
+
+    serializer_class = CodeProjectSerializer
+
+    @extend_schema(responses={200: CodeProjectSerializer})
+    def get(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        return Response(project_document(project))
+
+    @extend_schema(request=ProjectUpdateSerializer, responses={200: CodeProjectSerializer})
+    def patch(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        serializer = ProjectUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.update_project(
+            project=project,
+            expected_revision=data.get("expected_revision"),
+            open_at=data.get("open_at"),
+            open_at_set="open_at" in data,
+            due_at=data.get("due_at"),
+            due_at_set="due_at" in data,
+            attempt_limit=data.get("attempt_limit"),
+            attempt_limit_set="attempt_limit" in data,
+            cooldown=data.get("cooldown"),
+            cooldown_set="cooldown" in data,
+            required_packages=data.get("required_packages"),
+            required_packages_set="required_packages" in data,
+        )
+        return Response(project_document(services.project_for(project.course, project.id)))
+
+    @extend_schema(request=RevisionOnlySerializer, responses={204: None})
+    def delete(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        serializer = RevisionOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.delete_project(project=project, expected_revision=data.get("expected_revision"))
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class ProjectPublishView(APIView):
+    """POST publishes a new immutable version; DELETE unpublishes."""
+
+    serializer_class = CodeProjectSerializer
+
+    @extend_schema(request=RevisionOnlySerializer, responses={200: CodeProjectSerializer})
+    def post(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        serializer = RevisionOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.publish_project(
+            project=project,
+            actor=cast(User, request.user),
+            expected_revision=data.get("expected_revision"),
+        )
+        return Response(project_document(services.project_for(project.course, project.id)))
+
+    @extend_schema(request=RevisionOnlySerializer, responses={200: CodeProjectSerializer})
+    def delete(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        serializer = RevisionOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.unpublish_project(project=project, expected_revision=data.get("expected_revision"))
+        return Response(project_document(services.project_for(project.course, project.id)))
+
+
+class ProjectVersionListView(APIView):
+    """GET the immutable published versions of a project (staff)."""
+
+    serializer_class = ProjectVersionSerializer
+
+    @extend_schema(responses={200: ProjectVersionSerializer(many=True)})
+    def get(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        versions = services.versions_for(project)
+        return Response(
+            [
+                {
+                    "id": v.id,
+                    "version": v.version,
+                    "published_at": v.published_at,
+                    "published_by_email": (v.published_by.email if v.published_by else None),
+                    "checksum": v.checksum,
+                }
+                for v in versions
+            ]
+        )
+
+
+class ProjectVersionDetailView(APIView):
+    """GET one published version including its full snapshot (staff)."""
+
+    serializer_class = ProjectVersionDetailSerializer
+
+    @extend_schema(responses={200: ProjectVersionDetailSerializer})
+    def get(self, request: Request, course_id: str, project_id: int, version_id: int) -> Response:
+        _course, version, _membership = _version(request, course_id, project_id, version_id)
+        return Response(
+            {
+                "id": version.id,
+                "version": version.version,
+                "published_at": version.published_at,
+                "published_by_email": (
+                    version.published_by.email if version.published_by else None
+                ),
+                "checksum": version.checksum,
+                "snapshot": version.snapshot,
+            }
+        )
+
+
+class TestCreateView(APIView):
+    """POST a draft test on a project (staff)."""
+
+    serializer_class = TestCreateSerializer
+
+    @extend_schema(request=TestCreateSerializer, responses={201: CodeProjectSerializer})
+    def post(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        serializer = TestCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.create_test(
+            project=project,
+            expected_revision=data.get("expected_revision"),
+            name=data["name"],
+            kind=data["kind"],
+            points=data["points"],
+            visibility=data.get("visibility", ProjectTest.Visibility.HIDDEN),
+            timeout_seconds=data.get(
+                "timeout_seconds",
+                settings.CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS,
+            ),
+            source=data.get("source", ""),
+            cases=data.get("cases"),
+            show_arguments=data.get("show_arguments", False),
+            show_expected=data.get("show_expected", False),
+            show_actual=data.get("show_actual", False),
+        )
+        return Response(
+            project_document(services.project_for(project.course, project.id)),
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class TestDetailView(APIView):
+    """PATCH/DELETE one draft test (staff)."""
+
+    serializer_class = TestUpdateSerializer
+
+    @extend_schema(request=TestUpdateSerializer, responses={200: CodeProjectSerializer})
+    def patch(self, request: Request, course_id: str, project_id: int, test_id: int) -> Response:
+        _course, test, _membership = _test(request, course_id, project_id, test_id)
+        serializer = TestUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.update_test(
+            test=test,
+            expected_revision=data.get("expected_revision"),
+            name=data.get("name"),
+            kind=data.get("kind"),
+            points=data.get("points"),
+            points_set="points" in data,
+            visibility=data.get("visibility"),
+            timeout_seconds=data.get("timeout_seconds"),
+            source=data.get("source"),
+            source_set="source" in data,
+            cases=data.get("cases"),
+            cases_set="cases" in data,
+            show_arguments=data.get("show_arguments"),
+            show_expected=data.get("show_expected"),
+            show_actual=data.get("show_actual"),
+        )
+        return Response(
+            project_document(services.project_for(test.project.course, test.project_id))
+        )
+
+    @extend_schema(request=RevisionOnlySerializer, responses={200: CodeProjectSerializer})
+    def delete(self, request: Request, course_id: str, project_id: int, test_id: int) -> Response:
+        _course, test, _membership = _test(request, course_id, project_id, test_id)
+        serializer = RevisionOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.delete_test(test=test, expected_revision=data.get("expected_revision"))
+        return Response(
+            project_document(services.project_for(test.project.course, test.project_id))
+        )
+
+
+class CriterionCreateView(APIView):
+    """POST a manual criterion on a project (staff)."""
+
+    serializer_class = CriterionCreateSerializer
+
+    @extend_schema(request=CriterionCreateSerializer, responses={201: CodeProjectSerializer})
+    def post(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, _membership = _project(request, course_id, project_id)
+        serializer = CriterionCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.create_criterion(
+            project=project,
+            expected_revision=data.get("expected_revision"),
+            name=data["name"],
+            max_points=data["max_points"],
+        )
+        return Response(
+            project_document(services.project_for(project.course, project.id)),
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class CriterionDetailView(APIView):
+    """PATCH/DELETE one manual criterion (staff)."""
+
+    serializer_class = CriterionUpdateSerializer
+
+    @extend_schema(request=CriterionUpdateSerializer, responses={200: CodeProjectSerializer})
+    def patch(
+        self, request: Request, course_id: str, project_id: int, criterion_id: int
+    ) -> Response:
+        _course, criterion, _membership = _criterion(request, course_id, project_id, criterion_id)
+        serializer = CriterionUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.update_criterion(
+            criterion=criterion,
+            expected_revision=data.get("expected_revision"),
+            name=data.get("name"),
+            max_points=data.get("max_points"),
+            max_points_set="max_points" in data,
+        )
+        return Response(
+            project_document(services.project_for(criterion.project.course, criterion.project_id))
+        )
+
+    @extend_schema(request=RevisionOnlySerializer, responses={200: CodeProjectSerializer})
+    def delete(
+        self, request: Request, course_id: str, project_id: int, criterion_id: int
+    ) -> Response:
+        _course, criterion, _membership = _criterion(request, course_id, project_id, criterion_id)
+        serializer = RevisionOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.delete_criterion(
+            criterion=criterion, expected_revision=data.get("expected_revision")
+        )
+        return Response(
+            project_document(services.project_for(criterion.project.course, criterion.project_id))
+        )
