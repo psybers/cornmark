@@ -12,9 +12,11 @@ import {
   uploadExamTemplate,
   type CropPreviewResponse,
   type ExamRegion,
+  type InkVariant,
   type ExamTemplate,
   type OutlineQuestion,
 } from "../api/client";
+import { InkToggle } from "../components/InkToggle";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -265,6 +267,7 @@ function TemplateEditor({
   const [newPdf, setNewPdf] = useState<File | null>(null);
   const [scanFile, setScanFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<CropPreviewResponse | null>(null);
+  const [previewInk, setPreviewInk] = useState<InkVariant>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -423,6 +426,9 @@ function TemplateEditor({
         rev.id,
         scanFile,
         page,
+        // "both" returns plain + enhanced per crop so the toggle below
+        // switches instantly without re-uploading the scan.
+        "both",
       );
       setPreview(result);
     } catch (e) {
@@ -615,20 +621,29 @@ function TemplateEditor({
           className="block text-sm"
           aria-label="Sample scan PDF for crop preview"
         />
-        <button
-          type="button"
-          disabled={!scanFile || busy}
-          onClick={() => void runPreview()}
-          className="rounded bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-        >
-          {busy ? "Working…" : "Preview crops"}
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            disabled={!scanFile || busy}
+            onClick={() => void runPreview()}
+            className="rounded bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+          >
+            {busy ? "Working…" : "Preview crops"}
+          </button>
+          {preview ? (
+            <InkToggle value={previewInk} onChange={setPreviewInk} />
+          ) : null}
+        </div>
         {preview ? (
           <div className="flex flex-wrap gap-3">
             {preview.crops.map((c, i) => (
               <figure key={i} className="space-y-1">
                 <img
-                  src={c.image}
+                  src={
+                    previewInk === "enhance" && c.image_enhanced
+                      ? c.image_enhanced
+                      : c.image
+                  }
                   alt={`${c.kind} crop`}
                   className="rounded border border-slate-300"
                 />

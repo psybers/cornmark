@@ -1303,6 +1303,13 @@
                         "required": true
                     },
                     {
+                        "in": "query",
+                        "name": "ink",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "in": "path",
                         "name": "page",
                         "schema": {
@@ -1940,6 +1947,13 @@
                         "required": true
                     },
                     {
+                        "in": "query",
+                        "name": "ink",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "in": "path",
                         "name": "packet_id",
                         "schema": {
@@ -2176,7 +2190,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/{packet_id}/file/": {
             "get": {
                 "operationId": "courses_assignments_exam_packets_file_retrieve",
-                "description": "GET the packet PDF inline for full-packet preview (private).",
+                "description": "GET the packet PDF inline for full-packet preview (private).\n\n``?ink=enhance`` returns an image-only PDF with detected student\nhandwriting tinted dark red — the grading workspace consumes it\nthrough the same PDF viewer. The original PDF is never replaced;\nthe enhanced variant is cached content-addressed.",
                 "parameters": [
                     {
                         "in": "path",
@@ -2193,6 +2207,13 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "ink",
+                        "schema": {
+                            "type": "string"
+                        }
                     },
                     {
                         "in": "path",
@@ -2810,6 +2831,13 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "ink",
+                        "schema": {
+                            "type": "string"
+                        }
                     },
                     {
                         "in": "path",
@@ -3593,6 +3621,14 @@
                                     },
                                     "page": {
                                         "type": "integer"
+                                    },
+                                    "ink": {
+                                        "type": "string",
+                                        "enum": [
+                                            "",
+                                            "enhance",
+                                            "both"
+                                        ]
                                     }
                                 },
                                 "required": [
@@ -19220,10 +19256,22 @@
                             "$ref": "#/components/schemas/WorkspaceResult"
                         },
                         "readOnly": true
+                    },
+                    "packet_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "packet_page_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
                     "files",
+                    "packet_id",
+                    "packet_page_count",
                     "question_regions",
                     "results",
                     "version"

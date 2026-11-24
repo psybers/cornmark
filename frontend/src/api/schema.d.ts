@@ -324,7 +324,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET the packet PDF inline for full-packet preview (private). */
+        /**
+         * @description GET the packet PDF inline for full-packet preview (private).
+         *
+         *     ``?ink=enhance`` returns an image-only PDF with detected student
+         *     handwriting tinted dark red — the grading workspace consumes it
+         *     through the same PDF viewer. The original PDF is never replaced;
+         *     the enhanced variant is cached content-addressed.
+         */
         get: operations["courses_assignments_exam_packets_file_retrieve"];
         put?: never;
         post?: never;
@@ -2702,6 +2709,8 @@ export interface components {
                 [key: string]: components["schemas"]["WorkspaceQuestionRegion"][];
             };
             readonly results: components["schemas"]["WorkspaceResult"][];
+            readonly packet_id: number | null;
+            readonly packet_page_count: number | null;
         };
         Health: {
             status: string;
@@ -5033,7 +5042,9 @@ export interface operations {
     };
     courses_assignments_exam_batches_pages_render_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                ink?: string;
+            };
             header?: never;
             path: {
                 assignment_id: number;
@@ -5477,7 +5488,9 @@ export interface operations {
     };
     courses_assignments_exam_packets_crops_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                ink?: string;
+            };
             header?: never;
             path: {
                 assignment_id: number;
@@ -5648,7 +5661,9 @@ export interface operations {
     };
     courses_assignments_exam_packets_file_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                ink?: string;
+            };
             header?: never;
             path: {
                 assignment_id: number;
@@ -6058,7 +6073,9 @@ export interface operations {
     };
     courses_assignments_exam_packets_pages_render_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                ink?: string;
+            };
             header?: never;
             path: {
                 assignment_id: number;
@@ -6581,6 +6598,8 @@ export interface operations {
                     /** Format: binary */
                     file: string;
                     page?: number;
+                    /** @enum {string} */
+                    ink?: "" | "enhance" | "both";
                 };
             };
         };
