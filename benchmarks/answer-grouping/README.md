@@ -4,9 +4,9 @@ Phase 11 deliverable (issue #127, PLAN.md §6 "Phase 11"). This directory
 defines the labeled-answer benchmark used to select and evaluate
 similar-answer recognizers before Phases 12–13 are built.
 
-**Status: structure defined; labeled coverage INSUFFICIENT —
-recognition quality is UNVERIFIED (not a pass).** See "Coverage and gap
-analysis" below.
+**Status: real answer crops assembled and manifested; human labels NOT
+yet produced — recognition quality is UNVERIFIED (not a pass).** See
+"Coverage and gap analysis" below.
 
 Companion contract: [`docs/answer-grouping-contract.md`](../../docs/answer-grouping-contract.md).
 
@@ -20,78 +20,104 @@ review to per-group review without correctness loss.
 
 ## Corpus inventory (what actually exists)
 
-Surveyed 2025-11 (local corpus, `~/Downloads/scans`, 155 files):
+Surveyed 2025-11 (local corpus `~/Downloads/scans`, 155 files; app DB
+course "Gradely Test" / assignment "Exam 1", uploaded-scans mode):
 
 - `scan1.pdf` … `scan72.pdf` — 72 scanned exam packets, each a 12-page
   PDF (612×792 pt), scanned images with no text layer.
 - `scanN_identity.png` — 72 pre-rendered identity-region crops.
 - `ground-truth.csv` — columns `file,name,id`: **identity-region labels
-  only** (student name + 8-digit ID per packet). This is the dataset
-  used by the Phase 3 OCR/match evaluation (`scripts/ocr-eval/`,
-  `eval-report.txt`). It contains **no question-region answer labels**.
+  only** (student name + 8-digit ID per packet). Used by the Phase 3
+  OCR/match evaluation (`scripts/ocr-eval/`, `eval-report.txt`).
 - `enrollments.csv` — synthetic course roster (`COURSE1`).
 - `combined.pdf`, `merged1–4.pdf` — batch-merge fixtures.
-- Page-1 content confirms a real course exam ("SOFT/CSCE467/867 Exam 1",
-  "Version A"…"Version C" headers, printed instructions, handwritten
-  name/ID band). Problems appear as "PROBLEM n" sections with handwritten
-  student work (RapidOCR spot-checks of pages 1–11 across scans 1/2/10/30
-  show printed problem statements plus handwritten answers; most pages
-  have sparse or empty OCR text, consistent with handwriting).
+- **App DB (authoritative provenance):** template 3 / `TemplateRevision`
+  2 pins 12 pages and 39 `question` regions (question ids 12–50, one
+  region per leaf question, pages 3/5/7/9/11) plus name/id identity
+  regions. All 72 `ExamPacket`s are `confirmed` with enrollment links;
+  page-order corrections were applied to most packets, so **packet PDFs
+  in the private store — not the raw `scanN.pdf` files — are the correct
+  crop source**.
+- Page-1 headers identify exam versions: RapidOCR over the rendered
+  header strip of all 72 packets gives **Version A: 20, B: 18, C: 17,
+  D: 17**. Per user direction, only **Version A/C/D layouts are usable**
+  (identical region geometry); Version B packets are excluded.
 
-**Conclusion:** a real handwritten-answer corpus exists (72 distinct
-writers, ~11 answer-bearing pages each, multiple exam versions), but
-**zero human labels exist for answer content or group membership**, and
-**no question-region coordinates have been marked** for this corpus
-(regions are a Gradely template feature applied per exam; none exist
-for these scans yet).
+## Assembled dataset — `datasets/v2025-11-unlabeled/`
 
-## What is missing for a passing benchmark
+Real crops were extracted for every confirmed packet × every marked
+question region using the production crop path
+(`apps.exams.render.extract_crops`, 150 dpi, template rotation 0):
 
-1. **Human answer-content labels.** Someone must transcribe/label each
-   answer region per question per packet (recognized text, option-set
-   resolution for MC, blank/unreadable/unsupported verdicts). This is
-   the blocking gap — it cannot be produced by OCR (that would be
-   fabricated labels) and synthetic fixtures cannot substitute for
-   handwriting evidence (PLAN.md §6 Phase 11).
-2. **Question-region coordinates.** For each exam version, the leaf
-   questions' answer regions must be marked on the blank template so
-   crops can be extracted deterministically. Until then even unlabeled
-   answer crops cannot be delimited.
-3. **Multiple-choice coverage.** The observed corpus is dominated by
-   written short-answer/method responses. Written letter/number choice
-   answers and marked checkbox/radio selections may be absent or rare;
-   the MC stratum may need supplementary real or explicitly-labeled
-   printed material.
-4. **Adversarial coverage.** PLAN.md requires misalignment, printed
-   prompt/background contamination, blanks, crossed-out/multiple
-   answers, similar-looking choice symbols, fractions/decimals, signs,
-   units, and domain-sensitive expressions. Presence of each stratum in
-   real labeled data must be verified during labeling; gaps must be
-   recorded, not papered over with synthetic data.
+| Metric | Value |
+| --- | --- |
+| Confirmed packets (all versions) | 72 |
+| Usable packets (Version A/C/D) | **54** (A:20, C:17, D:17) |
+| Excluded packets (Version B) | 18 |
+| Leaf questions with exactly one region | 39 (ids 12–50) |
+| Answer crops extracted (usable set) | **2,106** (54 × 39) |
+| Distinct writers | 54 (one packet per writer) |
+| Split | `splits.csv` — 43 tune / 11 held_out (every 5th sorted writer; sealed until evaluation) |
+
+Files:
+
+- `answer-crops-manifest.csv` — one row per crop: dataset version,
+  crop/question/writer/packet ids, page, normalized region rect +
+  template revision, `crop_path`, answer kind (empty — assigned at
+  labeling/config time), modality (`handwriting`), and `label_status`
+  (`pending` for all rows).
+- `splits.csv` — writer → `tune`/`held_out` assignment. **Held-out is
+  sealed during tuning**; do not tune thresholds against it.
+- `answer-labels.csv` — header only; populated by the human labeling
+  pass (schema below). No machine output may fill it.
+
+`writer_id` values are pseudonymous (`w-` + SHA-256 prefix of the
+student ID). The writer→student mapping stays in the uncommitted
+`out/writer-map.csv` produced during extraction — real student
+identifiers and names are never committed.
+
+### Crop images — intentionally not committed
+
+Crops are real student handwriting (~6 KB PNG each, ≈12 MB for the
+usable set). They are **gitignored** (`benchmarks/answer-grouping/crops/`,
+`out/`). Regenerate locally:
+
+```sh
+# from the repo root, with Compose running
+docker compose cp scripts/answer-grouping/extract_crops.py web:/tmp/extract_crops.py
+docker compose exec -T web python /tmp/extract_crops.py /tmp/bench-out
+docker compose cp web:/tmp/bench-out/. benchmarks/answer-grouping/out/
+# usable-set crops are out/crops/<packet_id>/q<question_id>.png
+# (all 72 packets; the manifest selects the 54 Version A/C/D packets)
+```
+
+The extraction script pins template revision 2 and reads packet PDFs
+from the private store, so it reproduces the exact benchmark crops.
 
 ## Benchmark schema
 
-Two artifacts per labeled dataset version. CSV is the canonical format;
-`schemas/` holds header files.
+Two artifacts per labeled dataset version (canonical format CSV;
+`schemas/` holds header files matching `datasets/v2025-11-unlabeled/`).
 
 ### `answer-crops-manifest.csv` — one row per answer region instance
 
 | column | meaning |
 | --- | --- |
-| `dataset_version` | dataset release id, e.g. `v2025-11-draft` |
-| `crop_id` | stable id, e.g. `scan17-q3-v1` |
+| `dataset_version` | dataset release id, e.g. `v2025-11-unlabeled` |
+| `crop_id` | stable id, e.g. `pkt32-q12` |
 | `exam_id` | exam offering/version group (partition key) |
-| `question_id` | leaf question within the exam (partition key) |
-| `writer_id` | pseudonymous writer key, e.g. `scan17` (partition key) |
-| `packet_ref` | source packet/batch reference (never committed student data) |
+| `question_id` | leaf question id (partition key); `question_title` is display text |
+| `writer_id` | pseudonymous writer key (partition key) |
+| `packet_ref` | `packet:<id>` — app DB provenance |
 | `page` | 1-based packet page |
-| `region` | normalized x,y,w,h of the marked question region + template revision id |
-| `answer_kind` | `mc` or `short_answer` (the two supported kinds) |
+| `region` | JSON `{template_revision, rect}` — normalized x,y,w,h |
+| `crop_path` | path to the PNG relative to the crops root |
+| `answer_kind` | `mc` or `short_answer` — empty until assigned |
 | `modality` | `handwriting` or `printed` (evaluated separately, never pooled) |
-| `label_status` | `labeled` / `pending` / `excluded(reason)` |
+| `label_status` | `pending` / `labeled` / `excluded(reason)` |
 | `blank` | `true`/`false` — human-verified blank verdict |
 | `verdict` | `readable` / `unreadable` / `unsupported` — human-verified |
-| `notes` | free text for anomalies (crossed-out, multiple answers, misalignment) |
+| `notes` | free text for anomalies (crossed-out, multiple answers, misalignment, version) |
 
 ### `answer-labels.csv` — one row per labeled answer
 
@@ -108,6 +134,14 @@ Two artifacts per labeled dataset version. CSV is the canonical format;
 Equivalence classes are the ground truth for pairwise metrics: two
 answers are a true within-group pair iff they share an
 `equivalence_class`. Blank/unreadable/unsupported rows carry no class.
+
+### `splits.csv` — partition assignment
+
+| column | meaning |
+| --- | --- |
+| `dataset_version` | dataset release id |
+| `writer_id` | pseudonymous writer key |
+| `split` | `tune` or `held_out` |
 
 ## Partitioning rules (leakage prevention)
 
@@ -164,27 +198,32 @@ quality and never substitute for the labeled corpus above.
 
 | Requirement | Status |
 | --- | --- |
-| Real handwritten exam-answer corpus | **Present** — 72 packets × 12 pages, multiple writers/versions |
-| Human answer-content labels | **Absent** — only identity labels exist (`ground-truth.csv`) |
-| Question-region coordinates | **Absent** — no marked regions for this corpus |
-| MC-kind labeled data | **Unknown/likely absent** — corpus is written-answer dominated |
-| Adversarial strata (cross-outs, units, signs, misalignment) | **Unverified** — requires labeling pass to enumerate |
-| Held-out labeled split | **Cannot exist** until labels do |
+| Real handwritten exam-answer corpus | **Present and extracted** — 54 usable packets × 39 questions = 2,106 crops (Version A/C/D only; 18 Version B packets excluded per user direction) |
+| Manifest + partitioning | **Done** — `datasets/v2025-11-unlabeled/` with pseudonymous writer keys and sealed 43/11 tune/held-out split |
+| Human answer-content labels | **Absent — blocking gap.** `answer-labels.csv` is header-only; every manifest row is `label_status=pending`. A human labeling pass is required; OCR proposals may assist but cannot serve as labels |
+| Answer-kind assignment | **Pending** — `answer_kind` empty per row; the exam appears written-answer dominated (short_answer), MC coverage likely absent — confirm during labeling |
+| Adversarial strata (cross-outs, units, signs, misalignment, similar symbols) | **Unverified** — must be enumerated during the labeling pass; gaps recorded, not papered over |
+| Printed-modality stratum | **Absent** — all crops are student handwriting; printed-answer evidence would need supplementary material |
+| Held-out labeled split | **Defined but empty** — split assignment exists; labels do not |
 | Recognition quality | **UNVERIFIED — not a pass** |
 
-**Blocker:** human labeling of answer regions (requires marked regions
-first, then a labeling pass by a human — OCR proposals may assist but
-cannot serve as labels). Until that exists, Phases 12–13 may proceed on
-the *contract* but no recognizer quality claim may be made, and the
-Phase 11 gate remains open on this item.
+**Remaining blocker:** the human labeling pass over the 2,106 pending
+crops (transcribe/normalize text or resolve option sets, assign
+answer kind, verdict blank/unreadable/unsupported, mark anomalies,
+assign equivalence classes). Until labels exist, Phases 12–13 may
+proceed on the *contract* but no recognizer quality claim may be made,
+and the Phase 11 gate remains open on this item.
 
 ## Adding labeled data
 
-1. Mark leaf-question regions on the blank template revision for each
-   exam version (Gradely template UI).
-2. Extract answer crops per packet/question into private storage;
-   register rows in `answer-crops-manifest.csv`.
-3. A human labels each crop per the schema (`labeler` required).
-4. Version the dataset (`dataset_version` in filenames/manifest);
-   never edit labeled rows in place — append corrections with a new
-   `labeled_at` and note.
+1. For each `pending` manifest row, a human reviews the crop at
+   `crop_path` and records the label in `answer-labels.csv`
+   (`labeler` and `labeled_at` required), sets `answer_kind`,
+   `blank`/`verdict`, and flips `label_status` to `labeled` (or
+   `excluded(reason)`).
+2. Assign `equivalence_class` ids consistently within each
+   exam×question stratum — answers a human judges equivalent under the
+   contract rules share a class.
+3. Version the dataset (`dataset_version` in filenames/manifest);
+   never edit labeled rows in place — append corrections as a new
+   dataset version.
