@@ -66,10 +66,13 @@ def _faults_path() -> str | None:
     return os.environ.get("GRADELY_FAKE_LMS_FAULTS") or None
 
 
-def _paginate[T](items: Sequence[T], page: int, per_page: int) -> ProviderPage[T]:
-    start = (page - 1) * per_page
+def _paginate[T](items: Sequence[T], page: int | str, per_page: int) -> ProviderPage[T]:
+    # The fake only produces integer pages; coerce defensively since the
+    # adapter contract now also allows provider cursor strings.
+    page_num = int(page)
+    start = (page_num - 1) * per_page
     chunk = list(items[start : start + per_page])
-    next_page = page + 1 if start + per_page < len(items) else None
+    next_page = page_num + 1 if start + per_page < len(items) else None
     return ProviderPage(items=chunk, next_page=next_page)
 
 
@@ -180,19 +183,19 @@ class FakeLMSAdapter:
             name="Ada Instructor",
         )
 
-    def list_courses(self, page: int = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]:
+    def list_courses(self, page: int | str = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]:
         self._check_failure("list_courses", page, per_page)
         return _paginate(list(fixtures.COURSES), page, per_page)
 
     def list_assignments(
-        self, course_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, page: int | str = 1, per_page: int = 50
     ) -> ProviderPage[ProviderAssignment]:
         self._check_failure("list_assignments", course_id, page, per_page)
         items = [a for a in fixtures.ASSIGNMENTS if a.course_id == course_id]
         return _paginate(items, page, per_page)
 
     def list_roster(
-        self, course_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, page: int | str = 1, per_page: int = 50
     ) -> ProviderPage[ProviderUser]:
         self._check_failure("list_roster", course_id, page, per_page)
         if course_id not in {c.provider_course_id for c in fixtures.COURSES}:
@@ -204,7 +207,7 @@ class FakeLMSAdapter:
         return _paginate(users, page, per_page)
 
     def list_submissions(
-        self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, assignment_id: str, page: int | str = 1, per_page: int = 50
     ) -> ProviderPage[ProviderSubmission]:
         self._check_failure("list_submissions", course_id, assignment_id, page, per_page)
         items = [

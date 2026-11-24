@@ -69,16 +69,25 @@ def ensure_point_precision(value: Decimal) -> Decimal:
     return value
 
 
+# Provider list endpoints paginate with a ``page`` parameter. Canvas
+# historically used integer page numbers; some endpoints now return
+# bookmark cursors (``page=bookmark:...``) in the Link header's ``next``
+# URL, which must be passed back verbatim — requesting an integer page
+# beyond the cursor's coverage is rejected with HTTP 400.
+PageToken = int | str
+
+
 @dataclass(frozen=True)
 class ProviderPage[T]:
     """One page of provider results.
 
-    ``next_page`` is the 1-based page number to request next, or ``None``
-    when the result set is exhausted.
+    ``next_page`` is the page token to request next (integer page number
+    or provider cursor string), or ``None`` when the result set is
+    exhausted.
     """
 
     items: list[T]
-    next_page: int | None
+    next_page: PageToken | None
 
 
 @dataclass(frozen=True)
@@ -155,18 +164,20 @@ class LMSAdapter(Protocol):
 
     def get_self(self) -> ProviderSelf: ...
 
-    def list_courses(self, page: int = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]: ...
+    def list_courses(
+        self, page: PageToken = 1, per_page: int = 50
+    ) -> ProviderPage[ProviderCourse]: ...
 
     def list_assignments(
-        self, course_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, page: PageToken = 1, per_page: int = 50
     ) -> ProviderPage[ProviderAssignment]: ...
 
     def list_roster(
-        self, course_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, page: PageToken = 1, per_page: int = 50
     ) -> ProviderPage[ProviderUser]: ...
 
     def list_submissions(
-        self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, assignment_id: str, page: PageToken = 1, per_page: int = 50
     ) -> ProviderPage[ProviderSubmission]: ...
 
     def get_file(self, course_id: str, file_id: str, *, max_bytes: int | None = None) -> bytes: ...

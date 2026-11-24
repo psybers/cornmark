@@ -252,12 +252,14 @@ def _read_bounded(response: httpx.Response, max_bytes: int | None) -> bytes:
     return b"".join(chunks)
 
 
-def _next_page_from_link(link_header: str | None) -> int | None:
-    """Extract the next 1-based page number from a Canvas Link header.
+def _next_page_from_link(link_header: str | None) -> int | str | None:
+    """Extract the next page token from a Canvas Link header.
 
-    Canvas encodes the target page in the ``page`` query parameter of the
-    link URL (``<https://.../courses?page=2&per_page=50>; rel="next"``),
-    not as a header parameter, so it must be parsed out of the URL.
+    Canvas encodes the target in the ``page`` query parameter of the
+    link URL — an integer (``page=2``) on classic endpoints or an
+    opaque bookmark cursor (``page=bookmark:...``) on endpoints that
+    migrated to cursor pagination — not as a header parameter, so it
+    must be parsed out of the URL and passed back verbatim.
     """
     if not link_header:
         return None
@@ -270,10 +272,11 @@ def _next_page_from_link(link_header: str | None) -> int | None:
             continue
         pages = parse_qs(urlparse(part[start + 1 : end]).query).get("page")
         if pages:
+            token = pages[0]
             try:
-                return int(pages[0])
+                return int(token)
             except ValueError:
-                return None
+                return token
     return None
 
 
@@ -329,7 +332,7 @@ class CanvasAdapter:
     def _paginate[T](
         self,
         path: str,
-        page: int,
+        page: int | str,
         per_page: int,
         params: dict[str, Any] | list[tuple[str, str]],
         map_items: Callable[[list[dict[str, Any]]], list[T]],
@@ -344,8 +347,18 @@ class CanvasAdapter:
         response = self._request("GET", path, params=query)
         raw_items = response.json()
         items = map_items(raw_items)
-        next_page = _next_page_from_link(response.headers.get("Link"))
-        if next_page is None and len(items) == per_page:
+        link_header = response.headers.get("Link")
+        next_page = _next_page_from_link(link_header)
+        # Full-page heuristic applies only when Canvas sent no Link
+        # header at all: a present header is authoritative (bookmark
+        # endpoints always send one, and guessing an integer page there
+        # is rejected with HTTP 400), and a cursor cannot be incremented.
+        if (
+            next_page is None
+            and link_header is None
+            and isinstance(page, int)
+            and len(items) == per_page
+        ):
             next_page = page + 1
         return ProviderPage(items=items, next_page=next_page)
 
@@ -357,7 +370,7 @@ class CanvasAdapter:
             name=str(data.get("name", "")),
         )
 
-    def list_courses(self, page: int = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]:
+    def list_courses(self, page: int | str = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]:
         return self._paginate(
             "/courses",
             page,
@@ -374,7 +387,7 @@ class CanvasAdapter:
         )
 
     def list_assignments(
-        self, course_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, page: int | str = 1, per_page: int = 50
     ) -> ProviderPage[ProviderAssignment]:
         return self._paginate(
             f"/courses/{course_id}/assignments",
@@ -394,7 +407,7 @@ class CanvasAdapter:
         )
 
     def list_roster(
-        self, course_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, page: int | str = 1, per_page: int = 50
     ) -> ProviderPage[ProviderUser]:
         params: list[tuple[str, str]] = [
             ("state[]", "active"),
@@ -426,7 +439,7 @@ class CanvasAdapter:
         )
 
     def list_submissions(
-        self, course_id: str, assignment_id: str, page: int = 1, per_page: int = 50
+        self, course_id: str, assignment_id: str, page: int | str = 1, per_page: int = 50
     ) -> ProviderPage[ProviderSubmission]:
         def map_items(raws: list[dict[str, Any]]) -> list[ProviderSubmission]:
             items: list[ProviderSubmission] = []

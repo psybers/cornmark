@@ -260,6 +260,42 @@ class TestRequests:
         second = adapter.list_courses(page=first.next_page or 1, per_page=5)
         assert [c.provider_course_id for c in second.items] == ["3"]
 
+    def test_pagination_follows_bookmark_cursor(self) -> None:
+        # Canvas migrated /courses/:id/enrollments (and possibly others)
+        # to bookmark pagination: the Link header's next URL carries an
+        # opaque ``page=bookmark:...`` token that must be passed back
+        # verbatim — integer pages are rejected with HTTP 400.
+        bookmark = "bookmark:WyJTdHVkZW50RW5yb2xsbWVudCIsbnVsbF0"
+        seen_pages: list[str] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            page_token = request.url.params["page"]
+            seen_pages.append(page_token)
+            if page_token == "1":
+                return httpx.Response(
+                    200,
+                    json=[{"id": 1, "name": "A"}],
+                    headers={
+                        "Link": (
+                            f"<https://canvas.test.edu/api/v1/courses"
+                            f'?page={bookmark}&per_page=1>; rel="next"'
+                        )
+                    },
+                )
+            if page_token == bookmark:
+                return httpx.Response(200, json=[{"id": 2, "name": "B"}])
+            return httpx.Response(
+                400, json={"status": "bad_request", "errors": [{"page": "Invalid page"}]}
+            )
+
+        adapter = make_adapter(handler)
+        first = adapter.list_courses(page=1, per_page=1)
+        assert first.next_page == bookmark
+        second = adapter.list_courses(page=first.next_page or 1, per_page=1)
+        assert [c.provider_course_id for c in second.items] == ["2"]
+        assert second.next_page is None
+        assert seen_pages == ["1", bookmark]
+
     def test_pagination_full_page_heuristic(self) -> None:
         # No Link header: a full page implies another page exists.
         def handler(request: httpx.Request) -> httpx.Response:

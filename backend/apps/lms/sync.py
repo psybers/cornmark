@@ -125,7 +125,7 @@ def sync_course_metadata(item: JobItem, job: Job) -> None:
         raise LMSProviderError("Course is not linked to an LMS connection.")
     adapter = adapter_for_connection(connection)
     errors: list[str] = []
-    page = 1
+    page: int | str = 1
     while True:
         _ensure_not_cancelled(job)
         result = _fetch_with_revocation_guard(
@@ -170,7 +170,7 @@ def _owner_course_role(
     Scans the course roster for the connection owner's enrollment — the
     provider is authoritative for whether they teach or merely assist.
     """
-    page = 1
+    page: int | str = 1
     while True:
         result = _fetch_with_revocation_guard(
             connection,
@@ -227,7 +227,7 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
     actor = job.requested_by
     provider_user_id = _fetch_with_revocation_guard(connection, adapter.get_self).provider_user_id
     errors: list[str] = []
-    page = 1
+    page: int | str = 1
     while True:
         _ensure_not_cancelled(job)
         result = _fetch_with_revocation_guard(
@@ -325,7 +325,7 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
 
     # Phase 1: fetch every roster page first — no writes until complete.
     roster: dict[str, Any] = {}
-    page = 1
+    page: int | str = 1
     while True:
         _ensure_not_cancelled(job)
         result = _fetch_with_revocation_guard(
@@ -613,7 +613,7 @@ def sync_submission_import(item: JobItem, job: Job) -> None:
 
     # Phase 1: fetch every submission page before writing anything.
     provider_submissions: list[Any] = []
-    page = 1
+    page: int | str = 1
     while True:
         _ensure_not_cancelled(job)
         result = _fetch_with_revocation_guard(
@@ -719,7 +719,7 @@ def _prefetch_provider_file_urls(
     file-URL map. Canvas resolves download URLs during ``list_submissions``
     and ``get_file`` requires a prior listing on the same adapter instance;
     the returned records themselves are not needed here."""
-    page = 1
+    page: int | str = 1
     while True:
         _ensure_not_cancelled(job)
         result = _fetch_with_revocation_guard(
