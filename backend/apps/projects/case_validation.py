@@ -150,6 +150,15 @@ _ALLOWED_NODE_TYPES: frozenset[type] = frozenset(
     )
 )
 
+# Attributes that must never appear in a matcher, even though they are
+# not dunder names. ``str.format``/``str.format_map`` evaluate
+# ``{0.attr}``/``{0[i]}`` field syntax at run time, which reaches
+# dunder attributes (``__class__``, ``__subclasses__``,
+# ``__globals__``) that the AST whitelist below rejects — a sandbox
+# escape. Blocking the attribute name itself also covers indirect
+# calls (e.g. ``[s.format][0](...)``).
+_BLOCKED_ATTRIBUTES = frozenset({"format", "format_map"})
+
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
@@ -306,6 +315,8 @@ def _check_matcher_node(tree: ast.AST, where: str) -> None:
         ):
             _fail(f"{where}: matcher references disallowed name '{node.id}'.")
         if isinstance(node, ast.Attribute):
+            if node.attr in _BLOCKED_ATTRIBUTES:
+                _fail(f"{where}: matcher attribute '{node.attr}' is not allowed.")
             if not _IDENTIFIER.match(node.attr) or node.attr.startswith("_"):
                 _fail(f"{where}: matcher attribute '{node.attr}' is not allowed.")
             if (
@@ -334,6 +345,17 @@ def _check_matcher_node(tree: ast.AST, where: str) -> None:
             and not math.isfinite(node.value)
         ):
             _fail(f"{where}: matcher contains a non-finite number.")
+        # ``$result`` is rewritten textually before parsing, so it also
+        # rewrites occurrences inside string/bytes literals — silently
+        # changing the literal's meaning (e.g. ``"$result" == "x"`` or a
+        # regex mentioning ``$result``). Reject rather than corrupt.
+        if (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, (str, bytes))
+            and __RESULT_NAME__.encode()
+            in (node.value.encode() if isinstance(node.value, str) else node.value)
+        ):
+            _fail(f"{where}: string literals may not contain '$result'.")
 
 
 def _validate_case_name(case: dict[str, Any], where: str) -> str:
@@ -424,6 +446,17 @@ def _validate_function_case(case: Any, index: int) -> dict[str, Any]:
     if "expected" not in case:
         _fail(f"{where}: 'expected' is required.")
     expected = case["expected"]
+    # ``expected`` discriminates on exact key sets: {"matcher": ...} is a
+    # matcher, {"literal": ...} is literal source, anything else is a
+    # bare literal value. A dict that mixes matcher/literal keys with
+    # anything else is almost certainly an authoring mistake — reject
+    # it instead of silently storing a literal dict that never matches.
+    if (
+        isinstance(expected, dict)
+        and {"matcher", "literal"} & set(expected.keys())
+        and set(expected.keys()) not in ({"matcher"}, {"literal"})
+    ):
+        _fail(f"{where}.expected: use exactly 'matcher' or 'literal', not both/extra keys.")
     if isinstance(expected, dict) and set(expected.keys()) == {"matcher"}:
         clean_expected = {
             "matcher": _validate_matcher(expected["matcher"], f"{where}.expected.matcher")

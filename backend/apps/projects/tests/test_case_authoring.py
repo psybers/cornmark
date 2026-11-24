@@ -203,6 +203,27 @@ def test_function_case_requires_expected_and_arguments(project: CodeProject) -> 
         _create(project, ProjectTest.Kind.FUNCTION, [{"arguments": [], "expected": 1, "x": 2}])
 
 
+@pytest.mark.parametrize(
+    "expected",
+    [
+        {"matcher": "$result == 1", "literal": "1"},
+        {"matcher": "$result == 1", "note": "x"},
+        {"literal": "1", "note": "x"},
+    ],
+)
+def test_function_expected_rejects_mixed_discriminator_keys(
+    project: CodeProject, expected: dict[str, object]
+) -> None:
+    # A dict mixing matcher/literal keys with anything else must not
+    # silently degrade into a literal dict that never matches.
+    with pytest.raises(exceptions.ValidationError):
+        _create(
+            project,
+            ProjectTest.Kind.FUNCTION,
+            [{"arguments": [], "expected": expected}],
+        )
+
+
 # --- Function cases: matcher expressions ---
 
 
@@ -252,6 +273,16 @@ def test_function_accepts_safe_matchers(project: CodeProject, matcher: str) -> N
         "",
         "re.match(",
         "unknown_name + 1",
+        # str.format/format_map field syntax reaches dunders the AST
+        # whitelist rejects (__class__, __subclasses__, __globals__).
+        '"{0.__class__.__base__.__subclasses__()}".format($result)',
+        '"{0.__class__}".format_map({"0": $result})',
+        '$result.format("x")',
+        '["".format][0]("{0.__class__}", $result)',
+        # "$result" inside a string literal would be silently rewritten
+        # to the internal result name before parsing.
+        '"$result" == "x"',
+        're.search(r"\\$result", $result)',
     ],
 )
 def test_function_rejects_unsafe_matchers(project: CodeProject, matcher: str) -> None:

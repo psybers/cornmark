@@ -412,7 +412,7 @@ def _reorder(
     *,
     project: CodeProject,
     ordered_ids: list[int],
-    rows: list[Any],
+    related_name: str,
     expected_revision: int | None,
 ) -> None:
     """Assign dense positions 0..n-1 in ``ordered_ids`` order.
@@ -420,10 +420,15 @@ def _reorder(
     ``ordered_ids`` must be a permutation of the project's existing row
     ids. Positions are shifted by ``len(rows)`` first so the unique
     ``(project, position)`` constraint never sees a transient collision.
+    Rows are read *after* the project lock is held so the permutation
+    check and the rewrite see the same committed set — reading them
+    earlier would race with concurrent create/delete (which also bump
+    ``revision`` but are optional to guard via ``expected_revision``).
     """
     with transaction.atomic():
         locked = _lock_project(project)
         _check_revision(locked, expected_revision)
+        rows = list(getattr(locked, related_name).order_by("position", "id"))
         if (
             len(ordered_ids) != len(rows)
             or len(set(ordered_ids)) != len(ordered_ids)
@@ -451,11 +456,10 @@ def reorder_tests(
     expected_revision: int | None = None,
 ) -> None:
     """Reorder draft tests; ``ordered_ids`` is the desired position order."""
-    rows = list(project.tests.order_by("position", "id"))
     _reorder(
         project=project,
         ordered_ids=ordered_ids,
-        rows=rows,
+        related_name="tests",
         expected_revision=expected_revision,
     )
 
@@ -467,11 +471,10 @@ def reorder_criteria(
     expected_revision: int | None = None,
 ) -> None:
     """Reorder manual criteria without touching ``stable_key`` identities."""
-    rows = list(project.manual_criteria.order_by("position", "id"))
     _reorder(
         project=project,
         ordered_ids=ordered_ids,
-        rows=rows,
+        related_name="manual_criteria",
         expected_revision=expected_revision,
     )
 
