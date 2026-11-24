@@ -210,3 +210,55 @@ def test_render_page_png_align_returns_png() -> None:
     scan_pdf = _image_pdf(_shift(_printed_page(), dx=10.0, dy=-12.0))
     png = render_page_png(scan_pdf, 0, align_pdf=template_pdf, align_page=0)
     assert png[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_rotation_applies_before_alignment() -> None:
+    """Manual rotation_degrees and auto-align must not double-count skew.
+
+    The scan is rotated -3°; the instructor's ``rotation_degrees=-3``
+    corrects it (``img.rotate(-rotation_degrees)`` → +3°). Alignment
+    must run on the already-rotated scan so it only estimates the
+    residual — aligning first would let the estimator absorb the same
+    skew and the manual rotation would re-apply it.
+    """
+    template_pdf, rect = _marker_pdf()
+    img = _printed_page()
+    draw = ImageDraw.Draw(img)
+    x, y, w, h = rect
+    draw.rectangle([x * W, y * H, (x + w) * W, (y + h) * H], fill=(0, 0, 0))
+    scan = img.rotate(-3.0, resample=Image.Resampling.BICUBIC, fillcolor=(255, 255, 255))
+    scan_pdf = _image_pdf(scan)
+
+    regions: list[dict[str, Any]] = [{"kind": "probe", "page": 0, "rect": rect}]
+    aligned = extract_crops(
+        scan_pdf,
+        page_index=0,
+        regions=regions,
+        rotation_degrees=-3.0,
+        align_pdf=template_pdf,
+        align_page=0,
+    )
+    assert len(aligned) == 1
+    # Marker fills the crop when rotation+alignment compose correctly
+    # (~1); the double-counted order leaves ~3° residual skew (~19).
+    assert _crop_luminance(aligned[0][1]) < 8.0
+
+
+def test_align_page_out_of_range_degrades_to_identity() -> None:
+    """A template revision with fewer pages than the packet must not
+    fail crop extraction — alignment degrades to the unaligned scan."""
+    template_pdf, rect = _marker_pdf()
+    img = _printed_page()
+    draw = ImageDraw.Draw(img)
+    x, y, w, h = rect
+    draw.rectangle([x * W, y * H, (x + w) * W, (y + h) * H], fill=(0, 0, 0))
+    scan_pdf = _image_pdf(_shift(img, dx=12.0, dy=9.0))
+
+    regions: list[dict[str, Any]] = [{"kind": "probe", "page": 0, "rect": rect}]
+    unaligned = extract_crops(scan_pdf, page_index=0, regions=regions)
+    out_of_range = extract_crops(
+        scan_pdf, page_index=0, regions=regions, align_pdf=template_pdf, align_page=5
+    )
+    assert len(out_of_range) == 1
+    # Identity degrade returns the scan untouched → identical crop bytes.
+    assert out_of_range[0][1] == unaligned[0][1]

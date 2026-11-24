@@ -104,3 +104,11 @@ robust to the dominant noise source (student ink) by construction.
   than failing; extreme cases remain manually reviewable.
 - Cost: aligned page renders/crops are ~2–4× slower (extra template
   render + ~21 FFT correlations); bounded and per-page.
+- Composition with the per-revision `rotation_degrees` setting: the
+  manual rotation is applied to the raw scan render *before*
+  auto-alignment, so the estimator only resolves the residual skew —
+  aligning first would let it absorb (then the manual rotation
+  re-apply) the same ≤4° correction. `align_page` indices that fall
+  outside the referenced template PDF (e.g. after a later revision
+  with fewer pages) degrade to the unaligned scan rather than failing
+  the render.

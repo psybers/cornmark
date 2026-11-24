@@ -86,7 +86,12 @@ def _align_to_template(
         return scan_img
     template_pdf = pdfium.PdfDocument(base64.b64decode(align_pdf_b64))
     try:
-        template_img = _render_page(template_pdf, int(align_page), dpi)
+        # A template revision can be replaced after packets were split;
+        # if the referenced page no longer exists, degrade to the
+        # unaligned scan (status quo) rather than failing the render.
+        if align_page < 0 or align_page >= len(template_pdf):
+            return scan_img
+        template_img = _render_page(template_pdf, align_page, dpi)
     finally:
         template_pdf.close()
     estimate = align_core.estimate_alignment(scan_img, template_img)
@@ -134,14 +139,20 @@ def extract_crops(
         img = _render_page(pdf, page_index, dpi)
     finally:
         pdf.close()
-    if align_pdf_b64:
-        img = _align_to_template(img, align_pdf_b64, align_page, dpi)
+    # Manual rotation is applied to the raw scan FIRST: it corrects the
+    # bulk scan↔template skew (up to ±10°), and the auto-aligner then
+    # estimates only the residual (≤4°) against the template. Aligning
+    # before rotating would let the estimator absorb the same skew the
+    # manual setting corrects, after which the manual rotation would
+    # re-apply it — double-counting the rotation.
     if rotation_degrees:
         img = img.rotate(
             -rotation_degrees,
             resample=Image.Resampling.BICUBIC,
             fillcolor=(255, 255, 255),
         )
+    if align_pdf_b64:
+        img = _align_to_template(img, align_pdf_b64, align_page, dpi)
     px_w, px_h = img.size
     crops: list[dict[str, str]] = []
     for region in targets:

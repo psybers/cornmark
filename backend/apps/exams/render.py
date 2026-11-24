@@ -155,10 +155,13 @@ def extract_crops(
 
     ``regions`` entries carry ``kind`` and ``rect`` ``[x, y, w, h]`` in
     normalized top-left coordinates. ``rotation_degrees`` is applied
-    around the page center before cropping. ``align_pdf``/``align_page``
-    optionally reference a template PDF page to deskew/align the scan
-    render into template space first (identity transform on low
-    confidence). Returns ``(kind, png_bytes)`` pairs in region order.
+    around the page center before alignment and cropping (manual skew
+    correction first; the aligner then estimates only the residual).
+    ``align_pdf``/``align_page``
+    optionally reference a template PDF page to deskew/align the
+    (already manually rotated) scan render into template space
+    (identity transform on low confidence). Returns ``(kind,
+    png_bytes)`` pairs in region order.
     """
     if not regions:
         return []
