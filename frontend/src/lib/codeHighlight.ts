@@ -108,6 +108,19 @@ const EXT_LANGUAGE: Record<string, string> = {
   markdown: "markdown",
 };
 
+// Common Markdown fence names that differ from Prism component names.
+const LANGUAGE_ALIASES: Record<string, string> = {
+  shell: "bash",
+  console: "bash",
+  zsh: "bash",
+  golang: "go",
+  objc: "objectivec",
+  "c#": "csharp",
+  "c++": "cpp",
+  plaintext: "none",
+  text: "none",
+};
+
 export function languageForPath(path: string): string | null {
   const base = path.split("/").pop() ?? path;
   const dot = base.lastIndexOf(".");
@@ -163,6 +176,19 @@ function tokenize(grammar: Prism.Grammar, text: string): HighlightSegment[] {
   return out;
 }
 
+function tokenizeLanguage(
+  text: string,
+  language: string,
+): HighlightSegment[] | null {
+  const grammar = Prism.languages[language];
+  if (!grammar || typeof grammar !== "object") return null;
+  try {
+    return tokenize(grammar, text);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Tokenize `text` for the language matching `path`'s extension.
  * Returns null when the file type is unsupported or highlighting fails.
@@ -178,11 +204,28 @@ export async function highlightFile(
   } catch {
     return null;
   }
-  const grammar = Prism.languages[language];
-  if (!grammar || typeof grammar !== "object") return null;
+  return tokenizeLanguage(text, language);
+}
+
+/**
+ * Tokenize `text` for an explicit language name (e.g. a Markdown fence
+ * info string like "python" or "js"). Returns null when unsupported.
+ */
+export async function highlightCode(
+  text: string,
+  languageName: string,
+): Promise<HighlightSegment[] | null> {
+  const key = languageName.toLowerCase();
+  const aliased = LANGUAGE_ALIASES[key] ?? key;
+  if (aliased === "none") return null;
+  const language =
+    EXT_LANGUAGE[aliased] ??
+    (COMPONENT_LOADERS[aliased] ? aliased : null);
+  if (!language) return null;
   try {
-    return tokenize(grammar, text);
+    await ensureComponent(language);
   } catch {
     return null;
   }
+  return tokenizeLanguage(text, language);
 }
