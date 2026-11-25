@@ -120,8 +120,9 @@ const REVIEW = {
   },
 };
 
-function stubFetch() {
+function stubFetch(attempt: unknown = ATTEMPT) {
   const requests: { url: string; method: string; body: unknown }[] = [];
+  let retried = false;
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
@@ -138,7 +139,14 @@ function stubFetch() {
     requests.push({ url, method, body });
     const base = "/api/v1/courses/1/code-projects/2/attempts/7";
     if (url === "/api/v1/courses/1/") return Promise.resolve(jsonResponse(COURSE));
-    if (url === `${base}/`) return Promise.resolve(jsonResponse(ATTEMPT));
+    const pendingAttempt = { ...(attempt as object), state: "pending", failure_kind: null };
+    if (url === `${base}/` && method === "GET") {
+      return Promise.resolve(jsonResponse(retried ? pendingAttempt : attempt));
+    }
+    if (url === `${base}/retry/` && method === "POST") {
+      retried = true;
+      return Promise.resolve(jsonResponse(pendingAttempt));
+    }
     if (url === `${base}/results/`) return Promise.resolve(jsonResponse(RESULTS));
     if (url === `${base}/scores/`) return Promise.resolve(jsonResponse(SCORES));
     if (url === `${base}/files/`) return Promise.resolve(jsonResponse(FILES));
@@ -257,5 +265,40 @@ describe("CodeProjectAttemptPage", () => {
       );
       expect(del).toBeDefined();
     });
+  });
+
+  it("shows Retry attempt only for infrastructure failures and posts to the retry endpoint", async () => {
+    const infraAttempt = {
+      ...ATTEMPT,
+      state: "failed",
+      failure_kind: "infrastructure",
+      failure_detail: "runner unreachable",
+    };
+    const requests = stubFetch(infraAttempt);
+    renderPage();
+    const retryButton = await screen.findByRole("button", { name: "Retry attempt" });
+    await userEvent.click(retryButton);
+    await waitFor(() => {
+      const post = requests.find(
+        (r) =>
+          r.method === "POST" &&
+          r.url === "/api/v1/courses/1/code-projects/2/attempts/7/retry/",
+      );
+      expect(post).toBeDefined();
+    });
+    // After a successful retry the attempt reloads and shows pending.
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "Retry attempt" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(await screen.findByText("pending")).toBeInTheDocument();
+  });
+
+  it("hides Retry attempt for deterministic failures and completed attempts", async () => {
+    stubFetch({ ...ATTEMPT, state: "failed", failure_kind: "invalid_source" });
+    renderPage();
+    await screen.findByText("failed (invalid source)");
+    expect(screen.queryByRole("button", { name: "Retry attempt" })).not.toBeInTheDocument();
   });
 });

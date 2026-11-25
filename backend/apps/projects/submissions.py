@@ -458,6 +458,77 @@ def submit_attempt(
     return attempt, True
 
 
+# --- Staff retry of infrastructure failures ---
+
+
+def retry_attempt(*, attempt: CodeAttempt) -> CodeAttempt:
+    """Re-dispatch a ``failed``/``infrastructure`` attempt's stored archive.
+
+    Only infrastructure failures qualify: deterministic failure kinds
+    (``invalid_source``, ``dependency_resolution``, ``student_runtime``)
+    would fail identically on the same immutable archive, and
+    ``cancelled``/``completed``/``pending`` attempts have no retryable
+    failure — all rejected with ``ConflictError`` (409). The SAME
+    attempt row returns to ``pending`` (attempt number, archive,
+    pinned version, and learner identity are immutable), so no new
+    attempt is created and the attempt limit/cooldown accounting is
+    unchanged — infrastructure failures never consumed one anyway.
+
+    Execution reuses the ``projects.attempt_run`` job machinery: a
+    fresh Job/JobItem pair re-runs ``attempt:<pk>`` through
+    ``run_attempt_item``, which no-ops unless the attempt is pending.
+    ``requested_by`` stays null like ``submit_attempt``: the job's
+    between-item authorization check defaults to instructor-only, and
+    a TA-initiated retry must not be revoked mid-run.
+    """
+    with transaction.atomic():
+        locked = (
+            CodeAttempt.objects.select_for_update()
+            .select_related("project", "enrollment")
+            .get(pk=attempt.pk)
+        )
+        if (
+            locked.state != CodeAttempt.State.FAILED
+            or locked.failure_kind != CodeAttempt.FailureKind.INFRASTRUCTURE
+        ):
+            raise ConflictError(
+                "Only attempts that failed due to an infrastructure error can be retried."
+            )
+        try:
+            with transaction.atomic():
+                job = Job.objects.create(
+                    course=locked.project.course,
+                    kind=KIND_ATTEMPT_RUN,
+                    dedup_key=f"{KIND_ATTEMPT_RUN}:{locked.pk}",
+                    requested_by=None,  # system work; learner authz rechecked in handler
+                    total_items=1,
+                )
+                JobItem.objects.create(job=job, key=f"{_ITEM_KEY_PREFIX}{locked.pk}", position=0)
+        except IntegrityError:
+            # The dedup key is unique only across *active* jobs, so this
+            # means an orphaned active job still claims this attempt —
+            # refuse rather than risk a duplicate execution.
+            raise ConflictError("This attempt already has an active execution job.") from None
+        locked.state = CodeAttempt.State.PENDING
+        locked.failure_kind = None
+        locked.failure_detail = ""
+        locked.resolved_requirements = ""
+        locked.finished_at = None
+        locked.job = job
+        locked.save(
+            update_fields=[
+                "state",
+                "failure_kind",
+                "failure_detail",
+                "resolved_requirements",
+                "finished_at",
+                "job",
+            ]
+        )
+        transaction.on_commit(lambda: _publish_attempt_job(job.pk))
+    return locked
+
+
 # --- Execution handler ---
 
 
@@ -873,6 +944,7 @@ __all__ = [
     "check_eligibility",
     "learner_enrollment_for",
     "prepare_submission",
+    "retry_attempt",
     "run_attempt_item",
     "submit_attempt",
 ]

@@ -1116,3 +1116,276 @@ def test_staff_attempt_api(
     # Learner cannot reach staff surfaces.
     client.force_login(user)
     assert client.get(_staff_attempts_url(course, project)).status_code == 404
+
+
+# --- Staff attempt retry (infrastructure failures only) ---
+
+
+def _attempt_url(course: Course, project: CodeProject, attempt: CodeAttempt) -> str:
+    return f"{_staff_attempts_url(course, project)}{attempt.pk}/retry/"
+
+
+def _fail_attempt(
+    private_root: Path,
+    project: CodeProject,
+    user: User,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    unavailable: bool = True,
+) -> CodeAttempt:
+    """Submit then fail the attempt through the real handler path."""
+    attempt = _submit_pending(private_root, project, user)
+    if unavailable:
+
+        def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+            raise RunnerUnavailable("unreachable", "runner down")
+
+    else:
+
+        def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+            raise RunnerError("invalid_source", "bad archive")
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    _item, job = _run_attempt(attempt)
+    # Drive the real job body so the item fails and the job reaches its
+    # terminal failed state — the state a retry actually encounters.
+    job_tasks._run_job_body(job.pk)
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.FAILED
+    return attempt
+
+
+def test_retry_infra_failure_requeues_same_attempt_and_reexecutes(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Happy path: failed/infrastructure → pending on the SAME attempt,
+    fresh attempt_run job dispatched, and the stored archive re-executes
+    through run_attempt_item to completion."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    attempt = _fail_attempt(private_root, project, user, monkeypatch)
+    assert attempt.failure_kind == CodeAttempt.FailureKind.INFRASTRUCTURE
+    old_job_id = attempt.job_id
+    assert old_job_id is not None
+    assert Job.objects.get(pk=old_job_id).status == Job.Status.FAILED
+
+    retried = submissions.retry_attempt(attempt=attempt)
+    retried.refresh_from_db()
+    assert retried.pk == attempt.pk
+    assert retried.state == CodeAttempt.State.PENDING
+    assert retried.failure_kind is None
+    assert retried.failure_detail == ""
+    assert retried.finished_at is None
+    assert retried.attempt_number == attempt.attempt_number
+    assert retried.job_id is not None and retried.job_id != old_job_id
+    # No new attempt was created.
+    assert CodeAttempt.objects.filter(project=project).count() == 1
+
+    job = Job.objects.get(pk=retried.job_id)
+    assert job.kind == KIND_ATTEMPT_RUN
+    assert job.dedup_key == f"{KIND_ATTEMPT_RUN}:{attempt.pk}"
+    assert job.status == Job.Status.PENDING
+    assert job.dispatch_pending is True
+    assert job.requested_by_id is None
+    item = JobItem.objects.get(job=job)
+    assert item.key == f"attempt:{attempt.pk}"
+    assert item.status == JobItem.Status.PENDING
+
+    # The retried attempt actually re-executes: stub the runner to
+    # succeed and drive the new job's item through the real handler.
+    test = ProjectTest.objects.get(project=project)
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return _ok_response(
+            [
+                {
+                    "id": str(test.id),
+                    "kind": "unit_test",
+                    "status": "passed",
+                    "exit_code": 0,
+                    "stdout": "ok",
+                    "stderr": "",
+                }
+            ]
+        )
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    assert job_tasks._run_job_body(job.pk) is True
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+    retried.refresh_from_db()
+    assert retried.state == CodeAttempt.State.COMPLETED
+    assert TestRun.objects.filter(attempt=retried).count() == 1
+
+
+@pytest.mark.parametrize(
+    "state,failure_kind",
+    [
+        (CodeAttempt.State.PENDING, None),
+        (CodeAttempt.State.COMPLETED, None),
+        (CodeAttempt.State.CANCELLED, None),
+        (CodeAttempt.State.FAILED, CodeAttempt.FailureKind.INVALID_SOURCE),
+        (CodeAttempt.State.FAILED, CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION),
+        (CodeAttempt.State.FAILED, CodeAttempt.FailureKind.STUDENT_RUNTIME),
+        (CodeAttempt.State.FAILED, None),
+    ],
+)
+def test_retry_rejects_non_retryable_attempts(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    state: str,
+    failure_kind: str | None,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+    CodeAttempt.objects.filter(pk=attempt.pk).update(
+        state=state, failure_kind=failure_kind, finished_at=timezone.now()
+    )
+    with pytest.raises(ConflictError):
+        submissions.retry_attempt(attempt=attempt)
+    attempt.refresh_from_db()
+    assert attempt.state == state
+    # No new job was dispatched for the rejected retry.
+    assert Job.objects.filter(dedup_key=f"{KIND_ATTEMPT_RUN}:{attempt.pk}").count() == 1
+
+
+def test_retry_rejects_deterministic_failures(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A real invalid_source failure through the handler is not retryable."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _fail_attempt(private_root, project, user, monkeypatch, unavailable=False)
+    assert attempt.failure_kind == CodeAttempt.FailureKind.INVALID_SOURCE
+    with pytest.raises(ConflictError):
+        submissions.retry_attempt(attempt=attempt)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_retry_exactly_one_wins(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two simultaneous retries serialize on the attempt row lock."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    # transaction=True fires on_commit for real; don't hit a broker.
+    monkeypatch.setattr("apps.projects.submissions._publish_attempt_job", lambda job_id: None)
+    attempt = _fail_attempt(private_root, project, user, monkeypatch)
+    barrier = threading.Barrier(2)
+    results: list[int] = []
+    errors: list[BaseException] = []
+
+    def retry() -> None:
+        try:
+            barrier.wait(timeout=10)
+            retried = submissions.retry_attempt(attempt=attempt)
+            results.append(retried.pk)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=retry) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    assert len(results) == 1
+    assert len(errors) == 1 and isinstance(errors[0], ConflictError)
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.PENDING
+    # Exactly one retry job exists for this attempt.
+    jobs = Job.objects.filter(dedup_key=f"{KIND_ATTEMPT_RUN}:{attempt.pk}")
+    assert jobs.count() == 2  # original failed job + the winning retry job
+    assert jobs.filter(status=Job.Status.PENDING).count() == 1
+
+
+def test_staff_retry_attempt_api(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _fail_attempt(private_root, project, user, monkeypatch)
+
+    client.force_login(instructor)
+    resp = client.post(_attempt_url(course, project, attempt))
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["id"] == attempt.pk
+    assert body["state"] == "pending"
+    assert body["failure_kind"] is None
+    assert body["job_id"] is not None and body["job_id"] != attempt.job_id
+    assert "runs" in body
+
+    # Second retry now conflicts: the attempt is pending, not failed.
+    resp2 = client.post(_attempt_url(course, project, attempt))
+    assert resp2.status_code == 409
+
+
+def test_staff_retry_attempt_api_authz(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _fail_attempt(private_root, project, user, monkeypatch)
+
+    # TA member may retry (same authz as other staff attempt endpoints).
+    ta = User.objects.create_user(email="ta@example.com", password="pw")
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    client.force_login(ta)
+    assert client.post(_attempt_url(course, project, attempt)).status_code == 200
+
+    # Learner (approved registration, no CourseMember) → 404.
+    client.force_login(user)
+    assert client.post(_attempt_url(course, project, attempt)).status_code == 404
+    # Unrelated user → 404.
+    other = User.objects.create_user(email="other@example.com", password="pw")
+    client.force_login(other)
+    assert client.post(_attempt_url(course, project, attempt)).status_code == 404
+    # Member of a different course → 404.
+    other_course = Course.objects.create(name="Other 102")
+    outsider = User.objects.create_user(email="outsider@example.com", password="pw")
+    CourseMember.objects.create(
+        course=other_course, user=outsider, role=CourseMember.Role.INSTRUCTOR
+    )
+    client.force_login(outsider)
+    assert client.post(_attempt_url(course, project, attempt)).status_code == 404
+    # Guest → unauthenticated.
+    client.logout()
+    assert client.post(_attempt_url(course, project, attempt)).status_code in (401, 403)
