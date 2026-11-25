@@ -75,6 +75,11 @@ function errorMessage(e: unknown, fallback: string): string {
   return fallback;
 }
 
+/** "pt" for a single point (incl. -1.00), "pts" otherwise. */
+function pointsLabel(points: string): string {
+  return Math.abs(Number(points)) === 1 ? "pt" : "pts";
+}
+
 /** Lookup maps over the tree: parent id, index within siblings, flat DFS index, sibling lists. */
 function useTreeIndex(tree: TreeNode[]) {
   return useMemo(() => {
@@ -222,9 +227,9 @@ function QuestionRow({
             <span className="text-xs text-slate-500">
               {isLeaf
                 ? q.points
-                  ? `${q.points} pts`
+                  ? `${q.points} ${pointsLabel(q.points)}`
                   : "no points"
-                : `total ${q.total_points} pts`}
+                : `total ${q.total_points} ${pointsLabel(q.total_points)}`}
             </span>
             {isLeaf && q.rubric_ready === false ? (
               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
