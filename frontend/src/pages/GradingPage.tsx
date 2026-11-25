@@ -656,6 +656,18 @@ export function GradingPage() {
     return fileUrl(courseId, fileId);
   }, [workspace, ink, fileId, currentFile, courseId, aid]);
 
+  // If the ink-enhanced PDF fails to load (e.g. the server-side
+  // enhancer errors), fall back to the plain file URL and flip the
+  // toggle back to "original" so it doesn't claim enhancement is on.
+  // The grader keeps working; toggling again retries the variant.
+  const handlePdfLoadError = () => {
+    if (ink !== "enhance") return;
+    setInk("");
+    setActionError(
+      "Ink enhancement is unavailable for this packet; showing the original scan.",
+    );
+  };
+
   const selectableFiles = useMemo(
     () => workspace?.files.filter((f) => f.status === "imported") ?? [],
     [workspace],
@@ -710,18 +722,27 @@ export function GradingPage() {
     }
   }, [workspace, questionId, page, applyPendingFrame]);
 
-  // Full page: exactly 100% zoom, centred in the PDF viewport.
+  // Full page: scale so the whole page fits inside the PDF viewport
+  // (with a small margin), centred. size is rendered px at the current
+  // zoom; divide out for the zoom-independent page size first.
   const fitPage = useCallback(() => {
     const vp = pdfViewportRef.current;
     const size = pageSizeRef.current;
-    setZoom(1);
-    if (!vp || !size || size.w <= 0 || size.h <= 0) return;
-    // size is rendered px at the current zoom; divide out for 100%.
+    if (!vp || !size || size.w <= 0 || size.h <= 0) {
+      setZoom(1);
+      return;
+    }
     const baseW = size.w / zoom;
     const baseH = size.h / zoom;
+    const fit = Math.min(vp.clientWidth / baseW, vp.clientHeight / baseH) * 0.95;
+    const z = Math.min(
+      PDF_MAX_ZOOM,
+      Math.max(PDF_MIN_ZOOM, Math.round(fit * 100) / 100),
+    );
+    setZoom(z);
     setPan({
-      x: vp.clientWidth / 2 - baseW / 2,
-      y: vp.clientHeight / 2 - baseH / 2,
+      x: vp.clientWidth / 2 - (baseW * z) / 2,
+      y: vp.clientHeight / 2 - (baseH * z) / 2,
     });
   }, [zoom]);
 
@@ -982,6 +1003,7 @@ export function GradingPage() {
                 onAnchorConsumed={onAnchorConsumed}
                 numPages={numPages}
                 onNumPages={setNumPages}
+                onLoadError={handlePdfLoadError}
                 rotateDisabled={!rotationReady}
                 regionRects={regionRects}
                 innerViewportRef={pdfViewportRef}

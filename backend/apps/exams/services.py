@@ -36,6 +36,7 @@ from apps.exams.render import (
 )
 from apps.exams.render import (
     extract_packet_pdfs,
+    render_enhanced_pdf,
     template_page_dimensions,
 )
 from apps.jobs.models import Job, JobItem
@@ -257,6 +258,14 @@ def create_revision(
     )
     template.current_revision = rev
     template.save(update_fields=["current_revision", "updated_at"])
+    # The revision pk is material in every packet's enhanced-PDF cache
+    # key, so a new revision invalidates all warmed entries — re-warm
+    # in the background. Failure must not fail the revision itself.
+    try:
+        if ExamPacket.objects.filter(assignment=template.assignment).exists():
+            enqueue_ink_warm(template.assignment, actor=actor)
+    except Exception:
+        logger.exception("Ink-warm enqueue failed for template %s", template.pk)
     return rev
 
 
@@ -493,6 +502,12 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
             enqueue_ocr(assignment, actor=batch.uploaded_by)
     except Exception:
         logger.exception("OCR enqueue failed for scan batch %s", batch.pk)
+    # Same for the ink-enhanced PDF cache: the grading workspace's ink
+    # toggle is a ~seconds-per-page cold render per packet otherwise.
+    try:
+        enqueue_ink_warm(template.assignment, actor=batch.uploaded_by)
+    except Exception:
+        logger.exception("Ink-warm enqueue failed for scan batch %s", batch.pk)
 
 
 def _chunk_orders(order: list[int], size: int) -> list[list[int]]:
@@ -539,6 +554,7 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
     course_id = template.assignment.course_id
     assignment_id = template.assignment_id
     now = timezone.now().isoformat()
+    packets_rewritten = False
     with transaction.atomic():
         existing = {
             p.packet_index: p for p in ExamPacket.objects.select_for_update().filter(batch=batch)
@@ -548,6 +564,7 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
             packet = existing.get(packet_index)
             if packet is not None and packet.page_map == order:
                 continue
+            packets_rewritten = True
             object_key = _packet_object_key(course_id, assignment_id, digest)
             default_store.put(object_key, data)
             history = list(packet.page_map_history) if packet else []
@@ -603,6 +620,14 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
         batch.page_order_history = history
         batch.page_order_version += 1
         batch.save(update_fields=["page_order", "page_order_history", "page_order_version"])
+    if packets_rewritten:
+        # Rewritten packets get new content-addressed PDFs (new sha256),
+        # which changes their enhanced-PDF cache keys — re-warm in the
+        # background; failure must not fail the reorder itself.
+        try:
+            enqueue_ink_warm(batch.template.assignment, actor=actor)
+        except Exception:
+            logger.exception("Ink-warm enqueue failed for reordered batch %s", batch.pk)
     return batch
 
 
@@ -1256,3 +1281,157 @@ def unresolved_batch_blockers(*, assignment: Assignment) -> list[dict[str, Any]]
             }
         )
     return blockers
+
+
+# --- Ink-enhanced PDF warm cache -------------------------------------------
+#
+# The grading workspace's ink toggle fetches ``?ink=enhance`` on the
+# packet file endpoint, which rasterizes every page through the render
+# sandbox — seconds per page on a cold cache. ``exams.ink_warm`` renders
+# that variant in the background right after packets are created (and
+# after events that invalidate the cache: page-order rewrites and
+# template revisions) so the toggle is a storage read instead.
+
+KIND_INK_WARM = "exams.ink_warm"
+
+
+def _enhanced_pdf_cache_key(*, packet: ExamPacket, revision_pk: int) -> str:
+    """Content-addressed key for a packet's ink-enhanced PDF variant.
+
+    Key material is exactly what determines the rendered bytes: packet
+    PDF checksum, page count, the ``enhance`` variant marker, template
+    revision (also the alignment reference), and the align/ink pipeline
+    pins. ``packet_enhanced_pdf`` and the warm resolver share this so
+    the background pass can never drift from the endpoint's keys.
+    """
+    material = "|".join(
+        [
+            packet.sha256,
+            str(len(packet.page_map)),
+            "enhance",
+            str(revision_pk),
+            _ALIGN_PIPELINE_VERSION,
+            _INK_PIPELINE_VERSION,
+        ]
+    )
+    digest = hashlib.sha256(material.encode()).hexdigest()
+    return (
+        f"packet-enhanced/{packet.assignment.course_id}/"
+        f"{packet.assignment_id}/{packet.pk}/{digest[:32]}.pdf"
+    )
+
+
+def packet_enhanced_pdf(*, packet: ExamPacket, pdf_bytes: bytes | None = None) -> bytes:
+    """Cached ``?ink=enhance`` PDF bytes for one packet.
+
+    Single code path shared by ``ExamPacketFileView`` and the
+    ``exams.ink_warm`` job so the warm pass writes exactly the cache
+    entry the endpoint reads. ``pdf_bytes`` may carry an already-read
+    packet PDF (the endpoint reads it first for its 404 semantics);
+    ``None`` reads the packet's stored object here. Raises
+    ``RenderError`` on render failure; already-cached keys are served
+    without re-rendering, which makes re-runs idempotent.
+    """
+    revision = packet.template.current_revision
+    align_pdf = None
+    revision_pk = 0
+    if revision is not None:
+        revision_pk = revision.pk
+        try:
+            align_pdf = default_store.open(revision.object_key).read()
+        except Exception:
+            align_pdf = None
+    key = _enhanced_pdf_cache_key(packet=packet, revision_pk=revision_pk)
+    if default_store.exists(key):
+        return default_store.open(key).read()
+    if pdf_bytes is None:
+        pdf_bytes = default_store.open(packet.object_key).read()
+    data = render_enhanced_pdf(pdf_bytes, page_count=len(packet.page_map), align_pdf=align_pdf)
+    with contextlib.suppress(OSError):
+        default_store.put(key, data)
+    return data
+
+
+def _packets_needing_ink_warm(course: Any, *, assignment: Assignment | None = None) -> list[int]:
+    """Packet IDs whose enhanced-PDF cache entry is missing.
+
+    Only packets under a template with a current revision qualify:
+    enhancement aligns each scan page to the template PDF, and without
+    a revision ``align_pdf`` is ``None`` so the sandbox's ``_enhance_ink``
+    returns ``None`` for every page — the "enhanced" PDF would be a
+    plain raster re-encode carrying no student-ink signal, so warming
+    it is pointless. (Packets cannot exist without a revision in
+    practice — batches refuse to split without one — so this guard is
+    defensive.)
+    """
+    qs = ExamPacket.objects.filter(assignment__course=course).select_related(
+        "template__current_revision", "assignment"
+    )
+    if assignment is not None:
+        qs = qs.filter(assignment=assignment)
+    pending: list[int] = []
+    for packet in qs:
+        revision = packet.template.current_revision
+        if revision is None:
+            continue
+        if not default_store.exists(
+            _enhanced_pdf_cache_key(packet=packet, revision_pk=revision.pk)
+        ):
+            pending.append(packet.pk)
+    return pending
+
+
+def _ink_warm_item_keys(course: Any, lms_connection: Any) -> list[str]:
+    """One job item per packet missing its enhanced-PDF cache entry."""
+    if course is None:
+        return []
+    return [str(pk) for pk in _packets_needing_ink_warm(course)]
+
+
+def enqueue_ink_warm(assignment: Assignment, *, actor: Any) -> tuple[Job, bool]:
+    """Ensure an ink-warm job covers this assignment's unwarmed packets.
+
+    Mirrors ``enqueue_ocr``: ``create_job`` dedups on kind+course (one
+    active warm job per course) and ``_ensure_keyed_item`` covers
+    packets created after an already-active job's resolver ran — e.g. a
+    second batch splitting while the first is still warming.
+    Returns ``(job, created)``.
+    """
+    course = assignment.course
+    for _attempt in range(2):
+        with transaction.atomic():
+            job, created = create_job(kind=KIND_INK_WARM, actor=actor, course=course)
+            locked = Job.objects.select_for_update().get(pk=job.pk)
+            if locked.status in Job.ACTIVE_STATUSES:
+                for packet_id in _packets_needing_ink_warm(course, assignment=assignment):
+                    _ensure_keyed_item(locked, str(packet_id))
+                return locked, created
+    return job, created
+
+
+def warm_packet_ink_pdf(item: JobItem, job: Job) -> None:
+    """Render + cache one packet's ink-enhanced PDF (idempotent).
+
+    Shares ``packet_enhanced_pdf`` with the ``?ink=enhance`` endpoint,
+    so warming writes exactly the cache entry the grading workspace's
+    ink toggle reads. Packets that vanished or lost their template
+    revision are skipped; an already-cached key is served without
+    re-render; a ``RenderError`` fails only this item — the worker
+    records it and continues with the rest of the job.
+    """
+    try:
+        packet_id = int(item.key)
+    except (TypeError, ValueError):
+        raise TemplateError("Unrecognized ink-warm item key.") from None
+    packet = (
+        ExamPacket.objects.select_related("template__current_revision", "assignment__course")
+        .filter(pk=packet_id)
+        .first()
+    )
+    if packet is None or packet.template.current_revision_id is None:
+        return
+    _ensure_not_cancelled(job)
+    packet_enhanced_pdf(packet=packet)
+
+
+register_job_kind(KIND_INK_WARM, warm_packet_ink_pdf, item_keys=_ink_warm_item_keys, queue="heavy")

@@ -232,27 +232,43 @@ def enhanced_pdf(
 ) -> str:
     """Rasterize every page with student-ink enhancement; returns b64 PDF.
 
-    Each page is aligned to the same-index template page and enhanced
-    where trustworthy, then re-encoded as an image-only PDF so PDF
-    viewers (e.g. the grading workspace) consume it like the original
-    scan. Pages the enhancer refuses stay as the aligned plain render.
+    Each page is rendered, aligned to the same-index template page and
+    enhanced where trustworthy, then re-encoded as an image-only PDF so
+    PDF viewers (e.g. the grading workspace) consume it like the
+    original scan. Pages the enhancer refuses stay as the aligned plain
+    render.
+
+    Pages are encoded and merged one at a time: holding every full-res
+    RGB page (plus template renders and numpy masks) at once exceeds
+    the sandbox memory cap on multi-page scans, so peak memory stays
+    bounded to a single page regardless of document length.
     """
     pdf = pdfium.PdfDocument(pdf_bytes)
-    images: list[Image.Image] = []
+    writer = PdfWriter()
+    produced = 0
     try:
         n = len(pdf) if page_count <= 0 else min(len(pdf), page_count)
         for i in range(n):
             img = _render_page(pdf, i, dpi)
             aligned, template_img, estimate = _align_to_template(img, align_pdf_b64, i, dpi)
             enhanced = _enhance_ink(aligned, template_img, estimate)
-            images.append(enhanced if enhanced is not None else aligned)
+            page = enhanced if enhanced is not None else aligned
+            buf = io.BytesIO()
+            page.save(buf, format="PDF", resolution=dpi)
+            reader = PdfReader(io.BytesIO(buf.getvalue()))
+            writer.add_page(reader.pages[0])
+            reader.stream.close()
+            produced += 1
+            # Drop the page bitmaps before the next iteration so only
+            # one rendered page (and its masks) is live at a time.
+            del img, aligned, template_img, estimate, enhanced, page
     finally:
         pdf.close()
-    if not images:
+    if produced == 0:
         raise RenderCoreError("PDF has no pages to enhance.")
-    buf = io.BytesIO()
-    images[0].save(buf, format="PDF", save_all=True, append_images=images[1:], resolution=dpi)
-    return base64.b64encode(buf.getvalue()).decode("ascii")
+    out = io.BytesIO()
+    writer.write(out)
+    return base64.b64encode(out.getvalue()).decode("ascii")
 
 
 def extract_packets(pdf_bytes: bytes, orders: list[list[int]]) -> list[str]:

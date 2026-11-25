@@ -15,12 +15,19 @@ enforced (macOS). Celery prefork workers are daemonic, so
 
 import contextlib
 import json
+import os
 import sys
 
 try:
     import resource
 except ImportError:  # pragma: no cover - non-Unix platforms
     resource = None  # type: ignore[assignment]
+
+# numpy's bundled OpenBLAS maps a ~750 MB scratch arena at import time,
+# which alone consumes most of the sandbox's RLIMIT_AS budget and leaves
+# ink-mask allocation borderline. Render math is element-wise plus pocket
+# FFT (single-threaded), so BLAS threading buys nothing here.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 from apps.exams.render_core import RenderCoreError, run_request
 
