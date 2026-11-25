@@ -238,7 +238,12 @@ export function AttemptDebugDialog({
               </div>
               <div>
                 <dt className="text-xs text-slate-500">image</dt>
-                <dd className="truncate font-mono text-xs">{debug.image ?? "—"}</dd>
+                <dd
+                  className="truncate font-mono text-xs"
+                  title={debug.image ?? undefined}
+                >
+                  {debug.image ?? "—"}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-slate-500">recorded</dt>
