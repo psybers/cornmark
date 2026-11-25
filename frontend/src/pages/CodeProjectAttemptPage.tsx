@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { Link, useParams } from "react-router";
@@ -277,6 +278,8 @@ function SourceFileView({
 }) {
   const preRef = useRef<HTMLPreElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [activeIds, setActiveIds] = useState<ReadonlySet<number>>(new Set());
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -423,6 +426,63 @@ function SourceFileView({
     setSelection({ start: Math.min(start, end), end: Math.max(start, end) });
   }
 
+  // Clicking the source resolves the caret position to a file offset and
+  // emphasizes every annotation covering it (marks merge overlapping
+  // ranges, so a click can legitimately match more than one).
+  function handleCodeClick(e: ReactMouseEvent<HTMLElement>) {
+    const pre = preRef.current;
+    if (!pre) return;
+    const doc = document as Document & {
+      caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      caretPositionFromPoint?: (
+        x: number,
+        y: number,
+      ) => { offsetNode: Node; offset: number } | null;
+    };
+    let container: Node | null = null;
+    let nodeOffset = 0;
+    if (doc.caretRangeFromPoint) {
+      const range = doc.caretRangeFromPoint(e.clientX, e.clientY);
+      container = range?.startContainer ?? null;
+      nodeOffset = range?.startOffset ?? 0;
+    } else if (doc.caretPositionFromPoint) {
+      const pos = doc.caretPositionFromPoint(e.clientX, e.clientY);
+      container = pos?.offsetNode ?? null;
+      nodeOffset = pos?.offset ?? 0;
+    }
+    if (!container || !pre.contains(container)) {
+      setActiveIds(new Set());
+      return;
+    }
+    const offset = domPointToOffset(pre, container, nodeOffset);
+    if (offset === null) {
+      setActiveIds(new Set());
+      return;
+    }
+    setActiveIds(
+      new Set(
+        annotations
+          .filter(
+            (a) =>
+              a.file_path === filePath &&
+              !a.deleted &&
+              a.start_offset <= offset &&
+              offset < a.end_offset,
+          )
+          .map((a) => a.id),
+      ),
+    );
+  }
+
+  // Scroll the first emphasized annotation card into view.
+  useEffect(() => {
+    const id = activeIds.values().next().value;
+    if (id == null || !listRef.current) return;
+    listRef.current
+      .querySelector(`[data-annotation-id="${id}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [activeIds]);
+
   // Scroll to a pending annotation-jump target, then release it.
   useEffect(() => {
     if (jumpOffset === null || !preRef.current) return;
@@ -514,6 +574,7 @@ function SourceFileView({
       <pre
         ref={preRef}
         onMouseUp={captureSelection}
+        onClick={handleCodeClick}
         className="max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
       >
         {sourceContent}
@@ -572,11 +633,12 @@ function SourceFileView({
           <p className="mb-2 text-xs font-semibold text-slate-600">
             Annotations ({visible.length})
           </p>
-          <ul className="space-y-2">
+          <ul ref={listRef} className="space-y-2">
             {visible
               .map((a) => {
               const isRemoving = removingIds.has(a.id);
               const isGone = a.deleted || isRemoving;
+              const isActive = activeIds.has(a.id);
               const fileText = fileTexts[a.file_path];
               const location =
                 fileText != null
@@ -585,9 +647,10 @@ function SourceFileView({
               return (
             <li
               key={a.id}
+              data-annotation-id={a.id}
               className={`rounded border border-slate-200 bg-white p-3 text-sm ${
                 editingId === a.id ? "" : "cursor-pointer hover:bg-slate-50"
-              }`}
+              } ${isActive ? "ring-2 ring-sky-400 bg-sky-50" : ""}`}
               onClick={
                 editingId === a.id
                   ? undefined
