@@ -427,13 +427,14 @@ describe("GradingPage", () => {
     const before = translateOf();
     expect(before).not.toBeNull();
 
-    // A new page opens at 100% centred.
+    // A new page opens fitted to the viewport: 612x792 in 800x600
+    // gives min(800/612, 600/792)*0.95 = 0.72.
     await user.click(screen.getByLabelText("Next page"));
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
     );
     await waitFor(() =>
-      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1"),
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.72"),
     );
 
     // Returning restores the zoom *and* position the page had.
@@ -487,6 +488,9 @@ describe("GradingPage", () => {
     await screen.findByText(/Stu Dent/);
     const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
     await waitFor(() => expect(pageInput).toHaveValue(1));
+    const vp = screen.getByTestId("pdf-viewport");
+    Object.defineProperty(vp, "clientWidth", { value: 800, configurable: true });
+    Object.defineProperty(vp, "clientHeight", { value: 600, configurable: true });
     await user.click(screen.getByLabelText("Next page"));
 
     await user.click(screen.getByRole("button", { name: "Save view" }));
@@ -500,7 +504,8 @@ describe("GradingPage", () => {
       question_id: 2,
       file_id: 101,
       page: 2,
-      zoom: "1.00",
+      // Unvisited page opens at the viewport-fit zoom (0.72 in 800x600).
+      zoom: "0.72",
     });
   });
 
@@ -747,10 +752,10 @@ describe("GradingPage", () => {
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2"),
     );
-    // 612x792 page at 100% centred in an 800x600 viewport.
+    // 612x792 page fitted to an 800x600 viewport (zoom 0.72), centred.
     await waitFor(() =>
       expect(screen.getByTestId("pdf-transform")).toHaveStyle({
-        transform: "translate(94px, -96px)",
+        transform: "translate(179.68px, 14.88px)",
       }),
     );
   });
