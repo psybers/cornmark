@@ -36,6 +36,8 @@ export function PdfPageThumb({
       <img
         src={src}
         alt=""
+        loading="lazy"
+        decoding="async"
         className={`${imgClassName} rounded border border-slate-200 transition group-hover:border-sky-400 group-hover:shadow-md group-focus-visible:border-sky-400`}
       />
       <span

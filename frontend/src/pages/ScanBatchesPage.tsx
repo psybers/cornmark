@@ -408,7 +408,7 @@ function PacketCard({
               src={packetPageImageUrl(courseId, aid, packet.id, i, packet.page_order_version, ink)}
               label={`Packet ${packet.packet_index + 1} page ${i + 1} (source page ${srcPage + 1})`}
               onOpen={() => setViewerPage(i + 1)}
-              imgClassName="w-full"
+              imgClassName="aspect-[17/22] w-full"
             />
             <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
               <span>src {srcPage + 1}</span>
@@ -523,7 +523,9 @@ function BatchPageOrderStrip({
             <img
               src={batchPageImageUrl(courseId, aid, detail.id, srcPage, ink)}
               alt={`Batch page position ${i + 1} (source page ${srcPage + 1})`}
-              className="w-full rounded border border-slate-200"
+              loading="lazy"
+              decoding="async"
+              className="aspect-[17/22] w-full rounded border border-slate-200"
             />
             <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
               <span>src {srcPage + 1}</span>
