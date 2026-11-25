@@ -36,6 +36,7 @@ from apps.lms.models import (
     Submission,
     SubmissionVersion,
 )
+from config.exceptions import ConflictError
 
 
 @pytest.fixture
@@ -611,7 +612,7 @@ def test_update_config_revision_conflict(
         actor=instructor,
         answer_kind=AnswerKind.SHORT_ANSWER,
     )
-    with pytest.raises(exceptions.ValidationError):
+    with pytest.raises(ConflictError):
         services.update_config(
             assignment=assignment,
             question=question,

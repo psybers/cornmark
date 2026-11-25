@@ -22,7 +22,7 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 from rest_framework import exceptions
@@ -54,10 +54,11 @@ from apps.grouping.models import (
 )
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
-from apps.jobs.services import create_job
+from apps.jobs.services import create_job, request_cancel
 from apps.jobs.tasks import JobAborted
 from apps.lms.models import Assignment, Submission, SubmissionVersion
 from apps.storage import default_store
+from config.exceptions import ConflictError
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +134,7 @@ def eligible_versions(*, assignment: Assignment) -> list[SubmissionVersion]:
     return versions
 
 
-def _leaf_question(assignment: Assignment, question: Question) -> Question:
+def leaf_question(assignment: Assignment, question: Question) -> Question:
     leaf = (
         Question.objects.filter(assignment=assignment, pk=question.pk)
         .exclude(children__isnull=False)
@@ -216,7 +217,7 @@ def create_run(*, assignment: Assignment, question: Question, actor: Any) -> Ans
         raise exceptions.ValidationError(
             {"detail": "Answer grouping supports uploaded-scan exams only."}
         )
-    leaf = _leaf_question(assignment, question)
+    leaf = leaf_question(assignment, question)
     config = AnswerQuestionConfig.objects.filter(assignment=assignment, question=leaf).first()
     snapshot = _config_snapshot(config)
     template = exam_services.template_for_assignment(assignment)
@@ -338,6 +339,57 @@ def start_analysis(*, assignment: Assignment, question: Question, actor: Any) ->
         enqueue_analysis(run, actor=actor)
         run.refresh_from_db()
     return run
+
+
+TERMINAL_RUN_STATUSES = (RunStatus.SUCCEEDED, RunStatus.FAILED, RunStatus.CANCELLED)
+
+
+@transaction.atomic
+def cancel_run(*, run: AnswerGroupRun) -> AnswerGroupRun:
+    """Cancel a queued/running run (P12-02 API lifecycle).
+
+    The run row is marked ``cancelled`` under its lock so in-flight
+    ``_persist_outcome`` writes stop landing; the backing job is then
+    cancelled cooperatively (workers stop between items) — but only when
+    no other active run shares it. Jobs dedup per course+kind, so one
+    job can carry items for several runs; cancelling it unconditionally
+    would abandon every sibling run's pending items. When siblings
+    exist the job stays active: this run's remaining items simply
+    early-return against its terminal status. A job that finished on
+    its own between the status check and the cancel call is fine — the
+    run was still non-terminal and stays cancelled.
+    """
+    locked = AnswerGroupRun.objects.select_for_update().get(pk=run.pk)
+    if locked.status in TERMINAL_RUN_STATUSES:
+        raise ConflictError("This run has already finished.")
+    job = locked.job
+    locked.status = RunStatus.CANCELLED
+    locked.finished_at = timezone.now()
+    locked.save(update_fields=["status", "finished_at"])
+    if job is not None and job.status in Job.ACTIVE_STATUSES:
+        # ``locked`` is already cancelled, so any active run still
+        # pointing at this job is a sibling this cancel must not kill.
+        has_sibling = AnswerGroupRun.objects.filter(
+            job=job, status__in=(RunStatus.QUEUED, RunStatus.RUNNING)
+        ).exists()
+        if not has_sibling:
+            # The job may have finished between our status check and
+            # this call; the run is already cancelled either way.
+            with contextlib.suppress(ConflictError):
+                request_cancel(job)
+    return locked
+
+
+def retry_run(*, run: AnswerGroupRun, actor: Any) -> AnswerGroupRun:
+    """Retry a failed/cancelled run as a NEW run (contract §5).
+
+    Re-running never mutates the prior run: a fresh ``AnswerGroupRun``
+    is pinned against current configuration and dispatched, preserving
+    the failed run's partial accounting for review.
+    """
+    if run.status not in (RunStatus.FAILED, RunStatus.CANCELLED):
+        raise ConflictError("Only failed or cancelled runs can be retried.")
+    return start_analysis(assignment=run.assignment, question=run.question, actor=actor)
 
 
 # --- Per-answer processing ---------------------------------------------------
@@ -826,10 +878,15 @@ def compute_stale_reasons(run: AnswerGroupRun) -> list[str]:
     if int(current_cfg.get("config_revision") or 0) != int(pins.get("config_revision") or 0):
         reasons.add("config")
 
-    # Template revision / marked region drift.
+    # Template revision / marked region drift. A run pinned before any
+    # template existed (``template_revision_id=None``) is only stale once
+    # a revision actually appears — absence on both sides is not drift.
     template = exam_services.template_for_assignment(assignment)
     revision = template.current_revision if template is not None else None
-    if revision is None or revision.pk != pins.get("template_revision_id"):
+    pinned_revision_id = pins.get("template_revision_id")
+    if revision is None and pinned_revision_id is None:
+        pass
+    elif revision is None or revision.pk != pinned_revision_id:
         reasons.add("template_revision")
     else:
         region, region_error = _region_for_question(revision, question.pk)
@@ -906,7 +963,7 @@ def update_config(
     Any change marks the question's runs stale — runs pin the config
     they were analyzed under (contract §5).
     """
-    leaf = _leaf_question(assignment, question)
+    leaf = leaf_question(assignment, question)
     with transaction.atomic():
         config = (
             AnswerQuestionConfig.objects.select_for_update()
@@ -914,15 +971,24 @@ def update_config(
             .first()
         )
         if config is None:
-            config = AnswerQuestionConfig.objects.create(
-                assignment=assignment,
-                question=leaf,
-                updated_by=actor if getattr(actor, "is_authenticated", False) else None,
-            )
+            # CAS on first write: the client must have observed "no
+            # config" (revision 0) before creating one.
+            if expected_revision not in (None, 0):
+                raise ConflictError("Configuration changed; reload and retry.")
+            try:
+                # Savepoint: a concurrent first write wins the unique
+                # constraint and this caller must see a conflict, not a
+                # 500 (select_for_update cannot lock a missing row).
+                with transaction.atomic():
+                    config = AnswerQuestionConfig.objects.create(
+                        assignment=assignment,
+                        question=leaf,
+                        updated_by=(actor if getattr(actor, "is_authenticated", False) else None),
+                    )
+            except IntegrityError:
+                raise ConflictError("Configuration changed; reload and retry.") from None
         elif expected_revision is not None and config.revision != expected_revision:
-            raise exceptions.ValidationError(
-                {"expected_revision": "Configuration changed; reload and retry."}
-            )
+            raise ConflictError("Configuration changed; reload and retry.")
         changed = False
         if answer_kind is not None and answer_kind != config.answer_kind:
             if answer_kind not in AnswerKind.values:
