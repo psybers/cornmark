@@ -279,6 +279,10 @@ function SourceFileView({
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editBody, setEditBody] = useState("");
   const [busy, setBusy] = useState(false);
+  // Annotations deleted this session fade/collapse out, then leave the
+  // list. Older `deleted` records keep the static strikethrough style.
+  const [removingIds, setRemovingIds] = useState<ReadonlySet<number>>(new Set());
+  const [removedIds, setRemovedIds] = useState<ReadonlySet<number>>(new Set());
 
   const highlightRanges = useMemo(
     () =>
@@ -418,6 +422,15 @@ function SourceFileView({
         annotation.id,
         annotation.revision,
       );
+      setRemovingIds((prev) => new Set(prev).add(annotation.id));
+      window.setTimeout(() => {
+        setRemovingIds((prev) => {
+          const next = new Set(prev);
+          next.delete(annotation.id);
+          return next;
+        });
+        setRemovedIds((prev) => new Set(prev).add(annotation.id));
+      }, 500);
       onAnnotationsChanged();
     } catch (e) {
       setError(errorDetail(e, "Failed to delete annotation."));
@@ -478,21 +491,36 @@ function SourceFileView({
           {error}
         </p>
       ) : null}
-      {annotations.length > 0 ? (
+      {annotations.some((a) => !removedIds.has(a.id)) ? (
         <div className="border-t border-slate-100 pt-3">
           <p className="mb-2 text-xs font-semibold text-slate-600">
-            Annotations ({annotations.length})
+            Annotations ({annotations.filter((a) => !removedIds.has(a.id)).length})
           </p>
           <ul className="space-y-2">
-            {annotations.map((a) => {
+            {annotations
+              .filter((a) => !removedIds.has(a.id))
+              .map((a) => {
+              const isRemoving = removingIds.has(a.id);
+              const isGone = a.deleted || isRemoving;
               const fileText = fileTexts[a.file_path];
               const location =
                 fileText != null
                   ? describeCharRange(fileText, a.start_offset, a.end_offset)
                   : `chars ${a.start_offset}–${a.end_offset}`;
               return (
-            <li key={a.id} className="rounded border border-slate-200 bg-white p-3 text-sm">
-              {a.deleted ? (
+            <li
+              key={a.id}
+              className="rounded border border-slate-200 bg-white p-3 text-sm"
+              style={{
+                transition:
+                  "opacity .45s ease, max-height .45s ease, padding .45s ease",
+                maxHeight: isRemoving ? 0 : 1200,
+                opacity: isRemoving ? 0 : 1,
+                padding: isRemoving ? 0 : undefined,
+                overflow: isRemoving ? "hidden" : undefined,
+              }}
+            >
+              {isGone ? (
                 <p className="text-slate-400 line-through">{a.body}</p>
               ) : editingId === a.id ? (
                 <div className="flex gap-2">
