@@ -111,6 +111,21 @@ class DockerClient:
                 params={"v": "true", "force": "true"},
             )
 
+    def commit_container(self, container_id: str, repo: str, tag: str) -> None:
+        """Commit a stopped container's layer as ``repo:tag``."""
+        self._request(
+            "POST",
+            f"/commit?container={container_id}&repo={repo}&tag={tag}",
+        )
+
+    def list_images(self) -> list[dict[str, Any]]:
+        """Return ``GET /images/json`` documents (RepoTags etc.)."""
+        data = self._request("GET", "/images/json").json()
+        return cast(list[dict[str, Any]], data)
+
+    def remove_image(self, name: str, *, force: bool = False) -> None:
+        self._request("DELETE", f"/images/{name}", params={"force": "1" if force else "0"})
+
     def inspect_container(self, container_id: str) -> dict[str, Any]:
         """Return the Engine inspect document for one container."""
         return cast(dict[str, Any], self._request("GET", f"/containers/{container_id}/json").json())

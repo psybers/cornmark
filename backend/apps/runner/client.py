@@ -102,6 +102,54 @@ class RunnerClient:
         except ValueError as exc:
             raise RunnerUnavailable("bad_response", "runner returned invalid JSON") from exc
 
+    def build_environment(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Build (or reuse) a prebuilt environment image (ADR 0044).
+
+        Same response conventions as :meth:`run`: contract/semantic
+        failures return ``{"status": "error", ...}`` with HTTP 200;
+        transport failures and 5xx raise :class:`RunnerUnavailable`.
+        """
+        try:
+            response = self._client.post("/v1/environments", json=payload)
+        except httpx.HTTPError as exc:
+            raise RunnerUnavailable("unreachable", f"runner unreachable: {exc}") from exc
+        if response.status_code == 503:
+            code = "unavailable"
+            with suppress(Exception):
+                code = str(response.json().get("error", {}).get("code", "unavailable"))
+            raise RunnerUnavailable(code, f"runner unavailable ({code})", retryable=True)
+        if response.status_code >= 400:
+            try:
+                err = response.json().get("error", {})
+                code = str(err.get("code", "http_error"))
+                message = str(err.get("message", response.text[:300]))
+            except Exception:
+                code, message = "http_error", response.text[:300]
+            raise RunnerError(code, message)
+        try:
+            return cast(dict[str, Any], response.json())
+        except ValueError as exc:
+            raise RunnerUnavailable("bad_response", "runner returned invalid JSON") from exc
+
+    def prune_environments(self, keep: list[str]) -> dict[str, Any]:
+        """Ask the runner to delete env images not in ``keep`` (ADR 0044)."""
+        try:
+            response = self._client.post("/v1/environments/prune", json={"keep": keep})
+        except httpx.HTTPError as exc:
+            raise RunnerUnavailable("unreachable", f"runner unreachable: {exc}") from exc
+        if response.status_code >= 400:
+            try:
+                err = response.json().get("error", {})
+                code = str(err.get("code", "http_error"))
+                message = str(err.get("message", response.text[:300]))
+            except Exception:
+                code, message = "http_error", response.text[:300]
+            raise RunnerError(code, message)
+        try:
+            return cast(dict[str, Any], response.json())
+        except ValueError as exc:
+            raise RunnerUnavailable("bad_response", "runner returned invalid JSON") from exc
+
     def get_run_debug(self, request_id: str) -> dict[str, Any] | None:
         """Fetch the staff-only sandbox debug record for one run.
 

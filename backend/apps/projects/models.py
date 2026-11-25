@@ -133,6 +133,13 @@ class ProjectVersion(models.Model):
         on_delete=models.SET_NULL,
         related_name="+",
     )
+    # ADR 0044: operational metadata about the version's prebuilt
+    # environment image — NOT part of the immutable configuration
+    # snapshot. Shape: {"status": pending|built|failed, "image": tag,
+    # "resolved_requirements": freeze text, "error": str, "built_at": iso}.
+    # Empty until the env-build job (or a lazy attempt-triggered build)
+    # records an outcome.
+    environment = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ("-version",)
