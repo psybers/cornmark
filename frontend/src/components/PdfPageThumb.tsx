@@ -5,6 +5,8 @@
  * at that page via the parent's ``onOpen`` callback.
  */
 
+import { RetryableImage } from "./RetryableImage";
+
 export interface PdfPageThumbProps {
   /** Rendered page image URL (session-cookie authenticated). */
   src: string;
@@ -33,11 +35,9 @@ export function PdfPageThumb({
       aria-label={`View ${label} in PDF viewer`}
       className="group relative block cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-sky-600"
     >
-      <img
+      <RetryableImage
         src={src}
         alt=""
-        loading="lazy"
-        decoding="async"
         className={`${imgClassName} rounded border border-slate-200 transition group-hover:border-sky-400 group-hover:shadow-md group-focus-visible:border-sky-400`}
       />
       <span
