@@ -393,6 +393,25 @@ def test_cancel_run_preserves_sibling_runs_on_shared_job(
 
 
 @pytest.mark.django_db
+def test_ta_cannot_cancel_or_retry_runs(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    ta: User,
+) -> None:
+    """Lifecycle mutations are instructor-only (matches jobs cancel)."""
+    job, _ = create_job(kind=services.KIND_GROUPING_RUN, actor=ta, course=course)
+    run = _make_run(assignment, question, status=RunStatus.RUNNING, job=job, total_answers=1)
+    failed = _make_run(assignment, question, status=RunStatus.FAILED)
+    client.force_login(ta)
+    assert client.post(_run_url(course, assignment, run, "cancel/")).status_code == 403
+    assert client.post(_run_url(course, assignment, failed, "retry/")).status_code == 403
+    run.refresh_from_db()
+    assert run.status == RunStatus.RUNNING
+
+
+@pytest.mark.django_db
 def test_retry_failed_run_creates_new_run(
     client: Client, course: Course, assignment: Assignment, question: Question, instructor: User
 ) -> None:

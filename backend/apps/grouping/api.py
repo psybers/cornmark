@@ -407,9 +407,13 @@ class AnswerGroupRunCancelView(APIView):
 
     @extend_schema(request=None, responses={200: AnswerGroupRunSerializer})
     def post(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
-        _course, assignment, _membership = _course_assignment_analysis(
+        _course, assignment, membership = _course_assignment_analysis(
             request, course_id, assignment_id
         )
+        if membership.role != CourseMember.Role.INSTRUCTOR:
+            raise exceptions.PermissionDenied(
+                "Only course instructors can cancel answer-grouping runs."
+            )
         run = services.cancel_run(run=_run_for(assignment, run_id))
         return Response(AnswerGroupRunSerializer(_run_for(assignment, run.pk)).data)
 
@@ -419,9 +423,13 @@ class AnswerGroupRunRetryView(APIView):
 
     @extend_schema(request=None, responses={201: AnswerGroupRunSerializer})
     def post(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
-        _course, assignment, _membership = _course_assignment_analysis(
+        _course, assignment, membership = _course_assignment_analysis(
             request, course_id, assignment_id
         )
+        if membership.role != CourseMember.Role.INSTRUCTOR:
+            raise exceptions.PermissionDenied(
+                "Only course instructors can retry answer-grouping runs."
+            )
         run = _run_for(assignment, run_id)
         new_run = services.retry_run(run=run, actor=request.user)
         return Response(
