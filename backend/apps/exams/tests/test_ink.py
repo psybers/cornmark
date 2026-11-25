@@ -215,6 +215,41 @@ def test_render_enhanced_pdf(template: Image.Image) -> None:
     assert plain.startswith(b"%PDF")
 
 
+def _multi_page_pdf(images: list[Image.Image]) -> bytes:
+    buf = io.BytesIO()
+    images[0].save(buf, "PDF", save_all=True, append_images=images[1:], resolution=150.0)
+    return buf.getvalue()
+
+
+def test_render_enhanced_pdf_multiple_pages() -> None:
+    """Multi-page scans assemble incrementally into a valid PDF.
+
+    Regression coverage for the memory-bounded path: pages are encoded
+    and merged one at a time rather than held as full-res bitmaps.
+    """
+    pages = [_printed_page(seed=s) for s in (11, 22, 33)]
+    scan_pdf = _multi_page_pdf(pages)
+    out = render_enhanced_pdf(scan_pdf, page_count=3)
+    assert out.startswith(b"%PDF")
+    assert len(PdfReader(io.BytesIO(out)).pages) == 3
+    # page_count=0 falls back to the PDF's own page count.
+    out_all = render_enhanced_pdf(scan_pdf, page_count=0)
+    assert len(PdfReader(io.BytesIO(out_all)).pages) == 3
+    # page_count smaller than the document truncates as before.
+    out_one = render_enhanced_pdf(scan_pdf, page_count=1)
+    assert len(PdfReader(io.BytesIO(out_one)).pages) == 1
+
+
+def test_render_enhanced_pdf_aligned_multi_page() -> None:
+    """Aligned multi-page path: 3-page scan against EXAM_PDF_3PAGE."""
+    from apps.lms.fixtures import EXAM_PDF_3PAGE
+
+    scan_pdf = _scan_pdf_with_ink()
+    out = render_enhanced_pdf(scan_pdf, page_count=3, align_pdf=EXAM_PDF_3PAGE)
+    assert out.startswith(b"%PDF")
+    assert len(PdfReader(io.BytesIO(out)).pages) == 3
+
+
 # --- API: fixtures ---------------------------------------------------------
 
 
