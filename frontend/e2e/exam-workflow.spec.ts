@@ -170,7 +170,9 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     await expect(
       packet1.locator("p", { hasText: "Matched to:" }),
     ).toContainText("Emery Zero");
-    await expect(packet1.getByText(/Match history \(2\)/)).toBeVisible();
+    // The per-packet match-history disclosure was removed (#182); the
+    // audited correction above is still reflected in "Matched to:".
+    await expect(packet1.getByText(/Match history/)).toHaveCount(0);
 
     // --- Packet 2 (batch A): ambiguous suggestion — left unconfirmed,
     // which now simply ignores it for grading ---
