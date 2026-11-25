@@ -484,6 +484,27 @@ export function GradingPage() {
     announce("All submissions are graded for this question.");
   }, [queueVersions, queueIndex, questionId, goToVersion, announce]);
 
+  // Page size independent of zoom (rendered px ÷ current zoom), used
+  // by both Full page and first-visit page navigation.
+  const basePageSize = useCallback(() => {
+    const size = pageSizeRef.current;
+    if (!size || size.w <= 0 || size.h <= 0) return null;
+    return { w: size.w / zoom, h: size.h / zoom };
+  }, [zoom]);
+
+  // Zoom that fits the whole page inside the PDF viewport (95% for a
+  // small margin), clamped to the zoom limits.
+  const fitZoomFor = useCallback((base: { w: number; h: number }) => {
+    const vp = pdfViewportRef.current;
+    if (!vp) return 1;
+    const fit =
+      Math.min(vp.clientWidth / base.w, vp.clientHeight / base.h) * 0.95;
+    return Math.min(
+      PDF_MAX_ZOOM,
+      Math.max(PDF_MIN_ZOOM, Math.round(fit * 100) / 100),
+    );
+  }, []);
+
   const goToPage = useCallback(
     (next: number) => {
       if (next === page || next < 1) return;
@@ -504,7 +525,13 @@ export function GradingPage() {
         anchorY,
       });
       const remembered = pageViewRef.current.get(next);
-      setZoom(remembered?.zoom ?? 1);
+      // Unvisited pages open fitted to the viewport (same zoom Full
+      // page computes) rather than at 100%, which overflows smaller
+      // screens. The 0.5/0.5 restore anchor centres the page; packet
+      // pages share dimensions so the departing page's size is a valid
+      // fit estimate.
+      const base = remembered ? null : basePageSize();
+      setZoom(remembered?.zoom ?? (base ? fitZoomFor(base) : 1));
       setRestoreAnchor(
         remembered
           ? { x: remembered.anchorX, y: remembered.anchorY }
@@ -512,7 +539,7 @@ export function GradingPage() {
       );
       setPage(next);
     },
-    [page, pan],
+    [page, pan, basePageSize, fitZoomFor],
   );
 
   const stepPage = useCallback(
@@ -722,29 +749,22 @@ export function GradingPage() {
     }
   }, [workspace, questionId, page, applyPendingFrame]);
 
-  // Full page: scale so the whole page fits inside the PDF viewport
-  // (with a small margin), centred. size is rendered px at the current
-  // zoom; divide out for the zoom-independent page size first.
+  // Full page: scale so the whole page fits inside the PDF viewport,
+  // centred.
   const fitPage = useCallback(() => {
     const vp = pdfViewportRef.current;
-    const size = pageSizeRef.current;
-    if (!vp || !size || size.w <= 0 || size.h <= 0) {
+    const base = basePageSize();
+    if (!vp || !base) {
       setZoom(1);
       return;
     }
-    const baseW = size.w / zoom;
-    const baseH = size.h / zoom;
-    const fit = Math.min(vp.clientWidth / baseW, vp.clientHeight / baseH) * 0.95;
-    const z = Math.min(
-      PDF_MAX_ZOOM,
-      Math.max(PDF_MIN_ZOOM, Math.round(fit * 100) / 100),
-    );
+    const z = fitZoomFor(base);
     setZoom(z);
     setPan({
-      x: vp.clientWidth / 2 - (baseW * z) / 2,
-      y: vp.clientHeight / 2 - (baseH * z) / 2,
+      x: vp.clientWidth / 2 - (base.w * z) / 2,
+      y: vp.clientHeight / 2 - (base.h * z) / 2,
     });
-  }, [zoom]);
+  }, [basePageSize, fitZoomFor]);
 
   const saveView = useCallback(async () => {
     if (!courseId || !aid || !vid || questionId === null || fileId === null) return;
