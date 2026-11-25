@@ -1212,6 +1212,7 @@ def test_retry_infra_failure_requeues_same_attempt_and_reexecutes(
     assert retried.failure_detail == ""
     assert retried.finished_at is None
     assert retried.attempt_number == attempt.attempt_number
+    assert retried.consumes_attempt is False
     assert retried.job_id is not None and retried.job_id != old_job_id
     # No new attempt was created.
     assert CodeAttempt.objects.filter(project=project).count() == 1
@@ -1251,6 +1252,13 @@ def test_retry_infra_failure_requeues_same_attempt_and_reexecutes(
     retried.refresh_from_db()
     assert retried.state == CodeAttempt.State.COMPLETED
     assert TestRun.objects.filter(attempt=retried).count() == 1
+    # The retried attempt never consumes: with attempt_limit=1 the
+    # learner may still submit a fresh attempt afterwards.
+    assert retried.consumes_attempt is False
+    followup, created = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created and followup.attempt_number == 2
 
 
 @pytest.mark.parametrize(
@@ -1424,7 +1432,7 @@ def test_concurrent_retry_exactly_one_wins(
     assert jobs.filter(status=Job.Status.PENDING).count() == 1
 
 
-def test_retry_blocked_when_attempt_limit_already_consumed(
+def test_retry_allowed_when_attempt_limit_already_consumed(
     private_root: Path,
     course: Course,
     assignment: Assignment,
@@ -1432,10 +1440,10 @@ def test_retry_blocked_when_attempt_limit_already_consumed(
     learner: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A refunded failure frees the slot, but if the learner resubmitted
-    and filled ``attempt_limit`` since, staff retry must not push the
-    learner past the limit — the retried attempt would become consuming
-    again."""
+    """A refunded failure frees the slot, and if the learner resubmitted
+    and filled ``attempt_limit`` since, staff retry still succeeds — the
+    retried attempt is flagged non-consuming so the instructor's action
+    never affects the learner's remaining attempts."""
     user, _e = learner
     project = _published_project(course, assignment, owner, attempt_limit=1)
     failed = _fail_attempt(private_root, project, user, monkeypatch)
@@ -1448,21 +1456,21 @@ def test_retry_blocked_when_attempt_limit_already_consumed(
     CodeAttempt.objects.filter(pk=resubmitted.pk).update(
         state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
     )
-    with pytest.raises(ConflictError, match="attempt limit"):
-        submissions.retry_attempt(attempt=failed)
-    failed.refresh_from_db()
-    assert failed.state == CodeAttempt.State.FAILED
-    assert failed.failure_kind == CodeAttempt.FailureKind.INFRASTRUCTURE
-    # No second execution job was dispatched for the rejected retry.
-    assert (
-        Job.objects.filter(
-            dedup_key=f"{KIND_ATTEMPT_RUN}:{failed.pk}", status=Job.Status.PENDING
-        ).count()
-        == 0
-    )
+    retried = submissions.retry_attempt(attempt=failed)
+    retried.refresh_from_db()
+    assert retried.state == CodeAttempt.State.PENDING
+    assert retried.consumes_attempt is False
+    # The retried attempt does not add to the consuming count: still
+    # exactly one consuming attempt (the resubmission), so a fresh
+    # learner submission remains rejected at the limit.
+    assert submissions._consuming_attempts(project, failed.enrollment).count() == 1
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(
+            user=user, project=project, prepared=_prepare(project, "v3.py", b"z=3\n")
+        )
 
 
-def test_retry_allowed_when_under_attempt_limit(
+def test_retry_does_not_consume_under_attempt_limit(
     private_root: Path,
     course: Course,
     assignment: Assignment,
@@ -1471,8 +1479,8 @@ def test_retry_allowed_when_under_attempt_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """With headroom under ``attempt_limit``, retry succeeds — and the
-    retried attempt then counts toward the limit like any consuming
-    attempt."""
+    retried attempt still does not count toward the limit, so the
+    learner keeps the full remaining allowance."""
     user, _e = learner
     project = _published_project(course, assignment, owner, attempt_limit=2)
     failed = _fail_attempt(private_root, project, user, monkeypatch)
@@ -1486,15 +1494,18 @@ def test_retry_allowed_when_under_attempt_limit(
     retried = submissions.retry_attempt(attempt=failed)
     retried.refresh_from_db()
     assert retried.state == CodeAttempt.State.PENDING
-    # Consuming count is now 2 == limit: a fresh submission is rejected.
-    with pytest.raises(ConflictError):
-        submissions.submit_attempt(
-            user=user, project=project, prepared=_prepare(project, "v3.py", b"z=3\n")
-        )
+    assert retried.consumes_attempt is False
+    # Consuming count stays 1 (only the completed resubmission), so one
+    # more learner submission fits under attempt_limit=2.
+    assert submissions._consuming_attempts(project, failed.enrollment).count() == 1
+    followup, created = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v3.py", b"z=3\n")
+    )
+    assert created and followup.attempt_number == 3
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_retry_and_submit_serialize_on_attempt_limit(
+def test_concurrent_retry_and_submit_both_succeed(
     private_root: Path,
     course: Course,
     assignment: Assignment,
@@ -1502,10 +1513,11 @@ def test_concurrent_retry_and_submit_serialize_on_attempt_limit(
     learner: Any,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """A staff retry and a learner resubmission racing for the last
-    ``attempt_limit`` slot serialize on the project row lock: exactly
-    one wins and the learner never ends up with two consuming attempts
-    under ``attempt_limit=1``."""
+    """A staff retry and a learner resubmission racing under
+    ``attempt_limit=1`` no longer contend: the retried attempt is
+    flagged non-consuming, so the retry always proceeds and the
+    resubmission wins the single consuming slot — the learner ends with
+    exactly one consuming attempt and the retry still runs."""
     user, _e = learner
     project = _published_project(course, assignment, owner, attempt_limit=1)
     # transaction=True fires on_commit for real; don't hit a broker.
@@ -1545,23 +1557,15 @@ def test_concurrent_retry_and_submit_serialize_on_attempt_limit(
     for t in threads:
         t.join(timeout=30)
 
-    # Exactly one side wins; the loser sees ConflictError (409) — either
-    # the retry hits the now-consumed limit, or the submission hits the
-    # limit restored by the retried pending attempt.
-    assert len(outcomes) == 1
-    assert len(errors) == 1 and isinstance(errors[0], ConflictError)
+    assert errors == []
+    assert sorted(outcomes) == ["retry:pending", "submit:pending:True"]
     failed.refresh_from_db()
+    assert failed.state == CodeAttempt.State.PENDING
+    assert failed.consumes_attempt is False
+    # Exactly one consuming attempt (the resubmission) under the limit.
     consuming = submissions._consuming_attempts(project, failed.enrollment)
     assert consuming.count() == 1
-    total = CodeAttempt.objects.filter(project=project).count()
-    if outcomes[0].startswith("retry"):
-        # Retry won: the same attempt is pending again, no resubmission.
-        assert failed.state == CodeAttempt.State.PENDING
-        assert total == 1
-    else:
-        # Resubmission won: the old attempt stays refunded-failed.
-        assert failed.state == CodeAttempt.State.FAILED
-        assert total == 2
+    assert CodeAttempt.objects.filter(project=project).count() == 2
 
 
 def test_staff_retry_attempt_api(
