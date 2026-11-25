@@ -38,7 +38,7 @@ export function PdfPageThumb({
       <RetryableImage
         src={src}
         alt=""
-        className={`${imgClassName} rounded border border-slate-200 transition group-hover:border-sky-400 group-hover:shadow-md group-focus-visible:border-sky-400`}
+        className={`${imgClassName} rounded border border-slate-200 bg-slate-50 transition group-hover:border-sky-400 group-hover:shadow-md group-focus-visible:border-sky-400`}
       />
       <span
         aria-hidden="true"
