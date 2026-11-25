@@ -750,28 +750,6 @@ function PacketCard({
         </p>
       ) : null}
 
-      {packet.match_history.length > 0 ? (
-        <details className="mt-1 text-xs text-slate-500">
-          <summary className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-sky-600">
-            Match history ({packet.match_history.length})
-          </summary>
-          <ul className="mt-1 space-y-0.5">
-            {[...packet.match_history].reverse().map((h, i) => (
-              <li key={i}>
-                <span className="font-medium">{h.action}</span>
-                {typeof h.reason === "string" && h.reason
-                  ? ` — ${h.reason}`
-                  : ""}
-                {h.previous && typeof h.previous === "object"
-                  ? ` (was ${h.previous.status ?? "?"})`
-                  : ""}
-                {typeof h.at === "string" ? ` · ${new Date(h.at).toLocaleString()}` : ""}
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-
       {packet.suggestion?.status ? (
         <div className="mt-2 rounded border border-violet-200 bg-violet-50 p-2 text-sm">
           <p>
