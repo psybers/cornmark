@@ -22,6 +22,7 @@ import {
   type StaffAttemptResults,
   type StaffCriterionScore,
 } from "../api/client";
+import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -397,6 +398,7 @@ export function CodeProjectAttemptPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [debugOpen, setDebugOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
@@ -499,6 +501,13 @@ export function CodeProjectAttemptPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDebugOpen(true)}
+              className="rounded bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Debug
+            </button>
             {attempt.state === "failed" &&
             attempt.failure_kind !== null &&
             RETRYABLE_FAILURE_KINDS.has(attempt.failure_kind) ? (
@@ -739,6 +748,15 @@ export function CodeProjectAttemptPage() {
           </div>
         )}
       </section>
+
+      {debugOpen ? (
+        <AttemptDebugDialog
+          courseId={courseId!}
+          projectId={pid}
+          attemptId={aid}
+          onClose={() => setDebugOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

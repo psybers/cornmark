@@ -120,7 +120,35 @@ const REVIEW = {
   },
 };
 
-function stubFetch(attempt: unknown = ATTEMPT) {
+const DEBUG = {
+  request_id: "attempt-7",
+  kind: "evaluate",
+  python_version: "3.13",
+  recorded_at: "2026-11-21T10:04:00Z",
+  status: "ok",
+  image: "gradely-runner-sandbox:py3.13",
+  runtime: "runsc",
+  resolved_requirements: "requests==2.31.0\n",
+  timing: { package_seconds: 1.5, execution_seconds: 0.25 },
+  package_seconds: 1.5,
+  execution_seconds: 0.25,
+  total_seconds: 2.1,
+  containers: [
+    {
+      stage: "exec",
+      name: "gradely-exec-abc123",
+      image: "gradely-runner-sandbox:py3.13",
+      exit_code: 0,
+      timed_out: false,
+      duration_seconds: 0.24,
+      stdout: "harness: 1 test passed",
+      stderr: "",
+      inspect: { runtime: "runsc", memory: 536870912, network_mode: "none" },
+    },
+  ],
+};
+
+function stubFetch(attempt: unknown = ATTEMPT, debug: unknown = DEBUG) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   let retried = false;
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -148,6 +176,14 @@ function stubFetch(attempt: unknown = ATTEMPT) {
       return Promise.resolve(jsonResponse(pendingAttempt));
     }
     if (url === `${base}/results/`) return Promise.resolve(jsonResponse(RESULTS));
+    if (url === `${base}/debug/`) {
+      if (debug === null) {
+        return Promise.resolve(
+          jsonResponse({ code: "not_found", detail: "nf", request_id: "" }, 404),
+        );
+      }
+      return Promise.resolve(jsonResponse(debug));
+    }
     if (url === `${base}/scores/`) return Promise.resolve(jsonResponse(SCORES));
     if (url === `${base}/files/`) return Promise.resolve(jsonResponse(FILES));
     if (url === `${base}/annotations/` && method === "GET") {
@@ -313,5 +349,38 @@ describe("CodeProjectAttemptPage", () => {
     renderPage();
     await screen.findByText("failed (invalid source)");
     expect(screen.queryByRole("button", { name: "Retry attempt" })).not.toBeInTheDocument();
+  });
+
+  it("opens the sandbox debug dialog with stage, timing and logs", async () => {
+    stubFetch();
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Debug" }));
+    const dialog = await screen.findByRole("dialog", { name: /Sandbox debug/ });
+    expect(dialog).toBeInTheDocument();
+    // Fetch hit the staff debug endpoint for this attempt.
+    expect(
+      await within(dialog).findByText("exec stage"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("exit 0")).toBeInTheDocument();
+    expect(within(dialog).getAllByText(/runsc/).length).toBeGreaterThan(0);
+    // Resolved requirements + collapsible container logs.
+    expect(within(dialog).getByText("Resolved requirements")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByText("Container logs"));
+    expect(await within(dialog).findByText("harness: 1 test passed")).toBeInTheDocument();
+    // Escape closes the dialog.
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows a graceful notice when no debug record exists", async () => {
+    stubFetch(ATTEMPT, null);
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Debug" }));
+    const dialog = await screen.findByRole("dialog", { name: /Sandbox debug/ });
+    expect(
+      await within(dialog).findByText(/No sandbox debug record is available/),
+    ).toBeInTheDocument();
   });
 });
