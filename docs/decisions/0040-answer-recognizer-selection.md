@@ -1,9 +1,13 @@
 # ADR 0040: Answer-recognizer selection for answer grouping (Phase 11)
 
-- Status: **Proposed — recognition quality UNVERIFIED (not a pass).**
-  The decision below is the recommended Phase 12 baseline; it must not
-  be treated as an accepted quality claim until the labeled benchmark
-  produces contract metrics (see "Blocking gap").
+- Status: **Proposed — measured on the complete labeled benchmark;
+  held-out pairwise precision is BELOW the provisional ≥0.99 bar under
+  the harness's exact-match-key stand-in (0.915 RapidOCR / 0.907
+  Tesseract).** The Phase 12 default below stands as the recommended
+  baseline, but per decision item 5 the bake-off reopens unless the
+  user approves final thresholds and Phase 12 comparator evidence shows
+  the false merges are eliminated by option-set/abstention logic rather
+  than recognizer error. See "Measured results (labeled)".
 - Source: [PLAN.md](../../PLAN.md) §3 "Similar-answer grouping", §6
   Phase 11; [docs/answer-grouping-contract.md](../answer-grouping-contract.md)
   §8; [benchmarks/answer-grouping/README.md](../../benchmarks/answer-grouping/README.md);
@@ -100,6 +104,51 @@ Observations that constrain Phase 12 (not quality claims):
   unmeasured. It also adds a system dependency absent from the backend
   image.
 
+## Measured results (labeled, 2026-11-24)
+
+The human labeling pass completed 2026-11-24 (2,106 rows, labeler RD;
+2,041 with `equivalence_class`, 65 blank/unreadable/unsupported
+verdicts, 76 empty `normalized_text`). `eval_recognizers.py` was re-run
+against the complete labels; contract metrics are computed on the
+sealed held-out split (429 crops / 11 writers) with the tune split
+(1,677 crops / 43 writers) reported separately. Full tables:
+`benchmarks/answer-grouping/README.md` "Measured results".
+
+| Metric (held-out) | RapidOCR | Tesseract |
+|---|---|---|
+| Pairwise precision (proposed pairs) | **0.9151** (388/424; 36 false merges) | **0.9070** (312/344; 32 false merges) |
+| Grouping recall | 0.260 | 0.209 |
+| Coverage | 0.683 | 0.657 |
+| Abstention (empty) | 136/429 | 147/429 |
+| mc precision / sa precision | 1.000 / 0.989 | 1.000 / 0.400 |
+
+Both candidates fall below the provisional ≥0.99 pairwise-precision
+bar on the contract metric. However, 35 of RapidOCR's 36 held-out false
+merges involve `unknown`-kind crops (human unreadable/empty verdicts)
+proposed into groups via *printed* option text or trivial keys — the
+exact failure mode Phase 12's per-question option-set resolution and
+blank/unreadable abstention exist to prevent. On pairs where both
+endpoints are readable `mc`/`short_answer` crops, precision is 0.9974
+(389 proposed / 1 false merge) — above the bar, but that restriction is
+a post-hoc lens, not the contract metric, and is recorded as such.
+
+Consequences for this ADR:
+
+- The recognizer bake-off is **no longer blocked on labels** — quality
+  is measured, not unverified. It is, however, **below the provisional
+  bar**, so per decision item 5 this ADR's selection is explicitly
+  conditional: Phase 12 must implement the option-set/abstention
+  comparators and re-score on held-out before any quality claim; if the
+  contract metric still fails the (user-approved) threshold, the
+  deferred candidates (Pix2Tex-class for math, EasyOCR/TrOCR) reopen.
+- Tesseract remains rejected: worse precision, far noisier short-answer
+  output (0.40 stratum precision), extra system dependency.
+- Manual-only grouping remains the required fallback and the supported
+  zero-machine-suggestion configuration.
+- Reviewer effort remains unmeasured (harness cannot estimate it; not
+  recorded during labeling) — flagged as an open evidence gap.
+- Printed-modality stratum still absent; all evidence is handwriting.
+
 ## Decision (proposed)
 
 1. **Phase 12 default recognizer: RapidOCR 3.x (PP-OCRv6) via the
@@ -116,11 +165,14 @@ Observations that constrain Phase 12 (not quality claims):
    stratum (e.g. math equivalence → Pix2Tex-class candidate).
 4. **Manual-only grouping stays a first-class supported configuration**
    and is the required fallback path.
-5. **Quality gate unchanged:** this selection is provisional. When the
-   human labeling pass completes, `eval_recognizers.py` recomputes the
-   contract metrics automatically; if pairwise precision on reviewed
-   held-out proposed pairs is below the approved threshold, this ADR
-   reopens and the bake-off resumes with the deferred candidates.
+5. **Quality gate unchanged:** this selection is provisional. The
+   labeled held-out evaluation (above) measured pairwise precision
+   **below** the provisional ≥99% bar on raw exact-match-key proposals,
+   dominated by unreadable/printed-text false merges that Phase 12
+   comparators are designed to eliminate. The bake-off reopens if the
+   contract metric still fails the user-approved threshold after Phase
+   12 comparator work; final thresholds and datasets require user
+   approval before any release claim.
 
 ## Rationale
 
@@ -153,6 +205,9 @@ inconclusive samples are reported as such, not passes").
   changes; per-kind/per-modality and tune/held-out breakdowns follow
   the benchmark README partitioning rules (held-out sealed until final
   scoring).
-- **Blocking gap (unchanged):** human labeling of the 2,106 pending
-  crops. Until then recognition quality is **UNVERIFIED — not a pass**,
-  and this ADR remains Proposed.
+- **Blocking gap (resolved 2026-11-24):** the human labeling pass
+  completed — 2,106 labeled rows. Recognition quality is now **measured:
+  held-out pairwise precision 0.915/0.907, below the provisional ≥0.99
+  bar** on the harness's exact-match-key stand-in; see "Measured
+  results (labeled)". This ADR remains Proposed pending user-approved
+  final thresholds and Phase 12 comparator re-scoring.
