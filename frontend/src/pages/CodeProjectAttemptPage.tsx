@@ -852,7 +852,7 @@ function SourceFileView({
         ) : null}
         {tip ? (
           <div
-            className="pointer-events-none absolute z-20 w-72 rounded-md border border-slate-200 bg-white p-2.5 text-xs shadow-lg"
+            className="pointer-events-none absolute z-20 w-72 overflow-hidden rounded-md border border-slate-200 bg-white text-xs shadow-lg"
             style={{
               left: tip.left,
               top: tip.top,
@@ -860,11 +860,11 @@ function SourceFileView({
             }}
           >
             {tip.items.map((a, i) => (
-              <div key={a.id} className={i > 0 ? "mt-2 border-t border-slate-100 pt-2" : ""}>
-                <p className="mb-0.5 text-[11px] font-medium text-slate-500">
+              <div key={a.id} className={i > 0 ? "border-t border-slate-200" : ""}>
+                <p className="bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
                   {a.author_name ?? a.author_email ?? "Unknown author"}
                 </p>
-                <div className="text-slate-800">
+                <div className="p-2.5 text-slate-800">
                   <AnnotationMarkdown text={a.body} />
                 </div>
               </div>
