@@ -2242,3 +2242,58 @@ export function answerCropUrl(
 ): string {
   return `${answerRunBase(courseId, assignmentId, runId)}/answers/${versionId}/crop/`;
 }
+
+// --- Group grading (P13-02) -------------------------------------------------
+
+export type GradingGroupListResponse =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-questions/{question_id}/grading-groups/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type GradingGroupPreview =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/groups/{group_id}/grade-preview/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type GroupGradeBody = components["schemas"]["GroupGradeApply"];
+
+export type GroupGradeResponse =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/groups/{group_id}/grade/"]["post"]["responses"][200]["content"]["application/json"];
+
+export type GradingGroup = GradingGroupListResponse["results"][number];
+export type GradingGroupMember = GradingGroup["members"][number];
+
+/** Finalized groups for a leaf question (grading workspace group units). */
+export function listGradingGroups(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  versionId?: number,
+): Promise<GradingGroupListResponse> {
+  const base = `${answerQuestionBase(courseId, assignmentId, questionId)}/grading-groups/`;
+  return apiFetch<GradingGroupListResponse>(
+    versionId === undefined ? base : `${base}?version_id=${versionId}`,
+  );
+}
+
+/** Affected-answers preview for one finalized group. */
+export function getGroupGradePreview(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  groupId: number,
+): Promise<GradingGroupPreview> {
+  return apiFetch<GradingGroupPreview>(
+    `${answerRunBase(courseId, assignmentId, runId)}/groups/${groupId}/grade-preview/`,
+  );
+}
+
+/** Apply one grade to every member of a finalized group (per-answer results). */
+export function applyGroupGrade(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  groupId: number,
+  body: GroupGradeBody,
+): Promise<GroupGradeResponse> {
+  return apiFetch<GroupGradeResponse>(
+    `${answerRunBase(courseId, assignmentId, runId)}/groups/${groupId}/grade/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}

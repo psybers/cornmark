@@ -5,6 +5,8 @@ from django.urls import path
 from apps.grouping.api import (
     AnswerCropView,
     AnswerGroupDetailView,
+    AnswerGroupGradePreviewView,
+    AnswerGroupGradeView,
     AnswerGroupMergeView,
     AnswerGroupMoveView,
     AnswerGroupRunAnswersView,
@@ -14,6 +16,7 @@ from apps.grouping.api import (
     AnswerGroupRunRetryView,
     AnswerGroupSplitView,
     AnswerQuestionConfigView,
+    AnswerQuestionGradingGroupsView,
     AnswerQuestionRunsView,
 )
 
@@ -42,6 +45,21 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/groups/merge/",
         AnswerGroupMergeView.as_view(),
         name="answer-group-run-groups-merge",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/answer-questions/<int:question_id>/grading-groups/",
+        AnswerQuestionGradingGroupsView.as_view(),
+        name="answer-question-grading-groups",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/groups/<int:group_id>/grade-preview/",
+        AnswerGroupGradePreviewView.as_view(),
+        name="answer-group-grade-preview",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/groups/<int:group_id>/grade/",
+        AnswerGroupGradeView.as_view(),
+        name="answer-group-grade",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/groups/<int:group_id>/",
