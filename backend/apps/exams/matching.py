@@ -10,6 +10,7 @@ unique constraint backs the service-level check. Unconfirmed packets
 produce no submission work, so they stay ineligible for grading.
 """
 
+import logging
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -32,6 +33,23 @@ class MatchError(exceptions.APIException):
     status_code = 400
     default_detail = "Invalid match request."
     default_code = "match_error"
+
+
+logger = logging.getLogger(__name__)
+
+
+def _mark_grouping_stale(assignment: Assignment, reason: str) -> None:
+    """Best-effort staleness flag for answer-grouping runs (P12-01).
+
+    Match changes alter the active submission versions grouping runs
+    pinned; marking must never fail the match itself.
+    """
+    try:
+        from apps.grouping import services as grouping_services
+
+        grouping_services.mark_stale_for_assignment(assignment, reason=reason)
+    except Exception:
+        logger.exception("Grouping staleness marking failed for assignment %s", assignment.pk)
 
 
 def _check_match_version(packet: ExamPacket, expected: int | None) -> None:
@@ -202,6 +220,7 @@ def confirm_packet(
             # review/export snapshots invalidate (P06-04).
             assignment.grading_revision += 1
             assignment.save(update_fields=["grading_revision"])
+            _mark_grouping_stale(assignment, "packet_membership")
         return locked
 
     except IntegrityError as exc:
@@ -251,6 +270,7 @@ def exclude_packet(
         # change that must invalidate review/export snapshots.
         assignment.grading_revision += 1
         assignment.save(update_fields=["grading_revision"])
+        _mark_grouping_stale(assignment, "packet_membership")
     return locked
 
 
@@ -294,6 +314,7 @@ def unconfirm_packet(
         # attempt change that must invalidate review/export snapshots.
         assignment.grading_revision += 1
         assignment.save(update_fields=["grading_revision"])
+        _mark_grouping_stale(assignment, "packet_membership")
     return locked
 
 

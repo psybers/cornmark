@@ -31,8 +31,22 @@ ItemKeyResolver = Callable[["Course | None", "LmsConnection | None"], Sequence[s
 # instead of being resurrected by a later job's resolver.
 AbandonedItemsHook = Callable[["Job", Sequence[str], str], None]
 
+# Course roles allowed to keep a course-scoped job authorized while it
+# runs (checked between items by apps.jobs.tasks). Kinds whose contract
+# grants course TAs the same privilege as instructors (answer grouping,
+# contract §6) register both roles; the default stays instructor-only.
+MemberRoles = tuple[str, ...]
+DEFAULT_MEMBER_ROLES: MemberRoles = ("instructor",)
+
 _JOB_HANDLERS: dict[
-    str, tuple[JobItemHandler, ItemKeyResolver | None, str, AbandonedItemsHook | None]
+    str,
+    tuple[
+        JobItemHandler,
+        ItemKeyResolver | None,
+        str,
+        AbandonedItemsHook | None,
+        MemberRoles,
+    ],
 ] = {}
 
 
@@ -43,6 +57,7 @@ def register_job_kind(
     item_keys: ItemKeyResolver | None = None,
     queue: str = "sync",
     on_abandoned: AbandonedItemsHook | None = None,
+    member_roles: MemberRoles = DEFAULT_MEMBER_ROLES,
 ) -> None:
     """Register (or replace, for tests) a job kind handler.
 
@@ -51,8 +66,10 @@ def register_job_kind(
     ``heavy`` so it cannot starve routine sync, ADR 0017/0019).
     ``on_abandoned`` runs once per skipped-without-running item batch
     with reason ``"cancelled"`` or ``"revoked"``.
+    ``member_roles`` lists the course roles whose membership keeps a
+    requester-authorized job running; anything else revokes it.
     """
-    _JOB_HANDLERS[kind] = (handler, item_keys, queue, on_abandoned)
+    _JOB_HANDLERS[kind] = (handler, item_keys, queue, on_abandoned, member_roles)
 
 
 def unregister_job_kind(kind: str) -> None:
@@ -72,6 +89,12 @@ def queue_for_kind(kind: str) -> str:
 def get_handler(kind: str) -> JobItemHandler | None:
     entry = _JOB_HANDLERS.get(kind)
     return entry[0] if entry is not None else None
+
+
+def get_member_roles(kind: str) -> MemberRoles:
+    """Course roles allowed to keep a kind's requester-authorized job alive."""
+    entry = _JOB_HANDLERS.get(kind)
+    return entry[4] if entry is not None else DEFAULT_MEMBER_ROLES
 
 
 def get_abandoned_hook(kind: str) -> AbandonedItemsHook | None:
