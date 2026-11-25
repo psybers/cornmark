@@ -1,0 +1,150 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import { PdfViewerDialog } from "./PdfViewerDialog";
+
+// react-pdf/pdf.js cannot run in jsdom; mock Document so tests can
+// drive load success/failure explicitly and read the requested page.
+const pdfMock = vi.hoisted(() => ({
+  failUrls: new Set<string>(),
+  numPages: 3,
+}));
+vi.mock("react-pdf", async () => {
+  const React = await import("react");
+  return {
+    pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+    Document: ({
+      children,
+      file,
+      error,
+      onLoadSuccess,
+      onLoadError,
+    }: {
+      children: React.ReactNode;
+      file?: unknown;
+      error?: React.ReactNode;
+      onLoadSuccess?: (doc: { numPages: number }) => void;
+      onLoadError?: (error: Error) => void;
+    }) => {
+      const failed = typeof file === "string" && pdfMock.failUrls.has(file);
+      React.useEffect(() => {
+        if (failed) {
+          onLoadError?.(new Error("Unexpected server response (400)"));
+          return;
+        }
+        onLoadSuccess?.({ numPages: pdfMock.numPages });
+      }, [failed, onLoadSuccess, onLoadError]);
+      // Mirror react-pdf: a failed document renders the `error` node
+      // instead of children.
+      return failed ? (
+        <div data-testid="pdf-document">{error}</div>
+      ) : (
+        <div data-testid="pdf-document">{children}</div>
+      );
+    },
+    Page: ({ pageNumber }: { pageNumber: number }) => (
+      <div data-testid="pdf-page">page {pageNumber}</div>
+    ),
+  };
+});
+
+function renderViewer(
+  props: Partial<Parameters<typeof PdfViewerDialog>[0]> = {},
+) {
+  const onClose = vi.fn();
+  const utils = render(
+    <PdfViewerDialog
+      url="/packet.pdf"
+      initialPage={1}
+      pageCount={3}
+      label="Packet 1"
+      onClose={onClose}
+      {...props}
+    />,
+  );
+  return { onClose, ...utils };
+}
+
+describe("PdfViewerDialog", () => {
+  it("opens at the requested page and shows the page indicator", async () => {
+    renderViewer({ initialPage: 2 });
+    expect(await screen.findByText("page 2")).toBeInTheDocument();
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "PDF viewer — Packet 1" }),
+    ).toBeInTheDocument();
+  });
+
+  it("navigates pages with the side buttons and disables them at bounds", async () => {
+    const user = userEvent.setup();
+    renderViewer({ initialPage: 1 });
+    await screen.findByText("page 1");
+
+    const prev = screen.getByRole("button", { name: "Previous page" });
+    const next = screen.getByRole("button", { name: "Next page" });
+    expect(prev).toBeDisabled();
+    expect(next).toBeEnabled();
+
+    await user.click(next);
+    expect(await screen.findByText("page 2")).toBeInTheDocument();
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+    expect(prev).toBeEnabled();
+
+    await user.click(next);
+    await user.click(next); // clamped at last page
+    expect(await screen.findByText("page 3")).toBeInTheDocument();
+    expect(next).toBeDisabled();
+    expect(prev).toBeEnabled();
+
+    await user.click(prev);
+    expect(await screen.findByText("page 2")).toBeInTheDocument();
+  });
+
+  it("zooms in and out from the bottom-right controls", async () => {
+    const user = userEvent.setup();
+    renderViewer();
+    await screen.findByTestId("pdf-document");
+
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByText("125%")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(screen.getByText("100%")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rotate 90 degrees" })).toBeEnabled();
+  });
+
+  it("closes on Escape, the close button, and backdrop click — but not on viewer clicks", async () => {
+    const user = userEvent.setup();
+    const { onClose, unmount } = renderViewer();
+    await screen.findByTestId("pdf-document");
+
+    await user.click(screen.getByRole("button", { name: "Close PDF viewer" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(2);
+    unmount();
+
+    const second = renderViewer();
+    await screen.findByTestId("pdf-document");
+    // Clicking inside the viewer (e.g. on the PDF pane) must not close.
+    await user.click(screen.getByTestId("pdf-document"));
+    expect(second.onClose).not.toHaveBeenCalled();
+    await user.click(screen.getByTestId("pdf-viewer-backdrop"));
+    expect(second.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an inline error when the PDF fails to load", async () => {
+    pdfMock.failUrls.add("/broken.pdf");
+    renderViewer({ url: "/broken.pdf" });
+    expect(
+      await screen.findByText(/The PDF could not be loaded/),
+    ).toBeInTheDocument();
+    // Controls stay usable so the user can still close or retry.
+    expect(
+      screen.getByRole("button", { name: "Close PDF viewer" }),
+    ).toBeEnabled();
+    pdfMock.failUrls.delete("/broken.pdf");
+  });
+});

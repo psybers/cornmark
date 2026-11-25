@@ -1,0 +1,174 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  createMemoryRouter,
+  createRoutesFromElements,
+  RouterProvider,
+} from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import { appRoutes } from "../App";
+
+// react-pdf/pdf.js cannot run in jsdom; mock Document/Page so the
+// viewer dialog renders deterministically.
+vi.mock("react-pdf", async () => {
+  const React = await import("react");
+  return {
+    pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+    Document: ({
+      children,
+      onLoadSuccess,
+    }: {
+      children: React.ReactNode;
+      onLoadSuccess?: (doc: { numPages: number }) => void;
+    }) => {
+      React.useEffect(() => {
+        onLoadSuccess?.({ numPages: 3 });
+      }, [onLoadSuccess]);
+      return <div data-testid="pdf-document">{children}</div>;
+    },
+    Page: ({ pageNumber }: { pageNumber: number }) => (
+      <div data-testid="pdf-page">page {pageNumber}</div>
+    ),
+  };
+});
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "c1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: false,
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const PACKET = {
+  id: 11,
+  batch_id: 1,
+  packet_index: 0,
+  page_map: [0, 1, 2],
+  page_order_version: 1,
+  status: "candidate",
+  enrollment_id: null,
+  student_name: null,
+  suggested_enrollment_id: null,
+  suggested_student_name: null,
+  suggestion: {},
+  suggestion_stale: false,
+  match_history: [],
+  confirmed_at: null,
+  excluded_reason: "",
+  match_version: 1,
+  created_at: "2026-01-01T00:00:00Z",
+};
+
+const VERIFICATION = {
+  total: 1,
+  candidate: 1,
+  confirmed: 0,
+  excluded: 0,
+  all_candidates_resolved: false,
+  complete: false,
+};
+
+function stubApi() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/v1/auth/me/") {
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "unauthenticated", code: "unauthenticated", request_id: "t" },
+            401,
+          ),
+        );
+      }
+      if (url === "/api/v1/courses/c1/") {
+        return Promise.resolve(jsonResponse(COURSE));
+      }
+      if (url.includes("/exam-verification/")) {
+        return Promise.resolve(jsonResponse(VERIFICATION));
+      }
+      if (url.includes("/crops/")) {
+        return Promise.resolve(jsonResponse({ crops: [] }));
+      }
+      if (url.includes("/exam-packets/")) {
+        return Promise.resolve(
+          jsonResponse({
+            count: 1,
+            next: null,
+            previous: null,
+            results: [PACKET],
+          }),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse(
+          { detail: "not found", code: "not_found", request_id: "t" },
+          404,
+        ),
+      );
+    }),
+  );
+}
+
+function renderApp() {
+  const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+    initialEntries: ["/courses/c1/assignments/7/verify-matches"],
+  });
+  return render(<RouterProvider router={router} />);
+}
+
+describe("VerifyMatchesPage PDF viewer", () => {
+  it("opens the full-window viewer at the clicked packet page", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Show packet pages" }),
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: "View Packet 1 page 2 in PDF viewer",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: "PDF viewer — Packet 1" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("page 2")).toBeInTheDocument();
+    expect(screen.getByText("2 / 3")).toBeInTheDocument();
+  });
+
+  it("closes the viewer via the close button", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Show packet pages" }),
+    );
+    await user.click(
+      await screen.findByRole("button", {
+        name: "View Packet 1 page 1 in PDF viewer",
+      }),
+    );
+    await screen.findByRole("dialog");
+
+    await user.click(
+      screen.getByRole("button", { name: "Close PDF viewer" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
