@@ -887,7 +887,7 @@ function PacketCard({
               )}
               label={`Packet ${packet.packet_index + 1} page ${i + 1}`}
               onOpen={() => setViewerPage(i + 1)}
-              imgClassName="h-20 w-[62px]"
+              imgClassName="h-20 w-[62px] object-contain"
             />
           ))}
           {packet.page_map.length > 4 ? (
