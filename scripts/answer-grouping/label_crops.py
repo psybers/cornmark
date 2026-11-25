@@ -26,9 +26,10 @@ Keyboard shortcuts (see the on-page help):
     n          assign a fresh class id and advance
     s          toggle multi-select on the current crop
     p          mark crop pending again (clears the label)
-    i          toggle the enhanced-ink crop variant (.<name>.ink.png,
-               handwriting tinted dark red) when extract_crops.py
-               emitted one; missing variants fall back to the plain crop
+    i          toggle the enhanced-ink variant (.<name>.ink.png,
+               handwriting tinted dark red) on the main image AND
+               thumbnails when extract_crops.py emitted one; missing
+               variants fall back to the plain crop
 
 Bulk labeling: check thumbnails (or shift+click for a range, or `s`
 on the current crop) to select many crops, then "Apply panel values
@@ -324,14 +325,15 @@ function imgPath(cropPath) {
 }
 // set an <img> to the ink variant, falling back to the plain crop when
 // no enhanced file exists (404) — never leaves a broken image
-function setCropImg(imgEl, cropPath) {
+function setCropImg(imgEl, cropPath, w) {
+  const qs = w ? ('&w=' + w) : '';
   const primary = imgPath(cropPath);
   imgEl.onerror = () => {
     imgEl.onerror = null;
     if (primary !== cropPath)
-      imgEl.src = '/img?path=' + encodeURIComponent(cropPath);
+      imgEl.src = '/img?path=' + encodeURIComponent(cropPath) + qs;
   };
-  imgEl.src = '/img?path=' + encodeURIComponent(primary);
+  imgEl.src = '/img?path=' + encodeURIComponent(primary) + qs;
 }
 function toggleInk() {
   ink = !ink;
@@ -495,7 +497,7 @@ function renderThumbs() {
     box.title = 'select ' + c.crop_id;
     box.onclick = e => { e.stopPropagation(); toggleSel(c.crop_id); };
     const img = document.createElement('img');
-    img.src = '/img?path=' + encodeURIComponent(c.crop_path) + '&w=120';
+    setCropImg(img, c.crop_path, 120);
     img.className = c.status === 'pending' ? 'pending' : 'done';
     if (ci === cur) img.classList.add('cur');
     img.title = c.crop_id + ' ' + c.writer_id + ' [' + c.split + ']' +
