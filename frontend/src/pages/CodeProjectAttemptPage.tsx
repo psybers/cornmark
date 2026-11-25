@@ -328,6 +328,7 @@ function SourceFileView({
   const listRef = useRef<HTMLUListElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [activeIds, setActiveIds] = useState<ReadonlySet<number>>(new Set());
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [tip, setTip] = useState<{
     left: number;
     top: number;
@@ -376,6 +377,23 @@ function SourceFileView({
     [annotations, filePath],
   );
 
+  // The list-selected annotation (ignored once deleted), and its range on
+  // this file if any. Its mark segments render in the selection color.
+  const selectedAnnotation = useMemo(
+    () => annotations.find((a) => a.id === selectedId && !a.deleted) ?? null,
+    [annotations, selectedId],
+  );
+  const selectedRange = useMemo(
+    () =>
+      selectedAnnotation && selectedAnnotation.file_path === filePath
+        ? ([selectedAnnotation.start_offset, selectedAnnotation.end_offset] as [
+            number,
+            number,
+          ])
+        : null,
+    [selectedAnnotation, filePath],
+  );
+
   const sourceContent = useMemo(() => {
     const lines = text.split("\n");
     const starts: number[] = [];
@@ -393,6 +411,14 @@ function SourceFileView({
       for (const [s, e] of highlightRanges) {
         const cs = Math.max(s, start);
         const ce = Math.min(e, end);
+        if (ce > cs) {
+          cuts.add(cs - start);
+          cuts.add(ce - start);
+        }
+      }
+      if (selectedRange) {
+        const cs = Math.max(selectedRange[0], start);
+        const ce = Math.min(selectedRange[1], end);
         if (ce > cs) {
           cuts.add(cs - start);
           cuts.add(ce - start);
@@ -426,7 +452,13 @@ function SourceFileView({
         const le = edges[k + 1];
         if (le <= ls) continue;
         const mid = start + ls + (le - ls) / 2;
-        const marked = highlightRanges.some(([s, e]) => s <= mid && mid < e);
+        const inSelected =
+          selectedRange !== null &&
+          selectedRange[0] <= mid &&
+          mid < selectedRange[1];
+        const marked =
+          inSelected ||
+          highlightRanges.some(([s, e]) => s <= mid && mid < e);
         // Edges include every token boundary, so the midpoint lies
         // inside exactly one token segment; lineSegs is sorted.
         while (segIdx < lineSegs.length && lineSegs[segIdx].end <= mid) segIdx++;
@@ -444,7 +476,11 @@ function SourceFileView({
           marked ? (
             <mark
               key={key++}
-              className="cursor-pointer bg-amber-200"
+              className={
+                inSelected
+                  ? "cursor-pointer bg-violet-300"
+                  : "cursor-pointer bg-amber-200"
+              }
               data-s={start + ls}
               data-e={start + le}
             >
@@ -462,7 +498,7 @@ function SourceFileView({
         </span>
       );
     });
-  }, [text, highlightRanges, segments]);
+  }, [text, highlightRanges, selectedRange, segments]);
 
   // Wrapper-relative position for the floating annotation box, anchored
   // just below the start of the selection (above when near the bottom).
@@ -705,6 +741,25 @@ function SourceFileView({
     setBody("");
   }
 
+  // Deselect the list-selected annotation on outside mousedown or Escape.
+  useEffect(() => {
+    if (selectedId === null) return;
+    function onDown(e: globalThis.MouseEvent) {
+      if (!(e.target as Element).closest?.("[data-annotation-id]")) {
+        setSelectedId(null);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setSelectedId(null);
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [selectedId]);
+
   // Dismiss the floating box on any mousedown outside it.
   useEffect(() => {
     if (!selection && !editing) return;
@@ -897,6 +952,7 @@ function SourceFileView({
               const isRemoving = removingIds.has(a.id);
               const isGone = a.deleted || isRemoving;
               const isActive = activeIds.has(a.id);
+              const isSelected = selectedAnnotation?.id === a.id;
               const fileText = fileTexts[a.file_path];
               const location =
                 fileText != null
@@ -909,11 +965,22 @@ function SourceFileView({
               data-annotation-id={a.id}
               className={`rounded border border-slate-200 bg-white p-3 text-sm ${
                 editing?.id === a.id ? "" : "cursor-pointer hover:bg-slate-50"
-              } ${isActive ? "ring-2 ring-sky-400 bg-sky-50" : ""}`}
+              } ${
+                isSelected
+                  ? "ring-2 ring-violet-400 bg-violet-50"
+                  : isActive
+                    ? "ring-2 ring-sky-400 bg-sky-50"
+                    : ""
+              }`}
               onClick={
                 editing?.id === a.id
                   ? undefined
-                  : () => onJumpAnnotation(a.file_path, a.start_offset)
+                  : () => {
+                      if (!isGone) {
+                        setSelectedId((prev) => (prev === a.id ? null : a.id));
+                      }
+                      onJumpAnnotation(a.file_path, a.start_offset);
+                    }
               }
               style={{
                 transition:
