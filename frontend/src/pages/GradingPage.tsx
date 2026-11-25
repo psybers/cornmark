@@ -923,12 +923,22 @@ export function GradingPage() {
         >
           ?
         </button>
-        <Link
-          to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
-          className="ml-auto text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
-        >
-          Back to grading matrix
-        </Link>
+        <span className="ml-auto flex gap-4">
+          {questionId !== null ? (
+            <Link
+              to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${questionId}`}
+              className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+            >
+              Answer groups
+            </Link>
+          ) : null}
+          <Link
+            to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
+            className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            Back to grading matrix
+          </Link>
+        </span>
       </header>
 
       {/* Screen-reader announcements for shortcut actions (P07-04). */}

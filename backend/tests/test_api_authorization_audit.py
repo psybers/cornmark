@@ -39,6 +39,7 @@ from apps.assignments.models import Question, RubricEntry
 from apps.courses.models import Course, CourseMember
 from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
 from apps.grading.models import ExportBatch, GradingResult
+from apps.grouping.models import AnswerGroup, AnswerGroupRun
 from apps.jobs.models import Job
 from apps.lms.models import (
     Assignment,
@@ -289,6 +290,13 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             name="Audit Registrant",
             password_hash="!",
         )
+        # P13-01 row so the group detail/split routes resolve a real
+        # AnswerGroup (``run_id`` stays the shared code-project TestRun
+        # pk, matching the pre-existing ambiguity the audit tolerates).
+        answer_run = AnswerGroupRun.objects.create(
+            assignment=lms_assignment, question=question, status="succeeded"
+        )
+        answer_group = AnswerGroup.objects.create(run=answer_run, label="Audit group")
 
         def params(course: Course, assignment: Assignment) -> dict[str, str]:
             member = CourseMember.objects.filter(course=course).order_by("pk").first()
@@ -319,6 +327,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "criterion_key": str(criterion.stable_key),
                 "annotation_id": str(annotation.pk),
                 "run_id": str(test_run.pk),
+                "group_id": str(answer_group.pk),
             }
 
         yield {
