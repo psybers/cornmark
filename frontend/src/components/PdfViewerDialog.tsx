@@ -1,0 +1,270 @@
+/**
+ * Full-window PDF viewer dialog for exam packet scans (batches /
+ * verify-matches pages).
+ *
+ * A light gray layer covers the window with a full-height viewer
+ * centered inside: an "x" close button top-right, "‹"/"›" page
+ * buttons on the left/right edges, a page indicator top-left, and
+ * zoom/rotate controls pinned bottom-right. Escape, the close button,
+ * or a click on the gray backdrop (not the PDF area) dismisses it.
+ *
+ * The document loads through react-pdf/pdf.js against the
+ * authenticated packet file endpoint; ``suspense={false}`` keeps load
+ * failures inside the component so the inline error state renders
+ * instead of hitting the route error boundary.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Document, Page, pdfjs } from "react-pdf";
+import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+import { MAX_ZOOM, MIN_ZOOM } from "./PdfPane";
+
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+const ZOOM_STEP = 0.25;
+const ROTATION_STEP = 90;
+
+export interface PdfViewerDialogProps {
+  /** Authenticated URL for the PDF bytes (private endpoint). */
+  url: string;
+  /** Page to open on (1-based). */
+  initialPage?: number;
+  /**
+   * Known page count (e.g. the packet's page map length). Lets
+   * prev/next bounds apply before the document finishes loading;
+   * the loaded document's own count takes over once known.
+   */
+  pageCount?: number;
+  /** Accessible name for the dialog, e.g. "Packet 3". */
+  label?: string;
+  onClose: () => void;
+}
+
+export function PdfViewerDialog({
+  url,
+  initialPage = 1,
+  pageCount,
+  label,
+  onClose,
+}: PdfViewerDialogProps) {
+  const [page, setPage] = useState(Math.max(1, initialPage));
+  const [numPages, setNumPages] = useState<number | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  const goToPage = useCallback(
+    (n: number) => {
+      const total = numPages ?? pageCount ?? null;
+      const next = Math.max(1, n);
+      setPage(total === null ? next : Math.min(next, total));
+    },
+    [numPages, pageCount],
+  );
+
+  const zoomBy = useCallback((delta: number) => {
+    setZoom((z) =>
+      Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round((z + delta) * 100) / 100)),
+    );
+  }, []);
+
+  const rotate = useCallback(() => {
+    setRotation((r) => (r + ROTATION_STEP) % 360);
+  }, []);
+
+  // Keyboard: Escape closes; Left/Right arrow keys step pages.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        goToPage(page - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        goToPage(page + 1);
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [goToPage, page, onClose]);
+
+  // Focus management: move focus inside on open, trap Tab within the
+  // dialog, and restore focus to the opener on close (same convention
+  // as the grading help dialog).
+  useEffect(() => {
+    const opener =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const dialog = dialogRef.current;
+    const focusables = () =>
+      dialog
+        ? Array.from(
+            dialog.querySelectorAll<HTMLElement>(
+              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => !el.hasAttribute("disabled"))
+        : [];
+    focusables()[0]?.focus();
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !dialog) return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onTab, true);
+    return () => {
+      document.removeEventListener("keydown", onTab, true);
+      opener?.focus();
+    };
+  }, []);
+
+  const canPrev = page > 1;
+  const totalPages = numPages ?? pageCount ?? null;
+  const canNext = totalPages === null ? false : page < totalPages;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-slate-300/90"
+      onClick={onClose}
+      data-testid="pdf-viewer-backdrop"
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label ? `PDF viewer — ${label}` : "PDF viewer"}
+        className="relative h-full w-full"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          type="button"
+          aria-label="Close PDF viewer"
+          onClick={onClose}
+          className="absolute right-3 top-3 z-10 rounded-full bg-white/90 px-3 py-1.5 text-lg leading-none text-slate-600 shadow hover:bg-white hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          ×
+        </button>
+
+        <div
+          className="absolute left-3 top-3 z-10 rounded bg-white/90 px-2 py-1 text-sm text-slate-700 shadow"
+          aria-live="polite"
+        >
+          {page} / {totalPages ?? "…"}
+        </div>
+
+        <button
+          type="button"
+          aria-label="Previous page"
+          disabled={!canPrev}
+          onClick={() => goToPage(page - 1)}
+          className="absolute left-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-xl leading-none text-slate-600 shadow hover:bg-white hover:text-slate-900 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          ‹
+        </button>
+        <button
+          type="button"
+          aria-label="Next page"
+          disabled={!canNext}
+          onClick={() => goToPage(page + 1)}
+          className="absolute right-3 top-1/2 z-10 -translate-y-1/2 rounded-full bg-white/90 px-3 py-2 text-xl leading-none text-slate-600 shadow hover:bg-white hover:text-slate-900 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+        >
+          ›
+        </button>
+
+        <div className="absolute bottom-3 right-3 z-10 flex items-center gap-1 rounded-lg bg-white/90 p-1.5 text-sm shadow">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            disabled={zoom <= MIN_ZOOM}
+            onClick={() => zoomBy(-ZOOM_STEP)}
+            className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            −
+          </button>
+          <span className="w-12 text-center text-slate-600" aria-live="polite">
+            {Math.round(zoom * 100)}%
+          </span>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            disabled={zoom >= MAX_ZOOM}
+            onClick={() => zoomBy(ZOOM_STEP)}
+            className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            +
+          </button>
+          <span className="mx-1 h-5 w-px bg-slate-200" aria-hidden="true" />
+          <button
+            type="button"
+            aria-label="Rotate 90 degrees"
+            onClick={rotate}
+            className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            Rotate
+          </button>
+        </div>
+
+        <div className="h-full overflow-auto p-8 pt-14">
+          <div className="flex min-h-full min-w-full items-center justify-center">
+            <Document
+              key={url}
+              file={url}
+              // suspense=false keeps pdf.js load failures inside the
+              // component (error prop) instead of rethrowing during
+              // render to the route error boundary.
+              suspense={false}
+              onLoadSuccess={(doc) => {
+                setNumPages(doc.numPages);
+                setPage((p) => Math.min(p, doc.numPages));
+              }}
+              loading={
+                <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-500">
+                  Loading PDF…
+                </div>
+              }
+              error={
+                <div className="flex h-40 w-64 items-center justify-center rounded bg-white/80 p-6 text-center text-sm text-red-700">
+                  The PDF could not be loaded. It may be missing or corrupt.
+                </div>
+              }
+            >
+              <Page
+                pageNumber={page}
+                scale={zoom}
+                rotate={rotation}
+                renderAnnotationLayer={false}
+                renderTextLayer={false}
+                loading={
+                  <div className="flex h-40 w-64 items-center justify-center text-sm text-slate-500">
+                    Rendering page…
+                  </div>
+                }
+                error={
+                  <div className="flex h-40 w-64 items-center justify-center rounded bg-white/80 p-4 text-center text-sm text-red-700">
+                    This page could not be rendered.
+                  </div>
+                }
+              />
+            </Document>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default PdfViewerDialog;

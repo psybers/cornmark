@@ -5,6 +5,7 @@ import {
   ApiError,
   batchPageImageUrl,
   deleteScanBatch,
+  examPacketFileUrl,
   getCourse,
   getScanBatch,
   listScanBatches,
@@ -18,6 +19,8 @@ import {
   type ScanBatchDetail,
 } from "../api/client";
 import { InkToggle } from "../components/InkToggle";
+import { PdfPageThumb } from "../components/PdfPageThumb";
+import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -373,6 +376,7 @@ function PacketCard({
   onMove: (from: number, to: number) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [viewerPage, setViewerPage] = useState<number | null>(null);
   return (
     <div className="rounded border border-slate-200 p-2">
       <button
@@ -397,10 +401,11 @@ function PacketCard({
       <div className="mt-2 flex flex-wrap gap-2">
         {packet.page_map.map((srcPage, i) => (
           <figure key={i} className="w-28">
-            <img
+            <PdfPageThumb
               src={packetPageImageUrl(courseId, aid, packet.id, i, packet.page_order_version, ink)}
-              alt={`Packet ${packet.packet_index + 1} page ${i + 1} (source page ${srcPage + 1})`}
-              className="w-full rounded border border-slate-200"
+              label={`Packet ${packet.packet_index + 1} page ${i + 1} (source page ${srcPage + 1})`}
+              onOpen={() => setViewerPage(i + 1)}
+              imgClassName="w-full"
             />
             <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
               <span>src {srcPage + 1}</span>
@@ -430,6 +435,15 @@ function PacketCard({
           </figure>
         ))}
       </div>
+      ) : null}
+      {viewerPage !== null ? (
+        <PdfViewerDialog
+          url={examPacketFileUrl(courseId, aid, packet.id, ink)}
+          initialPage={viewerPage}
+          pageCount={packet.page_map.length}
+          label={`Packet ${packet.packet_index + 1}`}
+          onClose={() => setViewerPage(null)}
+        />
       ) : null}
     </div>
   );
