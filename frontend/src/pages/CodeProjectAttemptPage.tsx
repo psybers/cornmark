@@ -491,14 +491,19 @@ function SourceFileView({
           {error}
         </p>
       ) : null}
-      {annotations.some((a) => !removedIds.has(a.id)) ? (
+      {(() => {
+        // `deleted` records only remain visible while their delete
+        // animation runs this session; on reload they never appear.
+        const visible = annotations.filter(
+          (a) => !removedIds.has(a.id) && (!a.deleted || removingIds.has(a.id)),
+        );
+        return visible.length > 0 ? (
         <div className="border-t border-slate-100 pt-3">
           <p className="mb-2 text-xs font-semibold text-slate-600">
-            Annotations ({annotations.filter((a) => !removedIds.has(a.id)).length})
+            Annotations ({visible.length})
           </p>
           <ul className="space-y-2">
-            {annotations
-              .filter((a) => !removedIds.has(a.id))
+            {visible
               .map((a) => {
               const isRemoving = removingIds.has(a.id);
               const isGone = a.deleted || isRemoving;
@@ -589,7 +594,8 @@ function SourceFileView({
             })}
           </ul>
         </div>
-      ) : null}
+        ) : null;
+      })()}
     </div>
   );
 }
