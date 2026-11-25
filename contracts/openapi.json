@@ -18327,6 +18327,10 @@
                         "x-spec-enum-id": "4abf92cd5a0469a9",
                         "readOnly": true
                     },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "created_at": {
                         "type": "string",
                         "format": "date-time",
@@ -18346,6 +18350,7 @@
                     "page_map_history",
                     "page_order_version",
                     "status",
+                    "student_name",
                     "updated_at"
                 ]
             },
