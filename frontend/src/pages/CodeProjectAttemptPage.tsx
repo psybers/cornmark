@@ -297,6 +297,7 @@ function SourceFileView({
 }) {
   const preRef = useRef<HTMLPreElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [activeIds, setActiveIds] = useState<ReadonlySet<number>>(new Set());
@@ -635,6 +636,18 @@ function SourceFileView({
     setBody("");
   }
 
+  // Dismiss the floating box on any mousedown outside it.
+  useEffect(() => {
+    if (!selection) return;
+    function onDown(e: globalThis.MouseEvent) {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
+        cancelAnnotation();
+      }
+    }
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [selection]);
+
   async function addAnnotation() {
     if (!selection || !body.trim()) return;
     setBusy(true);
@@ -718,6 +731,7 @@ function SourceFileView({
         </pre>
         {selection && anchor ? (
           <div
+            ref={boxRef}
             className="absolute z-20 w-[40rem] max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
             style={{
               left: anchor.left,
