@@ -61,7 +61,9 @@ export function MarkdownEditor({
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    const ta = inputRef.current;
+    ta?.focus();
+    ta?.setSelectionRange(0, 0);
   }, []);
 
   // Grow with content up to a cap so longer comments stay visible.
