@@ -436,6 +436,8 @@ def test_ocr_kind_routes_to_heavy_queue() -> None:
 
     assert queue_for_kind(services.KIND_OCR_MATCH) == "heavy"
     assert queue_for_kind(services.KIND_BATCH_SPLIT) == "sync"
+    # Ink warming rasterizes every packet page — same heavy queue.
+    assert queue_for_kind(services.KIND_INK_WARM) == "heavy"
 
 
 # --- API -------------------------------------------------------------------
