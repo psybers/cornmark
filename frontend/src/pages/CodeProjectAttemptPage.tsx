@@ -542,14 +542,6 @@ export function CodeProjectAttemptPage() {
             {attempt.failure_detail}
           </p>
         ) : null}
-        {attempt.requirements_text ? (
-          <details className="mt-2 text-sm">
-            <summary className="cursor-pointer text-sky-700">Requirements text</summary>
-            <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs">
-              {attempt.requirements_text}
-            </pre>
-          </details>
-        ) : null}
       </div>
 
       <section
@@ -747,6 +739,14 @@ export function CodeProjectAttemptPage() {
             </div>
           </div>
         )}
+        {attempt.requirements_text ? (
+          <details className="mt-4 text-sm">
+            <summary className="cursor-pointer text-sky-700">Requirements text</summary>
+            <pre className="mt-2 max-h-48 overflow-auto rounded bg-slate-50 p-3 text-xs">
+              {attempt.requirements_text}
+            </pre>
+          </details>
+        ) : null}
       </section>
 
       {debugOpen ? (
