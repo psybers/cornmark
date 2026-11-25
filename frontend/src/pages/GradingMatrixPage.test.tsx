@@ -201,9 +201,14 @@ describe("GradingMatrixPage", () => {
     });
     renderApp();
     await screen.findByText("Amy First");
+    // Column headers also carry the "Answer groups" link; read the
+    // question title from the header button.
     const headers = screen
       .getAllByRole("columnheader")
-      .map((h) => h.textContent ?? "");
+      .map(
+        (h) =>
+          h.querySelector("button")?.textContent ?? h.textContent ?? "",
+      );
     expect(headers.slice(0, 3)).toEqual(["Student", "Part B", "Part A"]);
   });
 
