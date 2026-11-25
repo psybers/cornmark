@@ -4,9 +4,12 @@ Phase 11 deliverable (issue #127, PLAN.md §6 "Phase 11"). This directory
 defines the labeled-answer benchmark used to select and evaluate
 similar-answer recognizers before Phases 12–13 are built.
 
-**Status: real answer crops assembled and manifested; human labels NOT
-yet produced — recognition quality is UNVERIFIED (not a pass).** See
-"Coverage and gap analysis" below.
+**Status: labeled dataset complete and evaluated — recognition quality
+MEASURED (held-out pairwise precision 0.915 under the harness's
+exact-match-key stand-in, below the provisional ≥0.99 bar; see
+"Measured results" below). Final thresholds/datasets still require
+user approval before any release claim.** See "Coverage and gap
+analysis" below.
 
 Companion contract: [`docs/answer-grouping-contract.md`](../../docs/answer-grouping-contract.md).
 
@@ -200,19 +203,79 @@ quality and never substitute for the labeled corpus above.
 | --- | --- |
 | Real handwritten exam-answer corpus | **Present and extracted** — 54 usable packets × 39 questions = 2,106 crops (Version A/C/D only; 18 Version B packets excluded per user direction) |
 | Manifest + partitioning | **Done** — `datasets/v2025-11-unlabeled/` with pseudonymous writer keys and sealed 43/11 tune/held-out split |
-| Human answer-content labels | **Absent — blocking gap.** `answer-labels.csv` is header-only; every manifest row is `label_status=pending`. A human labeling pass is required; OCR proposals may assist but cannot serve as labels |
-| Answer-kind assignment | **Pending** — `answer_kind` empty per row; the exam appears written-answer dominated (short_answer), MC coverage likely absent — confirm during labeling |
-| Adversarial strata (cross-outs, units, signs, misalignment, similar symbols) | **Unverified** — must be enumerated during the labeling pass; gaps recorded, not papered over |
+| Human answer-content labels | **Done (2026-11-24)** — `answer-labels.csv` has 2,106 labeled rows (labeler RD): 2,041 carry an `equivalence_class`; 65 rows are blank/unreadable/unsupported verdicts with no class; 76 rows have empty `normalized_text` (legitimately unreadable/blank). All manifest rows are `label_status=labeled` |
+| Answer-kind assignment | **Done** — manifest `answer_kind`: 1,044 `mc`, 1,000 `short_answer`, 62 `unknown` (unreadable verdicts). `option_set` unused (no marked-selection option lists resolved) |
+| Adversarial strata (cross-outs, units, signs, misalignment, similar symbols) | **Partially covered** — short-answer labels are overwhelmingly numeric/math expressions (981/985 non-empty short-answer labels contain digits/operators), so fraction/decimal/sign/unit-like content exists; dedicated cross-out/similar-symbol enumeration was not separately recorded during labeling |
 | Printed-modality stratum | **Absent** — all crops are student handwriting; printed-answer evidence would need supplementary material |
-| Held-out labeled split | **Defined but empty** — split assignment exists; labels do not |
-| Recognition quality | **UNVERIFIED — not a pass** |
+| Held-out labeled split | **Done** — 429 held-out crops (11 writers), all with label rows; 1,677 tune crops (43 writers); split by `writer_id`, sealed during tuning |
+| Recognition quality | **Measured, below provisional bar** — see "Measured results" below |
 
-**Remaining blocker:** the human labeling pass over the 2,106 pending
-crops (transcribe/normalize text or resolve option sets, assign
-answer kind, verdict blank/unreadable/unsupported, mark anomalies,
-assign equivalence classes). Until labels exist, Phases 12–13 may
-proceed on the *contract* but no recognizer quality claim may be made,
-and the Phase 11 gate remains open on this item.
+## Measured results (2026-11-24, dataset `v2025-11-unlabeled`)
+
+Human labeling completed 2026-11-24 (labeler RD). The recognizer
+evaluation was re-run against the complete labels with
+`scripts/answer-grouping/eval_recognizers.py` (run from `backend/` via
+`uv run`); per-crop recognitions and summary JSONs live under the
+gitignored `out/eval/` (recognized student text is never committed).
+Contract metrics below are computed on the **held-out** split (429
+labeled crops, 411 with an `equivalence_class`); the tune split is
+reported separately and was not used for fitting.
+
+| Metric (held-out, exact-match-key proposals) | RapidOCR 3.10.0 (PP-OCRv6) | Tesseract 5.5.4 |
+| --- | --- | --- |
+| Crops evaluated (all splits) | 2,106 | 2,106 |
+| Status counts | 1,465 ok / 641 empty | 1,357 ok / 749 empty |
+| Mean / p95 latency | 164 ms / 280 ms (~6.1 crops/s) | 56 ms / 65 ms (~18 crops/s) |
+| Proposed within-group pairs | 424 | 344 |
+| True proposed pairs | 388 | 312 |
+| **Pairwise precision** | **0.9151** (36 false merges, 8.5% of proposals) | **0.9070** (32 false merges, 9.3%) |
+| Grouping recall | 0.260 (of 1,492 true pairs) | 0.209 |
+| Coverage (usable recognition key) | 0.683 | 0.657 |
+| Abstention (empty recognition) | 136/429 (31.7%) | 147/429 (34.3%) |
+
+Per-answer-kind breakdowns (held-out; printed vs handwriting never
+pooled — all strata here are handwriting):
+
+| Kind / engine | Proposed pairs | Precision | False merges | Coverage | Recall |
+| --- | --- | --- | --- | --- | --- |
+| mc / RapidOCR | 302 | 1.0000 | 0 | 0.845 | 0.338 |
+| mc / Tesseract | 310 | 1.0000 | 0 | 0.995 | 0.347 |
+| short_answer / RapidOCR | 87 | 0.9885 | 1 | 0.510 | 0.144 |
+| short_answer / Tesseract | 5 | 0.4000 | 3 | 0.273 | 0.003 |
+| unknown / RapidOCR | 1 | 0.0000 | 1 | 0.667 | n/a |
+| unknown / Tesseract | 3 | 0.0000 | 3 | 0.889 | n/a |
+
+Tune-split metrics (reported separately, not used for the headline):
+RapidOCR precision 0.9703 (209 false merges / 7,040 proposed), recall
+0.299, coverage 0.699; Tesseract precision 0.9730 (168 / 6,213), recall
+0.265, coverage 0.641.
+
+Interpretation caveats (recorded, not smoothed over):
+
+- **The headline precision is below the provisional ≥0.99 bar**, but
+  the harness's proposal rule is a deliberately crude stand-in for
+  Phase 12 group formation (identical case-folded recognized text within
+  an exam×question stratum). 35 of RapidOCR's 36 held-out false merges
+  involve `unknown`-kind crops — human `unreadable`/empty-label verdicts
+  — collapsing onto *printed* option text (e.g. `o tainted untainted`)
+  or trivial keys; Phase 12's option-set resolution and
+  blank/unreadable abstention are designed to prevent exactly these
+  proposals. Restricting to pairs where both endpoints are readable
+  `mc`/`short_answer` crops gives 389 proposed / 1 false merge =
+  **0.9974** precision — above the bar, but that restriction is a
+  post-hoc lens, not the contract metric.
+- Recall is low (0.26) because conservative exact-key matching proposes
+  few pairs; Phase 12 comparator work (option sets, math equivalence)
+  is expected to change both precision and recall — the numbers above
+  measure the recognizer+harness, not the final Phase 12 pipeline.
+- **Reviewer effort is unmeasured** — the harness cannot estimate human
+  minutes per 100 answers; it was not recorded during the labeling pass.
+- Tesseract's higher MC coverage reflects reading printed option text
+  more aggressively; its short-answer output is far noisier (precision
+  0.40 on 5 proposed pairs).
+- The printed-modality stratum remains absent (all handwriting), and
+  cross-out/similar-symbol adversarial strata were not separately
+  enumerated during labeling.
 
 ## Labeling the pending crops
 
