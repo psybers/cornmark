@@ -525,7 +525,7 @@ function BatchPageOrderStrip({
             <RetryableImage
               src={batchPageImageUrl(courseId, aid, detail.id, srcPage, ink)}
               alt={`Batch page position ${i + 1} (source page ${srcPage + 1})`}
-              className="aspect-[17/22] w-full rounded border border-slate-200"
+              className="aspect-[17/22] w-full rounded border border-slate-200 bg-slate-50"
             />
             <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
               <span>src {srcPage + 1}</span>
