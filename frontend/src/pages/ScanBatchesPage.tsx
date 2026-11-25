@@ -21,6 +21,7 @@ import {
 import { InkToggle } from "../components/InkToggle";
 import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
+import { RetryableImage } from "../components/RetryableImage";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -521,11 +522,9 @@ function BatchPageOrderStrip({
       <div className="mt-2 flex flex-wrap gap-2">
         {order.map((srcPage, i) => (
           <figure key={i} className="w-20">
-            <img
+            <RetryableImage
               src={batchPageImageUrl(courseId, aid, detail.id, srcPage, ink)}
               alt={`Batch page position ${i + 1} (source page ${srcPage + 1})`}
-              loading="lazy"
-              decoding="async"
               className="aspect-[17/22] w-full rounded border border-slate-200"
             />
             <figcaption className="mt-1 flex items-center justify-between text-xs text-slate-600">
