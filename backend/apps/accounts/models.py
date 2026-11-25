@@ -138,6 +138,10 @@ class StudentRegistrationEvent(models.Model):
         APPROVED = "approved", _("Approved")
         REJECTED = "rejected", _("Rejected")
         REVOKED = "revoked", _("Revoked")
+        # Superadmin hand-edit via /admin (status transitions without a
+        # dedicated lifecycle action, or field corrections); ``detail``
+        # records what changed.
+        EDITED = "edited", _("Edited")
 
     registration = models.ForeignKey(
         StudentRegistration, on_delete=models.CASCADE, related_name="events"
@@ -153,6 +157,9 @@ class StudentRegistrationEvent(models.Model):
         blank=True,
         related_name="+",
     )
+    # Free-text note for EDITED events (e.g. "status pending->approved",
+    # "fields: email, name"); empty for lifecycle actions.
+    detail = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
