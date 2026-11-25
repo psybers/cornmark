@@ -496,6 +496,17 @@ def retry_attempt(*, attempt: CodeAttempt) -> CodeAttempt:
     ``requested_by`` stays null like ``submit_attempt``: the job's
     between-item authorization check defaults to instructor-only, and
     a TA-initiated retry must not be revoked mid-run.
+
+    Because the retried attempt becomes consuming again (``pending``),
+    the attempt limit is re-validated under the ``CodeProject`` row
+    lock — the same lock ``submit_attempt``/``check_eligibility``
+    serialize on — so a retry cannot push a learner past
+    ``attempt_limit`` when a resubmission already filled it. Cooldown
+    is deliberately NOT applied: it gates learner submissions, while a
+    staff retry re-dispatches an existing attempt (the attempt already
+    counted when first submitted). Lock order is attempt -> project,
+    matching ``_persist_version_runs``; ``submit_attempt`` takes the
+    project lock without locking attempt rows, so no lock cycle exists.
     """
     with transaction.atomic():
         locked = (
@@ -510,6 +521,18 @@ def retry_attempt(*, attempt: CodeAttempt) -> CodeAttempt:
                 "Only attempts that failed due to an infrastructure or "
                 "dependency-resolution error can be retried."
             )
+        project = CodeProject.objects.select_for_update().get(pk=locked.project_id)
+        if project.attempt_limit is not None:
+            # The retried attempt is currently failed/refunded, so it is
+            # already excluded from the consuming set; exclude it
+            # explicitly anyway so the check stays correct if the
+            # refunded set ever changes. ``pending`` counts as consuming,
+            # so reaching the limit here means the retry would exceed it.
+            consuming = _consuming_attempts(project, locked.enrollment).exclude(pk=locked.pk)
+            if consuming.count() >= project.attempt_limit:
+                raise ConflictError(
+                    "The learner's attempt limit has been reached; retrying would exceed it."
+                )
         try:
             with transaction.atomic():
                 job = Job.objects.create(

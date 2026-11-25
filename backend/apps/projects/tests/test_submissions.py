@@ -1424,6 +1424,146 @@ def test_concurrent_retry_exactly_one_wins(
     assert jobs.filter(status=Job.Status.PENDING).count() == 1
 
 
+def test_retry_blocked_when_attempt_limit_already_consumed(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A refunded failure frees the slot, but if the learner resubmitted
+    and filled ``attempt_limit`` since, staff retry must not push the
+    learner past the limit — the retried attempt would become consuming
+    again."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    failed = _fail_attempt(private_root, project, user, monkeypatch)
+    # The learner resubmits (allowed because the failure was refunded)
+    # and that attempt consumes the single slot.
+    resubmitted, created = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created
+    CodeAttempt.objects.filter(pk=resubmitted.pk).update(
+        state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
+    )
+    with pytest.raises(ConflictError, match="attempt limit"):
+        submissions.retry_attempt(attempt=failed)
+    failed.refresh_from_db()
+    assert failed.state == CodeAttempt.State.FAILED
+    assert failed.failure_kind == CodeAttempt.FailureKind.INFRASTRUCTURE
+    # No second execution job was dispatched for the rejected retry.
+    assert (
+        Job.objects.filter(
+            dedup_key=f"{KIND_ATTEMPT_RUN}:{failed.pk}", status=Job.Status.PENDING
+        ).count()
+        == 0
+    )
+
+
+def test_retry_allowed_when_under_attempt_limit(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With headroom under ``attempt_limit``, retry succeeds — and the
+    retried attempt then counts toward the limit like any consuming
+    attempt."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=2)
+    failed = _fail_attempt(private_root, project, user, monkeypatch)
+    other, created = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created
+    CodeAttempt.objects.filter(pk=other.pk).update(
+        state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
+    )
+    retried = submissions.retry_attempt(attempt=failed)
+    retried.refresh_from_db()
+    assert retried.state == CodeAttempt.State.PENDING
+    # Consuming count is now 2 == limit: a fresh submission is rejected.
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(
+            user=user, project=project, prepared=_prepare(project, "v3.py", b"z=3\n")
+        )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_retry_and_submit_serialize_on_attempt_limit(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A staff retry and a learner resubmission racing for the last
+    ``attempt_limit`` slot serialize on the project row lock: exactly
+    one wins and the learner never ends up with two consuming attempts
+    under ``attempt_limit=1``."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    # transaction=True fires on_commit for real; don't hit a broker.
+    monkeypatch.setattr("apps.projects.submissions._publish_attempt_job", lambda job_id: None)
+    failed = _fail_attempt(private_root, project, user, monkeypatch)
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+    errors: list[BaseException] = []
+
+    def retry() -> None:
+        try:
+            barrier.wait(timeout=10)
+            retried = submissions.retry_attempt(attempt=failed)
+            outcomes.append(f"retry:{retried.state}")
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    def resubmit() -> None:
+        try:
+            barrier.wait(timeout=10)
+            attempt, created = submissions.submit_attempt(
+                user=user,
+                project=project,
+                prepared=_prepare(project, "v2.py", b"y=2\n"),
+            )
+            outcomes.append(f"submit:{attempt.state}:{created}")
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connection.close()
+
+    threads = [threading.Thread(target=retry), threading.Thread(target=resubmit)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    # Exactly one side wins; the loser sees ConflictError (409) — either
+    # the retry hits the now-consumed limit, or the submission hits the
+    # limit restored by the retried pending attempt.
+    assert len(outcomes) == 1
+    assert len(errors) == 1 and isinstance(errors[0], ConflictError)
+    failed.refresh_from_db()
+    consuming = submissions._consuming_attempts(project, failed.enrollment)
+    assert consuming.count() == 1
+    total = CodeAttempt.objects.filter(project=project).count()
+    if outcomes[0].startswith("retry"):
+        # Retry won: the same attempt is pending again, no resubmission.
+        assert failed.state == CodeAttempt.State.PENDING
+        assert total == 1
+    else:
+        # Resubmission won: the old attempt stays refunded-failed.
+        assert failed.state == CodeAttempt.State.FAILED
+        assert total == 2
+
+
 def test_staff_retry_attempt_api(
     client: Client,
     private_root: Path,
