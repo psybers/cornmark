@@ -268,6 +268,13 @@ describe("CodeProjectAttemptPage", () => {
     // Source file + existing annotation render.
     expect(await screen.findByText("Nice start.")).toBeInTheDocument();
     expect(screen.getByText(/ta@example\.com/)).toBeInTheDocument();
+    // The annotated char range is highlighted in the source view.
+    const mark = document.querySelector("mark");
+    expect(mark?.textContent).toBe("def");
+    // The annotation list shows file + line/char location.
+    expect(
+      screen.getByRole("button", { name: /solution\.py · line 1, chars 1–3/ }),
+    ).toBeInTheDocument();
     // Source archive download link present.
     expect(screen.getByRole("link", { name: "Download source archive" })).toHaveAttribute(
       "href",

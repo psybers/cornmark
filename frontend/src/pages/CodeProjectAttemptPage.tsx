@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -182,6 +189,61 @@ function describeCharRange(text: string, start: number, end: number): string {
   return `line ${s.line} char ${s.col} → line ${e.line} char ${e.col}`;
 }
 
+// --- Annotation highlight rendering ------------------------------------
+// The source <pre> renders one <span> per line with <mark> segments for
+// annotated ranges, so textContent still equals the file text exactly.
+// Selection offsets are therefore computed by walking text nodes in
+// document order (see domPointToOffset) rather than assuming a single
+// text node.
+
+function mergeIntervals(intervals: [number, number][]): [number, number][] {
+  const sorted = intervals
+    .filter(([s, e]) => e > s)
+    .sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const [s, e] of sorted) {
+    const last = merged[merged.length - 1];
+    if (last && s <= last[1]) last[1] = Math.max(last[1], e);
+    else merged.push([s, e]);
+  }
+  return merged;
+}
+
+/** File offset of the first text position inside (or at) `target`. */
+function offsetOfTarget(pre: HTMLElement, target: Node): number | null {
+  const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+  let pos = 0;
+  for (let cur = walker.nextNode(); cur; cur = walker.nextNode()) {
+    if (
+      cur === target ||
+      (target.nodeType === Node.ELEMENT_NODE && target.contains(cur))
+    ) {
+      return pos;
+    }
+    pos += cur.textContent?.length ?? 0;
+  }
+  return null;
+}
+
+/** Convert a DOM boundary point to a file character offset. */
+function domPointToOffset(
+  pre: HTMLElement,
+  node: Node,
+  offset: number,
+): number | null {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const base = offsetOfTarget(pre, node);
+    return base === null ? null : base + offset;
+  }
+  if (node.nodeType !== Node.ELEMENT_NODE || !pre.contains(node)) return null;
+  const child = node.childNodes[offset];
+  if (!child) {
+    const base = offsetOfTarget(pre, node);
+    return base === null ? null : base + (node.textContent?.length ?? 0);
+  }
+  return offsetOfTarget(pre, child);
+}
+
 function SourceFileView({
   courseId,
   projectId,
@@ -189,7 +251,11 @@ function SourceFileView({
   filePath,
   text,
   annotations,
+  fileTexts,
   onAnnotationsChanged,
+  onJumpAnnotation,
+  jumpOffset,
+  onJumpComplete,
 }: {
   courseId: string;
   projectId: number;
@@ -197,7 +263,13 @@ function SourceFileView({
   filePath: string;
   text: string;
   annotations: Annotation[];
+  /** file path → text for every source file (null for binary). */
+  fileTexts: Record<string, string | null>;
   onAnnotationsChanged: () => void;
+  onJumpAnnotation: (filePath: string, offset: number) => void;
+  /** Pending scroll target (file char offset) set by the parent. */
+  jumpOffset: number | null;
+  onJumpComplete: () => void;
 }) {
   const preRef = useRef<HTMLPreElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -208,7 +280,53 @@ function SourceFileView({
   const [editBody, setEditBody] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const fileAnnotations = annotations.filter((a) => a.file_path === filePath);
+  const highlightRanges = useMemo(
+    () =>
+      mergeIntervals(
+        annotations
+          .filter((a) => a.file_path === filePath && !a.deleted)
+          .map((a) => [a.start_offset, a.end_offset] as [number, number]),
+      ),
+    [annotations, filePath],
+  );
+
+  const sourceContent = useMemo(() => {
+    const lines = text.split("\n");
+    const starts: number[] = [];
+    let acc = 0;
+    for (const line of lines) {
+      starts.push(acc);
+      acc += line.length + 1;
+    }
+    return lines.map((line, i) => {
+      const start = starts[i];
+      const end = start + line.length;
+      const nodes: ReactNode[] = [];
+      let pos = 0;
+      let markKey = 0;
+      for (const [s, e] of highlightRanges) {
+        const cs = Math.max(s, start);
+        const ce = Math.min(e, end);
+        if (ce <= cs) continue;
+        const ls = cs - start;
+        const le = ce - start;
+        if (ls > pos) nodes.push(line.slice(pos, ls));
+        nodes.push(
+          <mark key={markKey++} className="bg-amber-200">
+            {line.slice(ls, le)}
+          </mark>,
+        );
+        pos = le;
+      }
+      if (pos < line.length) nodes.push(line.slice(pos));
+      if (i < lines.length - 1) nodes.push("\n");
+      return (
+        <span key={i} data-line={i + 1}>
+          {nodes}
+        </span>
+      );
+    });
+  }, [text, highlightRanges]);
 
   function captureSelection() {
     const pre = preRef.current;
@@ -222,16 +340,24 @@ function SourceFileView({
       setSelection(null);
       return;
     }
-    // The <pre> renders the file text as a single text node, so DOM
-    // character offsets equal archive offsets.
-    const start = range.startOffset;
-    const end = range.endOffset;
-    if (end <= start) {
+    const start = domPointToOffset(pre, range.startContainer, range.startOffset);
+    const end = domPointToOffset(pre, range.endContainer, range.endOffset);
+    if (start === null || end === null || end <= start) {
       setSelection(null);
       return;
     }
-    setSelection({ start, end });
+    setSelection({ start: Math.min(start, end), end: Math.max(start, end) });
   }
+
+  // Scroll to a pending annotation-jump target, then release it.
+  useEffect(() => {
+    if (jumpOffset === null || !preRef.current) return;
+    const line = offsetToLineCol(text, jumpOffset).line;
+    preRef.current
+      .querySelector(`[data-line="${line}"]`)
+      ?.scrollIntoView({ block: "center" });
+    onJumpComplete();
+  }, [jumpOffset, text, onJumpComplete]);
 
   // Focus the annotation input as soon as a selection spawns the box.
   useEffect(() => {
@@ -307,7 +433,7 @@ function SourceFileView({
         onMouseUp={captureSelection}
         className="max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
       >
-        {text}
+        {sourceContent}
       </pre>
       {selection ? (
         <div className="relative rounded border border-sky-200 bg-sky-50 p-3">
@@ -352,9 +478,19 @@ function SourceFileView({
           {error}
         </p>
       ) : null}
-      {fileAnnotations.length > 0 ? (
-        <ul className="space-y-2">
-          {fileAnnotations.map((a) => (
+      {annotations.length > 0 ? (
+        <div className="border-t border-slate-100 pt-3">
+          <p className="mb-2 text-xs font-semibold text-slate-600">
+            Annotations ({annotations.length})
+          </p>
+          <ul className="space-y-2">
+            {annotations.map((a) => {
+              const fileText = fileTexts[a.file_path];
+              const location =
+                fileText != null
+                  ? describeCharRange(fileText, a.start_offset, a.end_offset)
+                  : `chars ${a.start_offset}–${a.end_offset}`;
+              return (
             <li key={a.id} className="rounded border border-slate-200 bg-white p-3 text-sm">
               {a.deleted ? (
                 <p className="text-slate-400 line-through">{a.body}</p>
@@ -386,7 +522,13 @@ function SourceFileView({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-mono text-xs text-slate-500">
-                      {describeCharRange(text, a.start_offset, a.end_offset)}
+                      <button
+                        type="button"
+                        onClick={() => onJumpAnnotation(a.file_path, a.start_offset)}
+                        className="text-sky-700 hover:underline"
+                      >
+                        {a.file_path} · {location}
+                      </button>
                       {a.author_email ? ` · ${a.author_email}` : ""}
                     </p>
                     <p className="mt-0.5">{a.body}</p>
@@ -415,8 +557,10 @@ function SourceFileView({
                 </div>
               )}
             </li>
-          ))}
-        </ul>
+              );
+            })}
+          </ul>
+        </div>
       ) : null}
     </div>
   );
@@ -438,6 +582,10 @@ export function CodeProjectAttemptPage() {
   const [files, setFiles] = useState<SourceFilesDocument | null>(null);
   const [annotations, setAnnotations] = useState<Annotation[] | null>(null);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
+  const [pendingJump, setPendingJump] = useState<{
+    path: string;
+    offset: number;
+  } | null>(null);
   const [expandedRuns, setExpandedRuns] = useState<Set<number>>(new Set());
   const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -518,6 +666,12 @@ export function CodeProjectAttemptPage() {
   }
 
   const currentFile = files.files.find((f) => f.path === selectedFile) ?? files.files[0];
+  const fileTexts = Object.fromEntries(files.files.map((f) => [f.path, f.text]));
+
+  function jumpToAnnotation(path: string, offset: number) {
+    setSelectedFile(path);
+    setPendingJump({ path, offset });
+  }
 
   return (
     <div className="space-y-8">
@@ -774,7 +928,13 @@ export function CodeProjectAttemptPage() {
                     filePath={currentFile.path}
                     text={currentFile.text}
                     annotations={annotations}
+                    fileTexts={fileTexts}
                     onAnnotationsChanged={refreshAnnotations}
+                    onJumpAnnotation={jumpToAnnotation}
+                    jumpOffset={
+                      pendingJump?.path === currentFile.path ? pendingJump.offset : null
+                    }
+                    onJumpComplete={() => setPendingJump(null)}
                   />
                 )
               ) : (
