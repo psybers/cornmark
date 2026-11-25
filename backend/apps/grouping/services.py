@@ -1714,7 +1714,14 @@ def apply_group_grade(
     apply rolls back (409), never a partial fan-out. The supplied
     inputs fully specify each member's grade — the group grade is not
     derived from any member's prior result.
+
+    Lock order matters: the assignment row is taken BEFORE the run row.
+    Every grading save and submission-state mutation roots on the
+    assignment lock, and ``_mark_grouping_stale`` updates run rows while
+    holding it — taking the run lock first would invert that order and
+    deadlock against exclusion/acknowledgment.
     """
+    Assignment.objects.select_for_update().get(pk=run.assignment_id)
     locked = _lock_run_for_edit(run)
     if locked.question.assignment_id != locked.assignment_id:
         raise exceptions.ValidationError(
