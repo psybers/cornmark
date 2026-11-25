@@ -532,8 +532,9 @@ def upsert_manual_score(
         row.revision += 1
         row.graded_by = actor
         row.last_grader = actor
-        if row.graded_at is None:
-            row.graded_at = timezone.now()
+        # graded_at tracks the most recent grading save (like graded_by);
+        # the first save's time stays in created_at and the audit entries.
+        row.graded_at = timezone.now()
         row.save()
         ManualScoreEntry.objects.create(
             score=row,

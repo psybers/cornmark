@@ -11,6 +11,7 @@ import io
 import json
 import threading
 import zipfile
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -601,6 +602,44 @@ def test_manual_score_upsert_cas_and_audit(
     assert entries[0]["after"]["score"] == "8.00"
     assert entries[1]["before"]["score"] == "8.00"
     assert entries[1]["after"]["score"] == "7.50"
+
+
+def test_manual_score_graded_at_tracks_last_save(
+    private_root: Path,
+    client: Client,
+    course: Course,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    members: None,
+) -> None:
+    """``graded_at`` is the most recent grading save, not the first."""
+    user, _e = learner
+    attempt = _submit(project, user)
+    _make_runs(attempt, project)
+    criterion = project.manual_criteria.get()
+    _staff(client, instructor)
+    url = _score_url(_urls(course, project), attempt, criterion.stable_key)
+
+    resp = client.put(
+        url,
+        data=json.dumps({"score": "8.00", "comment": "", "expected_revision": 0}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    first = ManualScore.objects.get(attempt=attempt, criterion_key=criterion.stable_key)
+    assert first.graded_at is not None
+    # Backdate the stamp, then regrade: the displayed timestamp must move.
+    ManualScore.objects.filter(pk=first.pk).update(graded_at=first.graded_at - timedelta(days=1))
+    resp = client.put(
+        url,
+        data=json.dumps({"score": "7.00", "comment": "", "expected_revision": 1}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    first.refresh_from_db()
+    assert first.graded_at is not None
+    assert first.graded_at > timezone.now() - timedelta(minutes=5)
 
 
 def test_manual_score_validation(
