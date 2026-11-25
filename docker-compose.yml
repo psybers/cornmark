@@ -305,6 +305,9 @@ services:
     build:
       context: .
       dockerfile: backend/sandbox.Dockerfile
+      args:
+        # Must match the tag's py<version> segment below.
+        PYTHON_VERSION: ${GRADELY_CODE_PROJECT_PYTHON_VERSION:-3.13}
     platform: ${SANDBOX_PLATFORM:-}
     image: ${SANDBOX_IMAGE:-gradely-runner-sandbox:py${GRADELY_CODE_PROJECT_PYTHON_VERSION:-3.13}${SANDBOX_TAG_SUFFIX:-}}
     profiles: ["sandbox"]
