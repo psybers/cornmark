@@ -2480,6 +2480,7 @@ export interface components {
              * @enum {string}
              */
             readonly status: "candidate" | "confirmed" | "excluded";
+            readonly student_name: string;
             /** Format: date-time */
             readonly created_at: string;
             /** Format: date-time */

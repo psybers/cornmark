@@ -72,6 +72,7 @@ const DETAIL = {
       page_map_history: [],
       page_order_version: 1,
       status: "candidate",
+      student_name: null,
       created_at: "2026-01-01T00:00:00Z",
       updated_at: "2026-01-01T00:00:00Z",
     },

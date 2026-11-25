@@ -390,7 +390,11 @@ function PacketCard({
           <span className="ml-2 text-xs font-normal text-slate-500">
             source pages {formatPageRanges(packet.page_map)} · v
             {packet.page_order_version}
-            {packet.status !== "candidate" ? ` · ${packet.status}` : ""}
+            {packet.status === "confirmed" && packet.student_name
+              ? ` · confirmed as ${packet.student_name}`
+              : packet.status !== "candidate"
+                ? ` · ${packet.status}`
+                : ""}
           </span>
         </span>
         <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
