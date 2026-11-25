@@ -2041,3 +2041,133 @@ export function getLearnerAttemptFiles(
     `${learnerProjectsBase(courseId)}/${projectId}/submissions/${attemptId}/files/`,
   );
 }
+
+// --- Similar-answer grouping (P12-02) --------------------------------------
+
+const answerQuestionBase = (courseId: string, assignmentId: number, questionId: number) =>
+  `/api/v1/courses/${courseId}/assignments/${assignmentId}/answer-questions/${questionId}`;
+
+const answerRunBase = (courseId: string, assignmentId: number, runId: number) =>
+  `/api/v1/courses/${courseId}/assignments/${assignmentId}/answer-group-runs/${runId}`;
+
+export type AnswerQuestionConfig =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-questions/{question_id}/config/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type AnswerConfigUpdate =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-questions/{question_id}/config/"]["put"]["requestBody"]["content"]["application/json"];
+
+export type AnswerGroupRun =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type AnswerGroupRunListResponse =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-questions/{question_id}/runs/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type AnswerGroupListResponse =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/groups/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type AnswerRecognitionListResponse =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/answers/"]["get"]["responses"][200]["content"]["application/json"];
+
+export type AnswerGroup = AnswerGroupListResponse["results"][number];
+export type AnswerGroupMember = AnswerGroup["members"][number];
+export type AnswerRecognition = AnswerRecognitionListResponse["results"][number];
+export type AnswerStatus = AnswerRecognition["status"];
+
+export function getAnswerQuestionConfig(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+): Promise<AnswerQuestionConfig> {
+  return apiFetch<AnswerQuestionConfig>(
+    `${answerQuestionBase(courseId, assignmentId, questionId)}/config/`,
+  );
+}
+
+export function updateAnswerQuestionConfig(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+  body: AnswerConfigUpdate,
+): Promise<AnswerQuestionConfig> {
+  return apiFetch<AnswerQuestionConfig>(
+    `${answerQuestionBase(courseId, assignmentId, questionId)}/config/`,
+    { method: "PUT", body: JSON.stringify(body) },
+  );
+}
+
+export function listAnswerGroupRuns(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+): Promise<AnswerGroupRunListResponse> {
+  return apiFetch<AnswerGroupRunListResponse>(
+    `${answerQuestionBase(courseId, assignmentId, questionId)}/runs/`,
+  );
+}
+
+export function startAnswerGroupRun(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+): Promise<AnswerGroupRun> {
+  return apiFetch<AnswerGroupRun>(
+    `${answerQuestionBase(courseId, assignmentId, questionId)}/runs/`,
+    { method: "POST" },
+  );
+}
+
+export function getAnswerGroupRun(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+): Promise<AnswerGroupRun> {
+  return apiFetch<AnswerGroupRun>(answerRunBase(courseId, assignmentId, runId) + "/");
+}
+
+export function cancelAnswerGroupRun(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+): Promise<AnswerGroupRun> {
+  return apiFetch<AnswerGroupRun>(answerRunBase(courseId, assignmentId, runId) + "/cancel/", {
+    method: "POST",
+  });
+}
+
+export function retryAnswerGroupRun(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+): Promise<AnswerGroupRun> {
+  return apiFetch<AnswerGroupRun>(answerRunBase(courseId, assignmentId, runId) + "/retry/", {
+    method: "POST",
+  });
+}
+
+export function listAnswerGroups(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+): Promise<AnswerGroupListResponse> {
+  return apiFetch<AnswerGroupListResponse>(answerRunBase(courseId, assignmentId, runId) + "/groups/");
+}
+
+export function listAnswerRecognitions(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  status?: AnswerStatus,
+): Promise<AnswerRecognitionListResponse> {
+  const base = answerRunBase(courseId, assignmentId, runId) + "/answers/";
+  return apiFetch<AnswerRecognitionListResponse>(status ? `${base}?status=${status}` : base);
+}
+
+/** Private answer-crop image URL (session-authorized; never a public link). */
+export function answerCropUrl(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  versionId: number,
+): string {
+  return `${answerRunBase(courseId, assignmentId, runId)}/answers/${versionId}/crop/`;
+}

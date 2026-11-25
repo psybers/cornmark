@@ -1,0 +1,540 @@
+"""Similar-answer grouping API (P12-02, PLAN.md Phase 12).
+
+Every endpoint is course-scoped and restricted to instructors and TAs
+(contract §6 / PLAN.md §5 "Answer groups"): per-question configuration,
+run lifecycle (list/create/detail/cancel/retry), groups and memberships,
+per-answer recognition evidence, and private answer-crop reads.
+
+Manual group edits (merge/split/move/label) and group grade propagation
+are Phase 13 scope and intentionally have no endpoints here. Recognition
+evidence (recognized text, crops) follows the same private,
+course-authorized read rules as identity evidence — never exposed to
+students or other courses.
+"""
+
+from typing import Any, ClassVar, cast
+
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import exceptions, serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.assignments.models import Question
+from apps.courses import services as course_services
+from apps.courses.models import Course, CourseMember
+from apps.grouping import services
+from apps.grouping.models import (
+    AnswerGroup,
+    AnswerGroupMember,
+    AnswerGroupRun,
+    AnswerKind,
+    AnswerQuestionConfig,
+    AnswerRecognition,
+    AnswerStatus,
+    CasePolicy,
+)
+from apps.jobs.api import JobSerializer
+from apps.lms.models import Assignment
+from apps.storage import default_store
+
+
+def _course_assignment_analysis(
+    request: Request, course_id: str, assignment_id: int
+) -> tuple[Course, Assignment, CourseMember]:
+    """Course + assignment + membership, restricted to grouping roles.
+
+    Non-members (including students and other-course users) get 404;
+    members whose role cannot analyze get 403.
+    """
+    try:
+        pk = int(course_id)
+    except ValueError:
+        raise Http404 from None
+    course = get_object_or_404(Course, pk=pk)
+    membership = course_services.membership_for(cast(User, request.user), course)
+    if membership is None:
+        raise Http404
+    if membership.role not in services.ANALYSIS_ROLES:
+        raise exceptions.PermissionDenied(
+            "Only course instructors and TAs can access answer grouping."
+        )
+    assignment = get_object_or_404(Assignment, pk=assignment_id, course=course)
+    return course, assignment, membership
+
+
+def _question_for(assignment: Assignment, question_id: int) -> Question:
+    """The leaf question on this assignment, or 404."""
+    question = get_object_or_404(Question.objects.filter(assignment=assignment), pk=question_id)
+    return services.leaf_question(assignment, question)
+
+
+def _run_for(assignment: Assignment, run_id: int) -> AnswerGroupRun:
+    return get_object_or_404(
+        AnswerGroupRun.objects.select_related("job", "question", "assignment__course"),
+        pk=run_id,
+        assignment=assignment,
+    )
+
+
+# --- Serializers -------------------------------------------------------------
+
+
+class AnswerQuestionConfigSerializer(serializers.Serializer[dict[str, Any]]):
+    """Effective per-question configuration (defaults when unconfigured)."""
+
+    id = serializers.IntegerField(allow_null=True)
+    question_id = serializers.IntegerField()
+    answer_kind = serializers.CharField()
+    options = serializers.ListField(child=serializers.CharField())
+    allow_multiple = serializers.BooleanField()
+    case_policy = serializers.CharField()
+    recognizer = serializers.CharField()
+    revision = serializers.IntegerField()
+    configured = serializers.BooleanField()
+    updated_at = serializers.DateTimeField(allow_null=True)
+
+
+class AnswerConfigUpdateSerializer(serializers.Serializer[dict[str, Any]]):
+    """CAS-checked configuration update; absent fields keep current values."""
+
+    expected_revision = serializers.IntegerField(min_value=0)
+    answer_kind = serializers.ChoiceField(choices=AnswerKind.values, required=False)
+    options = serializers.ListField(child=serializers.CharField(max_length=64), required=False)
+    allow_multiple = serializers.BooleanField(required=False)
+    case_policy = serializers.ChoiceField(choices=CasePolicy.values, required=False)
+
+
+class AnswerGroupRunSerializer(serializers.ModelSerializer[AnswerGroupRun]):
+    job = JobSerializer(read_only=True, allow_null=True)
+    requested_by_email = serializers.CharField(
+        source="requested_by.email", read_only=True, default=None
+    )
+
+    class Meta:
+        model = AnswerGroupRun
+        fields: ClassVar[list[str]] = [
+            "id",
+            "assignment_id",
+            "question_id",
+            "status",
+            "pins",
+            "engine",
+            "engine_version",
+            "total_answers",
+            "processed_answers",
+            "job",
+            "stale",
+            "stale_reason",
+            "error",
+            "requested_by_email",
+            "created_at",
+            "finished_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class AnswerGroupRunListSerializer(serializers.Serializer[dict[str, Any]]):
+    results = AnswerGroupRunSerializer(many=True)
+
+
+class AnswerGroupRunDetailSerializer(AnswerGroupRunSerializer):
+    """Run detail adds the live staleness reasons (contract §5)."""
+
+    stale_reasons = serializers.SerializerMethodField()
+
+    class Meta(AnswerGroupRunSerializer.Meta):
+        fields: ClassVar[list[str]] = [*AnswerGroupRunSerializer.Meta.fields, "stale_reasons"]
+
+    def get_stale_reasons(self, instance: AnswerGroupRun) -> list[str]:
+        return cast(list[str], self.context.get("stale_reasons", []))
+
+
+class AnswerGroupMemberSerializer(serializers.ModelSerializer[AnswerGroupMember]):
+    """One answer's membership; ids link into the grading workspace."""
+
+    submission_id = serializers.IntegerField(
+        source="submission_version.submission_id", read_only=True
+    )
+    student_name = serializers.CharField(
+        source="submission_version.submission.enrollment.student.name",
+        read_only=True,
+        default=None,
+    )
+
+    class Meta:
+        model = AnswerGroupMember
+        fields: ClassVar[list[str]] = [
+            "id",
+            "submission_version_id",
+            "submission_id",
+            "packet_id",
+            "student_name",
+            "origin",
+            "position",
+            "created_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class AnswerGroupSerializer(serializers.ModelSerializer[AnswerGroup]):
+    members = AnswerGroupMemberSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = AnswerGroup
+        fields: ClassVar[list[str]] = [
+            "id",
+            "origin",
+            "machine_key",
+            "label",
+            "position",
+            "finalized",
+            "revision",
+            "members",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+
+class AnswerRecognitionSerializer(serializers.ModelSerializer[AnswerRecognition]):
+    """Per-answer accounting + recognition evidence (contract §3/§10).
+
+    ``group_id``/``group_position`` come from the run's memberships so
+    the client can place each answer without a second fetch.
+    """
+
+    submission_id = serializers.IntegerField(
+        source="submission_version.submission_id", read_only=True
+    )
+    student_name = serializers.CharField(
+        source="submission_version.submission.enrollment.student.name",
+        read_only=True,
+        default=None,
+    )
+    has_crop = serializers.SerializerMethodField()
+    group_id = serializers.SerializerMethodField()
+    group_position = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AnswerRecognition
+        fields: ClassVar[list[str]] = [
+            "id",
+            "submission_version_id",
+            "submission_id",
+            "packet_id",
+            "student_name",
+            "status",
+            "detail",
+            "raw_text",
+            "normalized_text",
+            "comparison_key",
+            "confidence",
+            "engine",
+            "engine_version",
+            "page",
+            "region",
+            "has_crop",
+            "group_id",
+            "group_position",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = fields
+
+    def _membership(self, instance: AnswerRecognition) -> AnswerGroupMember | None:
+        return cast(
+            dict[int, AnswerGroupMember],
+            self.context.get("memberships", {}),
+        ).get(instance.submission_version_id)
+
+    def get_has_crop(self, instance: AnswerRecognition) -> bool:
+        return bool(instance.crop_object_key)
+
+    def get_group_id(self, instance: AnswerRecognition) -> int | None:
+        member = self._membership(instance)
+        return member.group_id if member is not None else None
+
+    def get_group_position(self, instance: AnswerRecognition) -> int | None:
+        member = self._membership(instance)
+        return member.position if member is not None else None
+
+
+class AnswerGroupListSerializer(serializers.Serializer[dict[str, Any]]):
+    results = AnswerGroupSerializer(many=True)
+
+
+class AnswerRecognitionListSerializer(serializers.Serializer[dict[str, Any]]):
+    results = AnswerRecognitionSerializer(many=True)
+
+
+# --- Per-question configuration ------------------------------------------------
+
+
+def _config_payload(config: AnswerQuestionConfig | None, question: Question) -> dict[str, Any]:
+    """Serialized config body; effective defaults when unconfigured."""
+    if config is None:
+        return {
+            "id": None,
+            "question_id": question.pk,
+            "answer_kind": "short_answer",
+            "options": [],
+            "allow_multiple": False,
+            "case_policy": CasePolicy.FOLD.value,
+            "recognizer": "rapidocr",
+            "revision": 0,
+            "configured": False,
+            "updated_at": None,
+        }
+    return {
+        "id": config.pk,
+        "question_id": question.pk,
+        "answer_kind": config.answer_kind,
+        "options": list(config.options or []),
+        "allow_multiple": config.allow_multiple,
+        "case_policy": config.case_policy,
+        "recognizer": config.recognizer,
+        "revision": config.revision,
+        "configured": True,
+        "updated_at": config.updated_at,
+    }
+
+
+class AnswerQuestionConfigView(APIView):
+    """GET effective config; PUT CAS-checked update (instructor + TA)."""
+
+    @extend_schema(responses={200: AnswerQuestionConfigSerializer})
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, question_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        question = _question_for(assignment, question_id)
+        config = AnswerQuestionConfig.objects.filter(
+            assignment=assignment, question=question
+        ).first()
+        return Response(AnswerQuestionConfigSerializer(_config_payload(config, question)).data)
+
+    @extend_schema(
+        request=AnswerConfigUpdateSerializer,
+        responses={200: AnswerQuestionConfigSerializer},
+    )
+    def put(
+        self, request: Request, course_id: str, assignment_id: int, question_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        question = _question_for(assignment, question_id)
+        serializer = AnswerConfigUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        config = services.update_config(
+            assignment=assignment,
+            question=question,
+            actor=request.user,
+            expected_revision=data["expected_revision"],
+            answer_kind=data.get("answer_kind"),
+            options=data.get("options"),
+            allow_multiple=data.get("allow_multiple"),
+            case_policy=data.get("case_policy"),
+        )
+        return Response(AnswerQuestionConfigSerializer(_config_payload(config, question)).data)
+
+
+# --- Runs ------------------------------------------------------------------------
+
+
+class AnswerQuestionRunsView(APIView):
+    """GET runs for (assignment, question); POST start a new analysis."""
+
+    @extend_schema(responses={200: AnswerGroupRunListSerializer})
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, question_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        question = _question_for(assignment, question_id)
+        runs = (
+            AnswerGroupRun.objects.filter(assignment=assignment, question=question)
+            .select_related("job", "requested_by")
+            .order_by("-created_at", "-id")
+        )
+        return Response({"results": AnswerGroupRunSerializer(runs, many=True).data})
+
+    @extend_schema(request=None, responses={201: AnswerGroupRunSerializer})
+    def post(
+        self, request: Request, course_id: str, assignment_id: int, question_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        question = _question_for(assignment, question_id)
+        run = services.start_analysis(assignment=assignment, question=question, actor=request.user)
+        run = _run_for(assignment, run.pk)
+        return Response(AnswerGroupRunSerializer(run).data, status=status.HTTP_201_CREATED)
+
+
+class AnswerGroupRunDetailView(APIView):
+    """GET one run with live staleness reasons and job progress."""
+
+    @extend_schema(responses={200: AnswerGroupRunDetailSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        reasons = services.compute_stale_reasons(run)
+        if reasons and not run.stale:
+            run.stale = True
+            run.stale_reason = ",".join(reasons)[:500]
+            run.save(update_fields=["stale", "stale_reason"])
+        return Response(
+            AnswerGroupRunDetailSerializer(
+                run, context={"request": request, "stale_reasons": reasons}
+            ).data
+        )
+
+
+class AnswerGroupRunCancelView(APIView):
+    """POST cancel a queued/running run (409 once terminal)."""
+
+    @extend_schema(request=None, responses={200: AnswerGroupRunSerializer})
+    def post(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = services.cancel_run(run=_run_for(assignment, run_id))
+        return Response(AnswerGroupRunSerializer(_run_for(assignment, run.pk)).data)
+
+
+class AnswerGroupRunRetryView(APIView):
+    """POST retry a failed/cancelled run as a new pinned run (201)."""
+
+    @extend_schema(request=None, responses={201: AnswerGroupRunSerializer})
+    def post(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        new_run = services.retry_run(run=run, actor=request.user)
+        return Response(
+            AnswerGroupRunSerializer(_run_for(assignment, new_run.pk)).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+# --- Groups and recognition evidence ---------------------------------------------
+
+
+def _memberships_for(run: AnswerGroupRun) -> dict[int, AnswerGroupMember]:
+    return {
+        m.submission_version_id: m
+        for m in AnswerGroupMember.objects.filter(run=run).select_related(
+            "submission_version__submission__enrollment__student"
+        )
+    }
+
+
+class AnswerGroupRunGroupsView(APIView):
+    """GET the run's groups with member answers (proposals + manual)."""
+
+    @extend_schema(responses={200: AnswerGroupListSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        groups = (
+            AnswerGroup.objects.filter(run=run)
+            .prefetch_related("members__submission_version__submission__enrollment__student")
+            .order_by("position", "id")
+        )
+        return Response({"results": AnswerGroupSerializer(groups, many=True).data})
+
+
+class AnswerGroupRunAnswersView(APIView):
+    """GET per-answer recognition evidence for a run.
+
+    Optional ``?status=<answer status>`` filter; every eligible answer
+    appears exactly once across the six states (contract §3).
+    """
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "status",
+                str,
+                OpenApiParameter.QUERY,
+                required=False,
+                description=(
+                    "Filter by answer status "
+                    "(grouped/ungrouped/blank/unreadable/unsupported/failed)."
+                ),
+            )
+        ],
+        responses={200: AnswerRecognitionListSerializer},
+    )
+    def get(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        recognitions = (
+            AnswerRecognition.objects.filter(run=run)
+            .select_related("submission_version__submission__enrollment__student", "packet")
+            .order_by("id")
+        )
+        status_filter = request.query_params.get("status")
+        if status_filter:
+            if status_filter not in AnswerStatus.values:
+                raise exceptions.ValidationError({"status": "Unknown answer status."})
+            recognitions = recognitions.filter(status=status_filter)
+        memberships = _memberships_for(run)
+        return Response(
+            {
+                "results": AnswerRecognitionSerializer(
+                    recognitions,
+                    many=True,
+                    context={"request": request, "memberships": memberships},
+                ).data
+            }
+        )
+
+
+class AnswerCropView(APIView):
+    """GET one answer's stored crop PNG (private, course-authorized).
+
+    Serves the same private-storage evidence the pipeline produced —
+    never identity crops (contract §10). 404 when the answer has no
+    stored crop (blank/failed/unsupported outcomes may lack one).
+    """
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, run_id: int, version_id: int
+    ) -> HttpResponse:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        recognition = get_object_or_404(
+            AnswerRecognition.objects.filter(run=run),
+            submission_version_id=version_id,
+        )
+        if not recognition.crop_object_key:
+            raise Http404
+        try:
+            data = default_store.open(recognition.crop_object_key).read()
+        except Exception:
+            raise Http404 from None
+        response = HttpResponse(data, content_type="image/png")
+        response["Cache-Control"] = "private, max-age=31536000, immutable"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
