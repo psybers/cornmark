@@ -218,10 +218,31 @@ export function AnswerGroupsPage() {
     setAnswers(answerList.results);
   }, [courseId, aid, run]);
 
-  /** Run a mutation; on 409 refresh data but keep local input. */
+  // Edit selections/drafts are scoped to one run's group ids — drop them
+  // when the viewed run changes so stale ids are never submitted. This is
+  // the React "adjust state during render" pattern: prev id tracked in
+  // state, reset synchronously before the new run's data paints.
+  const viewedRunId = run?.id ?? null;
+  const [editRunId, setEditRunId] = useState<number | null>(null);
+  if (editRunId !== viewedRunId) {
+    setEditRunId(viewedRunId);
+    setLooseSelection(new Set());
+    setMergeSelection(new Set());
+    setSplitSelections({});
+    setSplitLabels({});
+    setLabelDrafts({});
+    setNewGroupLabel("");
+    setMergeLabel("");
+    setConflict(null);
+    setActionError(null);
+  }
+
+  /** Run a mutation; on 409 refresh data but keep local input.
+   * Returns true only when the mutation succeeded so callers clear
+   * drafts/selections exclusively on success (contract §7). */
   const mutate = useCallback(
-    async (fn: () => Promise<unknown>, successText: string) => {
-      if (!courseId || !aid || run === null) return;
+    async (fn: () => Promise<unknown>, successText: string): Promise<boolean> => {
+      if (!courseId || !aid || run === null) return false;
       setBusy(true);
       setActionError(null);
       setConflict(null);
@@ -229,6 +250,7 @@ export function AnswerGroupsPage() {
         await fn();
         await refreshRunData();
         announce(successText);
+        return true;
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           // Changed since load: refresh the lists, keep every local
@@ -244,6 +266,7 @@ export function AnswerGroupsPage() {
         } else {
           setActionError(errorMessage(e, "The change could not be saved."));
         }
+        return false;
       } finally {
         setBusy(false);
       }
@@ -334,7 +357,8 @@ export function AnswerGroupsPage() {
           submission_version_ids: vids,
         }),
       "Manual group created.",
-    ).then(() => {
+    ).then((ok) => {
+      if (!ok) return;
       setLooseSelection(new Set());
       setNewGroupLabel("");
     });
@@ -376,7 +400,8 @@ export function AnswerGroupsPage() {
           ...(mergeLabel.trim() ? { label: mergeLabel.trim() } : {}),
         }),
       "Groups merged.",
-    ).then(() => {
+    ).then((ok) => {
+      if (!ok) return;
       setMergeSelection(new Set());
       setMergeLabel("");
     });
@@ -393,7 +418,8 @@ export function AnswerGroupsPage() {
           label: splitLabels[group.id] ?? "",
         }),
       "Group split.",
-    ).then(() => {
+    ).then((ok) => {
+      if (!ok) return;
       setSplitSelections((s) => ({ ...s, [group.id]: new Set() }));
       setSplitLabels((s) => ({ ...s, [group.id]: "" }));
     });
@@ -470,6 +496,11 @@ export function AnswerGroupsPage() {
     () => (answers ?? []).filter((a) => !GROUPABLE.has(a.status)),
     [answers],
   );
+
+  // Group edits are rejected server-side while a run is queued/running
+  // (proposals are still repartitioning); mirror that here so reviewers
+  // never submit an edit guaranteed to conflict.
+  const groupsEditable = canEdit && !runActive;
 
   if (error && !leafQuestions) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -636,7 +667,7 @@ export function AnswerGroupsPage() {
                   aid={aid}
                   questionId={effectiveQuestionId!}
                   answers={answers}
-                  canEdit={canEdit}
+                  canEdit={groupsEditable}
                   busy={busy}
                   mergeChecked={mergeSelection.has(g.id)}
                   onToggleMerge={() =>
@@ -689,7 +720,7 @@ export function AnswerGroupsPage() {
                   />
                   <button
                     type="button"
-                    disabled={busy || looseSelection.size === 0}
+                    disabled={busy || looseSelection.size === 0 || !groupsEditable}
                     onClick={handleCreateGroup}
                     className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
                   >
@@ -706,8 +737,8 @@ export function AnswerGroupsPage() {
                       aid={aid}
                       questionId={effectiveQuestionId!}
                       groups={groups}
-                      canEdit={canEdit}
-                      selectable={a.status === "ungrouped"}
+                      canEdit={groupsEditable}
+                      selectable={groupsEditable && a.status === "ungrouped"}
                       selected={looseSelection.has(a.submission_version_id)}
                       onToggleSelect={() =>
                         setLooseSelection((s) => {

@@ -179,6 +179,7 @@ interface StubOptions {
   runStatus?: string;
   groups?: unknown;
   patchStatus?: number;
+  createStatus?: number;
 }
 
 function stubApi(opts: StubOptions = {}) {
@@ -217,7 +218,14 @@ function stubApi(opts: StubOptions = {}) {
         return Promise.resolve(jsonResponse(runDetail));
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/groups/") {
-        if (method === "POST") return Promise.resolve(jsonResponse(groups, 201));
+        if (method === "POST") {
+          if ((opts.createStatus ?? 201) === 409) {
+            return Promise.resolve(
+              errorResponse("Answers already belong to a group; reload and retry.", 409, "conflict"),
+            );
+          }
+          return Promise.resolve(jsonResponse(groups, 201));
+        }
         return Promise.resolve(jsonResponse(groups));
       }
       if (
@@ -378,6 +386,30 @@ describe("AnswerGroupsPage", () => {
     ).toBeInTheDocument();
     // Local input preserved for explicit resolution.
     expect(labelInput).toHaveValue("My edited label");
+  });
+
+  it("keeps the loose-answer selection when create conflicts (409)", async () => {
+    stubApi({ createStatus: 409 });
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Select Dee for new group",
+    });
+    await user.click(checkbox);
+    await user.click(
+      screen.getByRole("button", { name: /Create group from 1 selected/ }),
+    );
+
+    expect(
+      await screen.findByText(/changed since this page loaded/),
+    ).toBeInTheDocument();
+    // Contract §7: local input survives the conflict for re-apply.
+    expect(checkbox).toBeChecked();
+    expect(
+      screen.getByRole("button", { name: /Create group from 1 selected/ }),
+    ).toBeInTheDocument();
   });
 
   it("shows run progress and hides instructor-only controls for TAs", async () => {

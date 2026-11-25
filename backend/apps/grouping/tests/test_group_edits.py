@@ -29,6 +29,7 @@ from apps.lms.models import (
     Submission,
     SubmissionVersion,
 )
+from config.exceptions import ConflictError
 
 
 @pytest.fixture
@@ -632,6 +633,116 @@ def test_unfinalized_machine_group_replaced_on_recompute(
     assert len(groups) == 1
     assert groups[0].origin == GroupOrigin.MACHINE
     assert groups[0].machine_key == "math:1/2"
+
+
+# --- active-run guard -----------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_group_edits_rejected_while_run_is_active(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    connection: LmsConnection,
+) -> None:
+    """Queued/running runs reject every mutation with 409.
+
+    Mid-run edits would be silently repartitioned by the next
+    ``_recompute_machine_groups`` pass (reviewed moves re-proposed,
+    retained ``machine_key`` lineage colliding with the per-run unique
+    constraint), so edits wait for a terminal run state.
+    """
+    run = _run(assignment, question, status=RunStatus.RUNNING)
+    v1, _ = _answer(run, course, connection, "act1")
+    v2, _ = _answer(run, course, connection, "act2")
+    v3, _ = _answer(run, course, connection, "act3")
+    g1 = _group(run, [v1.pk])
+    g2 = _group(run, [v2.pk])
+    client.force_login(instructor)
+
+    resp = client.post(
+        _groups_url(course, assignment, run),
+        data={"submission_version_ids": [v3.pk]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    resp = client.patch(
+        _group_url(course, assignment, run, g1),
+        data={"expected_revision": g1.revision, "label": "x"},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    resp = client.post(
+        _groups_url(course, assignment, run) + "merge/",
+        data={
+            "group_ids": [g1.pk, g2.pk],
+            "expected_revisions": {str(g1.pk): g1.revision, str(g2.pk): g2.revision},
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    resp = client.post(
+        _group_url(course, assignment, run, g1, "split/"),
+        data={"expected_revision": g1.revision, "submission_version_ids": [v1.pk]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    resp = client.post(
+        _answers_url(course, assignment, run) + "move/",
+        data={
+            "submission_version_id": v1.pk,
+            "target_group_id": None,
+            "expected_revisions": {str(g1.pk): g1.revision},
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+    # Nothing was written: no audit rows, groups untouched.
+    assert not AnswerGroupEdit.objects.filter(run=run).exists()
+    assert AnswerGroup.objects.filter(run=run).count() == 2
+
+    # Service layer agrees (defense in depth for non-API callers).
+    with pytest.raises(ConflictError):
+        services.create_manual_group(run=run, actor=instructor, submission_version_ids=[v3.pk])
+
+
+@pytest.mark.django_db
+def test_recompute_skips_keys_held_by_reviewed_groups(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    connection: LmsConnection,
+    course: Course,
+) -> None:
+    """A retained ``machine_key`` must not collide on recompute.
+
+    Label edits keep ``machine_key`` for lineage; if later comparable
+    answers share that key, recompute must leave them ``ungrouped``
+    rather than violate ``unique_machine_group_key_per_run``.
+    """
+    run = _run(assignment, question)
+    v1, _ = _answer(run, course, connection, "hk1", comparison_key="math:1/2")
+    v2, _ = _answer(run, course, connection, "hk2", comparison_key="math:1/2")
+    v3, _ = _answer(run, course, connection, "hk3", comparison_key="math:1/2")
+    v4, _ = _answer(run, course, connection, "hk4", comparison_key="math:1/2")
+    group = _group(run, [v1.pk, v2.pk], machine_key="math:1/2")
+    # Late-processed identical answers arrive ungrouped (v3, v4).
+    services.update_group(
+        run=run,
+        group_id=group.pk,
+        actor=instructor,
+        expected_revision=group.revision,
+        label="Reviewed",
+    )
+    services._recompute_machine_groups(run)
+    assert AnswerGroup.objects.filter(run=run).count() == 1
+    for vid in (v3.pk, v4.pk):
+        assert (
+            AnswerRecognition.objects.get(run=run, submission_version_id=vid).status
+            == AnswerStatus.UNGROUPED
+        )
 
 
 # --- audit ---------------------------------------------------------------------

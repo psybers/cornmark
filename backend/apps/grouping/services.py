@@ -766,13 +766,23 @@ def _recompute_machine_groups(run: AnswerGroupRun) -> None:
             AnswerStatus.FAILED,
         )
     ).update(status=AnswerStatus.UNGROUPED)
+    # Keys already claimed by surviving groups (manual lineage or
+    # finalized machine proposals) cannot be re-proposed: the partial
+    # unique constraint on (run, machine_key) would reject the insert.
+    # Those answers stay ``ungrouped`` for the reviewer instead of
+    # crashing the worker.
+    held_keys = set(
+        AnswerGroup.objects.filter(run=run)
+        .exclude(machine_key="")
+        .values_list("machine_key", flat=True)
+    )
     by_key: dict[str, list[AnswerRecognition]] = {}
     for rec in comparable:
         by_key.setdefault(rec.comparison_key, []).append(rec)
     position = AnswerGroup.objects.filter(run=run).count()
     for key in sorted(by_key):
         members = by_key[key]
-        if len(members) < 2:
+        if len(members) < 2 or key in held_keys:
             continue
         group = AnswerGroup.objects.create(
             run=run,
@@ -1040,9 +1050,12 @@ def update_config(
 # Instructors and TAs may merge, split, move, label, create, and finalize
 # groups. Every mutation runs in one transaction under the run row lock —
 # the same lock ``_persist_outcome``/``_recompute_machine_groups`` hold —
-# so edits serialize with machine recomputation and with each other.
-# Revision-checked saves: each op names every existing group it modifies
-# and the client must supply each group's current ``revision``; a stale
+# and only once the run is terminal: editing while items are still being
+# processed would let the next recompute silently re-propose reviewed
+# structure (or collide a retained ``machine_key`` with the per-run
+# uniqueness constraint). Revision-checked saves: each op names every
+# existing group it modifies and the client must supply each group's
+# current ``revision``; a stale
 # or missing revision raises ``ConflictError`` (409) and never silently
 # overwrites (contract §7, PLAN.md §3).
 #
@@ -1067,6 +1080,23 @@ _GROUPABLE_STATUSES = (AnswerStatus.GROUPED, AnswerStatus.UNGROUPED)
 
 def _lock_run(run: AnswerGroupRun) -> AnswerGroupRun:
     return AnswerGroupRun.objects.select_for_update().get(pk=run.pk)
+
+
+def _lock_run_for_edit(run: AnswerGroupRun) -> AnswerGroupRun:
+    """Run row lock plus a terminal-state guard for manual group edits.
+
+    Mutations serialize with ``_persist_outcome``/``_recompute_machine_groups``
+    on this lock, but the lock alone cannot protect a mid-run edit: the next
+    processed item repartitions every unprotected comparable answer, which
+    would silently re-propose a reviewer's move-to-ungrouped and could even
+    collide a retained ``machine_key`` with ``unique_machine_group_key_per_run``.
+    Proposals are only meaningful once the run is terminal, so edits wait
+    for ``succeeded``/``failed``/``cancelled``.
+    """
+    locked = _lock_run(run)
+    if locked.status in (RunStatus.QUEUED, RunStatus.RUNNING):
+        raise ConflictError("Wait for the analysis to finish before editing groups.")
+    return locked
 
 
 def _group_in_run(run: AnswerGroupRun, group_id: int) -> AnswerGroup:
@@ -1218,7 +1248,7 @@ def create_manual_group(
     yet. Concurrent creators serialize on the run lock, and the second
     sees the answers already grouped → 409.
     """
-    locked = _lock_run(run)
+    locked = _lock_run_for_edit(run)
     vids: list[int] = []
     for vid in submission_version_ids:
         if vid not in vids:
@@ -1287,7 +1317,7 @@ def update_group(
     """
     if label is None and finalized is None:
         raise exceptions.ValidationError({"detail": "Provide a label and/or finalized flag."})
-    locked = _lock_run(run)
+    locked = _lock_run_for_edit(run)
     group = _group_in_run(locked, group_id)
     if group.revision != expected_revision:
         raise ConflictError("Group changed since you loaded it; reload and retry.")
@@ -1331,7 +1361,7 @@ def merge_groups(
     with no ``machine_key``); absorbed groups are deleted. Every listed
     group must appear in ``expected_revisions``.
     """
-    locked = _lock_run(run)
+    locked = _lock_run_for_edit(run)
     ids: list[int] = []
     for gid in group_ids:
         if int(gid) not in ids:
@@ -1381,7 +1411,7 @@ def split_group(
     Returns ``(source_or_none, new_group)`` — the source is ``None``
     when every member moved out and the emptied group was deleted.
     """
-    locked = _lock_run(run)
+    locked = _lock_run_for_edit(run)
     group = _group_in_run(locked, group_id)
     if group.revision != expected_revision:
         raise ConflictError("Group changed since you loaded it; reload and retry.")
@@ -1453,7 +1483,7 @@ def move_answer(
     group whose membership changes — must appear in
     ``expected_revisions``.
     """
-    locked = _lock_run(run)
+    locked = _lock_run_for_edit(run)
     version_id = int(submission_version_id)
     rec = _groupable_recognition(locked, version_id)
     source_member = (
