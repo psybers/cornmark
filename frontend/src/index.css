@@ -1,1 +1,55 @@
 @import "tailwindcss";
+
+/* Syntax-highlight token colors for the staff source viewer. Class names
+   follow Prism's token naming; kept intentionally small and theme-neutral. */
+.token.comment,
+.token.prolog,
+.token.doctype,
+.token.cdata {
+  color: #6a737d;
+  font-style: italic;
+}
+
+.token.punctuation {
+  color: #586069;
+}
+
+.token.property,
+.token.tag,
+.token.boolean,
+.token.number,
+.token.constant,
+.token.symbol,
+.token.deleted {
+  color: #005cc5;
+}
+
+.token.selector,
+.token.attr-name,
+.token.string,
+.token.char,
+.token.builtin,
+.token.inserted,
+.token.url,
+.token.atrule,
+.token.attr-value {
+  color: #032f62;
+}
+
+.token.operator,
+.token.entity {
+  color: #d73a49;
+}
+
+.token.variable,
+.token.function,
+.token.class-name {
+  color: #6f42c1;
+}
+
+.token.keyword,
+.token.important,
+.token.regex {
+  color: #d73a49;
+  font-weight: 600;
+}

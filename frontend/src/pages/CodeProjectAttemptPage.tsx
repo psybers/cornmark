@@ -31,6 +31,10 @@ import {
 } from "../api/client";
 import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import {
+  highlightFile,
+  type HighlightSegment,
+} from "../lib/codeHighlight";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -283,6 +287,27 @@ function SourceFileView({
   // list. Older `deleted` records keep the static strikethrough style.
   const [removingIds, setRemovingIds] = useState<ReadonlySet<number>>(new Set());
   const [removedIds, setRemovedIds] = useState<ReadonlySet<number>>(new Set());
+  const [highlight, setHighlight] = useState<{
+    path: string;
+    text: string;
+    segments: HighlightSegment[] | null;
+  } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    void highlightFile(text, filePath).then((segments) => {
+      if (live) setHighlight({ path: filePath, text, segments });
+    });
+    return () => {
+      live = false;
+    };
+  }, [text, filePath]);
+
+  // Only trust segments computed for the currently displayed file.
+  const segments =
+    highlight && highlight.path === filePath && highlight.text === text
+      ? highlight.segments
+      : null;
 
   const highlightRanges = useMemo(
     () =>
@@ -302,27 +327,72 @@ function SourceFileView({
       starts.push(acc);
       acc += line.length + 1;
     }
+    const segs = segments ?? [];
     return lines.map((line, i) => {
       const start = starts[i];
       const end = start + line.length;
-      const nodes: ReactNode[] = [];
-      let pos = 0;
-      let markKey = 0;
+      // Cut points: line bounds plus every annotation and token edge.
+      const cuts = new Set<number>([0, line.length]);
       for (const [s, e] of highlightRanges) {
         const cs = Math.max(s, start);
         const ce = Math.min(e, end);
-        if (ce <= cs) continue;
-        const ls = cs - start;
-        const le = ce - start;
-        if (ls > pos) nodes.push(line.slice(pos, ls));
-        nodes.push(
-          <mark key={markKey++} className="bg-amber-200">
-            {line.slice(ls, le)}
-          </mark>,
-        );
-        pos = le;
+        if (ce > cs) {
+          cuts.add(cs - start);
+          cuts.add(ce - start);
+        }
       }
-      if (pos < line.length) nodes.push(line.slice(pos));
+      // First token segment that may overlap this line (segments are
+      // sorted and cover the whole file).
+      let lo = 0;
+      let hi = segs.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (segs[mid].end <= start) lo = mid + 1;
+        else hi = mid;
+      }
+      const lineSegs: HighlightSegment[] = [];
+      for (let j = lo; j < segs.length && segs[j].start < end; j++) {
+        const s = segs[j];
+        if (s.end <= start) continue;
+        if (s.className) {
+          cuts.add(Math.max(s.start, start) - start);
+          cuts.add(Math.min(s.end, end) - start);
+        }
+        lineSegs.push(s);
+      }
+      const edges = [...cuts].sort((a, b) => a - b);
+      const nodes: ReactNode[] = [];
+      let key = 0;
+      let segIdx = 0;
+      for (let k = 0; k + 1 < edges.length; k++) {
+        const ls = edges[k];
+        const le = edges[k + 1];
+        if (le <= ls) continue;
+        const mid = start + ls + (le - ls) / 2;
+        const marked = highlightRanges.some(([s, e]) => s <= mid && mid < e);
+        // Edges include every token boundary, so the midpoint lies
+        // inside exactly one token segment; lineSegs is sorted.
+        while (segIdx < lineSegs.length && lineSegs[segIdx].end <= mid) segIdx++;
+        const seg = lineSegs[segIdx];
+        const slice = line.slice(ls, le);
+        const inner =
+          seg && seg.start <= mid && seg.className ? (
+            <span key={key++} className={seg.className}>
+              {slice}
+            </span>
+          ) : (
+            slice
+          );
+        nodes.push(
+          marked ? (
+            <mark key={key++} className="bg-amber-200">
+              {inner}
+            </mark>
+          ) : (
+            inner
+          ),
+        );
+      }
       if (i < lines.length - 1) nodes.push("\n");
       return (
         <span key={i} data-line={i + 1}>
@@ -330,7 +400,7 @@ function SourceFileView({
         </span>
       );
     });
-  }, [text, highlightRanges]);
+  }, [text, highlightRanges, segments]);
 
   function captureSelection() {
     const pre = preRef.current;
