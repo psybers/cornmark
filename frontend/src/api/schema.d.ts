@@ -1605,6 +1605,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/code-projects/{project_id}/attempts/{attempt_id}/debug/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the runner sandbox debug record for one attempt (instructor + TA).
+         *
+         *     Proxies the runner's bounded per-run diagnostic record — container
+         *     stages, exit codes, timing, resolved requirements, capped log tails.
+         *     The runner keys records by the run ``request_id``, which the app sets
+         *     to ``attempt-<pk>`` for every execution of this attempt (initial run,
+         *     staff retry, and automated regrade share the key; the record reflects
+         *     the most recent run). 404 when the runner has no record — attempts
+         *     executed before debug capture existed, or records pruned by
+         *     retention.
+         */
+        get: operations["courses_code_projects_attempts_debug_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/code-projects/{project_id}/attempts/{attempt_id}/files/": {
         parameters: {
             query?: never;
@@ -2863,6 +2891,39 @@ export interface components {
             readonly has_batches: boolean;
             readonly has_confirmed_matches: boolean;
             readonly has_grades: boolean;
+        };
+        /** @description Runner sandbox debug record (staff-only; may contain code output). */
+        AttemptDebug: {
+            readonly request_id: string;
+            readonly kind: string;
+            readonly python_version: string;
+            readonly recorded_at: string;
+            readonly status: string;
+            readonly containers: components["schemas"]["AttemptDebugContainer"][];
+            readonly image: string | null;
+            readonly runtime: string | null;
+            readonly error: unknown;
+            readonly resolved_requirements: string | null;
+            readonly timing: unknown;
+            /** Format: double */
+            readonly package_seconds: number | null;
+            /** Format: double */
+            readonly execution_seconds: number | null;
+            /** Format: double */
+            readonly total_seconds: number | null;
+        };
+        /** @description One sandbox container stage inside a runner debug record. */
+        AttemptDebugContainer: {
+            readonly stage: string;
+            readonly name: string;
+            readonly image: string;
+            readonly exit_code: number | null;
+            readonly timed_out: boolean;
+            /** Format: double */
+            readonly duration_seconds: number;
+            readonly stdout: string;
+            readonly stderr: string;
+            readonly inspect: unknown;
         };
         BatchPageOrder: {
             page_order: number[];
@@ -13289,6 +13350,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnnotationEntry"][];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_code_projects_attempts_debug_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: number;
+                course_id: string;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttemptDebug"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
