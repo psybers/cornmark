@@ -167,10 +167,14 @@ when neither runtime exists the runner still fails closed.
 
 **Addendum (2026-11-25):** the same dev-only exception covers building
 the sandbox image for a non-native architecture on Apple Silicon —
-`SANDBOX_PLATFORM=linux/amd64` + `SANDBOX_IMAGE`/`RUNNER_IMAGE_TEMPLATE`
+`SANDBOX_PLATFORM=linux/amd64` + `SANDBOX_TAG_SUFFIX`/`RUNNER_IMAGE_TEMPLATE`
 tag overrides produce an x86_64 sandbox image that Docker Desktop runs
 under Rosetta emulation, so packages with only `manylinux_x86_64` wheels
-resolve locally. gVisor cannot run the emulated arch, so this path
-additionally requires `RUNNER_ALLOW_RUNC=1`; all other isolation
+resolve locally. The tag's Python version derives from
+`GRADELY_CODE_PROJECT_PYTHON_VERSION` — the same setting stamped into
+`ProjectVersion` snapshots — keeping a single version knob;
+`SANDBOX_IMAGE` remains a full-tag override escape hatch. gVisor
+cannot run the emulated arch, so this path additionally requires
+`RUNNER_ALLOW_RUNC=1`; all other isolation
 posture is unchanged. It remains dev-only and is documented in
 DEVELOPMENT.md "Code runner on macOS" and docs/operations.md §11.
