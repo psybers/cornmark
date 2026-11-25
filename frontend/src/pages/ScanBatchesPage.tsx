@@ -505,8 +505,7 @@ function BatchPageOrderStrip({
         <span className="text-sm font-medium">
           Batch page order
           <span className="ml-2 text-xs font-normal text-slate-500">
-            packets are fixed-size chunks of this order · v
-            {detail.page_order_version}
+            packets are fixed-size chunks of this order
           </span>
         </span>
         <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
