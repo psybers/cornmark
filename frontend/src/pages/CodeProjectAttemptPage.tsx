@@ -279,7 +279,14 @@ function SourceFileView({
   const preRef = useRef<HTMLPreElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const [activeIds, setActiveIds] = useState<ReadonlySet<number>>(new Set());
+  const [tip, setTip] = useState<{
+    left: number;
+    top: number;
+    below: boolean;
+    items: Annotation[];
+  } | null>(null);
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -388,7 +395,12 @@ function SourceFileView({
           );
         nodes.push(
           marked ? (
-            <mark key={key++} className="cursor-pointer bg-amber-200">
+            <mark
+              key={key++}
+              className="cursor-pointer bg-amber-200"
+              data-s={start + ls}
+              data-e={start + le}
+            >
               {inner}
             </mark>
           ) : (
@@ -472,6 +484,53 @@ function SourceFileView({
           .map((a) => a.id),
       ),
     );
+  }
+
+  // Hovering an annotated mark shows a tooltip with the covering
+  // annotations' comments and authors, positioned above the mark.
+  function handleCodeOver(e: ReactMouseEvent<HTMLElement>) {
+    const pre = preRef.current;
+    const wrap = wrapRef.current;
+    const mark = (e.target as HTMLElement).closest?.("mark");
+    if (!pre || !wrap || !mark || !pre.contains(mark)) return;
+    const s = Number(mark.dataset.s);
+    const en = Number(mark.dataset.e);
+    if (!Number.isFinite(s) || !Number.isFinite(en)) return;
+    const items = annotations.filter(
+      (a) =>
+        a.file_path === filePath &&
+        !a.deleted &&
+        a.start_offset < en &&
+        a.end_offset > s,
+    );
+    if (items.length === 0) {
+      setTip(null);
+      return;
+    }
+    const wrapRect = wrap.getBoundingClientRect();
+    const markRect = mark.getBoundingClientRect();
+    const left = Math.min(
+      Math.max(markRect.left - wrapRect.left, 4),
+      Math.max(4, wrapRect.width - 296),
+    );
+    // Prefer above the mark; drop below when there isn't room.
+    const below = markRect.top - wrapRect.top <= 140;
+    const top = below
+      ? markRect.bottom - wrapRect.top + 8
+      : markRect.top - wrapRect.top - 8;
+    setTip({ left, top, below, items });
+  }
+
+  function handleCodeOut(e: ReactMouseEvent<HTMLElement>) {
+    const next = e.relatedTarget;
+    if (
+      next instanceof Element &&
+      next.closest("mark") &&
+      preRef.current?.contains(next)
+    ) {
+      return; // moving into another mark; onMouseOver updates the tip
+    }
+    setTip(null);
   }
 
   // Scroll the first emphasized annotation card into view.
@@ -571,16 +630,45 @@ function SourceFileView({
 
   return (
     <div className="space-y-3">
-      <pre
-        ref={preRef}
-        onMouseUp={captureSelection}
-        onClick={handleCodeClick}
-        className="max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
-      >
-        {sourceContent}
-      </pre>
+      <div ref={wrapRef} className="relative">
+        <pre
+          ref={preRef}
+          onMouseUp={captureSelection}
+          onClick={handleCodeClick}
+          onMouseOver={handleCodeOver}
+          onMouseOut={handleCodeOut}
+          onScroll={() => setTip(null)}
+          className="max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
+        >
+          {sourceContent}
+        </pre>
+        {tip ? (
+          <div
+            className="pointer-events-none absolute z-20 w-72 rounded-md border border-slate-200 bg-white p-2.5 text-xs shadow-lg"
+            style={{
+              left: tip.left,
+              top: tip.top,
+              transform: tip.below ? undefined : "translateY(-100%)",
+            }}
+          >
+            {tip.items.map((a, i) => (
+              <div key={a.id} className={i > 0 ? "mt-2 border-t border-slate-100 pt-2" : ""}>
+                <p className="mb-0.5 text-[11px] font-medium text-slate-500">
+                  {a.author_email ?? "Unknown author"}
+                </p>
+                <p className="whitespace-pre-wrap text-slate-800">{a.body}</p>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </div>
       {selection ? (
-        <div className="relative rounded border border-sky-200 bg-sky-50 p-3">
+        <div
+          className="relative rounded border border-sky-200 bg-sky-50 p-3"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") cancelAnnotation();
+          }}
+        >
           <button
             type="button"
             onClick={cancelAnnotation}
