@@ -30,6 +30,10 @@ import {
   type StaffAttemptResults,
   type StaffCriterionScore,
 } from "../api/client";
+import {
+  MarkdownEditor,
+  type EditorAnchor,
+} from "../components/MarkdownEditor";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -249,6 +253,30 @@ function domPointForOffset(
   return null;
 }
 
+// jsdom lacks Range.getBoundingClientRect; fall back to a zero rect.
+function rangeRect(range: Range): DOMRect {
+  const rect =
+    typeof range.getBoundingClientRect === "function"
+      ? range.getBoundingClientRect()
+      : typeof range.getClientRects === "function"
+        ? range.getClientRects()[0]
+        : undefined;
+  return (
+    rect ??
+    ({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+      toJSON: () => ({}),
+    } as DOMRect)
+  );
+}
+
 /** Convert a DOM boundary point to a file character offset. */
 function domPointToOffset(
   pre: HTMLElement,
@@ -296,7 +324,6 @@ function SourceFileView({
   onJumpComplete: () => void;
 }) {
   const preRef = useRef<HTMLPreElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -308,15 +335,10 @@ function SourceFileView({
     items: Annotation[];
   } | null>(null);
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
-  const [anchor, setAnchor] = useState<{
-    left: number;
-    top: number;
-    above: boolean;
-  } | null>(null);
+  const [anchor, setAnchor] = useState<EditorAnchor | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [editBody, setEditBody] = useState("");
+  const [editing, setEditing] = useState<Annotation | null>(null);
   const [busy, setBusy] = useState(false);
   // Annotations deleted this session fade/collapse out, then leave the
   // list. Older `deleted` records keep the static strikethrough style.
@@ -485,22 +507,44 @@ function SourceFileView({
     setSelection({ start: Math.min(start, end), end: Math.max(start, end) });
     const caret = range.cloneRange();
     caret.collapse(true);
-    setAnchor(computeAnchor(caret.getBoundingClientRect()));
+    setAnchor(computeAnchor(rangeRect(caret)));
   }
 
-  // Keep the floating box glued to the selection while the code scrolls.
+  // Keep the floating box glued to its anchor while the code scrolls.
   function handlePreScroll() {
     setTip(null);
-    if (!selection) return;
+    const offset = selection
+      ? selection.start
+      : editing && editing.file_path === filePath
+        ? editing.start_offset
+        : null;
+    if (offset === null) return;
     const pre = preRef.current;
     if (!pre) return;
-    const point = domPointForOffset(pre, selection.start);
+    const point = domPointForOffset(pre, offset);
     if (!point) return;
     const range = document.createRange();
     range.setStart(point.node, point.offset);
     range.collapse(true);
-    setAnchor(computeAnchor(range.getBoundingClientRect()));
+    setAnchor(computeAnchor(rangeRect(range)));
   }
+
+  // Anchor the edit popover at the annotation's location once its file
+  // is the one on screen (cross-file edits jump first via startEdit).
+  useEffect(() => {
+    if (!editing || editing.file_path !== filePath) return;
+    const raf = requestAnimationFrame(() => {
+      const pre = preRef.current;
+      if (!pre) return;
+      const point = domPointForOffset(pre, editing.start_offset);
+      if (!point) return;
+      const range = document.createRange();
+      range.setStart(point.node, point.offset);
+      range.collapse(true);
+      setAnchor(computeAnchor(rangeRect(range)));
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [editing, filePath, text, segments]);
 
   // Clicking the source resolves the caret position to a file offset and
   // emphasizes every annotation covering it (marks merge overlapping
@@ -612,7 +656,7 @@ function SourceFileView({
     if (id == null || !listRef.current) return;
     listRef.current
       .querySelector(`[data-annotation-id="${id}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+      ?.scrollIntoView?.({ block: "nearest" });
   }, [activeIds]);
 
   // Scroll to a pending annotation-jump target, then release it.
@@ -621,14 +665,9 @@ function SourceFileView({
     const line = offsetToLineCol(text, jumpOffset).line;
     preRef.current
       .querySelector(`[data-line="${line}"]`)
-      ?.scrollIntoView({ block: "center" });
+      ?.scrollIntoView?.({ block: "center" });
     onJumpComplete();
   }, [jumpOffset, text, onJumpComplete]);
-
-  // Focus the annotation input as soon as a selection spawns the box.
-  useEffect(() => {
-    if (selection) inputRef.current?.focus();
-  }, [selection]);
 
   // Re-apply the native DOM selection from the stored offsets so the
   // browser paints the real selection highlight (correct color and
@@ -668,73 +707,16 @@ function SourceFileView({
 
   // Dismiss the floating box on any mousedown outside it.
   useEffect(() => {
-    if (!selection) return;
+    if (!selection && !editing) return;
     function onDown(e: globalThis.MouseEvent) {
       if (boxRef.current && !boxRef.current.contains(e.target as Node)) {
-        cancelAnnotation();
+        if (selection) cancelAnnotation();
+        else cancelEdit();
       }
     }
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [selection]);
-
-  // Markdown toolbar tools: `before`/`after` wrap the selection (or a
-  // placeholder); `linePrefix` prefixes the cursor's line instead.
-  const MD_TOOLS: {
-    label: string;
-    title: string;
-    before?: string;
-    after?: string;
-    placeholder?: string;
-    linePrefix?: string;
-  }[] = [
-    { label: "B", title: "Bold", before: "**", after: "**", placeholder: "bold" },
-    { label: "I", title: "Italic", before: "*", after: "*", placeholder: "italic" },
-    { label: "</>", title: "Inline code", before: "`", after: "`", placeholder: "code" },
-    { label: "{ }", title: "Code block", before: "```\n", after: "\n```", placeholder: "code" },
-    { label: "link", title: "Link", before: "[", after: "](https://)", placeholder: "link text" },
-    { label: "•", title: "Bulleted list", linePrefix: "- " },
-    { label: "1.", title: "Numbered list", linePrefix: "1. " },
-  ];
-
-  function runMdTool(tool: (typeof MD_TOOLS)[number]) {
-    if (tool.linePrefix != null) {
-      prefixLine(tool.linePrefix);
-    } else {
-      applyInline(tool.before ?? "", tool.after ?? "", tool.placeholder ?? "text");
-    }
-  }
-
-  // Wrap the textarea selection (or a placeholder) in inline Markdown
-  // markers, then restore focus and select the inserted content.
-  function applyInline(before: string, after: string, placeholder: string) {
-    const ta = inputRef.current;
-    const start = ta?.selectionStart ?? body.length;
-    const end = ta?.selectionEnd ?? body.length;
-    const selected = body.slice(start, end) || placeholder;
-    setBody(`${body.slice(0, start)}${before}${selected}${after}${body.slice(end)}`);
-    requestAnimationFrame(() => {
-      const t = inputRef.current;
-      t?.focus();
-      t?.setSelectionRange(
-        start + before.length,
-        start + before.length + selected.length,
-      );
-    });
-  }
-
-  // Prefix the line containing the cursor (used for list buttons).
-  function prefixLine(prefix: string) {
-    const ta = inputRef.current;
-    const pos = ta?.selectionStart ?? body.length;
-    const lineStart = body.lastIndexOf("\n", pos - 1) + 1;
-    setBody(body.slice(0, lineStart) + prefix + body.slice(lineStart));
-    requestAnimationFrame(() => {
-      const t = inputRef.current;
-      t?.focus();
-      t?.setSelectionRange(pos + prefix.length, pos + prefix.length);
-    });
-  }
+  }, [selection, editing]);
 
   async function addAnnotation() {
     if (!selection || !body.trim()) return;
@@ -763,16 +745,32 @@ function SourceFileView({
     setError(null);
     try {
       await updateAttemptAnnotation(courseId, projectId, attemptId, annotation.id, {
-        body: editBody,
+        body,
         expected_revision: annotation.revision,
       });
-      setEditingId(null);
+      setEditing(null);
+      setBody("");
+      setAnchor(null);
       onAnnotationsChanged();
     } catch (e) {
       setError(errorDetail(e, "Failed to update annotation."));
     } finally {
       setBusy(false);
     }
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setBody("");
+    setAnchor(null);
+  }
+
+  function startEdit(annotation: Annotation) {
+    setSelection(null);
+    setEditing(annotation);
+    setBody(annotation.body);
+    setAnchor(null);
+    onJumpAnnotation(annotation.file_path, annotation.start_offset);
   }
 
   async function removeAnnotation(annotation: Annotation) {
@@ -803,6 +801,15 @@ function SourceFileView({
     }
   }
 
+  const editLocation = editing
+    ? (() => {
+        const t = fileTexts[editing.file_path];
+        return t != null
+          ? describeCharRange(t, editing.start_offset, editing.end_offset)
+          : `chars ${editing.start_offset}–${editing.end_offset}`;
+      })()
+    : null;
+
   return (
     <div className="space-y-3">
       <div ref={wrapRef} className="relative">
@@ -817,72 +824,31 @@ function SourceFileView({
         >
           {sourceContent}
         </pre>
-        {selection && anchor ? (
-          <div
-            ref={boxRef}
-            className="absolute z-20 w-[40rem] max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
-            style={{
-              left: anchor.left,
-              top: anchor.top,
-              transform: anchor.above ? "translateY(-100%)" : undefined,
+        {anchor && (selection || (editing && editing.file_path === filePath)) ? (
+          <MarkdownEditor
+            boxRef={boxRef}
+            anchor={anchor}
+            title={
+              selection ? (
+                <>
+                  Annotating{" "}
+                  {describeCharRange(text, selection.start, selection.end)} of{" "}
+                  {filePath}
+                </>
+              ) : (
+                <>Editing annotation · {editLocation}</>
+              )
+            }
+            value={body}
+            onChange={setBody}
+            busy={busy}
+            submitLabel={selection ? "Add annotation" : "Save"}
+            onSubmit={() => {
+              if (selection) void addAnnotation();
+              else if (editing) void saveEdit(editing);
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") cancelAnnotation();
-            }}
-          >
-            <button
-              type="button"
-              onClick={cancelAnnotation}
-              aria-label="Cancel annotation"
-              className="absolute top-1.5 right-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700"
-            >
-              ×
-            </button>
-            <p className="mb-2 pr-6 text-xs text-sky-800">
-              Annotating {describeCharRange(text, selection.start, selection.end)} of{" "}
-              {filePath}
-            </p>
-            <div className="mb-1.5 flex flex-wrap gap-1">
-              {MD_TOOLS.map((tool) => (
-                <button
-                  key={tool.title}
-                  type="button"
-                  title={tool.title}
-                  onClick={() => runMdTool(tool)}
-                  className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-100"
-                >
-                  {tool.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-start gap-2">
-              <textarea
-                ref={inputRef}
-                rows={3}
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void addAnnotation();
-                  }
-                }}
-                placeholder="Annotation comment"
-                className="w-full flex-1 resize-y rounded border border-slate-300 px-2 py-1 text-sm"
-              />
-              <button
-                type="button"
-                disabled={busy || !body.trim()}
-                onClick={() => void addAnnotation()}
-                className="shrink-0 rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-              >
-                Add annotation
-              </button>
-            </div>
-            <p className="mt-1.5 text-[11px] text-slate-400">
-              Press enter to add, or SHIFT+enter for a new line.
-            </p>
-          </div>
+            onCancel={selection ? cancelAnnotation : cancelEdit}
+          />
         ) : null}
         {tip ? (
           <div
@@ -941,10 +907,10 @@ function SourceFileView({
               key={a.id}
               data-annotation-id={a.id}
               className={`rounded border border-slate-200 bg-white p-3 text-sm ${
-                editingId === a.id ? "" : "cursor-pointer hover:bg-slate-50"
+                editing?.id === a.id ? "" : "cursor-pointer hover:bg-slate-50"
               } ${isActive ? "ring-2 ring-sky-400 bg-sky-50" : ""}`}
               onClick={
-                editingId === a.id
+                editing?.id === a.id
                   ? undefined
                   : () => onJumpAnnotation(a.file_path, a.start_offset)
               }
@@ -960,30 +926,6 @@ function SourceFileView({
               {isGone ? (
                 <div className="text-slate-400 line-through">
                   <AnnotationMarkdown text={a.body} />
-                </div>
-              ) : editingId === a.id ? (
-                <div className="flex gap-2">
-                  <textarea
-                    rows={2}
-                    value={editBody}
-                    onChange={(e) => setEditBody(e.target.value)}
-                    className="w-full flex-1 resize-y rounded border border-slate-300 px-2 py-1 text-sm"
-                  />
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void saveEdit(a)}
-                    className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white"
-                  >
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setEditingId(null)}
-                    className="rounded bg-slate-200 px-3 py-1 text-xs font-medium text-slate-700"
-                  >
-                    Cancel
-                  </button>
                 </div>
               ) : (
                 <div className="flex items-start justify-between gap-2">
@@ -1003,10 +945,7 @@ function SourceFileView({
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => {
-                        setEditingId(a.id);
-                        setEditBody(a.body);
-                      }}
+                      onClick={() => startEdit(a)}
                       className="rounded bg-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-300"
                     >
                       Edit
