@@ -839,14 +839,14 @@ function SourceFileView({
               }}
             >
               {isGone ? (
-                <p className="text-slate-400 line-through">{a.body}</p>
+                <p className="whitespace-pre-wrap text-slate-400 line-through">{a.body}</p>
               ) : editingId === a.id ? (
                 <div className="flex gap-2">
-                  <input
-                    type="text"
+                  <textarea
+                    rows={2}
                     value={editBody}
                     onChange={(e) => setEditBody(e.target.value)}
-                    className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+                    className="w-full flex-1 resize-y rounded border border-slate-300 px-2 py-1 text-sm"
                   />
                   <button
                     type="button"
@@ -871,7 +871,7 @@ function SourceFileView({
                       {a.file_path} · {location}
                       {a.author_email ? ` · ${a.author_email}` : ""}
                     </p>
-                    <p className="mt-0.5">{a.body}</p>
+                    <p className="mt-0.5 whitespace-pre-wrap">{a.body}</p>
                   </div>
                   <div
                     className="flex shrink-0 gap-1"
