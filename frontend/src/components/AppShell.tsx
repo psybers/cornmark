@@ -4,11 +4,6 @@ import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { AccountMenu } from "./AccountMenu";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
-const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded px-3 py-2 text-sm font-medium ${
-    isActive ? "bg-slate-200 text-slate-900" : "text-slate-700 hover:bg-slate-100"
-  }`;
-
 export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -57,15 +52,9 @@ export function AppShell() {
       </a>
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3">
-          <span className="text-lg font-semibold">Gradely</span>
-          <nav aria-label="Primary" className="flex gap-1">
-            <NavLink to="/" end className={navLinkClass}>
-              Home
-            </NavLink>
-            <NavLink to="/settings" className={navLinkClass}>
-              Settings
-            </NavLink>
-          </nav>
+          <NavLink to="/" end className="text-lg font-semibold text-slate-900 hover:text-slate-600">
+            Gradely
+          </NavLink>
           <div className="ml-auto">
             <AccountMenu />
           </div>
