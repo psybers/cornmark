@@ -24,7 +24,12 @@ export function PdfPageThumb({
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={(e) => {
+        onOpen();
+        // Drop focus so the focus-visible zoom overlay doesn't linger
+        // and make the thumbnail look selected after the dialog closes.
+        e.currentTarget.blur();
+      }}
       aria-label={`View ${label} in PDF viewer`}
       className="group relative block cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-sky-600"
     >
