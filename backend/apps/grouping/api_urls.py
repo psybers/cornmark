@@ -1,14 +1,18 @@
-"""Similar-answer grouping API routes (P12-02)."""
+"""Similar-answer grouping API routes (P12-02, P13-01 group edits)."""
 
 from django.urls import path
 
 from apps.grouping.api import (
     AnswerCropView,
+    AnswerGroupDetailView,
+    AnswerGroupMergeView,
+    AnswerGroupMoveView,
     AnswerGroupRunAnswersView,
     AnswerGroupRunCancelView,
     AnswerGroupRunDetailView,
     AnswerGroupRunGroupsView,
     AnswerGroupRunRetryView,
+    AnswerGroupSplitView,
     AnswerQuestionConfigView,
     AnswerQuestionRunsView,
 )
@@ -35,9 +39,29 @@ urlpatterns = [
         name="answer-group-run-groups",
     ),
     path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/groups/merge/",
+        AnswerGroupMergeView.as_view(),
+        name="answer-group-run-groups-merge",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/groups/<int:group_id>/",
+        AnswerGroupDetailView.as_view(),
+        name="answer-group-detail",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/groups/<int:group_id>/split/",
+        AnswerGroupSplitView.as_view(),
+        name="answer-group-split",
+    ),
+    path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/answers/",
         AnswerGroupRunAnswersView.as_view(),
         name="answer-group-run-answers",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/answers/move/",
+        AnswerGroupMoveView.as_view(),
+        name="answer-group-answer-move",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/answers/<int:version_id>/crop/",

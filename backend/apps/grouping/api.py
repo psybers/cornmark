@@ -5,8 +5,10 @@ Every endpoint is course-scoped and restricted to instructors and TAs
 run lifecycle (list/create/detail/cancel/retry), groups and memberships,
 per-answer recognition evidence, and private answer-crop reads.
 
-Manual group edits (merge/split/move/label) and group grade propagation
-are Phase 13 scope and intentionally have no endpoints here. Recognition
+Manual group edits (merge/split/move/label/create/finalize) are Phase 13
+scope (P13-01): revision-checked, atomic, audited, and open to
+instructors and TAs per contract §6/§7. Group grade propagation is
+#134. Recognition
 evidence (recognized text, crops) follows the same private,
 course-authorized read rules as identity evidence — never exposed to
 students or other courses.
@@ -14,6 +16,7 @@ students or other courses.
 
 from typing import Any, ClassVar, cast
 
+from django.db.models import QuerySet
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -268,6 +271,78 @@ class AnswerGroupListSerializer(serializers.Serializer[dict[str, Any]]):
     results = AnswerGroupSerializer(many=True)
 
 
+# --- Manual group edit payloads (P13-01) ---------------------------------------
+
+
+class _ExpectedRevisionsField(serializers.DictField):
+    """``{"<group_id>": <revision>}`` CAS map for multi-group edits."""
+
+    child = serializers.IntegerField(min_value=1)
+
+
+class AnswerGroupCreateSerializer(serializers.Serializer[dict[str, Any]]):
+    """Create a manual group from ungrouped answers (contract §6)."""
+
+    label = serializers.CharField(  # type: ignore[assignment]
+        max_length=200, required=False, allow_blank=True, default=""
+    )
+    submission_version_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), allow_empty=False
+    )
+
+
+class AnswerGroupUpdateSerializer(serializers.Serializer[dict[str, Any]]):
+    """CAS-checked label/finalize edit on one group."""
+
+    expected_revision = serializers.IntegerField(min_value=1)
+    label = serializers.CharField(  # type: ignore[assignment]
+        max_length=200, required=False, allow_blank=True
+    )
+    finalized = serializers.BooleanField(required=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        if "label" not in attrs and "finalized" not in attrs:
+            raise serializers.ValidationError("Provide a label and/or finalized flag.")
+        return attrs
+
+
+class AnswerGroupMergeSerializer(serializers.Serializer[dict[str, Any]]):
+    """Merge groups; every listed group needs its current revision."""
+
+    group_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), allow_empty=False
+    )
+    expected_revisions = _ExpectedRevisionsField()
+    label = serializers.CharField(  # type: ignore[assignment]
+        max_length=200, required=False, allow_blank=True
+    )
+
+    def validate_group_ids(self, value: list[int]) -> list[int]:
+        if len(set(value)) < 2:
+            raise serializers.ValidationError("Select at least two distinct groups.")
+        return value
+
+
+class AnswerGroupSplitSerializer(serializers.Serializer[dict[str, Any]]):
+    """Split selected members of one group into a new manual group."""
+
+    expected_revision = serializers.IntegerField(min_value=1)
+    submission_version_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), allow_empty=False
+    )
+    label = serializers.CharField(  # type: ignore[assignment]
+        max_length=200, required=False, allow_blank=True, default=""
+    )
+
+
+class AnswerGroupMoveSerializer(serializers.Serializer[dict[str, Any]]):
+    """Move one answer into a group or back to ungrouped."""
+
+    submission_version_id = serializers.IntegerField(min_value=1)
+    target_group_id = serializers.IntegerField(min_value=1, allow_null=True, required=False)
+    expected_revisions = _ExpectedRevisionsField(required=False, default=dict)
+
+
 class AnswerRecognitionListSerializer(serializers.Serializer[dict[str, Any]]):
     results = AnswerRecognitionSerializer(many=True)
 
@@ -450,8 +525,24 @@ def _memberships_for(run: AnswerGroupRun) -> dict[int, AnswerGroupMember]:
     }
 
 
+def _groups_queryset(run: AnswerGroupRun) -> QuerySet[AnswerGroup]:
+    return (
+        AnswerGroup.objects.filter(run=run)
+        .prefetch_related("members__submission_version__submission__enrollment__student")
+        .order_by("position", "id")
+    )
+
+
+def _groups_response(run: AnswerGroupRun, *, status_code: int = status.HTTP_200_OK) -> Response:
+    """The run's full group list — the uniform mutation response body."""
+    return Response(
+        {"results": AnswerGroupSerializer(_groups_queryset(run), many=True).data},
+        status=status_code,
+    )
+
+
 class AnswerGroupRunGroupsView(APIView):
-    """GET the run's groups with member answers (proposals + manual)."""
+    """GET the run's groups; POST create a manual group (P13-01)."""
 
     @extend_schema(responses={200: AnswerGroupListSerializer})
     def get(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
@@ -459,12 +550,138 @@ class AnswerGroupRunGroupsView(APIView):
             request, course_id, assignment_id
         )
         run = _run_for(assignment, run_id)
-        groups = (
-            AnswerGroup.objects.filter(run=run)
-            .prefetch_related("members__submission_version__submission__enrollment__student")
-            .order_by("position", "id")
+        return Response({"results": AnswerGroupSerializer(_groups_queryset(run), many=True).data})
+
+    @extend_schema(
+        request=AnswerGroupCreateSerializer,
+        responses={201: AnswerGroupListSerializer},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
         )
-        return Response({"results": AnswerGroupSerializer(groups, many=True).data})
+        run = _run_for(assignment, run_id)
+        serializer = AnswerGroupCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        services.create_manual_group(
+            run=run,
+            actor=request.user,
+            submission_version_ids=data["submission_version_ids"],
+            label=data.get("label", ""),
+        )
+        return _groups_response(run, status_code=status.HTTP_201_CREATED)
+
+
+class AnswerGroupDetailView(APIView):
+    """PATCH label/finalize on one group (CAS ``expected_revision``)."""
+
+    @extend_schema(
+        request=AnswerGroupUpdateSerializer,
+        responses={200: AnswerGroupListSerializer, 409: None},
+    )
+    def patch(
+        self, request: Request, course_id: str, assignment_id: int, run_id: int, group_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        serializer = AnswerGroupUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        services.update_group(
+            run=run,
+            group_id=group_id,
+            actor=request.user,
+            expected_revision=data["expected_revision"],
+            label=data.get("label"),
+            finalized=data.get("finalized"),
+        )
+        return _groups_response(run)
+
+
+class AnswerGroupMergeView(APIView):
+    """POST merge two or more groups into one (revision-checked)."""
+
+    @extend_schema(
+        request=AnswerGroupMergeSerializer,
+        responses={200: AnswerGroupListSerializer, 409: None},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        serializer = AnswerGroupMergeSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        services.merge_groups(
+            run=run,
+            actor=request.user,
+            group_ids=data["group_ids"],
+            expected_revisions=services.parse_expected_revisions(data.get("expected_revisions")),
+            label=data.get("label"),
+        )
+        return _groups_response(run)
+
+
+class AnswerGroupSplitView(APIView):
+    """POST split selected members of a group into a new manual group."""
+
+    @extend_schema(
+        request=AnswerGroupSplitSerializer,
+        responses={200: AnswerGroupListSerializer, 409: None},
+    )
+    def post(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        run_id: int,
+        group_id: int,
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        serializer = AnswerGroupSplitSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        services.split_group(
+            run=run,
+            group_id=group_id,
+            actor=request.user,
+            expected_revision=data["expected_revision"],
+            member_version_ids=data["submission_version_ids"],
+            label=data.get("label", ""),
+        )
+        return _groups_response(run)
+
+
+class AnswerGroupMoveView(APIView):
+    """POST move one answer between groups or back to ungrouped."""
+
+    @extend_schema(
+        request=AnswerGroupMoveSerializer,
+        responses={200: AnswerGroupListSerializer, 409: None},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int, run_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        serializer = AnswerGroupMoveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        services.move_answer(
+            run=run,
+            actor=request.user,
+            submission_version_id=data["submission_version_id"],
+            target_group_id=data.get("target_group_id"),
+            expected_revisions=services.parse_expected_revisions(data.get("expected_revisions")),
+        )
+        return _groups_response(run)
 
 
 class AnswerGroupRunAnswersView(APIView):

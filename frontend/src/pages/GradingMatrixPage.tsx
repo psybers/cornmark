@@ -269,6 +269,12 @@ export function GradingMatrixPage() {
                     >
                       {q.title}
                     </button>
+                    <Link
+                      to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${q.id}`}
+                      className="block text-xs font-normal text-slate-500 hover:underline"
+                    >
+                      Answer groups
+                    </Link>
                   </th>
                 ))}
               </tr>

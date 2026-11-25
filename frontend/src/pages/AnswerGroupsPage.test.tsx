@@ -1,0 +1,440 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  createMemoryRouter,
+  createRoutesFromElements,
+  RouterProvider,
+} from "react-router";
+import { describe, expect, it, vi } from "vitest";
+
+import { appRoutes } from "../App";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function errorResponse(detail: string, status: number, code = "error"): Response {
+  return jsonResponse({ detail, code, request_id: "t" }, status);
+}
+
+const COURSE_INSTRUCTOR = {
+  id: "c1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: false,
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const COURSE_TA = { ...COURSE_INSTRUCTOR, role: "ta" };
+
+const OUTLINE = {
+  questions: [
+    {
+      id: 5,
+      parent_id: null,
+      title: "Question 1",
+      points: "5",
+      position: 0,
+      depth: 0,
+      total_points: "5",
+      descendant_count: 0,
+      rubric_ready: null,
+    },
+  ],
+  summary: { leaf_total: "5", leaf_count: 1 },
+  published_at: null,
+  published_by_email: null,
+  revision: 1,
+};
+
+const CONFIG = {
+  id: 1,
+  question_id: 5,
+  answer_kind: "short_answer",
+  options: [],
+  allow_multiple: false,
+  case_policy: "fold",
+  recognizer: "rapidocr",
+  revision: 3,
+  configured: true,
+  updated_at: "2026-01-01T00:00:00Z",
+};
+
+const RUN_DETAIL = {
+  id: 9,
+  assignment_id: 7,
+  question_id: 5,
+  status: "succeeded",
+  pins: {},
+  engine: "rapidocr",
+  engine_version: "1.0",
+  total_answers: 4,
+  processed_answers: 4,
+  job: null,
+  stale: false,
+  stale_reason: "",
+  stale_reasons: [],
+  error: "",
+  requested_by_email: "instructor@example.com",
+  created_at: "2026-01-01T00:00:00Z",
+  finished_at: "2026-01-01T00:01:00Z",
+};
+
+const RUN_SUMMARY = { ...RUN_DETAIL };
+delete (RUN_SUMMARY as Record<string, unknown>).stale_reasons;
+
+function member(id: number, versionId: number, name: string) {
+  return {
+    id,
+    submission_version_id: versionId,
+    submission_id: id + 100,
+    packet_id: null,
+    student_name: name,
+    origin: "machine",
+    position: 0,
+    created_at: "2026-01-01T00:00:00Z",
+  };
+}
+
+const GROUPS = {
+  results: [
+    {
+      id: 101,
+      origin: "machine",
+      machine_key: "math:1/2",
+      label: "",
+      position: 0,
+      finalized: false,
+      revision: 2,
+      members: [member(1, 501, "Ada"), member(2, 502, "Bo")],
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+    {
+      id: 102,
+      origin: "manual",
+      machine_key: "",
+      label: "Hand grouped",
+      position: 1,
+      finalized: true,
+      revision: 1,
+      members: [member(3, 503, "Cy")],
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ],
+};
+
+function recognition(
+  id: number,
+  versionId: number,
+  name: string,
+  status: string,
+  extra: Record<string, unknown> = {},
+) {
+  return {
+    id,
+    submission_version_id: versionId,
+    submission_id: id + 100,
+    packet_id: null,
+    student_name: name,
+    status,
+    detail: "",
+    raw_text: "0.5",
+    normalized_text: "0.5",
+    comparison_key: "math:1/2",
+    confidence: 0.9,
+    engine: "rapidocr",
+    engine_version: "1.0",
+    page: 0,
+    region: {},
+    has_crop: true,
+    group_id: null,
+    group_position: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    ...extra,
+  };
+}
+
+const ANSWERS = {
+  results: [
+    recognition(1, 501, "Ada", "grouped", { group_id: 101, group_position: 0 }),
+    recognition(2, 502, "Bo", "grouped", { group_id: 101, group_position: 1 }),
+    recognition(3, 503, "Cy", "grouped", { group_id: 102, group_position: 0 }),
+    recognition(4, 504, "Dee", "ungrouped"),
+    recognition(5, 505, "Eli", "blank", { has_crop: false, raw_text: "", normalized_text: "" }),
+    recognition(6, 506, "Fay", "failed", { detail: "engine_error" }),
+  ],
+};
+
+interface StubOptions {
+  course?: Record<string, unknown>;
+  runStatus?: string;
+  groups?: unknown;
+  patchStatus?: number;
+  createStatus?: number;
+}
+
+function stubApi(opts: StubOptions = {}) {
+  const course = opts.course ?? COURSE_INSTRUCTOR;
+  const runDetail = { ...RUN_DETAIL, status: opts.runStatus ?? "succeeded" };
+  const groups = opts.groups ?? GROUPS;
+  const calls: { method: string; url: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      calls.push({ method, url, body });
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "test-csrf" }));
+      }
+      if (url === "/api/v1/auth/me/") {
+        return Promise.resolve(
+          errorResponse("unauthenticated", 401, "unauthenticated"),
+        );
+      }
+      if (url === "/api/v1/courses/c1/") return Promise.resolve(jsonResponse(course));
+      if (url === "/api/v1/courses/c1/assignments/7/outline/") {
+        return Promise.resolve(jsonResponse(OUTLINE));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-questions/5/config/") {
+        if (method === "PUT") return Promise.resolve(jsonResponse(CONFIG));
+        return Promise.resolve(jsonResponse(CONFIG));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-questions/5/runs/") {
+        if (method === "POST") return Promise.resolve(jsonResponse(runDetail, 201));
+        return Promise.resolve(jsonResponse({ results: [RUN_SUMMARY] }));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/") {
+        return Promise.resolve(jsonResponse(runDetail));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/groups/") {
+        if (method === "POST") {
+          if ((opts.createStatus ?? 201) === 409) {
+            return Promise.resolve(
+              errorResponse("Answers already belong to a group; reload and retry.", 409, "conflict"),
+            );
+          }
+          return Promise.resolve(jsonResponse(groups, 201));
+        }
+        return Promise.resolve(jsonResponse(groups));
+      }
+      if (
+        /^\/api\/v1\/courses\/c1\/assignments\/7\/answer-group-runs\/9\/groups\/\d+\/$/.test(
+          url,
+        ) &&
+        method === "PATCH"
+      ) {
+        if ((opts.patchStatus ?? 200) === 409) {
+          return Promise.resolve(
+            errorResponse("Group changed since you loaded it; reload and retry.", 409, "conflict"),
+          );
+        }
+        return Promise.resolve(jsonResponse(groups));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/groups/merge/") {
+        return Promise.resolve(jsonResponse(groups));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/groups/101/split/") {
+        return Promise.resolve(jsonResponse(groups));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/answers/") {
+        return Promise.resolve(jsonResponse(ANSWERS));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/answers/move/") {
+        return Promise.resolve(jsonResponse(groups));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/cancel/") {
+        return Promise.resolve(jsonResponse({ ...runDetail, status: "cancelled" }));
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/retry/") {
+        return Promise.resolve(jsonResponse({ ...runDetail, id: 10 }, 201));
+      }
+      return Promise.resolve(errorResponse("not found", 404, "not_found"));
+    }),
+  );
+  return calls;
+}
+
+function renderApp(entry = "/courses/c1/assignments/7/answer-groups?question=5") {
+  const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
+    initialEntries: [entry],
+  });
+  return render(<RouterProvider router={router} />);
+}
+
+describe("AnswerGroupsPage", () => {
+  it("renders groups, members, evidence, and distinct answer states", async () => {
+    stubApi();
+    renderApp();
+
+    expect(
+      await screen.findByRole("article", { name: "Group Hand grouped" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Machine proposal")).toBeInTheDocument();
+    expect(screen.getByText("Finalized")).toBeInTheDocument();
+    // Member names + links into the grading workspace.
+    expect(screen.getAllByText("Ada").length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("link", { name: /Open in grading workspace/ }).length,
+    ).toBeGreaterThan(0);
+    // Evidence line shows normalized text + confidence.
+    expect(screen.getAllByText(/0\.5/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/confidence 90%/).length).toBeGreaterThan(0);
+    // Distinct states in Other answers.
+    expect(screen.getByText("Ungrouped")).toBeInTheDocument();
+    expect(screen.getByText("Blank")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(screen.getByText(/Not comparable \(2\)/)).toBeInTheDocument();
+  });
+
+  it("creates a manual group from selected ungrouped answers", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    // Dee is the only selectable ungrouped answer.
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select Dee for new group" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: /Create group from 1 selected/ }),
+    );
+
+    await waitFor(() => {
+      const post = calls.find(
+        (c) =>
+          c.method === "POST" &&
+          c.url ===
+            "/api/v1/courses/c1/assignments/7/answer-group-runs/9/groups/",
+      );
+      expect(post).toBeDefined();
+      expect(post?.body).toMatchObject({
+        submission_version_ids: [504],
+      });
+    });
+    expect(await screen.findByText("Manual group created.")).toBeInTheDocument();
+  });
+
+  it("merges selected groups with revision checks", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select group 101 for merge" }),
+    );
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select group Hand grouped for merge" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Merge selected" }));
+
+    await waitFor(() => {
+      const post = calls.find((c) => c.url.endsWith("/groups/merge/"));
+      expect(post?.body).toMatchObject({
+        group_ids: [101, 102],
+        expected_revisions: { "101": 2, "102": 1 },
+      });
+    });
+  });
+
+  it("moves a member to another group via the move endpoint", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    // First member MoveSelect inside group 101 (Ada).
+    const selects = screen.getAllByLabelText("Move answer 501 to group");
+    await user.selectOptions(selects[0], "102");
+
+    await waitFor(() => {
+      const post = calls.find((c) => c.url.endsWith("/answers/move/"));
+      expect(post?.body).toMatchObject({
+        submission_version_id: 501,
+        target_group_id: 102,
+        expected_revisions: { "101": 2, "102": 1 },
+      });
+    });
+  });
+
+  it("shows a conflict banner on 409 and preserves the label draft", async () => {
+    stubApi({ patchStatus: 409 });
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    const card = screen.getByRole("article", { name: "Group Hand grouped" });
+    const labelInput = within(card).getByLabelText("Label for group Hand grouped");
+    await user.clear(labelInput);
+    await user.type(labelInput, "My edited label");
+    await user.click(within(card).getByRole("button", { name: "Save label" }));
+
+    expect(
+      await screen.findByText(/changed since this page loaded/),
+    ).toBeInTheDocument();
+    // Local input preserved for explicit resolution.
+    expect(labelInput).toHaveValue("My edited label");
+  });
+
+  it("keeps the loose-answer selection when create conflicts (409)", async () => {
+    stubApi({ createStatus: 409 });
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Select Dee for new group",
+    });
+    await user.click(checkbox);
+    await user.click(
+      screen.getByRole("button", { name: /Create group from 1 selected/ }),
+    );
+
+    expect(
+      await screen.findByText(/changed since this page loaded/),
+    ).toBeInTheDocument();
+    // Contract §7: local input survives the conflict for re-apply.
+    expect(checkbox).toBeChecked();
+    expect(
+      screen.getByRole("button", { name: /Create group from 1 selected/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows run progress and hides instructor-only controls for TAs", async () => {
+    stubApi({ course: COURSE_TA, runStatus: "running" });
+    renderApp();
+
+    expect(await screen.findByText(/Analysis in progress/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel run" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry as new run" }),
+    ).not.toBeInTheDocument();
+    // TAs still edit groups.
+    expect(
+      screen.getByRole("button", { name: "Run analysis" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows cancel/retry for instructors on active runs", async () => {
+    stubApi({ runStatus: "running" });
+    renderApp();
+
+    expect(
+      await screen.findByRole("button", { name: "Cancel run" }),
+    ).toBeInTheDocument();
+  });
+});

@@ -243,6 +243,51 @@ class AnswerGroupMember(models.Model):
         return f"Member {self.submission_version_id} in group {self.group_id}"
 
 
+class AnswerGroupEditAction(models.TextChoices):
+    CREATE = "create", _("Create manual group")
+    LABEL = "label", _("Label group")
+    FINALIZE = "finalize", _("Finalize/unfinalize group")
+    MERGE = "merge", _("Merge groups")
+    SPLIT = "split", _("Split group")
+    MOVE = "move", _("Move answer")
+
+
+class AnswerGroupEdit(models.Model):
+    """Append-only audit of one manual group edit (contract §7, §3).
+
+    Rows are written in the same transaction as the group/membership
+    mutation they describe and are never updated or deleted. ``before``
+    and ``after`` snapshot each touched group's label, finalized flag,
+    origin, and member submission-version ids so the review history
+    survives later recompute/delete cycles.
+    """
+
+    run = models.ForeignKey(AnswerGroupRun, on_delete=models.CASCADE, related_name="edits")
+    actor = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    action = models.CharField(max_length=16, choices=AnswerGroupEditAction.choices)
+    # Group ids the edit touched (survivors and absorbed/deleted groups).
+    group_ids = models.JSONField(default=list)
+    # Op-specific context that does not fit the group snapshots (e.g. the
+    # moved answer's submission-version id). Never answer text/crop data.
+    detail = models.JSONField(default=dict)
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+        indexes = (models.Index(fields=("run", "created_at")),)
+
+    def __str__(self) -> str:
+        return f"AnswerGroupEdit {self.pk} ({self.action}) run {self.run_id}"
+
+
 class AnswerRecognition(models.Model):
     """One answer's processing outcome inside a run — the accounting row.
 

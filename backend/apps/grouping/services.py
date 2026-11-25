@@ -42,6 +42,8 @@ from apps.grading.services import active_version
 from apps.grouping import compare
 from apps.grouping.models import (
     AnswerGroup,
+    AnswerGroupEdit,
+    AnswerGroupEditAction,
     AnswerGroupMember,
     AnswerGroupRun,
     AnswerKind,
@@ -764,13 +766,23 @@ def _recompute_machine_groups(run: AnswerGroupRun) -> None:
             AnswerStatus.FAILED,
         )
     ).update(status=AnswerStatus.UNGROUPED)
+    # Keys already claimed by surviving groups (manual lineage or
+    # finalized machine proposals) cannot be re-proposed: the partial
+    # unique constraint on (run, machine_key) would reject the insert.
+    # Those answers stay ``ungrouped`` for the reviewer instead of
+    # crashing the worker.
+    held_keys = set(
+        AnswerGroup.objects.filter(run=run)
+        .exclude(machine_key="")
+        .values_list("machine_key", flat=True)
+    )
     by_key: dict[str, list[AnswerRecognition]] = {}
     for rec in comparable:
         by_key.setdefault(rec.comparison_key, []).append(rec)
     position = AnswerGroup.objects.filter(run=run).count()
     for key in sorted(by_key):
         members = by_key[key]
-        if len(members) < 2:
+        if len(members) < 2 or key in held_keys:
             continue
         group = AnswerGroup.objects.create(
             run=run,
@@ -1031,6 +1043,516 @@ def update_config(
         mark_stale_for_question(assignment, leaf, reason="config")
     config.refresh_from_db()
     return config
+
+
+# --- Manual group edits (P13-01, contract §6/§7) ------------------------------
+#
+# Instructors and TAs may merge, split, move, label, create, and finalize
+# groups. Every mutation runs in one transaction under the run row lock —
+# the same lock ``_persist_outcome``/``_recompute_machine_groups`` hold —
+# and only once the run is terminal: editing while items are still being
+# processed would let the next recompute silently re-propose reviewed
+# structure (or collide a retained ``machine_key`` with the per-run
+# uniqueness constraint). Revision-checked saves: each op names every
+# existing group it modifies and the client must supply each group's
+# current ``revision``; a stale
+# or missing revision raises ``ConflictError`` (409) and never silently
+# overwrites (contract §7, PLAN.md §3).
+#
+# Structure rules:
+# - Any membership change converts the affected groups to
+#   ``origin=manual`` and clears ``machine_key`` so a later machine
+#   recompute can neither delete nor collide with the reviewed structure.
+# - Label edits also convert to ``manual`` (the label is reviewed work a
+#   re-run must not silently drop) but keep ``machine_key`` for lineage —
+#   membership is unchanged so no same-key machine group can reappear.
+# - Finalize/unfinalize touches only ``finalized``; a finalized machine
+#   group already survives recompute, an unfinalized one intentionally
+#   returns to proposal state.
+# - Groups left with zero members are deleted; ``AnswerRecognition``
+#   statuses are re-synced so ``grouped`` ⇔ membership holds exactly.
+
+# Answer states a reviewer may place into groups: comparable processed
+# answers only — blank/unreadable/unsupported/failed stay visible but
+# are never grouped (contract §3).
+_GROUPABLE_STATUSES = (AnswerStatus.GROUPED, AnswerStatus.UNGROUPED)
+
+
+def _lock_run(run: AnswerGroupRun) -> AnswerGroupRun:
+    return AnswerGroupRun.objects.select_for_update().get(pk=run.pk)
+
+
+def _lock_run_for_edit(run: AnswerGroupRun) -> AnswerGroupRun:
+    """Run row lock plus a terminal-state guard for manual group edits.
+
+    Mutations serialize with ``_persist_outcome``/``_recompute_machine_groups``
+    on this lock, but the lock alone cannot protect a mid-run edit: the next
+    processed item repartitions every unprotected comparable answer, which
+    would silently re-propose a reviewer's move-to-ungrouped and could even
+    collide a retained ``machine_key`` with ``unique_machine_group_key_per_run``.
+    Proposals are only meaningful once the run is terminal, so edits wait
+    for ``succeeded``/``failed``/``cancelled``.
+    """
+    locked = _lock_run(run)
+    if locked.status in (RunStatus.QUEUED, RunStatus.RUNNING):
+        raise ConflictError("Wait for the analysis to finish before editing groups.")
+    return locked
+
+
+def _group_in_run(run: AnswerGroupRun, group_id: int) -> AnswerGroup:
+    group = AnswerGroup.objects.filter(run=run, pk=group_id).first()
+    if group is None:
+        raise exceptions.NotFound("Group not found in this run.")
+    return group
+
+
+def parse_expected_revisions(raw: Any) -> dict[int, int]:
+    """Parse ``{"<group_id>": <revision>}`` into int-keyed expectations."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise exceptions.ValidationError({"expected_revisions": "Must be an object."})
+    result: dict[int, int] = {}
+    for key, value in raw.items():
+        try:
+            result[int(key)] = int(value)
+        except (TypeError, ValueError):
+            raise exceptions.ValidationError(
+                {"expected_revisions": "Group ids and revisions must be integers."}
+            ) from None
+    return result
+
+
+def _check_group_revisions(touched: Sequence[AnswerGroup], expected: dict[int, int]) -> None:
+    """Every touched group must carry the revision the client based on."""
+    for group in touched:
+        want = expected.get(group.pk)
+        if want is None or want != group.revision:
+            raise ConflictError("Groups changed since you loaded them; reload and retry.")
+
+
+def _member_version_ids(group: AnswerGroup) -> list[int]:
+    return list(
+        group.members.order_by("position", "id").values_list("submission_version_id", flat=True)
+    )
+
+
+def _snapshot_group(group: AnswerGroup) -> dict[str, Any]:
+    return {
+        "id": group.pk,
+        "label": group.label,
+        "finalized": group.finalized,
+        "origin": group.origin,
+        "machine_key": group.machine_key,
+        "members": _member_version_ids(group),
+    }
+
+
+def _next_group_position(run: AnswerGroupRun) -> int:
+    top = (
+        AnswerGroup.objects.filter(run=run)
+        .order_by("-position")
+        .values_list("position", flat=True)
+        .first()
+    )
+    return (top or 0) + 1
+
+
+def _write_group_edit(
+    *,
+    run: AnswerGroupRun,
+    actor: Any,
+    action: str,
+    group_ids: Sequence[int],
+    before: dict[str, Any],
+    after: dict[str, Any],
+    detail: dict[str, Any] | None = None,
+) -> None:
+    AnswerGroupEdit.objects.create(
+        run=run,
+        actor=actor if getattr(actor, "is_authenticated", False) else None,
+        action=action,
+        group_ids=[int(g) for g in group_ids],
+        detail=detail or {},
+        before=before,
+        after=after,
+    )
+
+
+def _sync_grouped_statuses(run: AnswerGroupRun, version_ids: set[int]) -> None:
+    """Re-derive ``grouped``/``ungrouped`` for the touched answers.
+
+    Only the two membership states are ever flipped — blank, unreadable,
+    unsupported, and failed outcomes are untouched.
+    """
+    if not version_ids:
+        return
+    member_vids = set(
+        AnswerGroupMember.objects.filter(
+            run=run, submission_version_id__in=version_ids
+        ).values_list("submission_version_id", flat=True)
+    )
+    for rec in AnswerRecognition.objects.filter(run=run, submission_version_id__in=version_ids):
+        if rec.submission_version_id in member_vids:
+            if rec.status != AnswerStatus.GROUPED:
+                rec.status = AnswerStatus.GROUPED
+                rec.save(update_fields=["status", "updated_at"])
+        elif rec.status == AnswerStatus.GROUPED:
+            rec.status = AnswerStatus.UNGROUPED
+            rec.save(update_fields=["status", "updated_at"])
+
+
+def _reseat_members(group: AnswerGroup) -> None:
+    """Re-number a group's member positions 0..n after membership edits."""
+    for position, member in enumerate(group.members.order_by("position", "id")):
+        if member.position != position:
+            member.position = position
+            member.save(update_fields=["position"])
+
+
+def _mark_human_structure(group: AnswerGroup) -> None:
+    """Membership changed: preserve the group and drop the machine key."""
+    group.origin = GroupOrigin.MANUAL
+    group.machine_key = ""
+    group.revision = F("revision") + 1
+    group.save(update_fields=["origin", "machine_key", "revision", "updated_at"])
+
+
+def _groupable_recognition(run: AnswerGroupRun, version_id: int) -> AnswerRecognition:
+    rec = (
+        AnswerRecognition.objects.filter(run=run, submission_version_id=version_id)
+        .select_related("packet", "submission_version")
+        .first()
+    )
+    if rec is None:
+        raise exceptions.NotFound("Answer not found in this run.")
+    if rec.status not in _GROUPABLE_STATUSES:
+        raise exceptions.ValidationError(
+            {"submission_version_id": "Only processed comparable answers can be grouped."}
+        )
+    return rec
+
+
+@transaction.atomic
+def create_manual_group(
+    *,
+    run: AnswerGroupRun,
+    actor: Any,
+    submission_version_ids: Sequence[int],
+    label: str = "",
+) -> AnswerGroup:
+    """Create a manual group from currently ungrouped answers (contract §6).
+
+    Manual groups need no machine suggestion; every member must be a
+    ``grouped``/``ungrouped`` answer in this run that belongs to no group
+    yet. Concurrent creators serialize on the run lock, and the second
+    sees the answers already grouped → 409.
+    """
+    locked = _lock_run_for_edit(run)
+    vids: list[int] = []
+    for vid in submission_version_ids:
+        if vid not in vids:
+            vids.append(int(vid))
+    if not vids:
+        raise exceptions.ValidationError({"submission_version_ids": "Select at least one answer."})
+    recs = {
+        rec.submission_version_id: rec
+        for rec in AnswerRecognition.objects.filter(
+            run=locked, submission_version_id__in=vids
+        ).select_related("packet")
+    }
+    missing = [vid for vid in vids if vid not in recs]
+    if missing:
+        raise exceptions.NotFound("Answer not found in this run.")
+    for vid in vids:
+        _groupable_recognition(locked, vid)
+        if AnswerGroupMember.objects.filter(run=locked, submission_version_id=vid).exists():
+            raise ConflictError("Answers already belong to a group; reload and retry.")
+    group = AnswerGroup.objects.create(
+        run=locked,
+        origin=GroupOrigin.MANUAL,
+        label=label.strip()[:200],
+        position=_next_group_position(locked),
+    )
+    for position, vid in enumerate(vids):
+        rec = recs[vid]
+        AnswerGroupMember.objects.create(
+            run=locked,
+            group=group,
+            submission_version_id=vid,
+            packet=rec.packet,
+            version_checksum=rec.version_checksum,
+            origin=GroupOrigin.MANUAL,
+            position=position,
+        )
+    _sync_grouped_statuses(locked, set(vids))
+    _write_group_edit(
+        run=locked,
+        actor=actor,
+        action=AnswerGroupEditAction.CREATE,
+        group_ids=[group.pk],
+        before={},
+        after={str(group.pk): _snapshot_group(group)},
+        detail={"submission_version_ids": vids},
+    )
+    return group
+
+
+@transaction.atomic
+def update_group(
+    *,
+    run: AnswerGroupRun,
+    group_id: int,
+    actor: Any,
+    expected_revision: int,
+    label: str | None = None,
+    finalized: bool | None = None,
+) -> AnswerGroup:
+    """Label and/or finalize a group (contract §7/§9).
+
+    ``finalized`` marks the unit the grading workspace will present;
+    ``label`` is a reviewer annotation. A label edit converts the group
+    to ``origin=manual`` so machine recompute preserves it; finalize
+    alone leaves machine proposals finalized-but-machine.
+    """
+    if label is None and finalized is None:
+        raise exceptions.ValidationError({"detail": "Provide a label and/or finalized flag."})
+    locked = _lock_run_for_edit(run)
+    group = _group_in_run(locked, group_id)
+    if group.revision != expected_revision:
+        raise ConflictError("Group changed since you loaded it; reload and retry.")
+    before = {str(group.pk): _snapshot_group(group)}
+    if label is not None:
+        group.label = label.strip()[:200]
+        # A label is reviewed work: convert to manual so machine recompute
+        # preserves it. machine_key stays for lineage (membership is
+        # unchanged, so no same-key machine group can reappear).
+        group.origin = GroupOrigin.MANUAL
+    if finalized is not None:
+        group.finalized = bool(finalized)
+    group.revision = F("revision") + 1
+    group.save(update_fields=["label", "finalized", "origin", "revision", "updated_at"])
+    group.refresh_from_db()
+    _write_group_edit(
+        run=locked,
+        actor=actor,
+        action=(
+            AnswerGroupEditAction.LABEL if label is not None else AnswerGroupEditAction.FINALIZE
+        ),
+        group_ids=[group.pk],
+        before=before,
+        after={str(group.pk): _snapshot_group(group)},
+    )
+    return group
+
+
+@transaction.atomic
+def merge_groups(
+    *,
+    run: AnswerGroupRun,
+    actor: Any,
+    group_ids: Sequence[int],
+    expected_revisions: dict[int, int],
+    label: str | None = None,
+) -> AnswerGroup:
+    """Merge two or more groups into the earliest-positioned survivor.
+
+    All members move into the survivor (which becomes ``origin=manual``
+    with no ``machine_key``); absorbed groups are deleted. Every listed
+    group must appear in ``expected_revisions``.
+    """
+    locked = _lock_run_for_edit(run)
+    ids: list[int] = []
+    for gid in group_ids:
+        if int(gid) not in ids:
+            ids.append(int(gid))
+    if len(ids) < 2:
+        raise exceptions.ValidationError({"group_ids": "Select at least two groups to merge."})
+    groups = [_group_in_run(locked, gid) for gid in ids]
+    _check_group_revisions(groups, expected_revisions)
+    survivor = min(groups, key=lambda g: (g.position, g.pk))
+    absorbed = [g for g in groups if g.pk != survivor.pk]
+    before = {str(g.pk): _snapshot_group(g) for g in groups}
+    for group in absorbed:
+        for member in list(group.members.order_by("position", "id")):
+            member.group = survivor
+            member.origin = GroupOrigin.MANUAL
+            member.save(update_fields=["group", "origin"])
+        group.delete()
+    _mark_human_structure(survivor)
+    if label is not None:
+        survivor.label = label.strip()[:200]
+        survivor.save(update_fields=["label", "updated_at"])
+    _reseat_members(survivor)
+    survivor.refresh_from_db()
+    _write_group_edit(
+        run=locked,
+        actor=actor,
+        action=AnswerGroupEditAction.MERGE,
+        group_ids=ids,
+        before=before,
+        after={str(survivor.pk): _snapshot_group(survivor)},
+    )
+    return survivor
+
+
+@transaction.atomic
+def split_group(
+    *,
+    run: AnswerGroupRun,
+    group_id: int,
+    actor: Any,
+    expected_revision: int,
+    member_version_ids: Sequence[int],
+    label: str = "",
+) -> tuple[AnswerGroup | None, AnswerGroup]:
+    """Move selected members of a group into a new manual group.
+
+    Returns ``(source_or_none, new_group)`` — the source is ``None``
+    when every member moved out and the emptied group was deleted.
+    """
+    locked = _lock_run_for_edit(run)
+    group = _group_in_run(locked, group_id)
+    if group.revision != expected_revision:
+        raise ConflictError("Group changed since you loaded it; reload and retry.")
+    vids: list[int] = []
+    for vid in member_version_ids:
+        if int(vid) not in vids:
+            vids.append(int(vid))
+    if not vids:
+        raise exceptions.ValidationError(
+            {"submission_version_ids": "Select at least one answer to split off."}
+        )
+    member_vids = set(_member_version_ids(group))
+    unknown = [vid for vid in vids if vid not in member_vids]
+    if unknown:
+        raise exceptions.ValidationError(
+            {"submission_version_ids": "Answers must belong to this group."}
+        )
+    before = {str(group.pk): _snapshot_group(group)}
+    new_group = AnswerGroup.objects.create(
+        run=locked,
+        origin=GroupOrigin.MANUAL,
+        label=label.strip()[:200],
+        position=_next_group_position(locked),
+    )
+    for position, vid in enumerate(vids):
+        AnswerGroupMember.objects.filter(run=locked, group=group, submission_version_id=vid).update(
+            group=new_group, origin=GroupOrigin.MANUAL, position=position
+        )
+    _reseat_members(group)
+    source_survives = AnswerGroupMember.objects.filter(group=group).exists()
+    source_pk = group.pk
+    if source_survives:
+        _mark_human_structure(group)
+        group.refresh_from_db()
+    else:
+        group.delete()
+    _write_group_edit(
+        run=locked,
+        actor=actor,
+        action=AnswerGroupEditAction.SPLIT,
+        group_ids=[gid for gid in (source_pk, new_group.pk) if gid],
+        before=before,
+        after={
+            **(
+                {str(source_pk): _snapshot_group(group)}
+                if source_survives
+                else {str(source_pk): {"id": source_pk, "deleted": True}}
+            ),
+            str(new_group.pk): _snapshot_group(new_group),
+        },
+        detail={"submission_version_ids": vids},
+    )
+    return (group if source_survives else None), new_group
+
+
+@transaction.atomic
+def move_answer(
+    *,
+    run: AnswerGroupRun,
+    actor: Any,
+    submission_version_id: int,
+    target_group_id: int | None,
+    expected_revisions: dict[int, int],
+) -> AnswerGroup | None:
+    """Move one answer into another group, a new position, or ungrouped.
+
+    ``target_group_id=None`` removes the answer from its group
+    (``ungrouped``). Both the source and target groups — every existing
+    group whose membership changes — must appear in
+    ``expected_revisions``.
+    """
+    locked = _lock_run_for_edit(run)
+    version_id = int(submission_version_id)
+    rec = _groupable_recognition(locked, version_id)
+    source_member = (
+        AnswerGroupMember.objects.filter(run=locked, submission_version_id=version_id)
+        .select_related("group")
+        .first()
+    )
+    target = _group_in_run(locked, int(target_group_id)) if target_group_id is not None else None
+    if source_member is not None and target is not None and source_member.group_id == target.pk:
+        raise exceptions.ValidationError(
+            {"target_group_id": "The answer already belongs to this group."}
+        )
+    if source_member is None and target is None:
+        raise exceptions.ValidationError({"detail": "Nothing to move: the answer is ungrouped."})
+    touched: list[AnswerGroup] = []
+    seen: set[int] = set()
+    for group in (
+        source_member.group if source_member is not None else None,
+        target,
+    ):
+        if group is not None and group.pk not in seen:
+            seen.add(group.pk)
+            touched.append(group)
+    _check_group_revisions(touched, expected_revisions)
+    before = {str(g.pk): _snapshot_group(g) for g in touched}
+    if source_member is not None:
+        source_member.delete()
+    if target is not None:
+        position = (
+            AnswerGroupMember.objects.filter(group=target)
+            .order_by("-position")
+            .values_list("position", flat=True)
+            .first()
+        )
+        AnswerGroupMember.objects.create(
+            run=locked,
+            group=target,
+            submission_version_id=version_id,
+            packet=rec.packet,
+            version_checksum=rec.version_checksum,
+            origin=GroupOrigin.MANUAL,
+            position=(position or 0) + 1,
+        )
+    _sync_grouped_statuses(locked, {version_id})
+    touched_ids = [g.pk for g in touched]
+    after: dict[str, Any] = {}
+    for group in touched:
+        group_pk = group.pk
+        if AnswerGroupMember.objects.filter(group=group).exists():
+            _mark_human_structure(group)
+            _reseat_members(group)
+            group.refresh_from_db()
+            after[str(group_pk)] = _snapshot_group(group)
+        else:
+            group.delete()
+            after[str(group_pk)] = {"id": group_pk, "deleted": True}
+    _write_group_edit(
+        run=locked,
+        actor=actor,
+        action=AnswerGroupEditAction.MOVE,
+        group_ids=touched_ids,
+        before=before,
+        after=after,
+        detail={"submission_version_id": version_id},
+    )
+    if target is not None:
+        target.refresh_from_db()
+        return target
+    return None
 
 
 # --- Job plumbing ------------------------------------------------------------
