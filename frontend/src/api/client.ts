@@ -443,6 +443,7 @@ export type ExamPacket = {
   page_map_history: unknown[];
   page_order_version: number;
   status: string;
+  student_name: string | null;
   created_at: string;
   updated_at: string;
 };
