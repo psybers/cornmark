@@ -58,6 +58,12 @@ function stubApi(
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/auth/me/") {
+      if (method === "PATCH") {
+        const patch = init?.body ? JSON.parse(String(init.body)) : {};
+        return Promise.resolve(
+          jsonResponse({ ...(user as Record<string, unknown>), ...patch }),
+        );
+      }
       return Promise.resolve(jsonResponse(user));
     }
     if (url === "/api/v1/lms/connections/" && method === "GET") {
@@ -152,6 +158,34 @@ describe("SettingsPage", () => {
       screen.getByText("LMS connections are managed by your instructor."),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("LMS connections")).not.toBeInTheDocument();
+  });
+
+  it("saves the display name through PATCH /auth/me/", async () => {
+    const user = userEvent.setup();
+    const calls = stubApi();
+    renderSettings();
+
+    const firstName = await screen.findByLabelText(/First name/);
+    expect(firstName).toHaveValue("Ada");
+    await user.clear(firstName);
+    await user.type(firstName, "Grace");
+    const lastName = screen.getByLabelText(/Last name/);
+    await user.clear(lastName);
+    await user.type(lastName, "Hopper");
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PATCH" &&
+            c.url === "/api/v1/auth/me/" &&
+            (c.body as Record<string, unknown>).first_name === "Grace" &&
+            (c.body as Record<string, unknown>).last_name === "Hopper",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Name saved.")).toBeInTheDocument();
   });
 
   it("lists existing connections with provider, URL, and status", async () => {

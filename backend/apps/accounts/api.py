@@ -132,6 +132,17 @@ class LogoutView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class UpdateMeSerializer(serializers.Serializer[Any]):
+    """Self-service profile fields (settings page).
+
+    Only the display name is editable here; email and privilege flags are
+    never writable through this endpoint.
+    """
+
+    first_name = serializers.CharField(max_length=150, required=False)
+    last_name = serializers.CharField(max_length=150, required=False)
+
+
 class MeView(APIView):
     """Return the authenticated user, or 401 with the error envelope."""
 
@@ -139,6 +150,20 @@ class MeView(APIView):
 
     def get(self, request: Request) -> Response:
         user = cast(User, request.user)
+        return Response(CurrentUserSerializer(user).data)
+
+    @extend_schema(request=UpdateMeSerializer, responses={200: CurrentUserSerializer})
+    def patch(self, request: Request) -> Response:
+        serializer = UpdateMeSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        user = cast(User, request.user)
+        update_fields = [
+            field for field in ("first_name", "last_name") if field in serializer.validated_data
+        ]
+        for field in update_fields:
+            setattr(user, field, serializer.validated_data[field])
+        if update_fields:
+            user.save(update_fields=update_fields)
         return Response(CurrentUserSerializer(user).data)
 
 

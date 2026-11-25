@@ -11,7 +11,9 @@ import {
   listConnections,
   syncConnectionMetadata,
   updateConnection,
+  updateMe,
   type Connection,
+  type CurrentUser,
   type Job,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -63,16 +65,25 @@ export function SettingsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   // Learner accounts never see LMS connection settings (instructors own
   // Canvas sync); fail open on probe errors since this is UX, not authz.
-  const [isLearner, setIsLearner] = useState<boolean | null>(null);
+  const [me, setMe] = useState<CurrentUser | null>(null);
+  const [meFailed, setMeFailed] = useState(false);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileSaved, setProfileSaved] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     getMe()
-      .then((me) => {
-        if (!cancelled) setIsLearner(me.is_learner);
+      .then((user) => {
+        if (cancelled) return;
+        setMe(user);
+        setFirstName(user.first_name);
+        setLastName(user.last_name);
       })
       .catch(() => {
-        if (!cancelled) setIsLearner(false);
+        if (!cancelled) setMeFailed(true);
       });
     return () => {
       cancelled = true;
@@ -217,10 +228,29 @@ export function SettingsPage() {
     }
   }
 
-  if (isLearner === null) {
+  async function handleSaveProfile(event: FormEvent) {
+    event.preventDefault();
+    setProfileError(null);
+    setProfileSaved(false);
+    setProfileSaving(true);
+    try {
+      const updated = await updateMe({
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+      });
+      setMe(updated);
+      setProfileSaved(true);
+    } catch (err) {
+      setProfileError(errorDetail(err));
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  if (me === null && !meFailed) {
     return <LoadingState label="Loading settings" />;
   }
-  if (isLearner) {
+  if (me?.is_learner) {
     return (
       <EmptyState
         title="Settings unavailable"
@@ -237,10 +267,70 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-8">
+      {me ? (
+        <section aria-labelledby="profile-heading" className="space-y-4">
+          <h1 id="profile-heading" className="text-2xl font-bold">
+            Your profile
+          </h1>
+          <p className="text-slate-600">
+            This name is how you appear to students and staff. Your sign-in
+            email ({me.email}) cannot be changed here.
+          </p>
+          <form
+            className="flex max-w-2xl flex-wrap items-end gap-3"
+            onSubmit={(event) => void handleSaveProfile(event)}
+          >
+            <label className="grow text-sm">
+              <span className="mb-1 block text-slate-600">First name</span>
+              <input
+                type="text"
+                autoComplete="given-name"
+                value={firstName}
+                onChange={(e) => {
+                  setFirstName(e.target.value);
+                  setProfileSaved(false);
+                }}
+                className="w-full rounded border border-slate-300 px-3 py-2"
+              />
+            </label>
+            <label className="grow text-sm">
+              <span className="mb-1 block text-slate-600">Last name</span>
+              <input
+                type="text"
+                autoComplete="family-name"
+                value={lastName}
+                onChange={(e) => {
+                  setLastName(e.target.value);
+                  setProfileSaved(false);
+                }}
+                className="w-full rounded border border-slate-300 px-3 py-2"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={profileSaving}
+              className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+            >
+              {profileSaving ? "Saving…" : "Save name"}
+            </button>
+          </form>
+          {profileSaved ? (
+            <p role="status" className="text-sm font-medium text-emerald-700">
+              Name saved.
+            </p>
+          ) : null}
+          {profileError ? (
+            <p role="alert" className="text-sm font-medium text-red-700">
+              {profileError}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
       <section aria-labelledby="connections-heading" className="space-y-4">
-        <h1 id="connections-heading" className="text-2xl font-bold">
+        <h2 id="connections-heading" className="text-2xl font-bold">
           LMS connections
-        </h1>
+        </h2>
         <p className="text-slate-600">
           Connect a learning management system to import course rosters and
           submissions. Tokens are stored encrypted and never shown again.
