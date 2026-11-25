@@ -8,9 +8,11 @@ Phase 13 (UI) can be built and reviewed against a single source. Where
 this document and PLAN.md appear to differ, PLAN.md governs; any real
 conflict must be surfaced, not silently resolved.
 
-Status: **contract defined; recognition quality unverified** (see
-`benchmarks/answer-grouping/README.md` for the benchmark and its
-coverage gap).
+Status: **contract defined; recognition quality measured — held-out
+pairwise precision 0.915 under the exact-match-key harness stand-in,
+below the provisional ≥0.99 bar** (see
+`benchmarks/answer-grouping/README.md` "Measured results"). Final
+thresholds/datasets await user approval before any release claim.
 
 ## 1. Scope and eligibility
 
