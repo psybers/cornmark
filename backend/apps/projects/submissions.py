@@ -789,7 +789,7 @@ def run_attempt_item(item: JobItem, job: Job) -> None:
     runner call happens with no DB transaction held; all persistence is
     a single short atomic block afterwards. Any unexpected failure is
     classified ``infrastructure`` so the attempt never consumes the
-    student's limit — a stranded ``pending`` attempt would.
+    student's limit — a stranded consuming ``pending`` attempt would.
     """
     attempt = _attempt_from_item(item)
     if attempt is None:
@@ -805,7 +805,7 @@ def run_attempt_item(item: JobItem, job: Job) -> None:
         # Last-resort classification for paths the inner handlers do not
         # cover (client construction, contract violations, bugs): the
         # attempt must reach a terminal state or it would stay ``pending``
-        # forever — pending attempts consume the limit and cooldown.
+        # forever — consuming pending attempts count the limit and cooldown.
         kind = CodeAttempt.FailureKind.INFRASTRUCTURE.value
         try:
             _mark_attempt(
@@ -935,7 +935,7 @@ def _abandon_attempt_items(job: Job, keys: Sequence[str], reason: str) -> None:
     """Terminal-state attempts behind items skipped without running.
 
     Job cancellation skips pending items; the attempts they point at must
-    not linger ``pending`` forever — pending attempts consume the
+    not linger ``pending`` forever — consuming pending attempts count the
     student's limit/cooldown and identical-content resubmissions dedupe
     onto them. Mark them ``cancelled`` so the learner can submit again.
     """
