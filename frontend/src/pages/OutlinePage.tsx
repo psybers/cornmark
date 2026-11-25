@@ -220,7 +220,11 @@ function QuestionRow({
           <>
             <span className="text-sm font-medium text-slate-800">{q.title}</span>
             <span className="text-xs text-slate-500">
-              {isLeaf ? (q.points ?? "no points") : `total ${q.total_points}`}
+              {isLeaf
+                ? q.points
+                  ? `${q.points} pts`
+                  : "no points"
+                : `total ${q.total_points} pts`}
             </span>
             {isLeaf && q.rubric_ready === false ? (
               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
