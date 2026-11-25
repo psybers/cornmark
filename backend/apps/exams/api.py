@@ -7,10 +7,7 @@ get 403.
 """
 
 import base64
-import contextlib
-import hashlib
 import json
-from collections.abc import Callable
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
@@ -27,7 +24,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
-from apps.exams import ink_core, services
+from apps.exams import services
 from apps.exams.identity import correct_packet_identity, preview_identity_correction
 from apps.exams.matching import (
     bulk_apply_matches,
@@ -73,21 +70,6 @@ def _ink_variant(request: Request) -> str:
     if ink not in _INK_QUERY_VALUES:
         raise exceptions.ValidationError({"ink": "Must be 'enhance' or omitted."})
     return ink
-
-
-def _cached_bytes(key: str, produce: Callable[[], bytes]) -> bytes:
-    """Content-addressed private PNG cache: read, else render+store."""
-    if default_store.exists(key):
-        return default_store.open(key).read()
-    data = produce()
-    with contextlib.suppress(OSError):
-        default_store.put(key, data)
-    return data
-
-
-def _render_cache_key(prefix: str, material: list[str], suffix: str = ".png") -> str:
-    digest = hashlib.sha256("|".join(material).encode()).hexdigest()
-    return f"{prefix}/{digest[:32]}{suffix}"
 
 
 def _reject_oversized_upload_request(request: Request) -> None:
@@ -643,58 +625,25 @@ class ScanBatchPageRenderView(APIView):
     ) -> HttpResponse:
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
-        batch = get_object_or_404(ScanBatch, pk=batch_id, template=template)
+        batch = get_object_or_404(
+            ScanBatch.objects.select_related("template__current_revision", "template__assignment"),
+            pk=batch_id,
+            template=template,
+        )
         if page < 0 or page >= batch.page_count:
             raise Http404
         ink = _ink_variant(request)
-        # Batch pages are raw scan order; for the enhanced variant map
-        # the page's position in the effective page order to its
-        # template page (position % packet size) so the ink mask is
-        # computed against the right printed form.
-        align_pdf = None
-        align_page = 0
-        revision_pk = 0
-        if ink:
-            revision = template.current_revision
-            if revision is not None:
-                revision_pk = revision.pk
-                order = batch.effective_page_order()
-                packet_size = batch.packet_size or revision.page_count
-                if packet_size and page in order:
-                    align_page = order.index(page) % packet_size
-                    try:
-                        align_pdf = default_store.open(revision.object_key).read()
-                    except Exception:
-                        align_pdf = None
         try:
             pdf_bytes = default_store.open(batch.object_key).read()
         except Exception:
             raise Http404 from None
-        key = _render_cache_key(
-            f"batch-pages/{course_id}/{assignment_id}/{batch.pk}",
-            [
-                batch.sha256,
-                str(page),
-                ink or "plain",
-                str(revision_pk),
-                str(align_page),
-                str(batch.page_order_version) if ink else "-",
-                services._ALIGN_PIPELINE_VERSION,
-                ink_core.INK_PIPELINE_VERSION if ink else "-",
-            ],
-        )
-
-        def _produce() -> bytes:
-            return render_page_png(
-                pdf_bytes,
-                page,
-                align_pdf=align_pdf,
-                align_page=align_page,
-                ink=ink or None,
-            )
-
+        # Key computation and the cached render live in services so the
+        # exams.page_warm job writes exactly the entries this endpoint
+        # reads — the view only supplies the request-derived ink variant.
         try:
-            png = _cached_bytes(key, _produce)
+            png = services.cached_batch_page_png(
+                batch=batch, page=page, ink=ink, pdf_bytes=pdf_bytes
+            )
         except RenderError as exc:
             raise exceptions.ValidationError({"page": str(exc)}) from exc
         return _png_response(png)
@@ -721,49 +670,30 @@ class PacketPageRenderView(APIView):
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         packet = get_object_or_404(
-            ExamPacket.objects.select_related("batch"), pk=packet_id, template=template
+            ExamPacket.objects.select_related(
+                "batch", "template__current_revision", "template__assignment", "assignment"
+            ),
+            pk=packet_id,
+            template=template,
         )
         if page < 0 or page >= len(packet.page_map):
             raise Http404
         ink = _ink_variant(request)
-        # Packet scans are warped into the template's coordinate space so
-        # region overlays (drawn at template-normalized rects) track the
-        # printed content rather than raw scan drift. The transform
-        # degrades to identity when alignment confidence is low.
-        revision = template.current_revision
-        align_pdf = None
-        if revision is not None:
-            try:
-                align_pdf = default_store.open(revision.object_key).read()
-            except Exception:
-                align_pdf = None
         try:
             pdf_bytes = default_store.open(packet.object_key).read()
         except Exception:
             raise Http404 from None
-        # Renders are deterministic per (packet PDF, page, template
-        # revision, pipeline versions, ink variant) — cache both
-        # variants content-addressed in private storage instead of
-        # re-rendering per request.
-        key = _render_cache_key(
-            f"packet-pages/{course_id}/{assignment_id}/{packet.pk}",
-            [
-                packet.sha256,
-                str(page),
-                ink or "plain",
-                str(revision.pk) if revision is not None else "-",
-                services._ALIGN_PIPELINE_VERSION,
-                ink_core.INK_PIPELINE_VERSION if ink else "-",
-            ],
-        )
-
-        def _produce() -> bytes:
-            return render_page_png(
-                pdf_bytes, page, align_pdf=align_pdf, align_page=page, ink=ink or None
-            )
-
+        # Packet scans are warped into the template's coordinate space so
+        # region overlays (drawn at template-normalized rects) track the
+        # printed content rather than raw scan drift; the transform
+        # degrades to identity when alignment confidence is low. The key
+        # computation and cached render are shared with the
+        # exams.page_warm job (services.cached_packet_page_png) so the
+        # background pass writes exactly the entries this endpoint reads.
         try:
-            png = _cached_bytes(key, _produce)
+            png = services.cached_packet_page_png(
+                packet=packet, page=page, ink=ink, pdf_bytes=pdf_bytes
+            )
         except RenderError as exc:
             raise exceptions.ValidationError({"page": str(exc)}) from exc
         return _png_response(png)
