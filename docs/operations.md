@@ -83,7 +83,7 @@ Optional production settings (defaults already secure when
 `DJANGO_DEBUG=0`): `DJANGO_SESSION_COOKIE_SECURE`,
 `DJANGO_CSRF_COOKIE_SECURE` (both default on), `DJANGO_SECURE_SSL_REDIRECT`
 (default on), `DJANGO_SECURE_HSTS_SECONDS` (default 1 year; `0` disables),
-`DJANGO_SESSION_COOKIE_AGE` (8 h), `DJANGO_LOGIN_THROTTLE_RATE`
+`DJANGO_SESSION_COOKIE_AGE` (24 h), `DJANGO_LOGIN_THROTTLE_RATE`
 (`10/min`).
 
 **Never commit `.env`.** The reference Compose file disables the
@@ -528,7 +528,7 @@ they are not inventable here and remain the owner's decision):
 | Templates, scan batches, derived renders | Preserved while referenced by retained versions | Academic data owner | Same retention as the records they evidence; unreferenced-file cleanup requires owner approval |
 | Code-project submissions (`CodeAttempt` archives, `TestRun` rows + offloaded outputs, manual scores, annotations, releases, export batches) | Immutable; preserved for provenance and regrade audit | Academic data owner | Retain per academic-records policy; student requests handled by the owner, not self-service |
 | `Job`/`JobItem` history | Retained indefinitely | Deployment operator | Operational data; purge window set by operator (none implemented today) |
-| Sessions | Expire after `DJANGO_SESSION_COOKIE_AGE` (8 h) | Deployment operator | Confirmed acceptable default |
+| Sessions | Expire after `DJANGO_SESSION_COOKIE_AGE` (24 h, sliding) | Deployment operator | Confirmed acceptable default |
 | Private files | No automatic deletion exists | Academic data owner (content) / deployment operator (volume) | Deletion only via the approved procedure below |
 | LMS connections | Owner-scoped; deleting refused while courses designated | Course instructor (owner) | Token revocation at the provider plus connection delete; audited by ownership rules |
 
