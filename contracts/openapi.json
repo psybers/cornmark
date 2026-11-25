@@ -21248,12 +21248,18 @@
                         "readOnly": true,
                         "title": "Superuser status",
                         "description": "Designates that this user has all permissions without explicitly assigning them."
+                    },
+                    "is_learner": {
+                        "type": "boolean",
+                        "description": "Learner accounts (ADR 0038) hold no staff flag and no course\nmembership — the UI uses this to hide instructor-only surfaces.",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "email",
                     "first_name",
                     "id",
+                    "is_learner",
                     "is_superuser",
                     "last_name"
                 ]

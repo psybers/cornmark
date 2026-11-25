@@ -6,6 +6,7 @@ import {
   createConnection,
   deleteConnection,
   getConnectionJob,
+  getMe,
   listConnectionJobs,
   listConnections,
   syncConnectionMetadata,
@@ -60,6 +61,23 @@ export function SettingsPage() {
   const [reconnectBaseUrl, setReconnectBaseUrl] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Learner accounts never see LMS connection settings (instructors own
+  // Canvas sync); fail open on probe errors since this is UX, not authz.
+  const [isLearner, setIsLearner] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getMe()
+      .then((me) => {
+        if (!cancelled) setIsLearner(me.is_learner);
+      })
+      .catch(() => {
+        if (!cancelled) setIsLearner(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const refreshJobs = useCallback(async (conns: Connection[]) => {
     const entries = await Promise.all(
@@ -199,6 +217,17 @@ export function SettingsPage() {
     }
   }
 
+  if (isLearner === null) {
+    return <LoadingState label="Loading settings" />;
+  }
+  if (isLearner) {
+    return (
+      <EmptyState
+        title="Settings unavailable"
+        description="LMS connections are managed by your instructor."
+      />
+    );
+  }
   if (loadError) {
     return <ErrorState title="Could not load settings" detail={loadError} onRetry={() => void load()} />;
   }
