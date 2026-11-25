@@ -123,7 +123,9 @@ function ManualScoreRow({
         <div className="font-medium">{criterion.name}</div>
         <div className="text-xs text-slate-500">
           max {criterion.max_points}
-          {criterion.graded_by_email ? ` · graded by ${criterion.graded_by_email}` : ""}
+          {criterion.graded_by_name ?? criterion.graded_by_email
+            ? ` · graded by ${criterion.graded_by_name ?? criterion.graded_by_email}`
+            : ""}
           {criterion.graded_at
             ? ` · ${new Date(criterion.graded_at).toLocaleString()}`
             : ""}

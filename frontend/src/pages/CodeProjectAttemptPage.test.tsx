@@ -52,6 +52,7 @@ const RESULTS = {
       score: "6.00",
       comment: "Mostly clean",
       score_revision: 2,
+      graded_by_name: "Ivy Instructor",
       graded_by_email: "instructor@example.com",
       graded_at: "2026-11-21T09:00:00Z",
       needs_regrade: false,
