@@ -657,12 +657,16 @@ nothing; there is no fallback runtime.
 
    **Non-native architectures (dev-only):** the Compose `sandbox-image`
    target accepts `SANDBOX_PLATFORM` (passed to the build as
-   `--platform`) and `SANDBOX_IMAGE` (tag override). The intended use is
-   Apple Silicon Docker Desktop building `linux/amd64` sandbox images
-   under Rosetta emulation so packages that only publish
-   `manylinux_x86_64` wheels resolve — set `SANDBOX_PLATFORM`,
-   `SANDBOX_IMAGE`, and the runner's `RUNNER_IMAGE_TEMPLATE` together
-   (e.g. `gradely-runner-sandbox:py{version}-amd64`). This path requires
+   `--platform`) and `SANDBOX_TAG_SUFFIX` (tag suffix, e.g. `-amd64`);
+   the tag's Python version always comes from
+   `GRADELY_CODE_PROJECT_PYTHON_VERSION`, the same setting stamped into
+   `ProjectVersion` snapshots, and `SANDBOX_IMAGE` remains a full-tag
+   override escape hatch. The intended use is Apple Silicon Docker
+   Desktop building `linux/amd64` sandbox images under Rosetta
+   emulation so packages that only publish `manylinux_x86_64` wheels
+   resolve — set `SANDBOX_PLATFORM`, `SANDBOX_TAG_SUFFIX`, and the
+   runner's `RUNNER_IMAGE_TEMPLATE` together (e.g.
+   `gradely-runner-sandbox:py{version}-amd64`). This path requires
    the dev-only `RUNNER_ALLOW_RUNC` exception below (gVisor cannot run
    the emulated arch) and is never appropriate for a real deployment —
    see DEVELOPMENT.md "Code runner on macOS".

@@ -81,9 +81,11 @@ To use the amd64 sandbox image:
   ```
   RUNNER_ALLOW_RUNC=1
   SANDBOX_PLATFORM=linux/amd64
-  SANDBOX_IMAGE=gradely-runner-sandbox:py3.13-amd64
+  SANDBOX_TAG_SUFFIX=-amd64
   RUNNER_IMAGE_TEMPLATE=gradely-runner-sandbox:py{version}-amd64
   ```
+
+  The image tag's Python version comes from `GRADELY_CODE_PROJECT_PYTHON_VERSION` — the same setting stamped into `ProjectVersion` snapshots — so there is a single version knob; `SANDBOX_IMAGE` remains a full-tag override if you ever need one. Changing the Python version only requires rebuilding the sandbox image (attempts pinned to older snapshots keep requesting their recorded version — keep old tags around while they can be regraded).
 
 - Build and restart: `docker compose --profile sandbox build sandbox-image && docker compose up -d runner runner-worker runner-proxy`.
 

@@ -49,6 +49,9 @@ x-backend-env: &backend-env
   GRADELY_CODE_RUNNER_URL: ${GRADELY_CODE_RUNNER_URL:-http://runner:8080}
   GRADELY_CODE_RUNNER_TOKEN: ${GRADELY_CODE_RUNNER_TOKEN:-}
   GRADELY_CODE_RUNNER_TIMEOUT_SECONDS: ${GRADELY_CODE_RUNNER_TIMEOUT_SECONDS:-}
+  # Single source for the sandbox Python version: stamped into
+  # ProjectVersion snapshots AND used by the sandbox-image tag above.
+  GRADELY_CODE_PROJECT_PYTHON_VERSION: ${GRADELY_CODE_PROJECT_PYTHON_VERSION:-}
   # Plain-HTTP localhost reference deployment: disable the production
   # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
   DJANGO_SESSION_COOKIE_SECURE: "0"
@@ -292,14 +295,18 @@ services:
   #   docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
   # SANDBOX_PLATFORM (e.g. linux/amd64 on Apple Silicon via Rosetta —
   # dev-only, see DEVELOPMENT.md) selects the build architecture;
-  # SANDBOX_IMAGE overrides the tag so amd64 builds do not clobber the
-  # native-arch image the runner's RUNNER_IMAGE_TEMPLATE resolves.
+  # SANDBOX_TAG_SUFFIX (e.g. -amd64) distinguishes the tag so a
+  # non-native build does not clobber the native-arch image the
+  # runner's RUNNER_IMAGE_TEMPLATE resolves. The Python version in the
+  # tag comes from GRADELY_CODE_PROJECT_PYTHON_VERSION — the same
+  # single setting the app stamps into ProjectVersion snapshots.
+  # SANDBOX_IMAGE remains a full-tag override escape hatch.
   sandbox-image:
     build:
       context: .
       dockerfile: backend/sandbox.Dockerfile
     platform: ${SANDBOX_PLATFORM:-}
-    image: ${SANDBOX_IMAGE:-gradely-runner-sandbox:py3.13}
+    image: ${SANDBOX_IMAGE:-gradely-runner-sandbox:py${GRADELY_CODE_PROJECT_PYTHON_VERSION:-3.13}${SANDBOX_TAG_SUFFIX:-}}
     profiles: ["sandbox"]
     entrypoint: ["python", "-c", "print('sandbox image ready')"]
 
