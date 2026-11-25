@@ -42,6 +42,14 @@ from gradely_runner import literals
 
 RESULT_MARKER = "__GRADELY_RESULT__ "
 DEFAULT_MAX_OUTPUT = 65536
+# Trace lines go to the harness's own stderr (never stdout — that stream
+# carries only the final result document). They land in the execution
+# container's stderr, which the runner service captures into the
+# staff-only sandbox debug record. Per-excerpt and per-line bounds keep
+# a verbose student program from flooding the bounded log tail.
+TRACE_EXCERPT_CHARS = 1500
+TRACE_LINE_CHARS = 500
+TRACE_BLOCK_CHARS = 6000
 # Must exceed the largest sanitized spec the service can emit; the run
 # contract caps the request body at 24 MiB and the spec is a strict
 # subset of it (expected outputs/matchers stripped).
@@ -516,6 +524,119 @@ def _freeze_requirements(spec: dict[str, Any]) -> str | None:
     return text or ""
 
 
+# --- invocation tracing (staff debug records) -------------------------
+#
+# Every test/case emits a bounded ``[trace]`` block to stderr describing
+# exactly what was invoked and what came back: the call/command line,
+# the return value or raised error, and excerpts of the student
+# program's own stdout/stderr. The service never sees these on stdout,
+# so they cannot corrupt the result document; they only enrich the
+# debug record's container logs.
+
+
+def _clip(text: str, limit: int) -> str:
+    text = text.strip("\n")
+    if len(text) <= limit:
+        return text
+    return "…" + text[-limit:]
+
+
+def _trace_block(header: str, body: list[str]) -> None:
+    """Write one bounded trace block; total output is capped per block."""
+    lines = [f"[trace] {_clip(header, TRACE_LINE_CHARS)}"]
+    used = len(lines[0])
+    for line in body:
+        clipped = _clip(line, TRACE_LINE_CHARS)
+        if used + len(clipped) + 16 > TRACE_BLOCK_CHARS:
+            lines.append("[trace]   … (trace truncated)")
+            break
+        lines.append(f"[trace]   {clipped}")
+        used += len(clipped) + 16
+    sys.stderr.write("\n".join(lines) + "\n")
+    sys.stderr.flush()
+
+
+def _outcome_status(outcome: dict[str, Any]) -> str:
+    if outcome.get("spawn_error"):
+        return f"spawn error: {outcome['spawn_error']}"
+    if outcome.get("timed_out"):
+        return "timed out"
+    if outcome.get("output_exceeded"):
+        return "output limit exceeded"
+    code = outcome.get("exit_code")
+    return f"exit {code}" if code is not None else "no exit code"
+
+
+def _output_excerpts(outcome: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
+    for stream in ("stdout", "stderr"):
+        text = str(outcome.get(stream) or "")
+        if not text.strip():
+            continue
+        # Worker stdout interleaves the result-marker protocol line with
+        # student prints; the marker is harness plumbing, not program
+        # output, so keep it out of the staff-facing excerpt.
+        text = "\n".join(
+            line for line in text.splitlines() if not line.startswith(RESULT_MARKER)
+        )
+        if text.strip():
+            lines.append(f"{stream}:")
+            lines.extend(_clip(text, TRACE_EXCERPT_CHARS).splitlines())
+    return lines
+
+
+def _trace_function_case(
+    relpath: str,
+    function: str,
+    arg_sources: list[str],
+    index: int,
+    outcome: dict[str, Any],
+    worker: dict[str, Any],
+) -> None:
+    args = ", ".join(_clip(src, 120) for src in arg_sources)
+    header = f"function case {index}: {relpath}::{function}({args})"
+    body = [_outcome_status(outcome)]
+    if worker.get("ok"):
+        body.append("returned " + _clip(_render_return(worker.get("result")), 400))
+    elif worker:
+        err = worker.get("error") or {}
+        body.append(f"error {err.get('type', '?')}: {_clip(str(err.get('message', '')), 300)}")
+    body.extend(_output_excerpts(outcome))
+    _trace_block(header, body)
+
+
+def _render_return(encoded: Any) -> str:
+    """Human-readable rendering of a worker's encoded return value."""
+    try:
+        return repr(literals.decode_result(encoded))
+    except Exception:
+        return json.dumps(encoded, default=str)
+
+
+def _trace_cli_case(
+    entrypoint: str,
+    case: dict[str, Any],
+    index: int,
+    outcome: dict[str, Any],
+) -> None:
+    argv = " ".join(str(a) for a in case.get("args") or [])
+    stdin = case.get("stdin") or ""
+    header = f"cli case {index}: python {entrypoint} {argv}".rstrip()
+    body = [_outcome_status(outcome)]
+    if stdin:
+        body.append(f"stdin: {_clip(stdin, 300)}")
+    body.extend(_output_excerpts(outcome))
+    _trace_block(header, body)
+
+
+def _trace_unit_test(test_id: str, outcome: dict[str, Any]) -> None:
+    jt_name = f"{_sanitize_test_id(test_id)}.py"
+    header = f"unit_test {test_id}: pytest {jt_name} -q --tb=short"
+    body = [_outcome_status(outcome)]
+    body.extend(_output_excerpts(outcome))
+    _trace_block(header, body)
+
+
 def run(spec_path: str) -> dict[str, Any]:
     """Execute all tests in the spec; return the harness result document."""
     spec = _load_spec(spec_path)
@@ -536,6 +657,7 @@ def run(spec_path: str) -> dict[str, Any]:
         try:
             if kind == "unit_test":
                 outcome = _run_unit_test(spec, test, timeout, max_output)
+                _trace_unit_test(test_id, outcome)
                 base.update(
                     {
                         "exit_code": outcome["exit_code"],
@@ -559,11 +681,17 @@ def run(spec_path: str) -> dict[str, Any]:
                     entrypoint, entry_err = entrypoint_cache or (None, None)
                 if entry_err or not entrypoint:
                     base.update({"error": entry_err or "entrypoint_not_found", "cases": []})
+                    _trace_block(
+                        f"cli test {test_id}: entrypoint discovery failed "
+                        f"({entry_err or 'entrypoint_not_found'})",
+                        [],
+                    )
                 elif not (src_dir / entrypoint).is_file():
                     base.update({"error": "entrypoint_not_found", "cases": []})
+                    _trace_block(f"cli test {test_id}: entrypoint {entrypoint!r} not found", [])
                 else:
                     cases_out = []
-                    for case in test.get("cases") or []:
+                    for case_index, case in enumerate(test.get("cases") or []):
                         cmd = [
                             _python_for(spec),
                             str(src_dir / entrypoint),
@@ -578,6 +706,7 @@ def run(spec_path: str) -> dict[str, Any]:
                             timeout=timeout,
                             max_output=max_output,
                         )
+                        _trace_cli_case(entrypoint, case, case_index, outcome)
                         cases_out.append(
                             {
                                 "exit_code": outcome["exit_code"],
@@ -598,9 +727,14 @@ def run(spec_path: str) -> dict[str, Any]:
                 relpath, disc_err = function_cache[target]
                 if disc_err or not relpath:
                     base.update({"error": disc_err or "function_not_found", "cases": []})
+                    _trace_block(
+                        f"function test {test_id}: target {target!r} — "
+                        f"{disc_err or 'function_not_found'}",
+                        [],
+                    )
                 else:
                     cases_out = []
-                    for case in test.get("cases") or []:
+                    for case_index, case in enumerate(test.get("cases") or []):
                         # Sanitized specs carry bare literal-source strings;
                         # accept {"literal": ...} dicts too for robustness.
                         arg_sources = [
@@ -620,6 +754,9 @@ def run(spec_path: str) -> dict[str, Any]:
                             max_output=max_output,
                         )
                         worker = outcome.pop("worker", {})
+                        _trace_function_case(
+                            relpath, target, arg_sources, case_index, outcome, worker
+                        )
                         cases_out.append(
                             {
                                 "exit_code": outcome["exit_code"],
