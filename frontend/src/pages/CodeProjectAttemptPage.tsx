@@ -397,6 +397,22 @@ function SourceFileView({
     [selectedAnnotation, filePath],
   );
 
+  // `deleted` records only remain visible while their delete animation
+  // runs this session; on reload they never appear.
+  const visibleAnnotations = useMemo(
+    () =>
+      annotations.filter(
+        (a) => !removedIds.has(a.id) && (!a.deleted || removingIds.has(a.id)),
+      ),
+    [annotations, removedIds, removingIds],
+  );
+  // Keyboard navigation skips items mid-delete-animation too.
+  const navAnnotations = useMemo(
+    () =>
+      visibleAnnotations.filter((a) => !a.deleted && !removingIds.has(a.id)),
+    [visibleAnnotations, removingIds],
+  );
+
   const sourceContent = useMemo(() => {
     const lines = text.split("\n");
     const starts: number[] = [];
@@ -744,7 +760,8 @@ function SourceFileView({
     setBody("");
   }
 
-  // Deselect the list-selected annotation on outside mousedown or Escape.
+  // Deselect the list-selected annotation on outside mousedown or Escape;
+  // j/k and arrow keys move the selection through the annotation list.
   useEffect(() => {
     if (selectedId === null) return;
     function onDown(e: globalThis.MouseEvent) {
@@ -753,7 +770,35 @@ function SourceFileView({
       }
     }
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setSelectedId(null);
+      if (e.key === "Escape") {
+        setSelectedId(null);
+        return;
+      }
+      // Don't hijack typing/caret movement inside form fields.
+      if (
+        (e.target as HTMLElement).closest?.(
+          "input, textarea, select, [contenteditable=true]",
+        )
+      ) {
+        return;
+      }
+      const dir =
+        e.key === "j" || e.key === "ArrowDown"
+          ? 1
+          : e.key === "k" || e.key === "ArrowUp"
+            ? -1
+            : 0;
+      if (dir === 0 || navAnnotations.length === 0) return;
+      e.preventDefault();
+      const idx = navAnnotations.findIndex((a) => a.id === selectedId);
+      const next =
+        navAnnotations[Math.min(Math.max(idx + dir, 0), navAnnotations.length - 1)];
+      if (!next || next.id === selectedId) return;
+      setSelectedId(next.id);
+      onJumpAnnotation(next.file_path, next.start_offset);
+      document
+        .querySelector(`[data-annotation-id="${next.id}"]`)
+        ?.scrollIntoView?.({ block: "nearest" });
     }
     document.addEventListener("mousedown", onDown);
     document.addEventListener("keydown", onKey);
@@ -761,7 +806,7 @@ function SourceFileView({
       document.removeEventListener("mousedown", onDown);
       document.removeEventListener("keydown", onKey);
     };
-  }, [selectedId]);
+  }, [selectedId, navAnnotations, onJumpAnnotation]);
 
   // Dismiss the floating box on any mousedown outside it.
   useEffect(() => {
@@ -938,19 +983,13 @@ function SourceFileView({
           {error}
         </p>
       ) : null}
-      {(() => {
-        // `deleted` records only remain visible while their delete
-        // animation runs this session; on reload they never appear.
-        const visible = annotations.filter(
-          (a) => !removedIds.has(a.id) && (!a.deleted || removingIds.has(a.id)),
-        );
-        return visible.length > 0 ? (
+      {visibleAnnotations.length > 0 ? (
         <div className="border-t border-slate-100 pt-3">
           <p className="mb-2 text-xs font-semibold text-slate-600">
-            Annotations ({visible.length})
+            Annotations ({visibleAnnotations.length})
           </p>
           <ul ref={listRef} className="space-y-2">
-            {visible
+            {visibleAnnotations
               .map((a) => {
               const isRemoving = removingIds.has(a.id);
               const isGone = a.deleted || isRemoving;
@@ -1037,8 +1076,7 @@ function SourceFileView({
             })}
           </ul>
         </div>
-        ) : null;
-      })()}
+      ) : null}
     </div>
   );
 }
