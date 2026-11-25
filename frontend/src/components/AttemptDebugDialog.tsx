@@ -28,13 +28,26 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+function formatLogText(text: string): string {
+  // The exec stage's stdout is the harness's single JSON result
+  // document; render it indented so it's readable in the log block.
+  // Anything that isn't wholly one JSON value stays verbatim.
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return text;
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2);
+  } catch {
+    return text;
+  }
+}
+
 function LogBlock({ label, text }: { label: string; text: string }) {
   if (!text) return null;
   return (
     <div>
       <p className="font-semibold text-slate-600">{label}</p>
       <pre className="mt-1 max-h-64 overflow-auto rounded bg-slate-50 p-2 text-xs whitespace-pre-wrap">
-        {text}
+        {formatLogText(text)}
       </pre>
     </div>
   );

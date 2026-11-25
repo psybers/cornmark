@@ -141,7 +141,7 @@ const DEBUG = {
       exit_code: 0,
       timed_out: false,
       duration_seconds: 0.24,
-      stdout: "harness: 1 test passed",
+      stdout: '{"ok":true,"tests":[{"id":"t1","status":"passed"}]}',
       stderr: "",
       inspect: { runtime: "runsc", memory: 536870912, network_mode: "none" },
     },
@@ -366,7 +366,10 @@ describe("CodeProjectAttemptPage", () => {
     // Resolved requirements + collapsible container logs.
     expect(within(dialog).getByText("Resolved requirements")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByText("Container logs"));
-    expect(await within(dialog).findByText("harness: 1 test passed")).toBeInTheDocument();
+    // Exec stdout is the harness result document, pretty-printed.
+    expect(
+      await within(dialog).findByText(/"ok": true/),
+    ).toBeInTheDocument();
     // Escape closes the dialog.
     await userEvent.keyboard("{Escape}");
     await waitFor(() => {
