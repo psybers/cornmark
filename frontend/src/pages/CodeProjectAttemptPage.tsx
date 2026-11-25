@@ -366,11 +366,20 @@ function SourceFileView({
     return lines.map((line, i) => {
       const start = starts[i];
       const end = start + line.length;
-      // Cut points: line bounds plus every annotation and token edge.
+      // Cut points: line bounds plus every annotation, pending-selection,
+      // and token edge.
       const cuts = new Set<number>([0, line.length]);
       for (const [s, e] of highlightRanges) {
         const cs = Math.max(s, start);
         const ce = Math.min(e, end);
+        if (ce > cs) {
+          cuts.add(cs - start);
+          cuts.add(ce - start);
+        }
+      }
+      if (selection) {
+        const cs = Math.max(selection.start, start);
+        const ce = Math.min(selection.end, end);
         if (ce > cs) {
           cuts.add(cs - start);
           cuts.add(ce - start);
@@ -405,6 +414,8 @@ function SourceFileView({
         if (le <= ls) continue;
         const mid = start + ls + (le - ls) / 2;
         const marked = highlightRanges.some(([s, e]) => s <= mid && mid < e);
+        const pending =
+          selection != null && selection.start <= mid && mid < selection.end;
         // Edges include every token boundary, so the midpoint lies
         // inside exactly one token segment; lineSegs is sorted.
         while (segIdx < lineSegs.length && lineSegs[segIdx].end <= mid) segIdx++;
@@ -418,11 +429,18 @@ function SourceFileView({
           ) : (
             slice
           );
+        // The in-progress selection renders as a sky highlight so it
+        // stays visible after the input steals DOM focus.
+        const markClass = pending
+          ? "bg-sky-200"
+          : marked
+            ? "cursor-pointer bg-amber-200"
+            : null;
         nodes.push(
-          marked ? (
+          markClass ? (
             <mark
               key={key++}
-              className="cursor-pointer bg-amber-200"
+              className={markClass}
               data-s={start + ls}
               data-e={start + le}
             >
@@ -440,7 +458,7 @@ function SourceFileView({
         </span>
       );
     });
-  }, [text, highlightRanges, segments]);
+  }, [text, highlightRanges, segments, selection]);
 
   // Wrapper-relative position for the floating annotation box, anchored
   // just below the start of the selection (above when near the bottom).
