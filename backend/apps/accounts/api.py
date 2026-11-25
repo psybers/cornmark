@@ -26,6 +26,7 @@ from rest_framework.views import APIView
 from apps.accounts import services as registration_services
 from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import StudentRegistration, User
+from apps.courses.models import CourseMember
 
 
 class LoginSerializer(serializers.Serializer[Any]):
@@ -36,11 +37,30 @@ class LoginSerializer(serializers.Serializer[Any]):
 class CurrentUserSerializer(serializers.ModelSerializer[User]):
     # Opaque string IDs per the API contract (PLAN.md).
     id = serializers.CharField(read_only=True)
+    is_learner = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields: ClassVar[list[str]] = ["id", "email", "first_name", "last_name", "is_superuser"]
+        fields: ClassVar[list[str]] = [
+            "id",
+            "email",
+            "first_name",
+            "last_name",
+            "is_superuser",
+            "is_learner",
+        ]
         read_only_fields: ClassVar[list[str]] = fields
+
+    def get_is_learner(self, obj: User) -> bool:
+        """Learner accounts (ADR 0038) hold no staff flag and no course
+        membership — the UI uses this to hide instructor-only surfaces."""
+        if obj.is_staff or obj.is_superuser:
+            return False
+        if CourseMember.objects.filter(user=obj).exists():
+            return False
+        return StudentRegistration.objects.filter(
+            user=obj, status=StudentRegistration.Status.APPROVED
+        ).exists()
 
 
 class CsrfTokenSerializer(serializers.Serializer[Any]):

@@ -21248,12 +21248,18 @@
                         "readOnly": true,
                         "title": "Superuser status",
                         "description": "Designates that this user has all permissions without explicitly assigning them."
+                    },
+                    "is_learner": {
+                        "type": "boolean",
+                        "description": "Learner accounts (ADR 0038) hold no staff flag and no course\nmembership — the UI uses this to hide instructor-only surfaces.",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "email",
                     "first_name",
                     "id",
+                    "is_learner",
                     "is_superuser",
                     "last_name"
                 ]
@@ -22958,6 +22964,21 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "attempts_used": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "attempts_remaining": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "cooldown_until": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "published": {
                         "type": "boolean",
                         "readOnly": true
@@ -22966,7 +22987,10 @@
                 "required": [
                     "assignment_name",
                     "attempt_limit",
+                    "attempts_remaining",
+                    "attempts_used",
                     "cooldown",
+                    "cooldown_until",
                     "due_at",
                     "id",
                     "open_at",

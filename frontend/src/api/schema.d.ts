@@ -2945,6 +2945,11 @@ export interface components {
              * @description Designates that this user has all permissions without explicitly assigning them.
              */
             readonly is_superuser: boolean;
+            /**
+             * @description Learner accounts (ADR 0038) hold no staff flag and no course
+             *     membership — the UI uses this to hide instructor-only surfaces.
+             */
+            readonly is_learner: boolean;
         };
         ErrorEnvelope: {
             code: string;
@@ -3407,6 +3412,10 @@ export interface components {
             readonly due_at: string | null;
             readonly attempt_limit: number | null;
             readonly cooldown: string | null;
+            readonly attempts_used: number;
+            readonly attempts_remaining: number | null;
+            /** Format: date-time */
+            readonly cooldown_until: string | null;
             readonly published: boolean;
         };
         /**

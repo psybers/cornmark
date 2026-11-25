@@ -5,12 +5,13 @@ from datetime import timedelta
 from typing import Any, cast
 
 import pytest
-from django.contrib.auth.hashers import identify_hasher
+from django.contrib.auth.hashers import identify_hasher, make_password
 from django.contrib.sessions.models import Session
 from django.test import Client
 from django.utils import timezone
 
-from apps.accounts.models import User
+from apps.accounts.models import StudentRegistration, User
+from apps.courses.models import Course, CourseMember
 
 LOGIN_URL = "/api/v1/auth/login/"
 LOGOUT_URL = "/api/v1/auth/logout/"
@@ -120,6 +121,34 @@ def test_login_with_invalid_csrf_token_is_rejected(csrf_client: Client, user: Us
     )
     assert response.status_code == 403
     assert _json(response)["code"] == "csrf_failed"
+
+
+@pytest.mark.django_db
+def test_me_reports_is_learner(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    assert _json(csrf_client.get(ME_URL))["is_learner"] is False
+
+    StudentRegistration.objects.create(
+        email="pending@example.com",
+        name="Pending",
+        password_hash=make_password("pw"),
+        status=StudentRegistration.Status.PENDING,
+    )
+    assert _json(csrf_client.get(ME_URL))["is_learner"] is False
+
+    StudentRegistration.objects.create(
+        email=user.email,
+        name="Learner",
+        password_hash=make_password("pw"),
+        status=StudentRegistration.Status.APPROVED,
+        user=user,
+    )
+    assert _json(csrf_client.get(ME_URL))["is_learner"] is True
+
+    # A course membership (instructor/TA) is never a learner account.
+    course = Course.objects.create(name="Bio")
+    CourseMember.objects.create(course=course, user=user, role=CourseMember.Role.TA)
+    assert _json(csrf_client.get(ME_URL))["is_learner"] is False
 
 
 @pytest.mark.django_db

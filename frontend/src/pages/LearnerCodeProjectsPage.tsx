@@ -62,12 +62,17 @@ export function LearnerCodeProjectsPage() {
                 <div>
                   <h2 className="text-lg font-semibold">{p.assignment_name}</h2>
                   <p className="text-sm text-slate-600">
-                    {p.open_at ? `Opens ${new Date(p.open_at).toLocaleString()}` : ""}
-                    {p.open_at && p.due_at ? " · " : ""}
-                    {p.due_at ? `Due ${new Date(p.due_at).toLocaleString()}` : ""}
-                    {p.attempt_limit !== null
-                      ? `${p.open_at || p.due_at ? " · " : ""}${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} allowed`
-                      : ""}
+                    {[
+                      p.open_at ? `Opens ${new Date(p.open_at).toLocaleString()}` : null,
+                      p.due_at ? `Due ${new Date(p.due_at).toLocaleString()}` : null,
+                      p.attempt_limit === null
+                        ? "Unlimited attempts"
+                        : p.attempts_remaining === 0
+                          ? `All ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} used`
+                          : `${p.attempts_remaining} of ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} remaining`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                 </div>
                 <Link

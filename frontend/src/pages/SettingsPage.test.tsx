@@ -25,6 +25,7 @@ const USER = {
   email: "instructor@example.edu",
   first_name: "Ada",
   last_name: "Instructor",
+  is_learner: false,
 };
 
 const FINISHED_JOB = {
@@ -39,7 +40,11 @@ const FINISHED_JOB = {
   finished_at: "2026-01-01T00:00:02Z",
 };
 
-function stubApi(connections: unknown[] = [CONNECTION], jobs: unknown[] = []) {
+function stubApi(
+  connections: unknown[] = [CONNECTION],
+  jobs: unknown[] = [],
+  user: unknown = USER,
+) {
   const calls: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -53,7 +58,7 @@ function stubApi(connections: unknown[] = [CONNECTION], jobs: unknown[] = []) {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
     if (url === "/api/v1/auth/me/") {
-      return Promise.resolve(jsonResponse(USER));
+      return Promise.resolve(jsonResponse(user));
     }
     if (url === "/api/v1/lms/connections/" && method === "GET") {
       return Promise.resolve(
@@ -139,6 +144,16 @@ afterEach(() => {
 });
 
 describe("SettingsPage", () => {
+  it("shows an unavailable notice instead of connections for learners", async () => {
+    stubApi([CONNECTION], [], { ...USER, is_learner: true });
+    renderSettings();
+    expect(await screen.findByText("Settings unavailable")).toBeInTheDocument();
+    expect(
+      screen.getByText("LMS connections are managed by your instructor."),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("LMS connections")).not.toBeInTheDocument();
+  });
+
   it("lists existing connections with provider, URL, and status", async () => {
     renderSettings();
     expect(await screen.findByText("Canvas connection")).toBeInTheDocument();
