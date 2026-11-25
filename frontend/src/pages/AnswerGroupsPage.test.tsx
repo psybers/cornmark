@@ -177,6 +177,7 @@ const ANSWERS = {
 interface StubOptions {
   course?: Record<string, unknown>;
   runStatus?: string;
+  stale?: boolean;
   groups?: unknown;
   patchStatus?: number;
   createStatus?: number;
@@ -184,7 +185,13 @@ interface StubOptions {
 
 function stubApi(opts: StubOptions = {}) {
   const course = opts.course ?? COURSE_INSTRUCTOR;
-  const runDetail = { ...RUN_DETAIL, status: opts.runStatus ?? "succeeded" };
+  const runDetail = {
+    ...RUN_DETAIL,
+    status: opts.runStatus ?? "succeeded",
+    ...(opts.stale
+      ? { stale: true, stale_reason: "template_revision" }
+      : {}),
+  };
   const groups = opts.groups ?? GROUPS;
   const calls: { method: string; url: string; body: unknown }[] = [];
   vi.stubGlobal(
@@ -436,5 +443,59 @@ describe("AnswerGroupsPage", () => {
     expect(
       await screen.findByRole("button", { name: "Cancel run" }),
     ).toBeInTheDocument();
+  });
+
+  it("shows the stale-run notice with its reason", async () => {
+    stubApi({ stale: true });
+    renderApp();
+
+    const notice = await screen.findByText(/Stale run/);
+    expect(notice).toHaveTextContent(/template revision/);
+    expect(notice).toHaveTextContent(/run a new analysis for current data/);
+    // Stale results stay visible — groups and evidence still render.
+    expect(
+      await screen.findByRole("article", { name: "Group Hand grouped" }),
+    ).toBeInTheDocument();
+  });
+
+  it("is operable by keyboard: tab reaches controls and Enter/Space activate", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+
+    // Tab forward to the first group's Finalize button (group 101 is
+    // the only unfinalized group, so the name is unique) and activate
+    // it with Enter.
+    const finalize = screen.getByRole("button", { name: "Finalize" });
+    for (let i = 0; i < 80 && document.activeElement !== finalize; i += 1) {
+      await user.tab();
+    }
+    expect(finalize).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => {
+      const patch = calls.find(
+        (c) =>
+          c.method === "PATCH" &&
+          c.url.endsWith("/answer-group-runs/9/groups/101/"),
+      );
+      expect(patch).toBeDefined();
+      expect(patch?.body).toMatchObject({ finalized: true, expected_revision: 2 });
+    });
+    expect(await screen.findByText("Group finalized.")).toBeInTheDocument();
+
+    // Continue tabbing to the second group's merge checkbox and toggle
+    // it with Space.
+    const mergeBox = screen.getByRole("checkbox", {
+      name: "Select group Hand grouped for merge",
+    });
+    for (let i = 0; i < 80 && document.activeElement !== mergeBox; i += 1) {
+      await user.tab();
+    }
+    expect(mergeBox).toHaveFocus();
+    await user.keyboard(" ");
+    expect(mergeBox).toBeChecked();
   });
 });
