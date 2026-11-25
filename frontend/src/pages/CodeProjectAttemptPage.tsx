@@ -515,7 +515,14 @@ function SourceFileView({
               return (
             <li
               key={a.id}
-              className="rounded border border-slate-200 bg-white p-3 text-sm"
+              className={`rounded border border-slate-200 bg-white p-3 text-sm ${
+                editingId === a.id ? "" : "cursor-pointer hover:bg-slate-50"
+              }`}
+              onClick={
+                editingId === a.id
+                  ? undefined
+                  : () => onJumpAnnotation(a.file_path, a.start_offset)
+              }
               style={{
                 transition:
                   "opacity .45s ease, max-height .45s ease, padding .45s ease",
@@ -555,18 +562,15 @@ function SourceFileView({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-mono text-xs text-slate-500">
-                      <button
-                        type="button"
-                        onClick={() => onJumpAnnotation(a.file_path, a.start_offset)}
-                        className="text-sky-700 hover:underline"
-                      >
-                        {a.file_path} · {location}
-                      </button>
+                      {a.file_path} · {location}
                       {a.author_email ? ` · ${a.author_email}` : ""}
                     </p>
                     <p className="mt-0.5">{a.body}</p>
                   </div>
-                  <div className="flex shrink-0 gap-1">
+                  <div
+                    className="flex shrink-0 gap-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <button
                       type="button"
                       disabled={busy}
