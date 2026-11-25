@@ -35,13 +35,12 @@ afterEach(() => {
 });
 
 describe("AppShell", () => {
-  it("renders the shell with primary navigation and home content", () => {
+  it("renders the shell with navigation and home content", () => {
     renderAt("/");
     expect(
       screen.getByRole("heading", { name: "Welcome to Gradely" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "Primary" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Home" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Gradely" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toBeInTheDocument();
   });
 
@@ -91,7 +90,7 @@ describe("AppShell", () => {
   it("moves focus to the main landmark on route changes", () => {
     renderAt("/login");
     const main = screen.getByRole("main");
-    fireEvent.click(screen.getByRole("link", { name: "Home" }));
+    fireEvent.click(screen.getByRole("link", { name: "Gradely" }));
     expect(
       screen.getByRole("heading", { name: "Welcome to Gradely" }),
     ).toBeInTheDocument();
