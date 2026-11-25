@@ -30,6 +30,7 @@ import {
   type StaffAttemptResults,
   type StaffCriterionScore,
 } from "../api/client";
+import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import {
@@ -779,7 +780,9 @@ function SourceFileView({
                 <p className="mb-0.5 text-[11px] font-medium text-slate-500">
                   {a.author_email ?? "Unknown author"}
                 </p>
-                <p className="whitespace-pre-wrap text-slate-800">{a.body}</p>
+                <div className="text-slate-800">
+                  <AnnotationMarkdown text={a.body} />
+                </div>
               </div>
             ))}
           </div>
@@ -839,7 +842,9 @@ function SourceFileView({
               }}
             >
               {isGone ? (
-                <p className="whitespace-pre-wrap text-slate-400 line-through">{a.body}</p>
+                <div className="text-slate-400 line-through">
+                  <AnnotationMarkdown text={a.body} />
+                </div>
               ) : editingId === a.id ? (
                 <div className="flex gap-2">
                   <textarea
@@ -871,7 +876,9 @@ function SourceFileView({
                       {a.file_path} · {location}
                       {a.author_email ? ` · ${a.author_email}` : ""}
                     </p>
-                    <p className="mt-0.5 whitespace-pre-wrap">{a.body}</p>
+                    <div className="mt-0.5">
+                      <AnnotationMarkdown text={a.body} />
+                    </div>
                   </div>
                   <div
                     className="flex shrink-0 gap-1"
