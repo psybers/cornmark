@@ -206,6 +206,7 @@ function ScanBatchesPanel({
       </ul>
       {detail ? (
         <BatchDetail
+          key={detail.id}
           courseId={courseId}
           aid={aid}
           detail={detail}
