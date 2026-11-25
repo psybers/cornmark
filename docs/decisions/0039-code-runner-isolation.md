@@ -164,3 +164,13 @@ when neither runtime exists the runner still fails closed.
   behavior is byte-for-byte the original fail-closed decision; the
   live gVisor boundary suite remains runsc-only. Plain runc remains
   the rejected weaker boundary for any real deployment.
+
+**Addendum (2026-11-25):** the same dev-only exception covers building
+the sandbox image for a non-native architecture on Apple Silicon —
+`SANDBOX_PLATFORM=linux/amd64` + `SANDBOX_IMAGE`/`RUNNER_IMAGE_TEMPLATE`
+tag overrides produce an x86_64 sandbox image that Docker Desktop runs
+under Rosetta emulation, so packages with only `manylinux_x86_64` wheels
+resolve locally. gVisor cannot run the emulated arch, so this path
+additionally requires `RUNNER_ALLOW_RUNC=1`; all other isolation
+posture is unchanged. It remains dev-only and is documented in
+DEVELOPMENT.md "Code runner on macOS" and docs/operations.md §11.

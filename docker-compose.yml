@@ -290,11 +290,16 @@ services:
   # `docker compose up`; build explicitly:
   #   docker compose --profile sandbox build sandbox-image
   #   docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
+  # SANDBOX_PLATFORM (e.g. linux/amd64 on Apple Silicon via Rosetta —
+  # dev-only, see DEVELOPMENT.md) selects the build architecture;
+  # SANDBOX_IMAGE overrides the tag so amd64 builds do not clobber the
+  # native-arch image the runner's RUNNER_IMAGE_TEMPLATE resolves.
   sandbox-image:
     build:
       context: .
       dockerfile: backend/sandbox.Dockerfile
-    image: gradely-runner-sandbox:py3.13
+    platform: ${SANDBOX_PLATFORM:-}
+    image: ${SANDBOX_IMAGE:-gradely-runner-sandbox:py3.13}
     profiles: ["sandbox"]
     entrypoint: ["python", "-c", "print('sandbox image ready')"]
 
