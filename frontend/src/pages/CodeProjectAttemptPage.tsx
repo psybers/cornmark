@@ -176,6 +176,7 @@ function SourceFileView({
   onAnnotationsChanged: () => void;
 }) {
   const preRef = useRef<HTMLPreElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -206,6 +207,16 @@ function SourceFileView({
       return;
     }
     setSelection({ start, end });
+  }
+
+  // Focus the annotation input as soon as a selection spawns the box.
+  useEffect(() => {
+    if (selection) inputRef.current?.focus();
+  }, [selection]);
+
+  function cancelAnnotation() {
+    setSelection(null);
+    setBody("");
   }
 
   async function addAnnotation() {
@@ -275,12 +286,21 @@ function SourceFileView({
         {text}
       </pre>
       {selection ? (
-        <div className="rounded border border-sky-200 bg-sky-50 p-3">
-          <p className="mb-2 text-xs text-sky-800">
+        <div className="relative rounded border border-sky-200 bg-sky-50 p-3">
+          <button
+            type="button"
+            onClick={cancelAnnotation}
+            aria-label="Cancel annotation"
+            className="absolute top-1.5 right-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-sky-100 hover:text-slate-700"
+          >
+            ×
+          </button>
+          <p className="mb-2 pr-6 text-xs text-sky-800">
             Annotating characters {selection.start}–{selection.end} of {filePath}
           </p>
           <div className="flex gap-2">
             <input
+              ref={inputRef}
               type="text"
               value={body}
               onChange={(e) => setBody(e.target.value)}
