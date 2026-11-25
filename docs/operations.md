@@ -654,6 +654,18 @@ nothing; there is no fallback runtime.
    attempts pinned to older snapshots keep requesting their recorded
    version, so keep old image tags available while those versions can
    still be regraded.
+
+   **Non-native architectures (dev-only):** the Compose `sandbox-image`
+   target accepts `SANDBOX_PLATFORM` (passed to the build as
+   `--platform`) and `SANDBOX_IMAGE` (tag override). The intended use is
+   Apple Silicon Docker Desktop building `linux/amd64` sandbox images
+   under Rosetta emulation so packages that only publish
+   `manylinux_x86_64` wheels resolve — set `SANDBOX_PLATFORM`,
+   `SANDBOX_IMAGE`, and the runner's `RUNNER_IMAGE_TEMPLATE` together
+   (e.g. `gradely-runner-sandbox:py{version}-amd64`). This path requires
+   the dev-only `RUNNER_ALLOW_RUNC` exception below (gVisor cannot run
+   the emulated arch) and is never appropriate for a real deployment —
+   see DEVELOPMENT.md "Code runner on macOS".
 3. The `runner-pkg` Compose network is `internal: true` — package-install
    containers have **no external route** and can reach exactly one peer:
    the `runner-proxy` service, an allowlisting HTTP/CONNECT proxy
