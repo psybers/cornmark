@@ -388,8 +388,7 @@ function PacketCard({
         <span className="text-sm font-medium">
           Packet {packet.packet_index + 1}
           <span className="ml-2 text-xs font-normal text-slate-500">
-            source pages {formatPageRanges(packet.page_map)} · v
-            {packet.page_order_version}
+            source pages {formatPageRanges(packet.page_map)}
             {packet.status === "confirmed" && packet.student_name
               ? ` · confirmed as ${packet.student_name}`
               : packet.status !== "candidate"
