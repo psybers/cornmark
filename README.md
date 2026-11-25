@@ -60,6 +60,10 @@ docker compose exec web python manage.py migrate
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the full command register, test prerequisites, and operational notes.
 
+### macOS notes (Apple Silicon)
+
+Everything except student-code execution runs natively. For code projects, `runsc` (gVisor) cannot run on Docker Desktop for Mac, so set `RUNNER_ALLOW_RUNC=1` in `.env` (dev-only — see the warning in `.env.example`). To also run the sandbox image as `linux/amd64` under Rosetta — needed when a package only publishes `manylinux_x86_64` wheels, e.g. `z3-solver` — enable Rosetta in Docker Desktop settings, then set `SANDBOX_PLATFORM=linux/amd64`, `SANDBOX_IMAGE=gradely-runner-sandbox:py3.13-amd64`, and `RUNNER_IMAGE_TEMPLATE=gradely-runner-sandbox:py{version}-amd64` in `.env` before `docker compose --profile sandbox build sandbox-image`. Full setup and caveats: [DEVELOPMENT.md — Code runner on macOS](DEVELOPMENT.md#code-runner-on-macos-apple-silicon).
+
 ## Checks
 
 ```bash
