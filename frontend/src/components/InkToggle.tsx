@@ -35,7 +35,9 @@ export function InkToggle({
         strokeLinejoin="round"
         className="h-3.5 w-3.5"
       >
-        <path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" />
+        <path d="M7 4h10l-1.8 8.5L12 20l-3.2-7.5z" />
+        <path d="M12 8v5.5" />
+        <circle cx="12" cy="15.5" r="1.1" />
       </svg>
       {enhanced ? "enhanced" : "original"}
     </button>
