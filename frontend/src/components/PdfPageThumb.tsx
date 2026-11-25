@@ -33,7 +33,7 @@ export function PdfPageThumb({
         e.currentTarget.blur();
       }}
       aria-label={`View ${label} in PDF viewer`}
-      className="group relative block cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-sky-600"
+      className="group relative block w-full cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-sky-600"
     >
       <RetryableImage
         src={src}
