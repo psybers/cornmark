@@ -141,7 +141,29 @@ const DEBUG = {
       exit_code: 0,
       timed_out: false,
       duration_seconds: 0.24,
-      stdout: '{"ok":true,"tests":[{"id":"t1","status":"passed"}]}',
+      stdout: JSON.stringify({
+        ok: true,
+        resolved_requirements: "requests==2.31.0\n",
+        tests: [
+          {
+            id: "t1",
+            kind: "function",
+            file: "solution.py",
+            cases: [
+              {
+                exit_code: 0,
+                stdout: "working\n",
+                stderr: "",
+                timed_out: false,
+                output_exceeded: false,
+                spawn_error: null,
+                truncated: false,
+                worker: { ok: true, result: { t: "int", v: 42 } },
+              },
+            ],
+          },
+        ],
+      }),
       stderr: "",
       inspect: { runtime: "runsc", memory: 536870912, network_mode: "none" },
     },
@@ -361,15 +383,18 @@ describe("CodeProjectAttemptPage", () => {
     expect(
       await within(dialog).findByText("exec stage"),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText("exit 0")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("exit 0").length).toBeGreaterThan(0);
     expect(within(dialog).getAllByText(/runsc/).length).toBeGreaterThan(0);
     // Resolved requirements + collapsible container logs.
     expect(within(dialog).getByText("Resolved requirements")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByText("Container logs"));
-    // Exec stdout is the harness result document, pretty-printed.
+    // Exec stdout is rendered as a structured harness report, not raw JSON.
     expect(
-      await within(dialog).findByText(/"ok": true/),
+      await within(dialog).findByText("Harness result — 1 test"),
     ).toBeInTheDocument();
+    expect(within(dialog).getByText("solution.py")).toBeInTheDocument();
+    expect(within(dialog).getByText(/→\s*42/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/"ok":\s*true/)).not.toBeInTheDocument();
     // Escape closes the dialog.
     await userEvent.keyboard("{Escape}");
     await waitFor(() => {
