@@ -62,6 +62,9 @@ class FakeDocker:
             return name in self.images
         return self.image_exists_flag
 
+    def inspect_image(self, name: str) -> dict[str, Any]:
+        return {"Id": "sha256:fakebaseimage"}
+
     def commit_container(self, container_id: str, repo: str, tag: str) -> None:
         self.commits.append((container_id, repo, tag))
 
@@ -648,7 +651,14 @@ def test_env_build_commits_derived_image() -> None:
     # The images set contains the base image but not the env tag.
     docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
     svc = make_service(docker)
-    expected_tag = svc._env_image_tag("3.13", ["requests", f"pytest=={svc.config.pytest_version}"])
+    expected_tag = svc._env_image_tag(
+        "3.13",
+        [
+            "requests",
+            f"pytest=={svc.config.pytest_version}",
+            "base:sha256:fakebaseimage",
+        ],
+    )
     status, body = svc.handle("POST", "/v1/environments", body=env_request())
     assert status == 200
     assert body["status"] == "ok"
@@ -672,7 +682,14 @@ def test_env_build_commits_derived_image() -> None:
 def test_env_build_cache_hit_skips_install() -> None:
     docker = FakeDocker()
     svc = make_service(docker)
-    tag = svc._env_image_tag("3.13", ["requests", f"pytest=={svc.config.pytest_version}"])
+    tag = svc._env_image_tag(
+        "3.13",
+        [
+            "requests",
+            f"pytest=={svc.config.pytest_version}",
+            "base:sha256:fakebaseimage",
+        ],
+    )
     docker.images = {tag, _base_image(svc)}
     status, body = svc.handle("POST", "/v1/environments", body=env_request())
     assert status == 200

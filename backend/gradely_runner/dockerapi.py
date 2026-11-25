@@ -70,6 +70,10 @@ class DockerClient:
             raise
         return True
 
+    def inspect_image(self, name: str) -> dict[str, Any]:
+        """Return the Engine inspect document for one image (Id etc.)."""
+        return cast(dict[str, Any], self._request("GET", f"/images/{name}/json").json())
+
     def create_container(self, config: dict[str, Any], *, name: str) -> str:
         response = self._request("POST", "/containers/create", params={"name": name}, json=config)
         return str(response.json()["Id"])

@@ -752,10 +752,14 @@ restart preserves records (they live on the host work dir); wiping
 ### Prebuilt environment images (ADR 0044)
 
 Each published `ProjectVersion` gets a derived sandbox image
-`<RUNNER_ENV_IMAGE_PREFIX>:py<ver>-<reqhash>` (default prefix
+`<RUNNER_ENV_IMAGE_PREFIX>:py<ver>-<hash>` (default prefix
 `gradely-runner-env`) containing the version's instructor
-`required_packages` plus the pinned pytest. The app enqueues a
-`projects.env_build` job on publish and lazily on the first attempt;
+`required_packages` plus the pinned pytest. The tag hash covers the
+Python version, the validated requirement lines, the pytest pin, and
+the base image's content ID — a sandbox-image rebuild (harness fix,
+Python bump) produces new tags and forces env rebuilds. The app
+enqueues a `projects.env_build` job on publish and lazily on the
+first attempt;
 the runner installs the requirements inside the same gVisor +
 internal package network + proxy isolation as per-attempt installs,
 then `docker commit`s the layer (`POST /v1/environments`, idempotent
@@ -765,6 +769,18 @@ venv — or skip the package stage entirely when the student adds
 nothing. A version whose build has not finished (or recorded
 `failed`) fails attempts as `dependency_resolution` (refunded,
 staff-retryable); there is no silent per-attempt fallback.
+
+Env builds are capped by `RUNNER_ENV_MAX_CONCURRENT` (default 1)
+independent of the run semaphore — excess builds get `503 busy` and
+are retried by the app's lazy/publish triggers.
+`GRADELY_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS` (default 1900) is the
+app-side HTTP timeout for build calls and must exceed
+`RUNNER_ENV_BUILD_TIMEOUT_SECONDS`.
+
+Versions published before this feature shipped have no environment
+record; run `manage.py build_project_environments` once after deploy
+to enqueue builds for every live version lacking an image instead of
+letting each version's first attempt absorb one refunded failure.
 
 **Security note:** the build container is the one place package code
 runs as root with a writable rootfs (required for `docker commit` to

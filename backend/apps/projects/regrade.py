@@ -190,10 +190,17 @@ def enqueue_regrade(project: CodeProject, actor: User | None = None) -> Job | No
 
     Called inside ``publish_project``'s transaction: the job/items commit
     with the publish and dispatch only after commit. Returns ``None``
-    when the project is unpublished or has no eligible attempts.
+    when the project is unpublished, has no eligible attempts, or — per
+    ADR 0044 — while the active version's environment image is still
+    building: every item would fail ``dependency_resolution``. In that
+    case the env build is (re)ensured and ``envbuild`` funnels the
+    regrade enqueue once the image lands.
     """
     version = project.active_version
     if version is None or not _eligible_attempts(project, version):
+        return None
+    if envbuild.environment_image(version) is None:
+        envbuild.ensure_env_build(version)
         return None
     return _enqueue(project, actor)
 
@@ -212,6 +219,12 @@ def enqueue_attempt_regrade(project_id: int, attempt_id: int) -> Job | None:
         return None
     attempt = CodeAttempt.objects.filter(pk=attempt_id, project=project).first()
     if attempt is None or not needs_regrade(attempt, project.active_version):
+        return None
+    version = project.active_version
+    if envbuild.environment_image(version) is None:
+        # ADR 0044: defer until the env build completes; the funnel in
+        # envbuild.run_env_build_item re-runs this project's regrade.
+        envbuild.ensure_env_build(version)
         return None
     return _enqueue(project, actor=None)
 

@@ -44,14 +44,18 @@ or a native build flakes.
   with the existing policy module, installs them into the base
   sandbox image's system site-packages inside the isolated package
   network, captures `pip freeze`, and commits the container to
-  `gradely-runner-env:py<ver>-<reqhash>` (idempotent on tag).
+  `gradely-runner-env:py<ver>-<hash>` where the hash covers the
+  Python version, the validated requirement lines, the pytest pin,
+  and the base image's content ID (so a sandbox-image rebuild forces
+  env rebuilds rather than keeping a stale harness). Idempotent on
+  tag.
 - `POST /v1/runs` accepts an optional `environment_image`; when
   present the exec stage uses that image and the package stage only
   installs *student-added* requirements into a
   `--system-site-packages` venv (skipped entirely when the student
   adds nothing). Without it, behavior is unchanged.
 - The app records the environment on `ProjectVersion.environment`
-  (image tag, requirements hash, resolved freeze, status). Publish
+  (image tag, resolved freeze, status, timestamps). Publish
   enqueues a durable `projects.env_build` job on the `runner` queue;
   attempts lazily trigger the same build when the field is unset.
 - A missing/failed environment fails the attempt as

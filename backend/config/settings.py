@@ -409,6 +409,11 @@ CODE_RUNNER_TOKEN = _env_str("GRADELY_CODE_RUNNER_TOKEN", "")
 # HTTP timeout must exceed the runner's own worst-case wall clock
 # (RUNNER_MAX_RUN_SECONDS + RUNNER_PACKAGE_TIMEOUT_SECONDS) plus slack.
 CODE_RUNNER_TIMEOUT_SECONDS = _env_int("GRADELY_CODE_RUNNER_TIMEOUT_SECONDS", 2500)
+# HTTP timeout for env-image builds (ADR 0044); must exceed the
+# runner's RUNNER_ENV_BUILD_TIMEOUT_SECONDS plus slack.
+CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS = _env_int(
+    "GRADELY_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS", 1900
+)
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be

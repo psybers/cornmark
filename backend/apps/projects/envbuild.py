@@ -25,6 +25,7 @@ sides cannot drift.
 import logging
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -150,11 +151,15 @@ def _version_from_key(key: str) -> ProjectVersion | None:
 def _live_versions_needing_build(course: Any) -> list[ProjectVersion]:
     """Versions that can still be executed against and lack an image.
 
-    Active versions (new attempts + regrades pin them) plus versions
-    pinned by in-flight attempts (their run may still need the image).
-    Superseded versions with only terminal attempts never rebuild —
-    their image was pruned and nothing will request it again.
+    Mirrors ``_keep_image_tags`` exactly: active versions (new attempts
+    + regrades pin them) plus versions pinned by in-flight or
+    refunded-failed attempts (a staff retry re-executes under the
+    pinned version even after it was superseded). Superseded versions
+    with only terminal non-refunded attempts never rebuild — their
+    image was pruned and nothing will request it again.
     """
+    from apps.projects.submissions import REFUNDED_FAILURE_KINDS
+
     version_ids = set(
         CodeProject.objects.filter(course=course, active_version__isnull=False).values_list(
             "active_version_id", flat=True
@@ -162,7 +167,12 @@ def _live_versions_needing_build(course: Any) -> list[ProjectVersion]:
     )
     version_ids |= set(
         CodeAttempt.objects.filter(
-            project__course=course, state=CodeAttempt.State.PENDING
+            Q(project__course=course, state=CodeAttempt.State.PENDING)
+            | Q(
+                project__course=course,
+                state=CodeAttempt.State.FAILED,
+                failure_kind__in=REFUNDED_FAILURE_KINDS,
+            )
         ).values_list("project_version_id", flat=True)
     )
     versions = ProjectVersion.objects.filter(pk__in=version_ids)
@@ -287,11 +297,13 @@ def run_env_build_item(item: JobItem, job: Job) -> None:
     if not _needs_build(version):
         return
     payload = {
-        "request_id": f"envbuild-{version.pk}",
+        "request_id": f"envbuild-j{job.pk}-v{version.pk}",
         "python_version": _python_version(version),
         "requirements": _requirements_text(version),
     }
-    client = RunnerClient()
+    # Env builds may run for RUNNER_ENV_BUILD_TIMEOUT_SECONDS; the
+    # default client timeout only covers per-attempt runs.
+    client = RunnerClient(timeout=float(settings.CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS) + 30.0)
     try:
         response = client.build_environment(payload)
     finally:
@@ -313,21 +325,45 @@ def run_env_build_item(item: JobItem, job: Job) -> None:
     if not isinstance(image, str) or not image:
         raise RunnerError("bad_response", "environment build returned no image tag")
     resolved = response.get("resolved_requirements")
+    if not isinstance(resolved, str):
+        # Cache hit: the runner returns no freeze. Preserve the freeze
+        # recorded by the original build so a self-heal reset +
+        # rebuild does not lose it.
+        prior = _env_doc(ProjectVersion.objects.only("environment").get(pk=version.pk))
+        prior_resolved = prior.get("resolved_requirements")
+        resolved = prior_resolved if isinstance(prior_resolved, str) else ""
     _record_environment(
         version,
         {
             "status": "built",
             "image": image,
             "python_version": payload["python_version"],
-            "resolved_requirements": (
-                resolved[:_MAX_RESOLVED_CHARS] if isinstance(resolved, str) else ""
-            ),
+            "resolved_requirements": resolved[:_MAX_RESOLVED_CHARS],
             "built_at": timezone.now().isoformat(),
         },
     )
+    _enqueue_regrades_for_version(version)
     # A successful build may have superseded nothing, but pruning here
     # keeps disk bounded as versions roll forward (ADR 0044).
     enqueue_env_prune(version.project.course)
+
+
+def _enqueue_regrades_for_version(version: ProjectVersion) -> None:
+    """Funnel deferred regrades once ``version``'s image exists (ADR 0044).
+
+    ``regrade.enqueue_regrade`` refuses to enqueue while the active
+    version's environment is unbuilt (its items would all fail
+    ``dependency_resolution``); publish and the attempt-completion hook
+    call it anyway, and this is where the deferred work lands. Lazy
+    import: ``regrade`` already imports this module.
+    """
+    from apps.projects import regrade
+
+    for project in CodeProject.objects.filter(active_version=version).only("pk"):
+        try:
+            regrade.enqueue_regrade(project, actor=None)
+        except Exception:
+            logger.exception("Deferred regrade enqueue failed for project %s", project.pk)
 
 
 def _keep_image_tags() -> list[str]:

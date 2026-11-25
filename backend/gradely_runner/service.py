@@ -93,6 +93,11 @@ class RunnerConfig:
     # the isolated package stage then ``docker commit`` the layer.
     env_image_prefix: str = "gradely-runner-env"
     env_build_timeout_seconds: int = 1800
+    # Env builds are the heaviest runner operation; they get their own
+    # small semaphore (independent of RUNNER_MAX_CONCURRENT runs) so a
+    # burst of publishes cannot exhaust the host. Excess builds get
+    # 503 busy — retryable, the app's lazy trigger re-enqueues.
+    env_max_concurrent: int = 1
     # Env images younger than this are never pruned: closes the race
     # where a build commits its image just before the app records the
     # tag on the ProjectVersion.
@@ -159,6 +164,7 @@ class RunnerConfig:
             package_timeout_seconds=i("RUNNER_PACKAGE_TIMEOUT_SECONDS", 600),
             env_image_prefix=s("RUNNER_ENV_IMAGE_PREFIX", "gradely-runner-env"),
             env_build_timeout_seconds=i("RUNNER_ENV_BUILD_TIMEOUT_SECONDS", 1800),
+            env_max_concurrent=i("RUNNER_ENV_MAX_CONCURRENT", 1),
             env_prune_grace_seconds=i("RUNNER_ENV_PRUNE_GRACE_SECONDS", 3600),
             max_run_seconds=i("RUNNER_MAX_RUN_SECONDS", 1800),
             max_test_timeout_seconds=i("RUNNER_MAX_TEST_TIMEOUT_SECONDS", 600),
@@ -204,6 +210,7 @@ class RunnerService:
         self._docker = docker or DockerClient(self.config.docker_socket)
         self._owns_docker = docker is None
         self._semaphore = threading.BoundedSemaphore(max(1, self.config.max_concurrent))
+        self._env_semaphore = threading.BoundedSemaphore(max(1, self.config.env_max_concurrent))
         self._proxy = proxy
         self._started = time.monotonic()
 
@@ -242,7 +249,14 @@ class RunnerService:
                 with suppress(Exception):
                     rid = str(json.loads(body).get("request_id", ""))[:128]
                 return exc.status, contract.error_response(rid, exc.code, str(exc))
-            return self._build_environment(env_request)
+            if not self._env_semaphore.acquire(blocking=False):
+                return 503, contract.error_response(
+                    env_request.request_id, "busy", "environment build capacity exhausted"
+                )
+            try:
+                return self._build_environment(env_request)
+            finally:
+                self._env_semaphore.release()
         if method == "POST" and path == "/v1/environments/prune":
             return self._prune_environments(body)
         if method == "GET" and path.startswith("/v1/runs/") and path.endswith("/debug"):
@@ -365,6 +379,14 @@ class RunnerService:
         image = request.environment_image or cfg.image_template.format(
             version=request.python_version
         )
+        if request.environment_image is not None and not image.startswith(
+            f"{cfg.env_image_prefix}:"
+        ):
+            return 200, contract.error_response(
+                request.request_id,
+                "invalid_environment_image",
+                "environment_image must be a gradely-runner-env tag",
+            )
         record["image"] = image
         try:
             runtime = self._resolve_runtime()
@@ -588,12 +610,37 @@ class RunnerService:
                 request.request_id, "invalid_requirements", str(exc)
             )
         base_image = cfg.image_template.format(version=request.python_version)
+        try:
+            runtime = self._resolve_runtime()
+            if not self._docker.image_exists(base_image):
+                return 503, contract.error_response(
+                    request.request_id,
+                    "image_unavailable",
+                    f"sandbox image {base_image!r} is not built on this host",
+                )
+            # The env image captures the *entire* base filesystem —
+            # including the baked-in harness — so the base image's
+            # content ID is part of the tag. A sandbox-image rebuild
+            # (harness fix, Python bump) yields new tags and forces
+            # env rebuilds instead of silently keeping a stale harness.
+            base_id = str(self._docker.inspect_image(base_image).get("Id") or "")
+        except SandboxUnavailable as exc:
+            return 503, contract.error_response(request.request_id, "sandbox_unavailable", str(exc))
+        except DockerError as exc:
+            return 503, contract.error_response(
+                request.request_id, "infrastructure", f"docker error: {exc}"
+            )
         # pytest is part of every environment — the per-attempt package
         # stage installs the same pin, and env-image runs skip that stage
         # entirely. Including the pin in the tag keeps the cache key
         # honest across RUNNER_PYTEST_VERSION changes.
         tag = self._env_image_tag(
-            request.python_version, [*req_lines, f"pytest=={cfg.pytest_version}"]
+            request.python_version,
+            [
+                *req_lines,
+                f"pytest=={cfg.pytest_version}",
+                f"base:{base_id or base_image}",
+            ],
         )
         try:
             if self._docker.image_exists(tag):
@@ -604,15 +651,6 @@ class RunnerService:
                     "cached": True,
                     "resolved_requirements": None,
                 }
-            runtime = self._resolve_runtime()
-            if not self._docker.image_exists(base_image):
-                return 503, contract.error_response(
-                    request.request_id,
-                    "image_unavailable",
-                    f"sandbox image {base_image!r} is not built on this host",
-                )
-        except SandboxUnavailable as exc:
-            return 503, contract.error_response(request.request_id, "sandbox_unavailable", str(exc))
         except DockerError as exc:
             return 503, contract.error_response(
                 request.request_id, "infrastructure", f"docker error: {exc}"
@@ -626,33 +664,37 @@ class RunnerService:
             (workdir / "requirements.txt").write_text(
                 requirements.requirements_to_text(req_lines), encoding="utf-8"
             )
-            (workdir / "pip.conf").write_text("", encoding="utf-8")
             for f in workdir.iterdir():
                 if f.is_file():
                     f.chmod(0o644)
             pkg_env = proxy_env(cfg.proxy_port, cfg.package_index_url, proxy_host=cfg.proxy_host)
             env = [f"{k}={v}" for k, v in pkg_env.items()]
             env += ["PATH=/usr/local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE=1"]
-            code, err_kind, log_tail = self._timed_container(
-                image=base_image,
-                name=f"gradely-envbuild-{uuid.uuid4().hex[:12]}",
-                cmd=[
-                    "sh",
-                    "-c",
-                    "pip install --no-cache-dir -r /work/requirements.txt"
-                    f' && pip install --no-cache-dir "pytest=={cfg.pytest_version}"'
-                    " && pip freeze > /work/freeze.txt",
-                ],
-                env=env,
-                binds=[f"{workdir}:/work"],
-                tmpfs={"/tmp": f"rw,exec,size={cfg.package_tmpfs_size}"},
-                network=cfg.package_network,
-                timeout=float(cfg.env_build_timeout_seconds),
-                containers=containers,
-                runtime=runtime,
-                user="0:0",
-                readonly_rootfs=False,
-            )
+            try:
+                code, err_kind, log_tail = self._timed_container(
+                    image=base_image,
+                    name=f"gradely-envbuild-{uuid.uuid4().hex[:12]}",
+                    cmd=[
+                        "sh",
+                        "-c",
+                        "pip install --no-cache-dir -r /work/requirements.txt"
+                        f' && pip install --no-cache-dir "pytest=={cfg.pytest_version}"'
+                        " && pip freeze > /work/freeze.txt",
+                    ],
+                    env=env,
+                    binds=[f"{workdir}:/work"],
+                    tmpfs={"/tmp": f"rw,exec,size={cfg.package_tmpfs_size}"},
+                    network=cfg.package_network,
+                    timeout=float(cfg.env_build_timeout_seconds),
+                    containers=containers,
+                    runtime=runtime,
+                    user="0:0",
+                    readonly_rootfs=False,
+                )
+            except DockerError as exc:
+                return 503, contract.error_response(
+                    request.request_id, "infrastructure", f"docker error: {exc}"
+                )
             elapsed = time.monotonic() - started
             if err_kind == "timeout":
                 return 200, contract.error_response(
