@@ -55,6 +55,12 @@ export interface PdfPaneProps {
   rotateDisabled?: boolean;
   /** Normalized page-space rectangles to outline on the current page. */
   regionRects?: readonly (readonly [number, number, number, number])[];
+  /**
+   * Called when the document fails to load (network error, HTTP error,
+   * corrupt PDF). Lets parents react — e.g. fall back to a plain
+   * variant — while the pane keeps showing its inline error state.
+   */
+  onLoadError?: () => void;
   /** Extra controls between the zoom controls and Rotate. */
   toolbarActions?: ReactNode;
   /** Extra controls pinned to the right end of the toolbar. */
@@ -109,6 +115,7 @@ export function PdfPane({
   disabled = false,
   rotateDisabled = false,
   regionRects,
+  onLoadError,
   toolbarActions,
   toolbarEnd,
   innerViewportRef,
@@ -117,7 +124,10 @@ export function PdfPane({
   const dragRef = useRef<{ startX: number; startY: number; panX: number; panY: number } | null>(
     null,
   );
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // Load failures are keyed to the URL that produced them: a parent
+  // switching `url` (e.g. falling back to a plain PDF variant) gets a
+  // fresh load attempt instead of the previous URL's error state.
+  const [loadError, setLoadError] = useState<{ url: string; message: string } | null>(null);
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   // Pinch state: distance ratio drives zoom while the page point under
   // the fingers' midpoint stays fixed, so the view zooms toward the
@@ -705,18 +715,29 @@ export function PdfPane({
         onPointerCancel={onPointerUp}
         data-testid="pdf-viewport"
       >
-        {loadError ? (
+        {loadError && loadError.url === url ? (
           <div className="flex h-full items-center justify-center p-6 text-center text-sm text-red-700">
-            {loadError}
+            {loadError.message}
           </div>
         ) : (
           <Document
             file={url}
+            // suspense=false keeps pdf.js load failures inside the
+            // component (error prop + onLoadError); with the default
+            // suspense mode react-pdf rethrows the rejection during
+            // render and it escapes to the route error boundary.
+            suspense={false}
             onLoadSuccess={(doc) => {
               setLoadError(null);
               onNumPages?.(doc.numPages);
             }}
-            onLoadError={() => setLoadError("The PDF could not be loaded. It may be missing or corrupt.")}
+            onLoadError={() => {
+              setLoadError({
+                url,
+                message: "The PDF could not be loaded. It may be missing or corrupt.",
+              });
+              onLoadError?.();
+            }}
             loading={
               <div className="flex h-full items-center justify-center text-sm text-slate-500">
                 Loading PDF…

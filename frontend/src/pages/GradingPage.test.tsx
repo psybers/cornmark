@@ -7,21 +7,44 @@ import { appRoutes } from "../App";
 
 // react-pdf/pdf.js cannot run in jsdom; mock Document/Page with simple
 // elements that still exercise our props and callbacks.
+const pdfMock = vi.hoisted(() => ({
+  failInkEnhance: true,
+  seen: [] as string[],
+}));
 vi.mock("react-pdf", async () => {
   const React = await import("react");
   return {
     pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
     Document: ({
       children,
+      file,
       onLoadSuccess,
+      onLoadError,
     }: {
       children: React.ReactNode;
+      file?: unknown;
       onLoadSuccess?: (doc: { numPages: number }) => void;
+      onLoadError?: (error: Error) => void;
     }) => {
       React.useEffect(() => {
+        if (typeof file === "string") pdfMock.seen.push(file);
+        // Simulate pdf.js rejecting the ink-enhanced fetch (the
+        // "Unexpected server response (400)" failure mode).
+        if (
+          pdfMock.failInkEnhance &&
+          typeof file === "string" &&
+          file.includes("ink=enhance")
+        ) {
+          onLoadError?.(new Error("Unexpected server response (400) while retrieving PDF."));
+          return;
+        }
         onLoadSuccess?.({ numPages: 3 });
-      }, [onLoadSuccess]);
-      return <div data-testid="pdf-document">{children}</div>;
+      }, [file, onLoadSuccess, onLoadError]);
+      return (
+        <div data-testid="pdf-document" data-file={typeof file === "string" ? file : undefined}>
+          {children}
+        </div>
+      );
     },
     Page: ({
       pageNumber,
@@ -193,6 +216,7 @@ function stubApi(
     progress?: unknown;
     progressFails?: boolean;
     questionRegions?: Record<string, { page: number; rect: number[] }[]>;
+    packet?: boolean;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -217,6 +241,7 @@ function stubApi(
           ...WORKSPACE,
           question_regions: opts.questionRegions ?? {},
           results: opts.results ?? WORKSPACE.results,
+          ...(opts.packet ? { packet_id: 55, packet_page_count: 3 } : {}),
         }),
       );
     }
@@ -1052,5 +1077,52 @@ describe("GradingPage", () => {
     expect(
       screen.getByRole("progressbar", { name: "Overall progress" }),
     ).toBeInTheDocument();
+  });
+
+  it("falls back to the plain PDF when the ink-enhanced load fails", async () => {
+    const user = userEvent.setup();
+    pdfMock.failInkEnhance = true;
+    stubApi({ packet: true });
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const doc = await screen.findByTestId("pdf-document");
+    expect(doc).toHaveAttribute(
+      "data-file",
+      "/api/v1/courses/c1/submission-files/101/",
+    );
+
+    // Enable ink enhancement: the enhanced URL fails to load (mocked
+    // pdf.js rejection, like the HTTP 400 from the render sandbox).
+    // The fallback can land before the toggle's "on" state is observed,
+    // so assert the enhanced URL was requested and the end state below.
+    const toggle = screen.getByRole("switch", { name: /ink/i });
+    await user.click(toggle);
+    await waitFor(() =>
+      expect(pdfMock.seen).toContain(
+        "/api/v1/courses/c1/assignments/7/exam-packets/55/file/?ink=enhance",
+      ),
+    );
+
+    // The failure must not crash the route: an inline alert explains
+    // the fallback, the toggle flips back to "original", and the pane
+    // reloads the plain PDF so grading can continue.
+    expect(
+      await screen.findByText(
+        "Ink enhancement is unavailable for this packet; showing the original scan.",
+      ),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("switch", { name: /ink/i })).toHaveAttribute(
+        "aria-checked",
+        "false",
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("pdf-document")).toHaveAttribute(
+        "data-file",
+        "/api/v1/courses/c1/submission-files/101/",
+      ),
+    );
+    expect(await screen.findByTestId("pdf-page")).toBeInTheDocument();
   });
 });

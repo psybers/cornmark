@@ -656,6 +656,18 @@ export function GradingPage() {
     return fileUrl(courseId, fileId);
   }, [workspace, ink, fileId, currentFile, courseId, aid]);
 
+  // If the ink-enhanced PDF fails to load (e.g. the server-side
+  // enhancer errors), fall back to the plain file URL and flip the
+  // toggle back to "original" so it doesn't claim enhancement is on.
+  // The grader keeps working; toggling again retries the variant.
+  const handlePdfLoadError = () => {
+    if (ink !== "enhance") return;
+    setInk("");
+    setActionError(
+      "Ink enhancement is unavailable for this packet; showing the original scan.",
+    );
+  };
+
   const selectableFiles = useMemo(
     () => workspace?.files.filter((f) => f.status === "imported") ?? [],
     [workspace],
@@ -982,6 +994,7 @@ export function GradingPage() {
                 onAnchorConsumed={onAnchorConsumed}
                 numPages={numPages}
                 onNumPages={setNumPages}
+                onLoadError={handlePdfLoadError}
                 rotateDisabled={!rotationReady}
                 regionRects={regionRects}
                 innerViewportRef={pdfViewportRef}
