@@ -98,6 +98,52 @@ const COMMENTS = [
   },
 ];
 
+const GRADING_GROUP = {
+  run_id: 3,
+  run_status: "succeeded",
+  run_stale: false,
+  run_stale_reason: "",
+  group: {
+    id: 9,
+    label: "Same work",
+    origin: "manual",
+    position: 0,
+    finalized: true,
+    revision: 2,
+  },
+  member_count: 2,
+  members: [
+    {
+      submission_version_id: 11,
+      submission_id: 5,
+      student_name: "Sam Student",
+      result: RESULT,
+    },
+    {
+      submission_version_id: 12,
+      submission_id: 6,
+      student_name: "Other Student",
+      result: null,
+    },
+  ],
+};
+
+const GROUP_GRADE_RESPONSE = {
+  group: GRADING_GROUP.group,
+  member_count: 2,
+  results: [
+    { ...RESULT, id: 90, revision: 4, score: "3.00" },
+    {
+      ...RESULT,
+      id: 91,
+      submission_version_id: 12,
+      submission_id: 6,
+      revision: 1,
+      score: "3.00",
+    },
+  ],
+};
+
 interface RecordedCall {
   method: string;
   url: string;
@@ -112,6 +158,10 @@ function stubApi(
     saveStatus?: number;
     saveStatuses?: number[];
     history?: unknown[] | null;
+    gradingGroups?: unknown;
+    groupPreview?: unknown;
+    groupPreviewStatus?: number;
+    groupGrade?: { status?: number; body?: unknown };
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -192,6 +242,35 @@ function stubApi(
         );
       }
       return Promise.resolve(jsonResponse(opts.history ?? HISTORY));
+    }
+    if (url.startsWith(`${base}/answer-questions/2/grading-groups/`)) {
+      return Promise.resolve(jsonResponse(opts.gradingGroups ?? { results: [] }));
+    }
+    if (url.endsWith("/grade-preview/") && method === "GET") {
+      if (opts.groupPreviewStatus) {
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "gone", code: "not_found", request_id: "t" },
+            opts.groupPreviewStatus,
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse(opts.groupPreview ?? GRADING_GROUP));
+    }
+    if (url.endsWith("/grade/") && method === "POST") {
+      calls.push({ method, url, body });
+      const failStatus = opts.groupGrade?.status;
+      if (failStatus) {
+        return Promise.resolve(
+          jsonResponse(
+            { detail: "conflict", code: "conflict", request_id: "t" },
+            failStatus,
+          ),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse(opts.groupGrade?.body ?? GROUP_GRADE_RESPONSE),
+      );
     }
     if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
       calls.push({ method, url, body });
@@ -947,5 +1026,94 @@ describe("GradingControls", () => {
     expect(
       await screen.findByText("Could not load grading history."),
     ).toBeInTheDocument();
+  });
+
+  // --- Group grading (P13-02) -------------------------------------------------
+
+  it("hides the group panel when the answer is in no finalized group", async () => {
+    renderControls();
+    await screen.findByText("Method");
+    await waitFor(() =>
+      expect(screen.queryByTestId("group-grade-panel")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("previews affected members then applies the grade to the whole group", async () => {
+    const { calls } = stubApi({ gradingGroups: { results: [GRADING_GROUP] } });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    const panel = await screen.findByTestId("group-grade-panel");
+    expect(panel).toHaveTextContent("one of 2 in a finalized group");
+    expect(panel).toHaveTextContent("Sam Student (this answer)");
+    expect(panel).toHaveTextContent("Other Student");
+
+    await user.click(screen.getByRole("button", { name: /Grade whole group/ }));
+    // Fresh affected-answers preview before applying.
+    expect(
+      await screen.findByText(/Apply this grade to all 2 answers/),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/was 3\.00/)).toBeInTheDocument();
+    expect(screen.getAllByText("ungraded").length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Apply to group" }));
+    await waitFor(() =>
+      expect(screen.getByText(/Applied to 2 answers/)).toBeInTheDocument(),
+    );
+    const gradeCall = calls.find((c) => c.url.endsWith("/grade/"));
+    expect(gradeCall).toBeDefined();
+    expect(gradeCall!.url).toContain("/answer-group-runs/3/groups/9/grade/");
+    // The group grade carries the current form inputs — never a score.
+    expect(gradeCall!.body).toMatchObject({
+      selected_item_ids: [502],
+      adjustment: "0.00",
+      comment: "prior note",
+      manual_score: null,
+    });
+    expect(gradeCall!.body).not.toHaveProperty("score");
+    expect(gradeCall!.body).not.toHaveProperty("expected_revision");
+    // This member's result was refreshed from the apply response.
+    expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved");
+  });
+
+  it("keeps the confirm open and reports nothing was written on a group 409", async () => {
+    stubApi({
+      gradingGroups: { results: [GRADING_GROUP] },
+      groupGrade: { status: 409 },
+    });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    await user.click(await screen.findByRole("button", { name: /Grade whole group/ }));
+    await screen.findByText(/Apply this grade to all 2 answers/);
+    await user.click(screen.getByRole("button", { name: "Apply to group" }));
+
+    expect(
+      await screen.findByText(/Group grade conflict.*nothing was written/),
+    ).toBeInTheDocument();
+    // Confirm stays open for explicit retry/cancel.
+    expect(
+      screen.getByRole("button", { name: "Apply to group" }),
+    ).toBeInTheDocument();
+  });
+
+  it("surfaces a preview failure without opening the confirm", async () => {
+    const { calls } = stubApi({
+      gradingGroups: { results: [GRADING_GROUP] },
+      groupPreviewStatus: 404,
+    });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+    await user.click(await screen.findByRole("button", { name: /Grade whole group/ }));
+
+    // The API detail surfaces in the panel status line; the confirm
+    // never opens and no grade request is sent.
+    expect(await screen.findByText("gone")).toBeInTheDocument();
+    expect(
+      screen.queryByText(/Apply this grade to all/),
+    ).not.toBeInTheDocument();
+    expect(calls.some((c) => c.url.endsWith("/grade/"))).toBe(false);
   });
 });

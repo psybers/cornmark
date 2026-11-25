@@ -38,6 +38,8 @@ from apps.exams.models import (
     TemplateRevision,
 )
 from apps.exams.render import extract_crops
+from apps.grading import services as grading_services
+from apps.grading.models import GradingResult
 from apps.grading.services import active_version
 from apps.grouping import compare
 from apps.grouping.models import (
@@ -1553,6 +1555,217 @@ def move_answer(
         target.refresh_from_db()
         return target
     return None
+
+
+# --- Group grading (P13-02, contract §9, PLAN.md §3/§5) ------------------------
+#
+# A finalized group is the unit the grading workspace presents.
+# Applying a grade fans out to every member's own ``GradingResult``
+# through the standard transactional save path (``grading.services``):
+# each member gets its own result row and append-only audit entries —
+# there is no group-level score, and groups never affect review approval
+# or export eligibility. The grade inputs come from the request, never
+# copied from a member's existing result. Every member result remains
+# independently editable afterwards, and later membership edits never
+# rewrite already-saved scores. Ungrouped answers are simply absent
+# here and grade individually through the normal result endpoints.
+
+
+def _group_members(group: AnswerGroup) -> list[AnswerGroupMember]:
+    """A group's members in display order with student/version provenance."""
+    return list(
+        AnswerGroupMember.objects.filter(group=group)
+        .select_related("submission_version__submission__enrollment__student")
+        .order_by("position", "id")
+    )
+
+
+def _result_documents_for(
+    members: Sequence[AnswerGroupMember], question: Question
+) -> dict[int, dict[str, Any]]:
+    """Current grading result documents keyed by submission-version id."""
+    version_ids = [m.submission_version_id for m in members]
+    if not version_ids:
+        return {}
+    return {
+        result.version_id: grading_services.result_document(result)
+        for result in GradingResult.objects.filter(version_id__in=version_ids, question=question)
+    }
+
+
+def _grading_group_payload(
+    run: AnswerGroupRun,
+    group: AnswerGroup,
+    *,
+    members: Sequence[AnswerGroupMember] | None = None,
+    result_docs: dict[int, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """One finalized group's grading payload: members + current results.
+
+    This is the "preview of affected answers" (contract §9): the grading
+    workspace lists exactly these members before applying a grade, and
+    each member's existing result (id/revision/score) so the reviewer
+    sees what will be overwritten.
+    """
+    if members is None:
+        members = _group_members(group)
+    if result_docs is None:
+        result_docs = _result_documents_for(members, run.question)
+    return {
+        "run_id": run.pk,
+        "run_status": run.status,
+        "run_stale": run.stale,
+        "run_stale_reason": run.stale_reason,
+        "group": {
+            "id": group.pk,
+            "label": group.label,
+            "origin": group.origin,
+            "position": group.position,
+            "finalized": group.finalized,
+            "revision": group.revision,
+        },
+        "member_count": len(members),
+        "members": [
+            {
+                "submission_version_id": member.submission_version_id,
+                "submission_id": member.submission_version.submission_id,
+                "student_name": (member.submission_version.submission.enrollment.student.name),
+                "result": result_docs.get(member.submission_version_id),
+            }
+            for member in members
+        ],
+    }
+
+
+def finalized_grading_groups(
+    *,
+    assignment: Assignment,
+    question: Question,
+    version_id: int | None = None,
+) -> list[dict[str, Any]]:
+    """Finalized groups for a leaf question, newest run first.
+
+    The grading workspace uses this to present finalized groups as
+    units; ``version_id`` narrows to the group containing that answer
+    (a version sits in at most one group per run). Only ``finalized``
+    groups appear — proposals are not gradable units (contract §9).
+    Stale runs stay listed with their stale flags so the UI can warn.
+    """
+    leaf = leaf_question(assignment, question)
+    groups = list(
+        AnswerGroup.objects.filter(run__assignment=assignment, run__question=leaf, finalized=True)
+        .select_related("run")
+        .order_by("-run__created_at", "-run__id", "position", "id")
+    )
+    if not groups:
+        return []
+    members = list(
+        AnswerGroupMember.objects.filter(group__in=groups)
+        .select_related("submission_version__submission__enrollment__student")
+        .order_by("group_id", "position", "id")
+    )
+    by_group: dict[int, list[AnswerGroupMember]] = {}
+    for member in members:
+        by_group.setdefault(member.group_id, []).append(member)
+    all_members = [m for group_members in by_group.values() for m in group_members]
+    result_docs = _result_documents_for(all_members, leaf)
+    payloads: list[dict[str, Any]] = []
+    for group in groups:
+        group_members = by_group.get(group.pk, [])
+        if version_id is not None and all(
+            m.submission_version_id != version_id for m in group_members
+        ):
+            continue
+        payloads.append(
+            _grading_group_payload(group.run, group, members=group_members, result_docs=result_docs)
+        )
+    return payloads
+
+
+def group_grade_preview(*, run: AnswerGroupRun, group_id: int) -> dict[str, Any]:
+    """The affected-answers preview for one finalized group (contract §9)."""
+    group = _group_in_run(run, group_id)
+    if not group.finalized:
+        raise exceptions.ValidationError({"detail": "Finalize the group before grading it."})
+    return _grading_group_payload(run, group)
+
+
+@transaction.atomic
+def apply_group_grade(
+    *,
+    run: AnswerGroupRun,
+    group_id: int,
+    actor: Any,
+    selected_item_ids: Sequence[int] = (),
+    manual_score: Any = None,
+    adjustment: Any = None,
+    comment: str = "",
+) -> dict[str, Any]:
+    """Apply one grade to every member of a finalized group (contract §9).
+
+    The run row lock serializes against group edits and in-flight
+    analysis; the group must be ``finalized``. Each member's result is
+    written through ``grading.services`` create/update — points
+    validation, leaf-only scoring, eligibility re-checks, per-result
+    audit entries, and the assignment ``grading_revision`` bump all
+    apply unchanged. Member results that already exist are updated
+    under their current revision inside this transaction: a concurrent
+    per-answer save that lands first makes the CAS fail and the whole
+    apply rolls back (409), never a partial fan-out. The supplied
+    inputs fully specify each member's grade — the group grade is not
+    derived from any member's prior result.
+
+    Lock order matters: the assignment row is taken BEFORE the run row.
+    Every grading save and submission-state mutation roots on the
+    assignment lock, and ``_mark_grouping_stale`` updates run rows while
+    holding it — taking the run lock first would invert that order and
+    deadlock against exclusion/acknowledgment.
+    """
+    Assignment.objects.select_for_update().get(pk=run.assignment_id)
+    locked = _lock_run_for_edit(run)
+    if locked.question.assignment_id != locked.assignment_id:
+        raise exceptions.ValidationError(
+            {"detail": "The run's question does not belong to this assignment."}
+        )
+    group = _group_in_run(locked, group_id)
+    if not group.finalized:
+        raise exceptions.ValidationError({"detail": "Finalize the group before grading it."})
+    members = _group_members(group)
+    if not members:
+        raise exceptions.ValidationError({"detail": "The group has no answers to grade."})
+    question = locked.question
+    item_ids = [int(i) for i in selected_item_ids]
+    results: list[dict[str, Any]] = []
+    for member in members:
+        version = member.submission_version
+        existing = GradingResult.objects.filter(version=version, question=question).first()
+        if existing is None:
+            result = grading_services.create_result(
+                version=version,
+                question=question,
+                actor=actor,
+                expected_revision=0,
+                selected_item_ids=item_ids,
+                manual_score=manual_score,
+                adjustment=adjustment,
+                comment=comment,
+            )
+        else:
+            result = grading_services.update_result(
+                result=existing,
+                actor=actor,
+                expected_revision=existing.revision,
+                selected_item_ids=item_ids,
+                manual_score=manual_score,
+                adjustment=adjustment,
+                comment=comment,
+            )
+        results.append(grading_services.result_document(result))
+    return {
+        "group": _grading_group_payload(locked, group)["group"],
+        "member_count": len(results),
+        "results": results,
+    }
 
 
 # --- Job plumbing ------------------------------------------------------------

@@ -30,6 +30,7 @@ from apps.accounts.models import User
 from apps.assignments.models import Question
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
+from apps.grading.api import GradingResultSerializer, _StrictSerializer
 from apps.grouping import services
 from apps.grouping.models import (
     AnswerGroup,
@@ -345,6 +346,70 @@ class AnswerGroupMoveSerializer(serializers.Serializer[dict[str, Any]]):
 
 class AnswerRecognitionListSerializer(serializers.Serializer[dict[str, Any]]):
     results = AnswerRecognitionSerializer(many=True)
+
+
+# --- Group grading payloads (P13-02, contract §9) --------------------------------
+
+
+class GradingGroupInfoSerializer(serializers.Serializer[dict[str, Any]]):
+    """The group unit a grade applies to (no score lives here)."""
+
+    id = serializers.IntegerField(read_only=True)
+    label = serializers.CharField(read_only=True)  # type: ignore[assignment]
+    origin = serializers.CharField(read_only=True)
+    position = serializers.IntegerField(read_only=True)
+    finalized = serializers.BooleanField(read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+
+
+class GradingGroupMemberSerializer(serializers.Serializer[dict[str, Any]]):
+    """One affected answer plus its current result (the write preview)."""
+
+    submission_version_id = serializers.IntegerField(read_only=True)
+    submission_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    result = GradingResultSerializer(read_only=True, allow_null=True)
+
+
+class GradingGroupSerializer(serializers.Serializer[dict[str, Any]]):
+    """A finalized group with members and their current results."""
+
+    run_id = serializers.IntegerField(read_only=True)
+    run_status = serializers.CharField(read_only=True)
+    run_stale = serializers.BooleanField(read_only=True)
+    run_stale_reason = serializers.CharField(read_only=True)
+    group = GradingGroupInfoSerializer(read_only=True)
+    member_count = serializers.IntegerField(read_only=True)
+    members = GradingGroupMemberSerializer(many=True, read_only=True)
+
+
+class GradingGroupListSerializer(serializers.Serializer[dict[str, Any]]):
+    results = GradingGroupSerializer(many=True)
+
+
+class GroupGradeApplySerializer(_StrictSerializer):
+    """The group-level grade inputs; ``score`` and unknown keys rejected.
+
+    The same candidate input set a per-answer save accepts — applied to
+    every member through the standard save path (contract §9).
+    """
+
+    selected_item_ids = serializers.ListField(child=serializers.IntegerField(), required=False)
+    manual_score = serializers.DecimalField(
+        max_digits=8, decimal_places=2, allow_null=True, required=False
+    )
+    adjustment = serializers.DecimalField(
+        max_digits=8, decimal_places=2, allow_null=True, required=False
+    )
+    comment = serializers.CharField(allow_blank=True, required=False)
+
+
+class GroupGradeResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    """Apply response: per-member result documents via the save path."""
+
+    group = GradingGroupInfoSerializer(read_only=True)
+    member_count = serializers.IntegerField(read_only=True)
+    results = GradingResultSerializer(many=True, read_only=True)
 
 
 # --- Per-question configuration ------------------------------------------------
@@ -731,6 +796,100 @@ class AnswerGroupRunAnswersView(APIView):
                 ).data
             }
         )
+
+
+# --- Group grading (P13-02, contract §9) -----------------------------------------
+
+
+class AnswerQuestionGradingGroupsView(APIView):
+    """GET finalized groups for a leaf question, newest run first.
+
+    The grading workspace's group surface: each entry lists the group's
+    members with their current per-answer results — the affected-answers
+    preview. ``?version_id=`` narrows to the group containing that
+    answer. Only ``finalized`` groups appear; ungrouped answers grade
+    individually through the normal result endpoints.
+    """
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "version_id",
+                int,
+                OpenApiParameter.QUERY,
+                required=False,
+                description="Only return the group containing this submission version.",
+            )
+        ],
+        responses={200: GradingGroupListSerializer},
+    )
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, question_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        question = _question_for(assignment, question_id)
+        raw_version = request.query_params.get("version_id")
+        version_id: int | None = None
+        if raw_version is not None:
+            try:
+                version_id = int(raw_version)
+            except ValueError:
+                raise exceptions.ValidationError({"version_id": "Must be an integer."}) from None
+        payloads = services.finalized_grading_groups(
+            assignment=assignment, question=question, version_id=version_id
+        )
+        return Response(GradingGroupListSerializer({"results": payloads}).data)
+
+
+class AnswerGroupGradePreviewView(APIView):
+    """GET the affected-answers preview for one finalized group."""
+
+    @extend_schema(responses={200: GradingGroupSerializer})
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, run_id: int, group_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        payload = services.group_grade_preview(run=run, group_id=group_id)
+        return Response(GradingGroupSerializer(payload).data)
+
+
+class AnswerGroupGradeView(APIView):
+    """POST apply one grade to every member of a finalized group.
+
+    Each member's ``GradingResult`` + audit entries are written through
+    the standard transactional save path; the whole apply is atomic —
+    an ineligible member or a lost revision race rolls everything back.
+    """
+
+    @extend_schema(
+        request=GroupGradeApplySerializer,
+        responses={200: GroupGradeResponseSerializer, 409: None},
+    )
+    def post(
+        self, request: Request, course_id: str, assignment_id: int, run_id: int, group_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        serializer = GroupGradeApplySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        payload = services.apply_group_grade(
+            run=run,
+            group_id=group_id,
+            actor=request.user,
+            selected_item_ids=data.get("selected_item_ids") or [],
+            manual_score=data.get("manual_score"),
+            adjustment=data.get("adjustment"),
+            comment=data.get("comment", ""),
+        )
+        return Response(GroupGradeResponseSerializer(payload).data)
 
 
 class AnswerCropView(APIView):

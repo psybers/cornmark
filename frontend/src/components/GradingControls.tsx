@@ -18,13 +18,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import {
   ApiError,
+  applyGroupGrade,
   createGradingResult,
+  getGroupGradePreview,
   getQuestionComments,
   getResultHistory,
   getRubric,
   getVersionResult,
+  listGradingGroups,
   previewScore,
   updateGradingResult,
+  type GradingGroup,
+  type GradingGroupPreview,
+  type GroupGradeBody,
   type GradingResult,
   type ResultHistoryEntry,
   type Rubric,
@@ -119,6 +125,15 @@ export function GradingControls({
   const [historyErrorKey, setHistoryErrorKey] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
 
+  // Similar-answer group grading (P13-02, contract §9): when this answer
+  // belongs to a finalized group, the current form inputs can be applied
+  // to every member — each gets its own audited result server-side.
+  const [gradingGroup, setGradingGroup] = useState<GradingGroup | null>(null);
+  const [groupPreview, setGroupPreview] = useState<GradingGroupPreview | null>(null);
+  const [groupConfirmOpen, setGroupConfirmOpen] = useState(false);
+  const [groupBusy, setGroupBusy] = useState(false);
+  const [groupMessage, setGroupMessage] = useState<string | null>(null);
+
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Monotonic request id: only the newest preview response may update the
   // displayed score — a slow earlier response must not overwrite newer
@@ -199,6 +214,137 @@ export function GradingControls({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId, assignmentId, versionId, questionId]);
 
+  const isManual = rubric?.scoring_mode === "manual";
+
+  // Finalized group containing this answer (P13-02). Failures hide the
+  // panel — group grading is additive and must never break grading.
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setGradingGroup(null);
+      setGroupPreview(null);
+      setGroupConfirmOpen(false);
+      setGroupMessage(null);
+    });
+    listGradingGroups(courseId, assignmentId, questionId, versionId)
+      .then((res) => {
+        if (!cancelled) setGradingGroup(res.results[0] ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setGradingGroup(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, assignmentId, questionId, versionId]);
+
+  /** Fetch the fresh affected-answers preview before applying. */
+  const openGroupGrade = useCallback(() => {
+    if (!gradingGroup) return;
+    setGroupBusy(true);
+    setGroupMessage(null);
+    getGroupGradePreview(courseId, assignmentId, gradingGroup.run_id, gradingGroup.group.id)
+      .then((preview) => {
+        setGroupPreview(preview);
+        setGroupConfirmOpen(true);
+      })
+      .catch((e) => {
+        setGroupMessage(errorMessage(e, "Could not load the group preview."));
+      })
+      .finally(() => setGroupBusy(false));
+  }, [courseId, assignmentId, gradingGroup]);
+
+  /**
+   * Apply the current form inputs to every group member. The grade
+   * originates at group level — the server writes each member's own
+   * result; nothing is copied from this answer's saved result.
+   */
+  const applyGradeToGroup = useCallback(async () => {
+    if (!gradingGroup || groupBusy) return;
+    setGroupBusy(true);
+    setGroupMessage(null);
+    const body: GroupGradeBody = {
+      selected_item_ids: [...selected],
+      adjustment: adjustment.trim() === "" ? "0.00" : adjustment.trim(),
+      comment,
+      manual_score: isManual
+        ? manualScore.trim() === ""
+          ? null
+          : manualScore.trim()
+        : null,
+    };
+    const sentInputs = { selected: new Set(selected), manualScore, adjustment, comment };
+    try {
+      const res = await applyGroupGrade(
+        courseId,
+        assignmentId,
+        gradingGroup.run_id,
+        gradingGroup.group.id,
+        body,
+      );
+      if (!mountedRef.current) return;
+      const own = res.results.find((r) => r.submission_version_id === versionId) ?? null;
+      if (own !== null) {
+        const saved = own as unknown as VersionResult;
+        setResult(saved);
+        resultRef.current = saved;
+        onSaved?.(saved);
+        // Reflect this member's new result in the group member list.
+        setGradingGroup((g) =>
+          g === null
+            ? g
+            : {
+                ...g,
+                members: g.members.map((m) =>
+                  m.submission_version_id === versionId
+                    ? { ...m, result: own as GradingGroup["members"][number]["result"] }
+                    : m,
+                ),
+              },
+        );
+      }
+      setGroupConfirmOpen(false);
+      setGroupPreview(null);
+      setGroupMessage(
+        `Applied to ${res.member_count} answer${res.member_count === 1 ? "" : "s"}. Each member keeps its own editable result.`,
+      );
+      const l = latestRef.current;
+      const unchanged =
+        l.manualScore === sentInputs.manualScore &&
+        l.adjustment === sentInputs.adjustment &&
+        l.comment === sentInputs.comment &&
+        l.selected.size === sentInputs.selected.size &&
+        [...l.selected].every((id) => sentInputs.selected.has(id));
+      if (unchanged) {
+        setDirty(false);
+        setSaveState("saved");
+      }
+    } catch (e) {
+      if (!mountedRef.current) return;
+      setGroupMessage(
+        e instanceof ApiError && e.status === 409
+          ? `Group grade conflict: ${errorMessage(e, "the group or a member result changed")}. Reload the group preview and retry — nothing was written.`
+          : errorMessage(e, "Group grade failed; nothing was written."),
+      );
+    } finally {
+      setGroupBusy(false);
+    }
+  }, [
+    courseId,
+    assignmentId,
+    versionId,
+    gradingGroup,
+    groupBusy,
+    selected,
+    manualScore,
+    adjustment,
+    comment,
+    isManual,
+    setDirty,
+    onSaved,
+  ]);
+
   // Load the append-only history whenever the result identity or its
   // acknowledged revision changes (P08-03).
   const resultId = result?.id ?? null;
@@ -229,8 +375,6 @@ export function GradingControls({
       mountedRef.current = false;
     };
   }, []);
-
-  const isManual = rubric?.scoring_mode === "manual";
 
   // Debounced authoritative score preview while inputs are dirty.
   useEffect(() => {
@@ -777,6 +921,100 @@ export function GradingControls({
             </div>
           )}
         </div>
+
+        {gradingGroup !== null && (
+          <section
+            aria-label="Similar-answer group"
+            className="rounded border border-sky-200 bg-sky-50/60 p-3"
+            data-testid="group-grade-panel"
+          >
+            <h3 className="text-sm font-medium text-slate-800">
+              Similar-answer group
+              {gradingGroup.group.label ? ` — ${gradingGroup.group.label}` : ""}
+            </h3>
+            <p className="mt-1 text-xs text-slate-600">
+              This answer is one of {gradingGroup.member_count} in a finalized
+              group. The inputs above can be applied to every member — each
+              answer keeps its own editable result.
+            </p>
+            {gradingGroup.run_stale && (
+              <p className="mt-1 text-xs font-medium text-amber-800">
+                This grouping may be stale — review it on the Answer groups
+                page before grading the group.
+              </p>
+            )}
+            <ul className="mt-2 max-h-32 space-y-0.5 overflow-y-auto text-xs text-slate-600">
+              {gradingGroup.members.map((m) => (
+                <li key={m.submission_version_id} className="flex justify-between gap-2">
+                  <span className="truncate">
+                    {m.student_name}
+                    {m.submission_version_id === versionId ? " (this answer)" : ""}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-slate-500">
+                    {m.result ? m.result.score : "ungraded"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {!groupConfirmOpen ? (
+              <button
+                type="button"
+                onClick={openGroupGrade}
+                disabled={groupBusy}
+                className="mt-2 rounded border border-sky-600 px-3 py-1 text-sm font-medium text-sky-800 hover:bg-sky-100 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                {groupBusy ? "Loading preview…" : "Grade whole group…"}
+              </button>
+            ) : (
+              <div className="mt-2 rounded border border-sky-300 bg-white p-2">
+                <p className="text-xs font-medium text-slate-700">
+                  Apply this grade to all {groupPreview?.member_count ?? gradingGroup.member_count}{" "}
+                  answers?
+                </p>
+                <ul className="mt-1 max-h-28 space-y-0.5 overflow-y-auto text-xs text-slate-600">
+                  {(groupPreview?.members ?? gradingGroup.members).map((m) => (
+                    <li key={m.submission_version_id} className="flex justify-between gap-2">
+                      <span className="truncate">{m.student_name}</span>
+                      <span className="shrink-0 tabular-nums text-slate-500">
+                        {m.result ? `was ${m.result.score}` : "ungraded"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Every member&apos;s result for this question is overwritten with the
+                  current inputs, then stays individually editable.
+                </p>
+                <div className="mt-2 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void applyGradeToGroup()}
+                    disabled={groupBusy}
+                    className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                  >
+                    {groupBusy ? "Applying…" : "Apply to group"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGroupConfirmOpen(false);
+                      setGroupPreview(null);
+                    }}
+                    disabled={groupBusy}
+                    className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+            {groupMessage !== null && (
+              <p role="status" className="mt-2 text-xs text-slate-700">
+                {groupMessage}
+              </p>
+            )}
+          </section>
+        )}
       </div>
 
       <div className="border-t border-slate-200 p-3">
