@@ -295,7 +295,7 @@ function SourceFileView({
   onJumpComplete: () => void;
 }) {
   const preRef = useRef<HTMLPreElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const [activeIds, setActiveIds] = useState<ReadonlySet<number>>(new Set());
@@ -448,10 +448,10 @@ function SourceFileView({
     const wrapRect = wrap.getBoundingClientRect();
     const left = Math.min(
       Math.max(rect.left - wrapRect.left, 4),
-      Math.max(4, wrapRect.width - 328),
+      Math.max(4, wrapRect.width - 660),
     );
     const belowTop = rect.bottom - wrapRect.top + 6;
-    const above = belowTop + 110 > wrapRect.height;
+    const above = belowTop + 180 > wrapRect.height;
     return {
       left,
       top: above ? rect.top - wrapRect.top - 6 : belowTop,
@@ -717,7 +717,7 @@ function SourceFileView({
         </pre>
         {selection && anchor ? (
           <div
-            className="absolute z-20 w-80 rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
+            className="absolute z-20 w-[40rem] max-w-[calc(100vw-2rem)] rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
             style={{
               left: anchor.left,
               top: anchor.top,
@@ -739,26 +739,26 @@ function SourceFileView({
               Annotating {describeCharRange(text, selection.start, selection.end)} of{" "}
               {filePath}
             </p>
-            <div className="flex gap-2">
-              <input
+            <div className="flex items-start gap-2">
+              <textarea
                 ref={inputRef}
-                type="text"
+                rows={3}
                 value={body}
                 onChange={(e) => setBody(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     void addAnnotation();
                   }
                 }}
                 placeholder="Annotation comment"
-                className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+                className="w-full flex-1 resize-y rounded border border-slate-300 px-2 py-1 text-sm"
               />
               <button
                 type="button"
                 disabled={busy || !body.trim()}
                 onClick={() => void addAnnotation()}
-                className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                className="shrink-0 rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 Add annotation
               </button>
