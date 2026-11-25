@@ -1,0 +1,974 @@
+"""Similar-answer grouping pipeline (P12-01, PLAN.md Phase 12).
+
+Scope: uploaded-scan exams only. One ``AnswerGroupRun`` analyzes a
+single leaf question across every answer in the run's universe — the
+active acknowledged ``SubmissionVersion`` of each non-excluded
+submission, exactly the version grading would read. Each answer is
+processed by one JobItem on the ``heavy`` queue: answer-crop extraction
+from the confirmed packet page (single-region rule enforced),
+blank assessment, local recognition, conservative comparison, and
+exactly-once accounting across the six contract states.
+
+Identity crops are never accessed — only the marked question region of
+confirmed packets is read. Recognized text is data: it is never
+executed, and equivalence comes only from ``compare.py``'s canonical
+keys (no fuzzy similarity, no transitive merging).
+"""
+
+import contextlib
+import hashlib
+import json
+import logging
+from collections.abc import Sequence
+from typing import Any
+
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.assignments.models import Question
+from apps.courses.models import CourseMember
+from apps.exams import ocr
+from apps.exams import services as exam_services
+from apps.exams.models import (
+    ExamPacket,
+    PacketStatus,
+    RegionKind,
+    TemplateRevision,
+)
+from apps.exams.render import extract_crops
+from apps.grading.services import active_version
+from apps.grouping import compare
+from apps.grouping.models import (
+    AnswerGroup,
+    AnswerGroupMember,
+    AnswerGroupRun,
+    AnswerKind,
+    AnswerQuestionConfig,
+    AnswerRecognition,
+    AnswerStatus,
+    CasePolicy,
+    GroupOrigin,
+    RunStatus,
+)
+from apps.jobs.models import Job, JobItem
+from apps.jobs.registry import register_job_kind
+from apps.jobs.services import create_job
+from apps.jobs.tasks import JobAborted
+from apps.lms.models import Assignment, Submission, SubmissionVersion
+from apps.storage import default_store
+
+logger = logging.getLogger(__name__)
+
+KIND_GROUPING_RUN = "grouping.answer_run"
+
+# Pipeline pin recorded on every run (recognizer/processing versions,
+# contract §5). Bump when crop extraction, blank assessment, noise
+# subtraction, or comparison semantics change.
+GROUPING_PIPELINE_VERSION = "grouping-v1"
+
+# Cache-key version for the per-region print-noise probe.
+_ANSWER_NOISE_PROBE_VERSION = "answer-noise-v1"
+# Printed-form bleed margin around the marked answer region, matching
+# the identity probe's geometry.
+_NOISE_MARGIN = exam_services._NOISE_MARGIN
+_NOISE_WORD_RE = exam_services._NOISE_WORD_RE
+
+# Roles permitted to run/view/edit grouping (contract §6): instructors
+# and course TAs. Students and non-members have no access.
+ANALYSIS_ROLES = (CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA)
+
+
+class GroupingError(exceptions.APIException):
+    status_code = 400
+    default_detail = "Invalid answer-grouping request."
+    default_code = "grouping_error"
+
+
+def _ensure_not_cancelled(job: Job) -> None:
+    if Job.objects.filter(pk=job.pk, status=Job.Status.CANCELLED).exists():
+        raise JobAborted()
+
+
+def analysis_membership(course: Any, user: Any) -> CourseMember | None:
+    """The user's course membership when it grants grouping access.
+
+    Instructors and TAs may run analyses and edit groups (contract §6);
+    everyone else — including learners — gets None so API layers can
+    answer 404/403 per their conventions.
+    """
+    from apps.courses import services as course_services
+
+    membership = course_services.membership_for(user, course)
+    if membership is None or membership.role not in ANALYSIS_ROLES:
+        return None
+    return membership
+
+
+# --- Eligibility ------------------------------------------------------------
+
+
+def eligible_versions(*, assignment: Assignment) -> list[SubmissionVersion]:
+    """The run's answer universe: active acknowledged versions.
+
+    One answer per non-excluded submission — the same version grading
+    reads (``grading.services.active_version``). Versions awaiting
+    acknowledgment, superseded versions, missing submissions, and
+    excluded submissions are not answers and are accounted by the
+    existing submission states, not by grouping statuses.
+    """
+    if assignment.ingestion_mode != "uploaded_scans":
+        return []
+    submissions = Submission.objects.filter(assignment=assignment).exclude(
+        state__in=(Submission.State.MISSING, Submission.State.EXCLUDED)
+    )
+    versions: list[SubmissionVersion] = []
+    for submission in submissions:
+        version = active_version(submission)
+        # Excused attempts carry no gradable answer (same exclusion as
+        # ``grading.services._version_ineligibility``).
+        if version is not None and not version.excused:
+            versions.append(version)
+    return versions
+
+
+def _leaf_question(assignment: Assignment, question: Question) -> Question:
+    leaf = (
+        Question.objects.filter(assignment=assignment, pk=question.pk)
+        .exclude(children__isnull=False)
+        .first()
+    )
+    if leaf is None:
+        raise exceptions.NotFound("Question not found on this assignment.")
+    return leaf
+
+
+def _region_for_question(
+    revision: TemplateRevision | None, question_id: int
+) -> tuple[dict[str, Any] | None, str]:
+    """The single marked question region, or the unsupported reason.
+
+    The single-region rule (contract §1): zero or multiple marked
+    regions for the question means every answer is ``unsupported`` —
+    recorded, never guessed.
+    """
+    if revision is None:
+        return None, "no_template_revision"
+    regions = [
+        r
+        for r in (revision.regions or [])
+        if r.get("kind") == RegionKind.QUESTION.value
+        and int(r.get("question_id") or -1) == question_id
+    ]
+    if not regions:
+        return None, "no_marked_region"
+    if len(regions) > 1:
+        return None, "multiple_marked_regions"
+    return regions[0], ""
+
+
+def _config_snapshot(config: AnswerQuestionConfig | None) -> dict[str, Any]:
+    """The pinned configuration values a run depends on."""
+    if config is None:
+        return {
+            "answer_kind": AnswerKind.SHORT_ANSWER,
+            "options": [],
+            "allow_multiple": False,
+            "case_policy": CasePolicy.FOLD,
+            "recognizer": "rapidocr",
+            "config_revision": 0,
+        }
+    return {
+        "answer_kind": config.answer_kind,
+        "options": list(config.options or []),
+        "allow_multiple": bool(config.allow_multiple),
+        "case_policy": config.case_policy,
+        "recognizer": config.recognizer,
+        "config_revision": config.revision,
+    }
+
+
+def _version_checksum(version: SubmissionVersion, packet: ExamPacket | None) -> str:
+    """Pin identifying the exact submission version + packet bytes read."""
+    material = "|".join(
+        [
+            str(version.pk),
+            str(version.attempt),
+            "1" if version.superseded else "0",
+            packet.sha256 if packet is not None else "-",
+        ]
+    )
+    return hashlib.sha256(material.encode()).hexdigest()
+
+
+# --- Run creation ------------------------------------------------------------
+
+
+@transaction.atomic
+def create_run(*, assignment: Assignment, question: Question, actor: Any) -> AnswerGroupRun:
+    """Create a pinned analysis run for (assignment, leaf question).
+
+    Uploaded-scan ingestion is required — Canvas-imported assignments
+    have no answer universe and are rejected rather than approximated.
+    """
+    if assignment.ingestion_mode != "uploaded_scans":
+        raise exceptions.ValidationError(
+            {"detail": "Answer grouping supports uploaded-scan exams only."}
+        )
+    leaf = _leaf_question(assignment, question)
+    config = AnswerQuestionConfig.objects.filter(assignment=assignment, question=leaf).first()
+    snapshot = _config_snapshot(config)
+    template = exam_services.template_for_assignment(assignment)
+    revision = template.current_revision if template is not None else None
+    region, region_error = _region_for_question(revision, leaf.pk)
+    versions = eligible_versions(assignment=assignment)
+    pins = {
+        "answer_kind": snapshot["answer_kind"],
+        "options": snapshot["options"],
+        "allow_multiple": snapshot["allow_multiple"],
+        "case_policy": snapshot["case_policy"],
+        "recognizer": snapshot["recognizer"],
+        "config_revision": snapshot["config_revision"],
+        "template_revision_id": revision.pk if revision is not None else None,
+        "region": region,
+        "region_error": region_error,
+        "processing_version": GROUPING_PIPELINE_VERSION,
+        "template_processing_version": (
+            revision.processing_version if revision is not None else ""
+        ),
+    }
+    now = timezone.now()
+    if not versions:
+        # Nothing to analyze: the run completes immediately with zero
+        # answers rather than dispatching an empty job.
+        return AnswerGroupRun.objects.create(
+            assignment=assignment,
+            question=leaf,
+            status=RunStatus.SUCCEEDED,
+            pins=pins,
+            total_answers=0,
+            processed_answers=0,
+            finished_at=now,
+            requested_by=actor if getattr(actor, "is_authenticated", False) else None,
+        )
+    return AnswerGroupRun.objects.create(
+        assignment=assignment,
+        question=leaf,
+        status=RunStatus.QUEUED,
+        pins=pins,
+        total_answers=len(versions),
+        requested_by=actor if getattr(actor, "is_authenticated", False) else None,
+    )
+
+
+def _pending_keys_for_run(run: AnswerGroupRun) -> list[str]:
+    """Item keys for the run's eligible answers lacking a recognition."""
+    done = set(
+        AnswerRecognition.objects.filter(run=run).values_list("submission_version_id", flat=True)
+    )
+    return [
+        f"{run.pk}:{version.pk}"
+        for version in eligible_versions(assignment=run.assignment)
+        if version.pk not in done
+    ]
+
+
+def _ensure_keyed_item(job: Job, key: str) -> None:
+    """Append a JobItem for ``key`` if the job does not already cover it.
+
+    Same contract as ``apps.exams.services._ensure_keyed_item``: item-key
+    resolvers only return currently-pending units, so answers created
+    after an active job's resolver ran need an explicit item.
+    """
+    max_pos = (
+        JobItem.objects.filter(job=job)
+        .order_by("-position")
+        .values_list("position", flat=True)
+        .first()
+    )
+    _item, created = JobItem.objects.get_or_create(
+        job=job,
+        key=key,
+        defaults={"position": (max_pos or 0) + 1},
+    )
+    if created:
+        Job.objects.filter(pk=job.pk).update(total_items=F("total_items") + 1)
+
+
+def enqueue_analysis(run: AnswerGroupRun, *, actor: Any) -> tuple[Job, bool]:
+    """Ensure a heavy-queue job covers this run's unanswered answers.
+
+    Mirrors ``enqueue_ocr``/``enqueue_ink_warm``: ``create_job`` dedups
+    on kind+course and ``_ensure_keyed_item`` covers answers that
+    postdate an already-active job's resolver run.
+    """
+    course = run.assignment.course
+    for _attempt in range(2):
+        with transaction.atomic():
+            job, created = create_job(kind=KIND_GROUPING_RUN, actor=actor, course=course)
+            locked_job = Job.objects.select_for_update().get(pk=job.pk)
+            if locked_job.status in Job.ACTIVE_STATUSES:
+                locked_run = AnswerGroupRun.objects.select_for_update().get(pk=run.pk)
+                if locked_run.status == RunStatus.QUEUED:
+                    locked_run.status = RunStatus.RUNNING
+                    locked_run.save(update_fields=["status"])
+                for key in _pending_keys_for_run(locked_run):
+                    _ensure_keyed_item(locked_job, key)
+                AnswerGroupRun.objects.filter(pk=locked_run.pk).update(job=locked_job)
+                return locked_job, created
+    return job, created
+
+
+def start_analysis(*, assignment: Assignment, question: Question, actor: Any) -> AnswerGroupRun:
+    """Create a run and dispatch its analysis job (contract entry point)."""
+    run = create_run(assignment=assignment, question=question, actor=actor)
+    if run.status == RunStatus.QUEUED:
+        enqueue_analysis(run, actor=actor)
+        run.refresh_from_db()
+    return run
+
+
+# --- Per-answer processing ---------------------------------------------------
+
+
+def _answer_crop_key(course_id: int, assignment_id: int, version_id: int, digest: str) -> str:
+    return f"answer-crops/{course_id}/{assignment_id}/{version_id}/{digest[:32]}.png"
+
+
+def _noise_key(revision: TemplateRevision, region: dict[str, Any]) -> str:
+    material = "|".join(
+        [
+            _ANSWER_NOISE_PROBE_VERSION,
+            str(revision.pk),
+            json.dumps(region, sort_keys=True, default=str),
+        ]
+    )
+    return f"answer-noise/{hashlib.sha256(material.encode()).hexdigest()[:32]}.json"
+
+
+def _probe_region(rect: list[float]) -> list[float]:
+    x, y, w, h = (float(v) for v in rect)
+    nx = max(0.0, x - _NOISE_MARGIN)
+    ny = max(0.0, y - _NOISE_MARGIN)
+    return [
+        nx,
+        ny,
+        min(1.0, x + w + _NOISE_MARGIN) - nx,
+        min(1.0, y + h + _NOISE_MARGIN) - ny,
+    ]
+
+
+def _answer_noise_tokens(*, revision: TemplateRevision, region: dict[str, Any]) -> frozenset[str]:
+    """Printed words inside/near the answer region on the blank template.
+
+    Same technique as identity print-noise subtraction: OCR the template
+    page's probed region once per (revision, region), cache the token
+    set, and subtract it from packet reads so printed option labels and
+    question text cannot become student evidence. A probe failure
+    degrades to unfiltered reads.
+    """
+    key = _noise_key(revision, region)
+    if default_store.exists(key):
+        try:
+            return frozenset(json.loads(default_store.open(key).read()))
+        except (ValueError, OSError):
+            pass
+    try:
+        pdf_bytes = default_store.open(revision.object_key).read()
+        page = int(region.get("page", 0))
+        probe = {
+            "kind": "probe",
+            "page": page,
+            "rect": _probe_region([float(v) for v in region["rect"]]),
+        }
+        pairs = extract_crops(
+            pdf_bytes,
+            page_index=page,
+            regions=[probe],
+            rotation_degrees=0.0,
+        )
+        tokens: set[str] = set()
+        if pairs:
+            results = ocr.recognize_crops([pairs[0]["png"]], tag="answer-noise")
+            for result in results:
+                for line in str(result.get("text") or "").splitlines():
+                    for word in line.split():
+                        token = exam_services._noise_word(word)
+                        if token:
+                            tokens.add(token)
+        with contextlib.suppress(OSError):
+            default_store.put(key, json.dumps(sorted(tokens)).encode())
+        return frozenset(tokens)
+    except Exception:
+        logger.exception("Answer print-noise probe failed for revision %s", revision.pk)
+        return frozenset()
+
+
+def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[str, Any]:
+    """Compute one answer's outcome: crop, assess, recognize, compare.
+
+    Returns a field dict for ``AnswerRecognition``. Raises only for
+    operational failures the caller records as ``failed``.
+    """
+    packet = version.exam_packet
+    pins = run.pins or {}
+
+    def base(status: str, detail: str = "", **fields: Any) -> dict[str, Any]:
+        return {
+            "status": status,
+            "detail": detail[:200],
+            "packet": packet,
+            "packet_sha256": packet.sha256 if packet is not None else "",
+            "version_checksum": _version_checksum(version, packet),
+            **fields,
+        }
+
+    # --- eligibility guards (single-region rule, packet confirmation) ---
+    if version.source_type != SubmissionVersion.SourceType.UPLOADED_EXAM or packet is None:
+        return base(AnswerStatus.UNSUPPORTED, "no_exam_packet")
+    if packet.status != PacketStatus.CONFIRMED:
+        return base(AnswerStatus.UNSUPPORTED, "packet_not_confirmed")
+    region = pins.get("region")
+    region_error = pins.get("region_error") or ""
+    if region_error or not isinstance(region, dict):
+        return base(AnswerStatus.UNSUPPORTED, region_error or "no_marked_region")
+    revision = TemplateRevision.objects.filter(
+        pk=int(pins.get("template_revision_id") or -1)
+    ).first()
+    if revision is None:
+        return base(AnswerStatus.FAILED, "template_revision_missing")
+    try:
+        page = int(region.get("page", -1))
+    except (TypeError, ValueError):
+        page = -1
+    if page < 0 or page >= len(packet.page_map or []):
+        return base(AnswerStatus.UNSUPPORTED, "region_page_out_of_range")
+
+    # --- answer-crop extraction (question region only; never identity) ---
+    pdf_bytes = default_store.open(packet.object_key).read()
+    template_pdf = default_store.open(revision.object_key).read()
+    rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
+    pairs = extract_crops(
+        pdf_bytes,
+        page_index=page,
+        regions=[region],
+        rotation_degrees=rotation,
+        align_pdf=template_pdf,
+        align_page=page,
+        with_ink=True,
+    )
+    if not pairs:
+        return base(AnswerStatus.FAILED, "crop_empty")
+    crop = pairs[0]
+    png = crop["png"]
+    ink_png = crop.get("ink_png")
+    digest = hashlib.sha256(png).hexdigest()
+    crop_key = _answer_crop_key(
+        packet.assignment.course_id,
+        packet.assignment_id,
+        version.pk,
+        digest,
+    )
+    default_store.put(crop_key, png)
+
+    # --- blank assessment BEFORE recognition (contract §3) ---
+    # Prefer the student-ink enhanced variant: its red-ink coverage
+    # isolates student marks from printed form text. Plain crops fall
+    # back to dark-pixel coverage.
+    assess_png = ink_png if isinstance(ink_png, bytes) and ink_png else png
+    assessment = ocr.assess_crops([assess_png])[0]
+    if compare.assessment_is_blank(assessment, ink_enhanced=assess_png is not png):
+        return base(
+            AnswerStatus.BLANK,
+            "no_response_detected",
+            crop_object_key=crop_key,
+            region=region,
+            page=page,
+        )
+
+    # --- recognition ---
+    results = ocr.recognize_crops([png], tag="answer-grouping")
+    result = results[0] if results else {"error": "no_result"}
+    if result.get("error"):
+        return base(
+            AnswerStatus.FAILED,
+            "engine_error",
+            crop_object_key=crop_key,
+            region=region,
+            page=page,
+        )
+    raw_text = str(result.get("text") or "").strip()
+    if not raw_text:
+        return base(
+            AnswerStatus.UNREADABLE,
+            "empty_recognition",
+            crop_object_key=crop_key,
+            region=region,
+            page=page,
+        )
+
+    # --- print-noise subtraction, then conservative comparison ---
+    noise = _answer_noise_tokens(revision=revision, region=region)
+    clean_text = compare.strip_print_noise(raw_text, noise).strip()
+    engine_version = ocr.engine_version()
+    if not clean_text:
+        return base(
+            AnswerStatus.UNREADABLE,
+            "printed_text_only",
+            raw_text=compare.normalize_recognition_text(raw_text),
+            crop_object_key=crop_key,
+            engine=ocr.ENGINE_NAME,
+            engine_version=engine_version,
+            confidence=result.get("confidence"),
+            region=region,
+            page=page,
+        )
+    key, normalized = compare.comparison_key_for(
+        answer_kind=str(pins.get("answer_kind") or AnswerKind.SHORT_ANSWER),
+        text=clean_text,
+        options=list(pins.get("options") or []),
+        allow_multiple=bool(pins.get("allow_multiple")),
+        case_policy=str(pins.get("case_policy") or CasePolicy.FOLD),
+    )
+    common = {
+        "raw_text": compare.normalize_recognition_text(raw_text),
+        "normalized_text": normalized[:1000],
+        "crop_object_key": crop_key,
+        "engine": ocr.ENGINE_NAME,
+        "engine_version": engine_version,
+        "confidence": result.get("confidence"),
+        "region": region,
+        "page": page,
+    }
+    if key is None:
+        return base(AnswerStatus.UNREADABLE, "unresolvable_answer", **common)
+    return base(
+        AnswerStatus.UNGROUPED,  # refined by group recompute
+        "",
+        comparison_key=key,
+        **common,
+    )
+
+
+# AnswerRecognition fields persisted from each outcome dict. Every
+# field is rewritten on each processing attempt so a reprocessed answer
+# never retains evidence from a previous outcome.
+_OUTCOME_FIELDS = (
+    "detail",
+    "raw_text",
+    "normalized_text",
+    "comparison_key",
+    "confidence",
+    "engine",
+    "engine_version",
+    "crop_object_key",
+    "region",
+    "page",
+    "packet_sha256",
+    "version_checksum",
+)
+
+
+def _persist_outcome(
+    run: AnswerGroupRun, version: SubmissionVersion, outcome: dict[str, Any]
+) -> None:
+    """Write the recognition row and refresh machine groups atomically.
+
+    Exactly-once: one ``AnswerRecognition`` per (run, version); the
+    processed counter only advances when the row is first created, so
+    redelivered items never double-count. Group recompute runs under the
+    run row lock, serializing concurrent items on the same run.
+    """
+    with transaction.atomic():
+        locked_run = AnswerGroupRun.objects.select_for_update().get(pk=run.pk)
+        if locked_run.status in (
+            RunStatus.SUCCEEDED,
+            RunStatus.FAILED,
+            RunStatus.CANCELLED,
+        ):
+            return
+        packet = outcome.get("packet")
+        defaults: dict[str, Any] = {
+            "detail": "",
+            "raw_text": "",
+            "normalized_text": "",
+            "comparison_key": "",
+            "confidence": None,
+            "engine": "",
+            "engine_version": "",
+            "crop_object_key": "",
+            "region": {},
+            "page": None,
+            "packet_sha256": packet.sha256 if packet is not None else "",
+            "version_checksum": _version_checksum(version, packet),
+        }
+        for field in _OUTCOME_FIELDS:
+            if field in outcome:
+                defaults[field] = outcome[field]
+        rec = AnswerRecognition.objects.filter(run=locked_run, submission_version=version).first()
+        created = rec is None
+        if rec is None:
+            rec = AnswerRecognition.objects.create(
+                run=locked_run,
+                submission_version=version,
+                question=locked_run.question,
+                packet=packet,
+                status=outcome["status"],
+                **defaults,
+            )
+        else:
+            rec.packet = packet
+            rec.status = outcome["status"]
+            for field, value in defaults.items():
+                setattr(rec, field, value)
+            rec.save()
+        if created:
+            # Row lock on the run serializes the counter; in-memory
+            # increment + save is exact (no F() needed under the lock).
+            locked_run.processed_answers += 1
+        if outcome.get("engine_version") and not locked_run.engine_version:
+            locked_run.engine = str(outcome.get("engine") or ocr.ENGINE_NAME)
+            locked_run.engine_version = str(outcome["engine_version"])
+        _recompute_machine_groups(locked_run)
+        if (
+            locked_run.total_answers > 0
+            and locked_run.processed_answers >= locked_run.total_answers
+            and locked_run.status == RunStatus.RUNNING
+        ):
+            locked_run.status = RunStatus.SUCCEEDED
+            locked_run.finished_at = timezone.now()
+        locked_run.save()
+
+
+def _recompute_machine_groups(run: AnswerGroupRun) -> None:
+    """Repartition the run's comparable answers into machine groups.
+
+    Machine groups are proposals rebuilt from canonical comparison keys:
+    answers sharing a key (>=2) form a group; singletons stay
+    ``ungrouped``. Because equivalence is key equality, no fuzzy or
+    transitive merge is possible. Manual groups and finalized machine
+    groups are never touched — their members keep ``grouped`` status
+    and are excluded from repartitioning, preserving reviewed structure
+    across reprocessing (contract §5/§7, #133 groundwork).
+    """
+    # Drop only unfinalized machine proposals; manual/finalized survive.
+    AnswerGroup.objects.filter(run=run, origin=GroupOrigin.MACHINE, finalized=False).delete()
+    protected = set(
+        AnswerGroupMember.objects.filter(run=run).values_list("submission_version_id", flat=True)
+    )
+    comparable = list(
+        AnswerRecognition.objects.filter(run=run, comparison_key__gt="")
+        .exclude(submission_version_id__in=protected)
+        .exclude(
+            status__in=(
+                AnswerStatus.BLANK,
+                AnswerStatus.UNREADABLE,
+                AnswerStatus.UNSUPPORTED,
+                AnswerStatus.FAILED,
+            )
+        )
+        .order_by("id")
+    )
+    # Every non-protected comparable answer defaults to ungrouped; keys
+    # with >=2 members are then promoted into machine groups.
+    AnswerRecognition.objects.filter(run=run).exclude(submission_version_id__in=protected).exclude(
+        status__in=(
+            AnswerStatus.BLANK,
+            AnswerStatus.UNREADABLE,
+            AnswerStatus.UNSUPPORTED,
+            AnswerStatus.FAILED,
+        )
+    ).update(status=AnswerStatus.UNGROUPED)
+    by_key: dict[str, list[AnswerRecognition]] = {}
+    for rec in comparable:
+        by_key.setdefault(rec.comparison_key, []).append(rec)
+    position = AnswerGroup.objects.filter(run=run).count()
+    for key in sorted(by_key):
+        members = by_key[key]
+        if len(members) < 2:
+            continue
+        group = AnswerGroup.objects.create(
+            run=run,
+            origin=GroupOrigin.MACHINE,
+            machine_key=key,
+            position=position,
+        )
+        position += 1
+        for index, rec in enumerate(members):
+            AnswerGroupMember.objects.create(
+                run=run,
+                group=group,
+                submission_version=rec.submission_version,
+                packet=rec.packet,
+                version_checksum=rec.version_checksum,
+                origin=GroupOrigin.MACHINE,
+                position=index,
+            )
+            rec.status = AnswerStatus.GROUPED
+            rec.save(update_fields=["status", "updated_at"])
+
+
+def process_answer_item(item: JobItem, job: Job) -> None:
+    """Process one answer (JobItem ``"<run_id>:<version_id>"``).
+
+    Idempotent under at-least-once delivery: the recognition row is
+    upserted by (run, version) and the processed counter only advances
+    on first creation. Per-answer failures are recorded as ``failed``
+    rows — an item only raises for job-level aborts or truly unexpected
+    errors, which the jobs framework records per item.
+    """
+    try:
+        run_id_raw, version_id_raw = str(item.key).split(":", 1)
+        run_id, version_id = int(run_id_raw), int(version_id_raw)
+    except (ValueError, AttributeError):
+        raise GroupingError("Unrecognized answer-grouping item key.") from None
+    run = AnswerGroupRun.objects.filter(pk=run_id).first()
+    if run is None or run.status in (
+        RunStatus.SUCCEEDED,
+        RunStatus.FAILED,
+        RunStatus.CANCELLED,
+    ):
+        return
+    version = (
+        SubmissionVersion.objects.select_related("submission__enrollment", "exam_packet__template")
+        .filter(pk=version_id)
+        .first()
+    )
+    if version is None:
+        return
+    _ensure_not_cancelled(job)
+    try:
+        outcome = _evaluate_answer(run, version)
+    except JobAborted:
+        raise
+    except Exception as exc:
+        # Operational failure for THIS answer only: record ``failed``
+        # (retryable via a later run) and let sibling items proceed.
+        logger.exception("Answer grouping failed for run %s version %s", run_id, version_id)
+        packet = version.exam_packet
+        outcome = {
+            "status": AnswerStatus.FAILED,
+            "detail": f"processing_error:{type(exc).__name__}"[:200],
+            "packet": packet,
+            "packet_sha256": packet.sha256 if packet is not None else "",
+            "version_checksum": _version_checksum(version, packet),
+        }
+    _persist_outcome(run, version, outcome)
+
+
+# --- Staleness ---------------------------------------------------------------
+
+
+def compute_stale_reasons(run: AnswerGroupRun) -> list[str]:
+    """Live staleness check: what changed since the run's pins.
+
+    Covers the contract §5 triggers: submission-version/membership
+    changes, template revision or question-region changes, and
+    configuration edits. Returns sorted reason codes; empty = current.
+    """
+    reasons: set[str] = set()
+    pins = run.pins or {}
+    assignment = run.assignment
+    question = run.question
+
+    # Question must still be a leaf on this assignment.
+    if not (
+        Question.objects.filter(pk=question.pk, assignment=assignment)
+        .exclude(children__isnull=False)
+        .exists()
+    ):
+        reasons.add("question")
+
+    # Configuration drift (answer kind/options/case policy/recognizer).
+    config = AnswerQuestionConfig.objects.filter(assignment=assignment, question=question).first()
+    current_cfg = _config_snapshot(config)
+    for field in ("answer_kind", "options", "allow_multiple", "case_policy", "recognizer"):
+        if current_cfg.get(field) != pins.get(field):
+            reasons.add("config")
+            break
+    if int(current_cfg.get("config_revision") or 0) != int(pins.get("config_revision") or 0):
+        reasons.add("config")
+
+    # Template revision / marked region drift.
+    template = exam_services.template_for_assignment(assignment)
+    revision = template.current_revision if template is not None else None
+    if revision is None or revision.pk != pins.get("template_revision_id"):
+        reasons.add("template_revision")
+    else:
+        region, region_error = _region_for_question(revision, question.pk)
+        if region_error or region != pins.get("region"):
+            reasons.add("question_region")
+
+    # Per-answer provenance drift: packet bytes or active version.
+    recognitions = list(
+        run.recognitions.select_related("packet", "submission_version__submission").all()
+    )
+    if recognitions:
+        submission_ids = {r.submission_version.submission_id for r in recognitions}
+        active_by_submission: dict[int, int | None] = {}
+        submissions = {s.pk: s for s in Submission.objects.filter(pk__in=submission_ids)}
+        for sid in submission_ids:
+            sub = submissions.get(sid)
+            active = active_version(sub) if sub is not None else None
+            active_by_submission[sid] = active.pk if active is not None else None
+        for rec in recognitions:
+            version = rec.submission_version
+            if (
+                rec.packet_id is not None
+                and rec.packet is not None
+                and rec.packet.sha256 != rec.packet_sha256
+            ):
+                reasons.add("packet_content")
+                break
+            if version.superseded or active_by_submission.get(version.submission_id) != version.pk:
+                reasons.add("submission_version")
+                break
+    return sorted(reasons)
+
+
+def refresh_run_stale(run: AnswerGroupRun) -> AnswerGroupRun:
+    """Persist the computed staleness flag on ``run`` when reasons exist."""
+    reasons = compute_stale_reasons(run)
+    if reasons and not run.stale:
+        run.stale = True
+        run.stale_reason = ",".join(reasons)[:500]
+        run.save(update_fields=["stale", "stale_reason"])
+    return run
+
+
+def mark_stale_for_assignment(assignment: Assignment, *, reason: str) -> int:
+    """Mark every run for the assignment stale (membership-level change)."""
+    return AnswerGroupRun.objects.filter(assignment=assignment, stale=False).update(
+        stale=True, stale_reason=reason[:500]
+    )
+
+
+def mark_stale_for_question(assignment: Assignment, question: Question, *, reason: str) -> int:
+    """Mark runs for one question stale (region/config-level change)."""
+    return AnswerGroupRun.objects.filter(
+        assignment=assignment, question=question, stale=False
+    ).update(stale=True, stale_reason=reason[:500])
+
+
+# --- Per-question configuration ----------------------------------------------
+
+
+def update_config(
+    *,
+    assignment: Assignment,
+    question: Question,
+    actor: Any,
+    expected_revision: int | None = None,
+    answer_kind: str | None = None,
+    options: list[str] | None = None,
+    allow_multiple: bool | None = None,
+    case_policy: str | None = None,
+) -> AnswerQuestionConfig:
+    """Create/update the per-question answer configuration (CAS).
+
+    Any change marks the question's runs stale — runs pin the config
+    they were analyzed under (contract §5).
+    """
+    leaf = _leaf_question(assignment, question)
+    with transaction.atomic():
+        config = (
+            AnswerQuestionConfig.objects.select_for_update()
+            .filter(assignment=assignment, question=leaf)
+            .first()
+        )
+        if config is None:
+            config = AnswerQuestionConfig.objects.create(
+                assignment=assignment,
+                question=leaf,
+                updated_by=actor if getattr(actor, "is_authenticated", False) else None,
+            )
+        elif expected_revision is not None and config.revision != expected_revision:
+            raise exceptions.ValidationError(
+                {"expected_revision": "Configuration changed; reload and retry."}
+            )
+        changed = False
+        if answer_kind is not None and answer_kind != config.answer_kind:
+            if answer_kind not in AnswerKind.values:
+                raise exceptions.ValidationError({"answer_kind": "Unknown answer kind."})
+            config.answer_kind = answer_kind
+            changed = True
+        if options is not None:
+            clean = [str(o).strip() for o in options if str(o).strip()]
+            if config.answer_kind == AnswerKind.MULTIPLE_CHOICE and not clean:
+                raise exceptions.ValidationError(
+                    {"options": "Multiple-choice questions require option identifiers."}
+                )
+            if clean != list(config.options or []):
+                config.options = clean
+                changed = True
+        if allow_multiple is not None and allow_multiple != config.allow_multiple:
+            config.allow_multiple = allow_multiple
+            changed = True
+        if case_policy is not None and case_policy != config.case_policy:
+            if case_policy not in CasePolicy.values:
+                raise exceptions.ValidationError({"case_policy": "Unknown case policy."})
+            config.case_policy = case_policy
+            changed = True
+        if changed:
+            config.revision = F("revision") + 1
+            config.updated_by = (
+                actor if getattr(actor, "is_authenticated", False) else config.updated_by
+            )
+            config.save()
+    if changed:
+        mark_stale_for_question(assignment, leaf, reason="config")
+    config.refresh_from_db()
+    return config
+
+
+# --- Job plumbing ------------------------------------------------------------
+
+
+def _grouping_item_keys(course: Any, lms_connection: Any) -> list[str]:
+    """One job item per unanswered eligible answer across active runs."""
+    if course is None:
+        return []
+    keys: list[str] = []
+    runs = AnswerGroupRun.objects.filter(
+        assignment__course=course,
+        status__in=(RunStatus.QUEUED, RunStatus.RUNNING),
+    ).select_related("assignment")
+    for run in runs:
+        keys.extend(_pending_keys_for_run(run))
+    return keys
+
+
+def _grouping_items_abandoned(job: Job, keys: Sequence[str], reason: str) -> None:
+    """Terminal-mark runs whose pending items were skipped.
+
+    Cancelled jobs leave their runs ``cancelled``; revoked jobs (the
+    requester lost access) fail them — either way the run reaches a
+    terminal state instead of dangling ``running`` forever.
+    """
+    run_ids: set[int] = set()
+    for key in keys:
+        try:
+            run_ids.add(int(str(key).split(":", 1)[0]))
+        except (ValueError, IndexError):
+            continue
+    if not run_ids:
+        return
+    terminal = RunStatus.CANCELLED if reason == "cancelled" else RunStatus.FAILED
+    AnswerGroupRun.objects.filter(
+        pk__in=run_ids, status__in=(RunStatus.QUEUED, RunStatus.RUNNING)
+    ).update(
+        status=terminal,
+        finished_at=timezone.now(),
+        error="" if reason == "cancelled" else "Requester is no longer authorized.",
+    )
+
+
+register_job_kind(
+    KIND_GROUPING_RUN,
+    process_answer_item,
+    item_keys=_grouping_item_keys,
+    queue="heavy",
+    on_abandoned=_grouping_items_abandoned,
+    member_roles=(CourseMember.Role.INSTRUCTOR, CourseMember.Role.TA),
+)
