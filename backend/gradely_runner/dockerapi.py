@@ -111,6 +111,10 @@ class DockerClient:
                 params={"v": "true", "force": "true"},
             )
 
+    def inspect_container(self, container_id: str) -> dict[str, Any]:
+        """Return the Engine inspect document for one container."""
+        return cast(dict[str, Any], self._request("GET", f"/containers/{container_id}/json").json())
+
     def container_logs(self, container_id: str, *, tail: int = 2000) -> tuple[bytes, bytes]:
         """Return (stdout, stderr) demultiplexed from the log stream."""
         response = self._request(
