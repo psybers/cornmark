@@ -41,7 +41,8 @@ const FAILURE_COPY: Record<string, string> = {
   invalid_source: "The submitted archive could not be read as source code.",
   dependency_resolution: "Dependencies for this submission could not be resolved.",
   student_runtime: "Your code raised an error while the tests ran.",
-  infrastructure: "Grading infrastructure failed; this attempt can be retried by staff.",
+  infrastructure:
+    "Grading infrastructure failed; this attempt did not count against your limit — you can submit again.",
 };
 
 function AttemptResults({
@@ -292,6 +293,15 @@ export function LearnerCodeProjectPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  // Tick so the cooldown notice/button state expires without a reload.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 30_000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Load results + annotations for an attempt on explicit selection.
   const loadAttemptDetails = useCallback(
     (attemptId: number) => {
@@ -354,6 +364,23 @@ export function LearnerCodeProjectPage() {
   }
 
   const canSubmit = project.published && project.state === "published";
+  const cooldownUntil = project.cooldown_until
+    ? new Date(project.cooldown_until)
+    : null;
+  const onCooldown =
+    canSubmit &&
+    cooldownUntil !== null &&
+    now !== null &&
+    cooldownUntil.getTime() > now;
+  const dueLabel = project.due_at
+    ? `Due ${new Date(project.due_at).toLocaleString()}`
+    : null;
+  const attemptsLabel =
+    project.attempt_limit === null
+      ? "Unlimited attempts"
+      : project.attempts_remaining === 0
+        ? `All ${project.attempt_limit} attempt${project.attempt_limit === 1 ? "" : "s"} used`
+        : `${project.attempts_remaining} of ${project.attempt_limit} attempt${project.attempt_limit === 1 ? "" : "s"} remaining`;
 
   return (
     <div className="space-y-8">
@@ -366,11 +393,14 @@ export function LearnerCodeProjectPage() {
         </Link>
         <h1 className="mt-2 text-2xl font-bold">{project.assignment_name}</h1>
         <p className="text-sm text-slate-600">
-          {project.due_at ? `Due ${new Date(project.due_at).toLocaleString()}` : ""}
-          {project.attempt_limit !== null
-            ? `${project.due_at ? " · " : ""}${project.attempt_limit} attempt${project.attempt_limit === 1 ? "" : "s"} allowed`
-            : ""}
+          {[dueLabel, attemptsLabel].filter(Boolean).join(" · ")}
         </p>
+        {onCooldown ? (
+          <p className="mt-1 text-sm text-amber-700">
+            On cooldown — you can submit again after{" "}
+            {cooldownUntil!.toLocaleString()}.
+          </p>
+        ) : null}
       </div>
 
       {canSubmit ? (
@@ -419,7 +449,7 @@ export function LearnerCodeProjectPage() {
             ) : null}
             <button
               type="submit"
-              disabled={!file || submitting}
+              disabled={!file || submitting || onCooldown}
               className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
             >
               {submitting ? "Submitting…" : "Submit"}

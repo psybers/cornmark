@@ -11,7 +11,7 @@ import io
 import stat
 import threading
 import zipfile
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -1010,6 +1010,56 @@ def test_learner_submit_and_status_api(
     projects = client.get(f"{LEARNER_BASE.format(course=course.pk)}/")
     assert projects.status_code == 200
     assert projects.json()[0]["id"] == project.id
+
+
+def test_learner_project_reports_attempt_usage_and_cooldown(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    user, _e = learner
+    project = _published_project(
+        course, assignment, owner, attempt_limit=3, cooldown=timedelta(hours=1)
+    )
+    client.force_login(user)
+    base = f"{LEARNER_BASE.format(course=course.pk)}/"
+
+    def project_row() -> dict[str, Any]:
+        resp = client.get(base)
+        assert resp.status_code == 200
+        return next(p for p in resp.json() if p["id"] == project.id)
+
+    row = project_row()
+    assert row["attempts_used"] == 0
+    assert row["attempts_remaining"] == 3
+    assert row["cooldown_until"] is None
+
+    first, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    # Age past the cooldown so a second submission is permitted.
+    CodeAttempt.objects.filter(pk=first.pk).update(submitted_at=timezone.now() - timedelta(hours=2))
+    first.refresh_from_db()
+    second, _ = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+
+    row = project_row()
+    assert row["attempts_used"] == 2
+    assert row["attempts_remaining"] == 1
+    expected_until = second.submitted_at + timedelta(hours=1)
+    assert row["cooldown_until"] is not None
+    assert datetime.fromisoformat(row["cooldown_until"].replace("Z", "+00:00")) == expected_until
+
+    # A cancelled attempt refunds usage and moves cooldown_until back to
+    # the newest *consuming* attempt.
+    CodeAttempt.objects.filter(pk=second.pk).update(state=CodeAttempt.State.CANCELLED)
+    row = project_row()
+    assert row["attempts_used"] == 1
+    assert row["attempts_remaining"] == 2
+    expected_until = first.submitted_at + timedelta(hours=1)
+    assert datetime.fromisoformat(row["cooldown_until"].replace("Z", "+00:00")) == expected_until
 
 
 def test_learner_api_rejects_non_learner_and_guests(

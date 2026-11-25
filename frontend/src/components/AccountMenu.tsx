@@ -65,12 +65,14 @@ export function AccountMenu() {
       <span className="text-sm text-slate-600" title={user.email}>
         {displayName}
       </span>
-      <Link
-        to="/settings"
-        className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-      >
-        Settings
-      </Link>
+      {!user.is_learner ? (
+        <Link
+          to="/settings"
+          className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+        >
+          Settings
+        </Link>
+      ) : null}
       <button
         type="button"
         onClick={onLogout}
