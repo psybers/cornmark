@@ -16,15 +16,28 @@ export function InkToggle({
       type="button"
       role="switch"
       aria-checked={enhanced}
+      aria-label={enhanced ? "Ink: enhanced" : "Ink: original"}
       onClick={() => onChange(enhanced ? "" : "enhance")}
       title="Tint detected student handwriting dark red"
-      className={`rounded border px-2 py-1 text-xs ${
+      className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-xs ${
         enhanced
           ? "border-red-300 bg-red-50 text-red-800"
           : "border-slate-300 text-slate-600 hover:bg-slate-50"
       }`}
     >
-      Ink: {enhanced ? "enhanced" : "original"}
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="h-3.5 w-3.5"
+      >
+        <path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z" />
+      </svg>
+      {enhanced ? "enhanced" : "original"}
     </button>
   );
 }
