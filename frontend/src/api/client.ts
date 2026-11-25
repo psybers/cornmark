@@ -126,6 +126,18 @@ export function getMe(): Promise<CurrentUser> {
   return apiFetch<CurrentUser>("/api/v1/auth/me/");
 }
 
+export type UpdateMeRequest = NonNullable<
+  paths["/api/v1/auth/me/"]["patch"]["requestBody"]
+>["content"]["application/json"];
+
+/** Update the signed-in user's display name (first/last name). */
+export function updateMe(data: UpdateMeRequest): Promise<CurrentUser> {
+  return apiFetch<CurrentUser>("/api/v1/auth/me/", {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
 export async function login(email: string, password: string): Promise<LoginResponse> {
   const payload: LoginRequest = { email, password };
   const user = await apiFetch<LoginResponse>("/api/v1/auth/login/", {

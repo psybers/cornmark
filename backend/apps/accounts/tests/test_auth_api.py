@@ -158,6 +158,94 @@ def test_me_requires_authentication() -> None:
     assert _json(response)["code"] == "unauthenticated"
 
 
+def _patch_json(
+    client: Client, url: str, payload: dict[str, Any], csrf_token: str | None = None
+) -> Any:
+    kwargs: dict[str, Any] = {"HTTP_X_CSRFTOKEN": csrf_token} if csrf_token else {}
+    return client.patch(
+        url,
+        data=json.dumps(payload),
+        content_type="application/json",
+        **cast(Any, kwargs),
+    )
+
+
+@pytest.mark.django_db
+def test_patch_me_updates_display_name(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    response = _patch_json(
+        csrf_client,
+        ME_URL,
+        {"first_name": "  Ada ", "last_name": "Lovelace"},
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["first_name"] == "Ada"
+    assert body["last_name"] == "Lovelace"
+    user.refresh_from_db()
+    assert user.first_name == "Ada"
+    assert user.last_name == "Lovelace"
+
+
+@pytest.mark.django_db
+def test_patch_me_partial_update_keeps_other_name(csrf_client: Client, user: User) -> None:
+    user.first_name = "Ada"
+    user.last_name = "Lovelace"
+    user.save(update_fields=["first_name", "last_name"])
+    csrf_client.force_login(user)
+    response = _patch_json(
+        csrf_client,
+        ME_URL,
+        {"first_name": "Augusta"},
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["first_name"] == "Augusta"
+    assert body["last_name"] == "Lovelace"
+
+
+@pytest.mark.django_db
+def test_patch_me_rejects_overlong_name(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    response = _patch_json(
+        csrf_client,
+        ME_URL,
+        {"first_name": "x" * 151},
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 400
+    assert _json(response)["code"] == "validation_error"
+
+
+@pytest.mark.django_db
+def test_patch_me_cannot_change_email_or_privileges(csrf_client: Client, user: User) -> None:
+    csrf_client.force_login(user)
+    response = _patch_json(
+        csrf_client,
+        ME_URL,
+        {"email": "other@example.com", "is_superuser": True, "first_name": "Ada"},
+        csrf_token=_csrf_token(csrf_client),
+    )
+    assert response.status_code == 200
+    user.refresh_from_db()
+    assert user.email == "instructor@example.com"
+    assert user.is_superuser is False
+
+
+@pytest.mark.django_db
+def test_patch_me_requires_authentication_and_csrf() -> None:
+    client = Client()
+    assert client.patch(ME_URL, data="{}", content_type="application/json").status_code == 401
+    csrf_client = Client(enforce_csrf_checks=True)
+    user = User.objects.create_user(email="nocsrf@example.com", password="pw")
+    csrf_client.force_login(user)
+    response = _patch_json(csrf_client, ME_URL, {"first_name": "Ada"})
+    assert response.status_code == 403
+    assert _json(response)["code"] == "csrf_failed"
+
+
 @pytest.mark.django_db
 def test_logout_revokes_session(csrf_client: Client, user: User) -> None:
     assert _login(csrf_client).status_code == 200
