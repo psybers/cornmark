@@ -14,7 +14,7 @@ from django.urls import reverse
 
 from apps.accounts import services
 from apps.accounts.models import StudentRegistration, StudentRegistrationEvent, User
-from apps.courses.models import Course
+from apps.courses.models import Course, CourseMember
 from apps.lms.models import Enrollment, LmsConnection, Student
 
 
@@ -102,7 +102,6 @@ def test_superuser_can_access_user_admin(db: None) -> None:
 # --- Student registration admin (superadmin full edit) ---
 
 REG_PASSWORD = "registration-pass-123"
-NEW_PASSWORD = "admin-reset-pass-456"
 
 
 @pytest.fixture
@@ -320,106 +319,61 @@ def test_admin_reopen_rejected_registration(
     ).exists()
 
 
-@pytest.mark.django_db
-def test_set_password_action_updates_pending_hash(
-    admin_user: User, registration: StudentRegistration
-) -> None:
-    client = _client_for(admin_user)
-    changelist = reverse("admin:accounts_studentregistration_changelist")
-    # First POST shows the intermediate form.
-    response = client.post(
-        changelist,
-        {"action": "set_password", "_selected_action": [str(registration.pk)]},
-    )
+# --- User admin course-role filter ---
+
+
+def _changelist_emails(client: Client, query: str = "") -> set[str]:
+    response = client.get(reverse("admin:accounts_user_changelist") + query)
     assert response.status_code == 200
-    assert b"Set password" in response.content
-    # Apply with matching passwords.
-    response = client.post(
-        changelist,
-        {
-            "action": "set_password",
-            "_selected_action": [str(registration.pk)],
-            "apply": "1",
-            "password1": NEW_PASSWORD,
-            "password2": NEW_PASSWORD,
-        },
-    )
-    assert response.status_code == 302
-    registration.refresh_from_db()
-    assert check_password(NEW_PASSWORD, registration.password_hash)
-    assert registration.events.filter(
-        action=StudentRegistrationEvent.Action.EDITED, detail="password set by admin"
-    ).exists()
+    return {user.email for user in response.context["cl"].result_list}
+
+
+def _course_member(course: Course, email: str, role: str) -> User:
+    user = User.objects.create_user(email=email, password="pw")
+    CourseMember.objects.create(course=course, user=user, role=role)
+    return user
 
 
 @pytest.mark.django_db
-def test_set_password_action_updates_approved_user(
+def test_user_admin_filter_instructor(admin_user: User, db: None) -> None:
+    course = Course.objects.create(name="Role Filter Course")
+    instructor = _course_member(course, "instructor@example.com", CourseMember.Role.INSTRUCTOR)
+    _course_member(course, "ta@example.com", CourseMember.Role.TA)
+    User.objects.create_user(email="plain@example.com", password="pw")
+    client = _client_for(admin_user)
+    emails = _changelist_emails(client, "?course_role=instructor")
+    assert instructor.email in emails
+    assert "ta@example.com" not in emails
+    assert "plain@example.com" not in emails
+
+
+@pytest.mark.django_db
+def test_user_admin_filter_ta(admin_user: User, db: None) -> None:
+    course = Course.objects.create(name="Role Filter Course")
+    _course_member(course, "instructor@example.com", CourseMember.Role.INSTRUCTOR)
+    ta = _course_member(course, "ta@example.com", CourseMember.Role.TA)
+    client = _client_for(admin_user)
+    emails = _changelist_emails(client, "?course_role=ta")
+    assert ta.email in emails
+    assert "instructor@example.com" not in emails
+
+
+@pytest.mark.django_db
+def test_user_admin_filter_student(
     admin_user: User,
     registration: StudentRegistration,
     enrollment: Enrollment,
 ) -> None:
     _approved_registration(registration, enrollment, admin_user)
     registration.refresh_from_db()
-    user = registration.user
-    assert user is not None
-    client = _client_for(admin_user)
-    changelist = reverse("admin:accounts_studentregistration_changelist")
-    response = client.post(
-        changelist,
-        {
-            "action": "set_password",
-            "_selected_action": [str(registration.pk)],
-            "apply": "1",
-            "password1": NEW_PASSWORD,
-            "password2": NEW_PASSWORD,
-        },
+    student_user = registration.user
+    assert student_user is not None
+    _course_member(
+        Course.objects.create(name="Role Filter Course"),
+        "instructor@example.com",
+        CourseMember.Role.INSTRUCTOR,
     )
-    assert response.status_code == 302
-    user.refresh_from_db()
-    assert user.check_password(NEW_PASSWORD)
-
-
-@pytest.mark.django_db
-def test_set_password_action_skips_rejected(
-    admin_user: User, registration: StudentRegistration
-) -> None:
-    services.reject_registration(registration=registration, actor=admin_user)
-    registration.refresh_from_db()
-    old_hash = registration.password_hash
     client = _client_for(admin_user)
-    changelist = reverse("admin:accounts_studentregistration_changelist")
-    response = client.post(
-        changelist,
-        {
-            "action": "set_password",
-            "_selected_action": [str(registration.pk)],
-            "apply": "1",
-            "password1": NEW_PASSWORD,
-            "password2": NEW_PASSWORD,
-        },
-    )
-    assert response.status_code == 302
-    registration.refresh_from_db()
-    assert registration.password_hash == old_hash
-
-
-@pytest.mark.django_db
-def test_set_password_action_rejects_mismatch(
-    admin_user: User, registration: StudentRegistration
-) -> None:
-    client = _client_for(admin_user)
-    changelist = reverse("admin:accounts_studentregistration_changelist")
-    old_hash = registration.password_hash
-    response = client.post(
-        changelist,
-        {
-            "action": "set_password",
-            "_selected_action": [str(registration.pk)],
-            "apply": "1",
-            "password1": NEW_PASSWORD,
-            "password2": "different-pass-789",
-        },
-    )
-    assert response.status_code == 200  # form error re-render
-    registration.refresh_from_db()
-    assert registration.password_hash == old_hash
+    emails = _changelist_emails(client, "?course_role=student")
+    assert student_user.email in emails
+    assert "instructor@example.com" not in emails

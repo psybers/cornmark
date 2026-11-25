@@ -1,19 +1,51 @@
 from typing import cast
 
 from django import forms
-from django.contrib import admin, messages
-from django.contrib.admin import helpers
+from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
-from django.contrib.auth.hashers import make_password
 from django.core.exceptions import ValidationError
-from django.db import transaction
 from django.db.models import QuerySet
-from django.http import HttpRequest, HttpResponseRedirect
-from django.shortcuts import render
+from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts import services
 from apps.accounts.models import StudentRegistration, StudentRegistrationEvent, User
+from apps.courses.models import CourseMember
+
+
+class CourseRoleFilter(admin.SimpleListFilter):
+    """Filter users by the role they hold in any course.
+
+    Instructor/TA come from ``CourseMember`` rows; "student" means an
+    approved ``StudentRegistration`` linked a login account (roster
+    ``Student`` records are not users).
+    """
+
+    title = _("course role")
+    parameter_name = "course_role"
+
+    def lookups(
+        self,
+        request: HttpRequest,
+        model_admin: admin.ModelAdmin,  # type: ignore[type-arg]
+    ) -> list[tuple[str, str]]:
+        return [
+            (CourseMember.Role.INSTRUCTOR, str(CourseMember.Role.INSTRUCTOR.label)),
+            (CourseMember.Role.TA, str(CourseMember.Role.TA.label)),
+            ("student", str(_("Student"))),
+        ]
+
+    def queryset(self, request: HttpRequest, queryset: QuerySet[User]) -> QuerySet[User]:
+        value = self.value()
+        if value == CourseMember.Role.INSTRUCTOR:
+            return queryset.filter(course_memberships__role=value).distinct()
+        if value == CourseMember.Role.TA:
+            return queryset.filter(course_memberships__role=value).distinct()
+        if value == "student":
+            return queryset.filter(
+                student_registration__status=StudentRegistration.Status.APPROVED
+            ).distinct()
+        return queryset
 
 
 @admin.register(User)
@@ -45,7 +77,7 @@ class UserAdmin(DjangoUserAdmin):  # type: ignore[type-arg]
 
     ordering = ("email",)
     list_display = ("email", "first_name", "last_name", "is_staff", "is_active")
-    list_filter = ("is_staff", "is_superuser", "is_active")
+    list_filter = ("is_staff", "is_superuser", "is_active", CourseRoleFilter)
     search_fields = ("email", "first_name", "last_name")
     fieldsets = (
         (None, {"fields": ("email", "password")}),
@@ -126,17 +158,6 @@ class StudentRegistrationForm(forms.ModelForm):  # type: ignore[type-arg]
         return cleaned
 
 
-class _SetPasswordForm(forms.Form):
-    password1 = forms.CharField(label=_("Password"), widget=forms.PasswordInput)
-    password2 = forms.CharField(label=_("Password confirmation"), widget=forms.PasswordInput)
-
-    def clean(self) -> dict[str, object]:
-        cleaned = super().clean() or {}
-        if cleaned.get("password1") != cleaned.get("password2"):
-            raise ValidationError(_("The two password fields didn't match."))
-        return cleaned
-
-
 @admin.register(StudentRegistration)
 class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     """Superadmin-editable registrations (full edit incl. status).
@@ -146,8 +167,9 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     ``apps.accounts.services`` so user creation, enrollment linking,
     ``decided_*`` fields, and audit events stay intact. Other status
     changes are applied directly and recorded as ``edited`` events.
-    ``password_hash`` is never rendered; the "Set password" action
-    updates the linked ``User`` (approved) or the stored hash (pending).
+    ``password_hash`` is never rendered; password resets go through the
+    users admin (``UserAdmin``), which covers approved registrations via
+    the linked ``User``.
     """
 
     def _superuser_only(self, request: HttpRequest) -> bool:
@@ -178,7 +200,6 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     readonly_fields = ("user", "decided_by", "decided_at", "created_at")
     exclude = ("password_hash",)
     inlines = (_RegistrationEventsInline,)
-    actions = ("set_password",)
     fieldsets = (
         (None, {"fields": ("email", "name", "status")}),
         (_("Approval"), {"fields": ("enrollment", "user", "decided_by", "decided_at")}),
@@ -306,85 +327,6 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
             user.email = obj.email
             user.first_name = obj.name[:150]
             user.save(update_fields=["email", "first_name"])
-
-    # -- set password action --------------------------------------------
-
-    @admin.action(description=_("Set password"))
-    def set_password(self, request: HttpRequest, queryset: QuerySet[StudentRegistration]) -> object:
-        registrations = list(queryset)
-        actor = request.user
-        assert isinstance(actor, User)
-        if "apply" in request.POST:
-            form = _SetPasswordForm(request.POST)
-            if not form.is_valid():
-                return self._render_password_form(request, form, registrations)
-            password = str(form.cleaned_data["password1"])
-            updated = skipped = 0
-            for reg in registrations:
-                outcome = self._apply_password(reg, password, actor)
-                if outcome == "updated":
-                    updated += 1
-                else:
-                    skipped += 1
-                    self.message_user(
-                        request,
-                        _(
-                            "Skipped %(email)s: only pending or approved registrations "
-                            "can have a password set."
-                        )
-                        % {"email": reg.email},
-                        level=messages.WARNING,
-                    )
-            self.message_user(
-                request,
-                _("Password set for %(updated)d registration(s); %(skipped)d skipped.")
-                % {"updated": updated, "skipped": skipped},
-                level=messages.SUCCESS if updated else messages.WARNING,
-            )
-            return HttpResponseRedirect(request.get_full_path())
-
-        return self._render_password_form(request, _SetPasswordForm(), registrations)
-
-    def _render_password_form(
-        self,
-        request: HttpRequest,
-        form: _SetPasswordForm,
-        registrations: list[StudentRegistration],
-    ) -> object:
-        return render(
-            request,
-            "admin/accounts/studentregistration/set_password.html",
-            {
-                **self.admin_site.each_context(request),
-                "form": form,
-                "registrations": registrations,
-                "action_checkbox_name": helpers.ACTION_CHECKBOX_NAME,
-                "title": _("Set password"),
-            },
-        )
-
-    def _apply_password(self, registration: StudentRegistration, password: str, actor: User) -> str:
-        """Set the login password for a registration.
-
-        Approved registrations update the linked ``User``; pending ones
-        update the stored ``password_hash`` that approval copies onto the
-        new account. Rejected/revoked rows are skipped — a fresh
-        registration carries its own password.
-        """
-        S = self._Status
-        with transaction.atomic():
-            locked = StudentRegistration.objects.select_for_update().get(pk=registration.pk)
-            if locked.status == S.APPROVED and locked.user_id is not None:
-                user = User.objects.select_for_update().get(pk=locked.user_id)
-                user.set_password(password)
-                user.save(update_fields=["password"])
-            elif locked.status == S.PENDING:
-                locked.password_hash = make_password(password)
-                locked.save(update_fields=["password_hash"])
-            else:
-                return "skipped"
-            self._record_edit(locked, actor, "password set by admin")
-        return "updated"
 
 
 @admin.register(StudentRegistrationEvent)
