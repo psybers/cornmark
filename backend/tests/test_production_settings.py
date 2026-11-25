@@ -149,8 +149,8 @@ def _run_age_probe(value: str | None) -> str:
 
 def test_blank_session_cookie_age_falls_back_to_default() -> None:
     """A blank .env value must not crash settings import (P00-GATE finding)."""
-    assert _run_age_probe("") == str(60 * 60 * 8)
-    assert _run_age_probe("   ") == str(60 * 60 * 8)
+    assert _run_age_probe("") == str(60 * 60 * 24)
+    assert _run_age_probe("   ") == str(60 * 60 * 24)
 
 
 def test_explicit_session_cookie_age_is_respected() -> None:
