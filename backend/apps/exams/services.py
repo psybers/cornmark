@@ -266,6 +266,15 @@ def create_revision(
             enqueue_ink_warm(template.assignment, actor=actor)
     except Exception:
         logger.exception("Ink-warm enqueue failed for template %s", template.pk)
+    # Grouping runs pin the template revision/regions they analyzed —
+    # a new revision marks them stale (contract §5). Best-effort like
+    # the warm enqueue: never fail the revision itself.
+    try:
+        from apps.grouping import services as grouping_services
+
+        grouping_services.mark_stale_for_assignment(template.assignment, reason="template_revision")
+    except Exception:
+        logger.exception("Grouping staleness marking failed for template %s", template.pk)
     return rev
 
 
@@ -628,6 +637,15 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
             enqueue_ink_warm(batch.template.assignment, actor=actor)
         except Exception:
             logger.exception("Ink-warm enqueue failed for reordered batch %s", batch.pk)
+        # New packet bytes invalidate grouping runs' pinned checksums.
+        try:
+            from apps.grouping import services as grouping_services
+
+            grouping_services.mark_stale_for_assignment(
+                batch.template.assignment, reason="packet_content"
+            )
+        except Exception:
+            logger.exception("Grouping staleness marking failed for batch %s", batch.pk)
     return batch
 
 
@@ -708,6 +726,30 @@ def delete_scan_batch(*, batch: ScanBatch, actor: Any) -> None:
         object_keys.extend(
             r.crop_object_key for r in packet.identity_reads.all() if r.crop_object_key
         )
+    # Answer-grouping crops are derived student evidence too: collect
+    # their keys before the packet cascade removes the recognition rows
+    # that reference them (unconfirmed packets may carry prior runs).
+    try:
+        from apps.grouping.models import AnswerRecognition
+
+        object_keys.extend(
+            key
+            for key in AnswerRecognition.objects.filter(packet_id__in=packet_ids)
+            .exclude(crop_object_key="")
+            .values_list("crop_object_key", flat=True)
+        )
+    except Exception:
+        logger.exception("Answer-crop key collection failed for batch %s", batch.pk)
+    # Removing packets changes the answer universe — grouping runs for
+    # this assignment go stale.
+    try:
+        from apps.grouping import services as grouping_services
+
+        grouping_services.mark_stale_for_assignment(
+            batch.template.assignment, reason="packet_membership"
+        )
+    except Exception:
+        logger.exception("Grouping staleness marking failed for batch %s", batch.pk)
     batch.delete()
     # Orphaned objects are collected by cleanup_private_files.
     for key in object_keys:

@@ -28,6 +28,7 @@ from apps.exams.matching import (
     _append_history,
     _check_match_version,
     _create_version_and_file,
+    _mark_grouping_stale,
     _supersede_packet_versions,
 )
 from apps.exams.models import ExamPacket, PacketStatus
@@ -271,6 +272,7 @@ def correct_packet_identity(
         # results revision bumps atomically with the correction.
         assignment.grading_revision += 1
         assignment.save(update_fields=["grading_revision"])
+        _mark_grouping_stale(assignment, "submission_version")
 
         return locked, {
             "transferred_result_count": len(old_results),

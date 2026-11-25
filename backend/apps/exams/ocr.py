@@ -115,6 +115,28 @@ def recognize_crops(pngs: list[bytes], *, tag: str = "identity") -> list[dict[st
     return [r for r in results if isinstance(r, dict)]
 
 
+def assess_crops(pngs: list[bytes]) -> list[dict[str, Any]]:
+    """Pixel-statistics assessment for crop PNGs (no engine run).
+
+    Returns per-image ``{dark_coverage, red_coverage}`` dicts in order;
+    a per-image failure comes back as an ``{"error": ...}`` entry. Used
+    by answer grouping for blank detection — blank is a coverage
+    judgment, never inferred from recognition failure (contract §3).
+    """
+    if not pngs:
+        return []
+    result = _run_in_sandbox(
+        {
+            "op": "assess",
+            "images_b64": [base64.b64encode(p).decode("ascii") for p in pngs],
+        }
+    )
+    results = result.get("results")
+    if not isinstance(results, list) or len(results) != len(pngs):
+        raise OcrError("Crop assessment returned an inconsistent result set.")
+    return [r for r in results if isinstance(r, dict)]
+
+
 # --- Text normalization and roster-suggestion rules ----------------------
 
 _WS_RE = re.compile(r"\s+")

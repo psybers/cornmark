@@ -11,7 +11,7 @@ import base64
 import io
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 MAX_CROPS_PER_REQUEST = 40
 
@@ -83,6 +83,58 @@ def recognize(images_b64: list[str]) -> list[dict[str, Any]]:
     return results
 
 
+# --- Crop ink assessment (answer-grouping blank detection, P12-01) -------
+#
+# ``assess`` is engine-free: it measures pixel statistics so the caller
+# can decide whether a crop contains a response at all. Two metrics are
+# returned per image:
+#
+# - ``dark_coverage``: fraction of pixels whose luminance is below
+#   ``_DARK_LUMA`` — a generic "marks present" signal on plain crops.
+# - ``red_coverage``: fraction of pixels matching the student-ink tint
+#   signature (``ink_core`` tints detected handwriting dark red while
+#   leaving printed content untouched). On ink-enhanced crops this
+#   isolates student marks from printed form text.
+_DARK_LUMA = 128
+_RED_MARGIN = 30
+_RED_MAX_LUMA = 235
+
+
+def _coverage(img: Image.Image) -> dict[str, float]:
+    rgb = img.convert("RGB")
+    total = max(1, rgb.width * rgb.height)
+    gray = rgb.convert("L")
+    hist = gray.histogram()
+    dark = sum(hist[:_DARK_LUMA]) / total
+    r_ch, g_ch, b_ch = rgb.split()
+    # Red-ish = R exceeds both G and B by the margin, and the pixel is
+    # not near-white (paper shows through as bright).
+    rg = ImageChops.subtract(r_ch, g_ch).point(lambda v: 255 if v > _RED_MARGIN else 0)
+    rb = ImageChops.subtract(r_ch, b_ch).point(lambda v: 255 if v > _RED_MARGIN else 0)
+    rr = r_ch.point(lambda v: 255 if v < _RED_MAX_LUMA else 0)
+    mask = ImageChops.multiply(ImageChops.multiply(rg, rb), rr)
+    red_hist = mask.histogram()
+    return {
+        "dark_coverage": round(dark, 6),
+        "red_coverage": round(red_hist[255] / total, 6),
+    }
+
+
+def assess(images_b64: list[str]) -> list[dict[str, Any]]:
+    """Pixel statistics per PNG; per-image failures become error entries."""
+    if len(images_b64) > MAX_CROPS_PER_REQUEST:
+        raise OcrCoreError(f"Too many crops in one OCR request (max {MAX_CROPS_PER_REQUEST}).")
+    results: list[dict[str, Any]] = []
+    for b64 in images_b64:
+        try:
+            png_bytes = base64.b64decode(b64)
+            img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
+            results.append(_coverage(img))
+        except Exception as exc:
+            results.append({"error": type(exc).__name__})
+    return results
+
+
 def run_request(request: dict[str, Any]) -> dict[str, Any]:
     """Dispatch one sandbox request; returns the JSON-able result body."""
     op = request.get("op")
@@ -93,4 +145,9 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(images, list) or not all(isinstance(i, str) for i in images):
             raise OcrCoreError("Missing images_b64 list.")
         return {"results": recognize(images)}
+    if op == "assess":
+        images = request.get("images_b64")
+        if not isinstance(images, list) or not all(isinstance(i, str) for i in images):
+            raise OcrCoreError("Missing images_b64 list.")
+        return {"results": assess(images)}
     raise OcrCoreError(f"Unknown OCR op: {op!r}")

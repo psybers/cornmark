@@ -36,9 +36,13 @@ from django.db import connections, transaction
 from django.utils import timezone
 
 from apps.accounts.models import StudentRegistration, User
+from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
+from apps.exams import matching as exam_matching
 from apps.exams import services as exam_services
 from apps.exams.models import ExamPacket, PacketStatus
+from apps.grouping import services as grouping_services
+from apps.grouping.models import AnswerRecognition, AnswerStatus, RunStatus
 from apps.jobs import services
 from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import TERMINAL_ITEM_STATUSES, run_job, sweep_dispatch
@@ -762,6 +766,81 @@ class TestExamJobRecovery:
         assert not Submission.objects.filter(assignment=assignment).exists()
         # With the job terminal, the sweeper has nothing left to publish.
         assert sweep_dispatch() == 0
+
+
+class TestGroupingJobDelivery:
+    def test_grouping_run_completes_through_real_broker(
+        self, broker: _Broker, settings: Any
+    ) -> None:
+        """P12-01: a grouping run publishes after commit, the heavy
+        worker claims each answer item, and every eligible answer lands
+        in exactly one of the six accounting states."""
+        settings.PRIVATE_FILE_ROOT = broker.private_root
+        course, assignment, instructor, packets = _exam_fixture(broker)
+
+        # A leaf question plus its single marked region on a new
+        # template revision (regions are immutable per revision).
+        leaf = Question.objects.create(
+            assignment=assignment, title="Question 1", points=Decimal("5"), position=0
+        )
+        template = assignment.exam_template
+        assert template is not None and template.current_revision is not None
+        current_regions = list(template.current_revision.regions or [])
+        current_regions.append(
+            {
+                "kind": "question",
+                "page": 0,
+                "rect": [0.1, 0.6, 0.8, 0.3],
+                "question_id": leaf.pk,
+            }
+        )
+        exam_services.create_revision(template=template, actor=instructor, regions=current_regions)
+
+        # Confirm two packets to two students → two eligible answers.
+        connection = assignment.course.lms_connection
+        assert connection is not None
+        for index, packet in enumerate(packets[:2]):
+            student = Student.objects.create(
+                connection=connection,
+                provider_user_id=f"grp-u{index}",
+                name=f"Grouping Student {index}",
+            )
+            enrollment = Enrollment.objects.create(course=course, student=student)
+            exam_matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
+
+        run = grouping_services.start_analysis(
+            assignment=assignment, question=leaf, actor=instructor
+        )
+        assert run.status == RunStatus.QUEUED or run.status == RunStatus.RUNNING
+        assert run.job_id is not None
+
+        heavy = _Worker(broker.env, broker.faults.parent / "grouping-worker.log")
+        heavy.start("heavy", nodename="grouping-heavy@%h")
+        try:
+
+            def run_done() -> bool:
+                run.refresh_from_db()
+                return run.status in (
+                    RunStatus.SUCCEEDED,
+                    RunStatus.FAILED,
+                    RunStatus.CANCELLED,
+                )
+
+            _wait_for(run_done, timeout=600)
+            run.refresh_from_db()
+            assert run.status == RunStatus.SUCCEEDED, run.error
+        finally:
+            heavy.stop()
+
+        # Exactly-once accounting: one recognition per eligible answer,
+        # each in a contract state; the counter matches the universe.
+        eligible = grouping_services.eligible_versions(assignment=assignment)
+        assert run.total_answers == len(eligible) == 2
+        assert run.processed_answers == 2
+        recs = list(AnswerRecognition.objects.filter(run=run))
+        assert len(recs) == 2
+        assert {r.status for r in recs} <= set(AnswerStatus.values)
+        assert all(r.status != AnswerStatus.UNGROUPED or r.comparison_key for r in recs)
 
 
 # --- runner-queue end-to-end (P18-01, issue #149) -----------------------------

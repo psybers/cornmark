@@ -12,6 +12,7 @@ half-up to two decimals (PLAN.md §3 invariants 2-8).
 
 import csv
 import io
+import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
@@ -44,6 +45,23 @@ from apps.lms.models import Assignment, Submission, SubmissionFile, SubmissionVe
 from config.exceptions import ConflictError
 
 ZERO = Decimal("0")
+
+logger = logging.getLogger(__name__)
+
+
+def _mark_grouping_stale(assignment: Assignment, reason: str) -> None:
+    """Best-effort staleness flag for answer-grouping runs (P12-01).
+
+    Active-version/submission-state changes alter the answer universe
+    grouping runs pinned; marking must never fail the grading mutation.
+    """
+    try:
+        from apps.grouping import services as grouping_services
+
+        grouping_services.mark_stale_for_assignment(assignment, reason=reason)
+    except Exception:
+        logger.exception("Grouping staleness marking failed for assignment %s", assignment.pk)
+
 
 # Sentinel distinguishing "field absent from the PATCH" from an explicit
 # null/empty value (e.g. clearing ``manual_score`` back to the base).
@@ -595,6 +613,7 @@ def acknowledge_attempt(*, submission: Submission, actor: User) -> Submission:
                 "attempt_acknowledged_at",
             ]
         )
+        _mark_grouping_stale(locked.assignment, "submission_version")
         return locked
 
 
@@ -650,6 +669,7 @@ def set_submission_exclusion(
                     "excluded_at",
                 ]
             )
+        _mark_grouping_stale(locked.assignment, "submission_version")
         return locked
 
 

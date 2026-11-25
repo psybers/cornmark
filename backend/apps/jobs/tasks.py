@@ -22,7 +22,13 @@ from django.utils import timezone
 
 from apps.courses.models import CourseMember
 from apps.jobs.models import Job, JobItem
-from apps.jobs.registry import get_abandoned_hook, get_handler, queue_for_kind
+from apps.jobs.registry import (
+    DEFAULT_MEMBER_ROLES,
+    get_abandoned_hook,
+    get_handler,
+    get_member_roles,
+    queue_for_kind,
+)
 from apps.jobs.services import sanitize_error
 
 logger = logging.getLogger(__name__)
@@ -115,8 +121,10 @@ class JobAborted(Exception):
 def _still_authorized(job: Job) -> bool:
     """Recheck that the requester retains access for the job's scope.
 
-    Course-scoped jobs require instructor membership; connection-scoped
-    jobs require ownership of the LMS connection. System-created jobs
+    Course-scoped jobs require membership in one of the kind's
+    registered roles (instructor by default; kinds like answer grouping
+    also admit TAs per contract §6); connection-scoped jobs require
+    ownership of the LMS connection. System-created jobs
     (``requested_by`` unset) are exempt.
     """
     if job.requested_by_id is None:
@@ -125,7 +133,7 @@ def _still_authorized(job: Job) -> bool:
         return CourseMember.objects.filter(
             course_id=job.course_id,
             user_id=job.requested_by_id,
-            role=CourseMember.Role.INSTRUCTOR,
+            role__in=get_member_roles(job.kind) or DEFAULT_MEMBER_ROLES,
         ).exists()
     if job.lms_connection_id is not None:
         from apps.lms.models import LmsConnection
