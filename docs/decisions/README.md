@@ -60,6 +60,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0040](0040-answer-recognizer-selection.md) | Answer-recognizer selection for answer grouping (Phase 11) | Proposed — recognition quality UNVERIFIED pending human labels; gates Phase 12 integration |
 | [0041](0041-scan-page-alignment.md) | Scan-page alignment before template-region cropping | Accepted |
 | [0042](0042-student-ink-enhancement.md) | Student-ink enhancement for aligned scan views | Accepted |
+| [0043](0043-ink-enhancement-enclosed-fill-rescue.md) | Rescuing enclosed student ink inside the printed-exclusion band | Accepted |
 
 ## Pending decisions
 

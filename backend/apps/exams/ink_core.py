@@ -26,7 +26,7 @@ import numpy.typing as npt
 from PIL import Image, ImageFilter
 
 # Pipeline version mixed into enhanced crop/page cache keys.
-INK_PIPELINE_VERSION = "ink-enhance-v1"
+INK_PIPELINE_VERSION = "ink-enhance-v2"
 
 # Grayscale (0-255) thresholds. The scan's paper level is estimated per
 # page (92nd percentile) so lighting gradients and gray scans adapt;
@@ -40,10 +40,29 @@ _SOFT_DROP = 20.0
 # are clean vector output, so a fixed threshold is safe (scan-side
 # thresholds stay adaptive because scans carry noise/lighting).
 _TEMPLATE_INK = 190.0
-# Printed-ink mask dilation radius in full-resolution px (~0.85 mm at
-# 150 dpi). Covers residual warp error around glyph edges so misaligned
-# print does not leak into the student-ink mask.
+# Printed-ink exclusion radii in full-resolution px (~0.85 mm at
+# 150 dpi for the outer band). Candidate ink within ``_EXCLUDE_RADIUS``
+# of printed ink is ambiguous: it may be residual sub-pixel/1-2 px
+# alignment error around glyph edges (print fringe) or genuine student
+# ink — filled bubbles and check marks sit entirely inside this band
+# because the printed ring is only ~1-2 px from the fill. Pixels within
+# ``_EXCLUDE_CORE_RADIUS`` are always excluded; the outer band is
+# rescued only when the local geometry proves it is enclosed student
+# ink (see ``_rescue_ink``).
 _EXCLUDE_RADIUS = 5
+_EXCLUDE_CORE_RADIUS = 1
+# Rescue tests for the ambiguous band (dist ``_EXCLUDE_CORE_RADIUS``+1
+# to ``_EXCLUDE_RADIUS`` from printed ink). A band pixel is kept only
+# when printed ink lies within ``_RESCUE_ENCLOSE_RADIUS`` px in EVERY
+# cardinal direction — i.e. it sits inside a printed enclosure such as
+# a bubble/checkbox outline or answer box, never in open writing
+# space — AND its neighbourhood is mostly candidate ink (a solid fill,
+# not a sparse fringe trail). ``_RESCUE_WINDOW`` is the density window
+# side in px; ``_RESCUE_DENSITY`` the required fraction of candidate
+# pixels inside it.
+_RESCUE_ENCLOSE_RADIUS = 12
+_RESCUE_WINDOW = 7
+_RESCUE_DENSITY = 0.6
 # Minimum 3x3 neighbour count (including the pixel itself) for a mask
 # pixel to survive despeckling. Isolated single-pixel scan noise is
 # removed; thin handwriting strokes survive because every stroke pixel
@@ -94,6 +113,96 @@ def _despeckle(mask: np.ndarray, min_neighbors: int) -> np.ndarray:
     return mask & (count >= min_neighbors)
 
 
+def _surrounded_by_print(printed: np.ndarray, radius: int) -> npt.NDArray[np.bool_]:
+    """Pixels with printed ink within ``radius`` px in every direction.
+
+    Approximates "inside a printed enclosure" (bubble/checkbox ring,
+    answer-box border, letter counter) without connected-component
+    labelling: cumulative sums give, for each pixel, whether any printed
+    pixel lies within ``radius`` px along each cardinal ray (rays that
+    leave the page simply see a truncated window). Open paper — margins,
+    gaps between text lines — always has at least one empty direction
+    and is rejected. Implemented with cumsums rather than per-pixel
+    distance transforms to stay inside the render sandbox's memory cap.
+    """
+    h, w = printed.shape
+    xs = np.arange(w)
+    ys = np.arange(h)
+    # col_cs[:, k] = printed pixels in columns < k (0..w boundaries).
+    col_cs = np.concatenate(
+        [np.zeros((h, 1), dtype=np.int32), printed.cumsum(axis=1, dtype=np.int32)], axis=1
+    )
+    # row_cs[y, :] = printed pixels in rows < y (0..h boundaries).
+    row_cs = np.concatenate(
+        [np.zeros((1, w), dtype=np.int32), printed.cumsum(axis=0, dtype=np.int32)], axis=0
+    )
+
+    # Left ray: printed pixels in columns [x-radius, x-1] — a
+    # half-open window count of cs[hi] - cs[lo].
+    left = col_cs[:, xs] - col_cs[:, np.clip(xs - radius, 0, w)] > 0
+    right = col_cs[:, np.clip(xs + radius + 1, 0, w)] - col_cs[:, xs + 1] > 0
+    up = row_cs[ys, :] - row_cs[np.clip(ys - radius, 0, h), :] > 0
+    down = row_cs[np.clip(ys + radius + 1, 0, h), :] - row_cs[ys + 1, :] > 0
+    surrounded: npt.NDArray[np.bool_] = left & right & up & down
+    return surrounded
+
+
+def _local_density(mask: np.ndarray, window: int) -> np.ndarray:
+    """Fraction of ``mask`` pixels inside a ``window``-px box, 0..1."""
+    img = Image.fromarray((mask * 255).astype(np.uint8), mode="L")
+    blurred = img.filter(ImageFilter.BoxBlur(window // 2))
+    return np.asarray(blurred, dtype=np.float32) / 255.0
+
+
+def _rescue_ink(
+    band: np.ndarray,
+    candidate: np.ndarray,
+    printed: np.ndarray,
+) -> npt.NDArray[np.bool_]:
+    """Candidate ink inside printed enclosures within the exclude band.
+
+    ``band`` is candidate space within ``_EXCLUDE_RADIUS`` of printed
+    ink but outside ``_EXCLUDE_CORE_RADIUS``; ``candidate`` is the raw
+    dark-pixel mask; ``printed`` the undilated template-ink mask. A band
+    pixel is rescued only when it sits inside a printed enclosure
+    (``_surrounded_by_print``) AND its neighbourhood is mostly candidate
+    ink — a solid fill like a darkened bubble, not the sparse trails
+    misregistered print leaves around glyph edges.
+    """
+    out = np.zeros(band.shape, dtype=bool)
+    if not bool(band.any()):
+        return out
+    enclosed = _surrounded_by_print(printed, _RESCUE_ENCLOSE_RADIUS)
+    dense = _local_density(candidate, _RESCUE_WINDOW) >= _RESCUE_DENSITY
+    rescued: npt.NDArray[np.bool_] = band & candidate & enclosed & dense
+    return rescued
+
+
+def _ink_masks(
+    scan_gray: np.ndarray,
+    template_gray: np.ndarray,
+    paper: float,
+) -> tuple[npt.NDArray[np.bool_], npt.NDArray[np.bool_]]:
+    """Return ``(strong_ink, printed_far)`` before despeckling.
+
+    Strong candidate pixels are dark relative to the page's paper level.
+    Those within ``_EXCLUDE_RADIUS`` of printed ink are ambiguous
+    (alignment fringe vs. enclosed marks like filled bubbles); only the
+    inner ``_EXCLUDE_CORE_RADIUS`` is unconditionally excluded, the outer
+    band survives where ``_rescue_ink`` proves enclosed solid fill.
+    ``printed_far`` is the full ``_EXCLUDE_RADIUS`` printed mask, kept
+    for callers that also gate the soft tier on it.
+    """
+    printed = template_gray < _TEMPLATE_INK
+    band_outer = _dilate(printed, _EXCLUDE_RADIUS)
+    core = _dilate(printed, _EXCLUDE_CORE_RADIUS)
+    candidate = scan_gray < (paper - _INK_DROP)
+    band = band_outer & ~core
+    rescued = _rescue_ink(band, candidate, printed)
+    strong = candidate & (~band_outer | rescued)
+    return strong, band_outer
+
+
 def ink_mask(scan_img: Image.Image, template_img: Image.Image) -> npt.NDArray[np.bool_] | None:
     """Boolean student-ink mask in ``scan_img`` pixel coordinates.
 
@@ -121,13 +230,12 @@ def ink_mask(scan_img: Image.Image, template_img: Image.Image) -> npt.NDArray[np
         return None
 
     # Printed ink, dilated to absorb residual alignment error around
-    # glyph edges. Student ink inside the margin or over blank paper is
-    # outside this mask by construction — that is the point.
-    printed = _dilate(template_gray < _TEMPLATE_INK, _EXCLUDE_RADIUS)
-
-    candidate = scan_gray < (paper - _INK_DROP)
-    ink = candidate & ~printed
-    ink = _despeckle(ink, _DESPECKLE_NEIGHBORS)
+    # glyph edges; the outer band is rescued for enclosed solid fills
+    # (filled bubbles/check marks) by ``_ink_masks``. Student ink inside
+    # the margin or over blank paper is outside this mask by
+    # construction — that is the point.
+    strong_raw, _printed_far = _ink_masks(scan_gray, template_gray, paper)
+    ink = _despeckle(strong_raw, _DESPECKLE_NEIGHBORS)
     coverage = float(ink.mean())
     if coverage <= 0.0 or coverage > _MAX_INK_FRACTION:
         return None
@@ -162,11 +270,10 @@ def enhance_ink(scan_img: Image.Image, template_img: Image.Image) -> Image.Image
     if paper < 200.0:
         return None
 
-    printed = _dilate(template_gray < _TEMPLATE_INK, _EXCLUDE_RADIUS)
+    strong_raw, printed = _ink_masks(scan_gray, template_gray, paper)
 
     darkness = np.clip((paper - scan_gray) / max(1.0, paper - 40.0), 0.0, 1.0)
-    strong = (scan_gray < (paper - _INK_DROP)) & ~printed
-    strong = _despeckle(strong, _DESPECKLE_NEIGHBORS)
+    strong = _despeckle(strong_raw, _DESPECKLE_NEIGHBORS)
     coverage = float(strong.mean())
     if coverage <= 0.0 or coverage > _MAX_INK_FRACTION:
         return None
