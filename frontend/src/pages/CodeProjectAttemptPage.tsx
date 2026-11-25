@@ -571,16 +571,25 @@ function SourceFileView({
     }
     const wrapRect = wrap.getBoundingClientRect();
     const markRect = mark.getBoundingClientRect();
-    const left = Math.min(
-      Math.max(markRect.left - wrapRect.left, 4),
-      Math.max(4, wrapRect.width - 296),
+    // Position is locked at first show; moving between marks updates the
+    // contents but never moves the tooltip. It hides only when the mouse
+    // leaves highlighted regions entirely (see handleCodeOut).
+    setTip((prev) =>
+      prev
+        ? { ...prev, items }
+        : {
+            left: Math.min(
+              Math.max(markRect.left - wrapRect.left, 4),
+              Math.max(4, wrapRect.width - 296),
+            ),
+            top:
+              markRect.top - wrapRect.top <= 140
+                ? markRect.bottom - wrapRect.top + 8
+                : markRect.top - wrapRect.top - 8,
+            below: markRect.top - wrapRect.top <= 140,
+            items,
+          },
     );
-    // Prefer above the mark; drop below when there isn't room.
-    const below = markRect.top - wrapRect.top <= 140;
-    const top = below
-      ? markRect.bottom - wrapRect.top + 8
-      : markRect.top - wrapRect.top - 8;
-    setTip({ left, top, below, items });
   }
 
   function handleCodeOut(e: ReactMouseEvent<HTMLElement>) {
