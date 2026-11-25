@@ -743,7 +743,7 @@ function SourceFileView({
           onMouseOver={handleCodeOver}
           onMouseOut={handleCodeOut}
           onScroll={handlePreScroll}
-          className="max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
+          className="source-viewer max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
         >
           {sourceContent}
         </pre>
