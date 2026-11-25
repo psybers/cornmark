@@ -678,6 +678,64 @@ function SourceFileView({
     return () => document.removeEventListener("mousedown", onDown);
   }, [selection]);
 
+  // Markdown toolbar tools: `before`/`after` wrap the selection (or a
+  // placeholder); `linePrefix` prefixes the cursor's line instead.
+  const MD_TOOLS: {
+    label: string;
+    title: string;
+    before?: string;
+    after?: string;
+    placeholder?: string;
+    linePrefix?: string;
+  }[] = [
+    { label: "B", title: "Bold", before: "**", after: "**", placeholder: "bold" },
+    { label: "I", title: "Italic", before: "*", after: "*", placeholder: "italic" },
+    { label: "</>", title: "Inline code", before: "`", after: "`", placeholder: "code" },
+    { label: "{ }", title: "Code block", before: "```\n", after: "\n```", placeholder: "code" },
+    { label: "link", title: "Link", before: "[", after: "](https://)", placeholder: "link text" },
+    { label: "•", title: "Bulleted list", linePrefix: "- " },
+    { label: "1.", title: "Numbered list", linePrefix: "1. " },
+  ];
+
+  function runMdTool(tool: (typeof MD_TOOLS)[number]) {
+    if (tool.linePrefix != null) {
+      prefixLine(tool.linePrefix);
+    } else {
+      applyInline(tool.before ?? "", tool.after ?? "", tool.placeholder ?? "text");
+    }
+  }
+
+  // Wrap the textarea selection (or a placeholder) in inline Markdown
+  // markers, then restore focus and select the inserted content.
+  function applyInline(before: string, after: string, placeholder: string) {
+    const ta = inputRef.current;
+    const start = ta?.selectionStart ?? body.length;
+    const end = ta?.selectionEnd ?? body.length;
+    const selected = body.slice(start, end) || placeholder;
+    setBody(`${body.slice(0, start)}${before}${selected}${after}${body.slice(end)}`);
+    requestAnimationFrame(() => {
+      const t = inputRef.current;
+      t?.focus();
+      t?.setSelectionRange(
+        start + before.length,
+        start + before.length + selected.length,
+      );
+    });
+  }
+
+  // Prefix the line containing the cursor (used for list buttons).
+  function prefixLine(prefix: string) {
+    const ta = inputRef.current;
+    const pos = ta?.selectionStart ?? body.length;
+    const lineStart = body.lastIndexOf("\n", pos - 1) + 1;
+    setBody(body.slice(0, lineStart) + prefix + body.slice(lineStart));
+    requestAnimationFrame(() => {
+      const t = inputRef.current;
+      t?.focus();
+      t?.setSelectionRange(pos + prefix.length, pos + prefix.length);
+    });
+  }
+
   async function addAnnotation() {
     if (!selection || !body.trim()) return;
     setBusy(true);
@@ -784,6 +842,19 @@ function SourceFileView({
               Annotating {describeCharRange(text, selection.start, selection.end)} of{" "}
               {filePath}
             </p>
+            <div className="mb-1.5 flex flex-wrap gap-1">
+              {MD_TOOLS.map((tool) => (
+                <button
+                  key={tool.title}
+                  type="button"
+                  title={tool.title}
+                  onClick={() => runMdTool(tool)}
+                  className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-100"
+                >
+                  {tool.label}
+                </button>
+              ))}
+            </div>
             <div className="flex items-start gap-2">
               <textarea
                 ref={inputRef}
@@ -808,6 +879,9 @@ function SourceFileView({
                 Add annotation
               </button>
             </div>
+            <p className="mt-1.5 text-[11px] text-slate-400">
+              Press enter to add, or SHIFT+enter for a new line.
+            </p>
           </div>
         ) : null}
         {tip ? (
