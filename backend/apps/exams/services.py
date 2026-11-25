@@ -11,6 +11,7 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Callable
 from difflib import SequenceMatcher
 from typing import Any
 
@@ -37,6 +38,7 @@ from apps.exams.render import (
 from apps.exams.render import (
     extract_packet_pdfs,
     render_enhanced_pdf,
+    render_page_png,
     template_page_dimensions,
 )
 from apps.jobs.models import Job, JobItem
@@ -266,6 +268,18 @@ def create_revision(
             enqueue_ink_warm(template.assignment, actor=actor)
     except Exception:
         logger.exception("Ink-warm enqueue failed for template %s", template.pk)
+    # Page-render keys pin the revision pk (packet pages always; batch
+    # pages for the enhance variant), so a new revision invalidates
+    # warmed thumbnails too. Batches without packets yet still serve
+    # page renders, so check batches as well as packets.
+    try:
+        if (
+            ScanBatch.objects.filter(template=template).exists()
+            or ExamPacket.objects.filter(assignment=template.assignment).exists()
+        ):
+            enqueue_page_warm(template.assignment, actor=actor)
+    except Exception:
+        logger.exception("Page-warm enqueue failed for template %s", template.pk)
     # Grouping runs pin the template revision/regions they analyzed —
     # a new revision marks them stale (contract §5). Best-effort like
     # the warm enqueue: never fail the revision itself.
@@ -517,6 +531,12 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
         enqueue_ink_warm(template.assignment, actor=batch.uploaded_by)
     except Exception:
         logger.exception("Ink-warm enqueue failed for scan batch %s", batch.pk)
+    # Same for page thumbnails: expanding a batch fires one render
+    # request per page per variant, so pre-warm them in the background.
+    try:
+        enqueue_page_warm(template.assignment, actor=batch.uploaded_by)
+    except Exception:
+        logger.exception("Page-warm enqueue failed for scan batch %s", batch.pk)
 
 
 def _chunk_orders(order: list[int], size: int) -> list[list[int]]:
@@ -646,6 +666,14 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
             )
         except Exception:
             logger.exception("Grouping staleness marking failed for batch %s", batch.pk)
+    # The batch's page_order_version is material in every enhanced
+    # batch-page render key, so any reorder — even one that left every
+    # packet PDF untouched — invalidates those entries. Plain keys are
+    # unaffected and the resolver skips already-cached pages.
+    try:
+        enqueue_page_warm(batch.template.assignment, actor=actor)
+    except Exception:
+        logger.exception("Page-warm enqueue failed for reordered batch %s", batch.pk)
     return batch
 
 
@@ -1477,3 +1505,349 @@ def warm_packet_ink_pdf(item: JobItem, job: Job) -> None:
 
 
 register_job_kind(KIND_INK_WARM, warm_packet_ink_pdf, item_keys=_ink_warm_item_keys, queue="heavy")
+
+
+# --- Page-render warm cache ---------------------------------------------------
+#
+# Page thumbnails — the batch page-order strip and the packet card
+# renders — rasterize through the same render sandbox as the enhanced
+# PDF (~0.2-0.8s per page cold, one sandboxed subprocess each). The
+# ``exams.page_warm`` job pre-renders both ink variants in the
+# background after the same triggers as ``exams.ink_warm`` (batch split,
+# page-order rewrites, template revisions) so first view is a storage
+# read instead of a render storm.
+#
+# Both ``""`` (plain) and ``"enhance"`` variants are warmed: measured
+# sandbox cost is ~0.4s plain vs ~0.8s aligned-enhance per page (about
+# 2x plain), and the UI exposes the ink toggle on both surfaces. The enhance
+# variant is only warmed when the template has a current revision —
+# without one there is no alignment reference and the "enhanced" render
+# carries no student-ink signal (same rationale as ``ink_warm``); plain
+# renders need no revision (packet pages simply render unaligned).
+#
+# The cache-key computation and produce arguments live here in
+# ``cached_*_page_png`` — the render API views call the same helpers —
+# so the warm pass can never drift from what the endpoints read/write,
+# the same discipline as ``packet_enhanced_pdf``.
+
+KIND_PAGE_WARM = "exams.page_warm"
+
+
+class _Unset:
+    """Marks "caller did not preload" vs an explicit ``None``."""
+
+
+_UNSET = _Unset()
+
+
+def _cached_bytes(key: str, produce: Callable[[], bytes]) -> bytes:
+    """Content-addressed private PNG cache: read, else render+store."""
+    if default_store.exists(key):
+        return default_store.open(key).read()
+    data = produce()
+    with contextlib.suppress(OSError):
+        default_store.put(key, data)
+    return data
+
+
+def _render_cache_key(prefix: str, material: list[str], suffix: str = ".png") -> str:
+    digest = hashlib.sha256("|".join(material).encode()).hexdigest()
+    return f"{prefix}/{digest[:32]}{suffix}"
+
+
+def _revision_pdf_bytes(revision: TemplateRevision | None) -> bytes | None:
+    """Template PDF bytes for page alignment; ``None`` when unreadable."""
+    if revision is None:
+        return None
+    try:
+        return default_store.open(revision.object_key).read()
+    except Exception:
+        return None
+
+
+def _packet_page_key(*, packet: ExamPacket, page: int, ink: str) -> str:
+    """Content-addressed key for one packet page render (plain/enhance).
+
+    Key material is exactly what determines the rendered bytes: packet
+    PDF checksum, page index, ink variant, template revision (packet
+    pages always align to it when present), and the align/ink pipeline
+    pins — identical to what ``PacketPageRenderView`` has always keyed
+    on, now shared so warm and serve cannot drift.
+    """
+    revision = packet.template.current_revision
+    return _render_cache_key(
+        f"packet-pages/{packet.assignment.course_id}/{packet.assignment_id}/{packet.pk}",
+        [
+            packet.sha256,
+            str(page),
+            ink or "plain",
+            str(revision.pk) if revision is not None else "-",
+            _ALIGN_PIPELINE_VERSION,
+            _INK_PIPELINE_VERSION if ink else "-",
+        ],
+    )
+
+
+def _batch_page_align(batch: ScanBatch, page: int, ink: str) -> tuple[int, int, bool]:
+    """``(revision_pk, align_page, align_needed)`` for a batch page render.
+
+    Mirrors the endpoint's enhanced-variant logic: the batch's raw scan
+    pages map through ``effective_page_order`` to a template page
+    (position % packet size) so the ink mask aligns to the right printed
+    form. Plain renders never align; without a revision there is no
+    alignment reference at all.
+    """
+    if not ink:
+        return 0, 0, False
+    revision = batch.template.current_revision
+    if revision is None:
+        return 0, 0, False
+    order = batch.effective_page_order()
+    packet_size = batch.packet_size or revision.page_count
+    if not packet_size or page not in order:
+        return revision.pk, 0, False
+    return revision.pk, order.index(page) % packet_size, True
+
+
+def _batch_page_key(*, batch: ScanBatch, page: int, ink: str) -> str:
+    """Content-addressed key for one batch page render (plain/enhance).
+
+    Key material matches ``ScanBatchPageRenderView``: batch checksum,
+    page index, ink variant, revision pk (enhance only), mapped align
+    page, the batch's ``page_order_version`` (enhance only — a reorder
+    changes which template page each scan page aligns to), and the
+    pipeline pins.
+    """
+    revision_pk, align_page, _needed = _batch_page_align(batch, page, ink)
+    return _render_cache_key(
+        f"batch-pages/{batch.template.assignment.course_id}/"
+        f"{batch.template.assignment_id}/{batch.pk}",
+        [
+            batch.sha256,
+            str(page),
+            ink or "plain",
+            str(revision_pk),
+            str(align_page),
+            str(batch.page_order_version) if ink else "-",
+            _ALIGN_PIPELINE_VERSION,
+            _INK_PIPELINE_VERSION if ink else "-",
+        ],
+    )
+
+
+def cached_packet_page_png(
+    *,
+    packet: ExamPacket,
+    page: int,
+    ink: str = "",
+    pdf_bytes: bytes | None = None,
+    align_pdf: bytes | _Unset | None = _UNSET,
+) -> bytes:
+    """Cached render of one packet page — shared by endpoint and warm job.
+
+    ``pdf_bytes``/``align_pdf`` let batch callers (the warm loop, the
+    view's 404 pre-check) supply already-read objects instead of
+    re-reading storage per page; ``_UNSET`` resolves the template
+    revision PDF here. Raises ``RenderError`` on render failure and
+    propagates storage errors for a missing packet PDF; already-cached
+    keys are served without re-rendering.
+    """
+    revision = packet.template.current_revision
+    if pdf_bytes is None:
+        pdf_bytes = default_store.open(packet.object_key).read()
+    resolved_align_pdf = (
+        _revision_pdf_bytes(revision) if isinstance(align_pdf, _Unset) else align_pdf
+    )
+    key = _packet_page_key(packet=packet, page=page, ink=ink)
+    return _cached_bytes(
+        key,
+        lambda: render_page_png(
+            pdf_bytes,
+            page,
+            align_pdf=resolved_align_pdf,
+            align_page=page,
+            ink=ink or None,
+        ),
+    )
+
+
+def cached_batch_page_png(
+    *,
+    batch: ScanBatch,
+    page: int,
+    ink: str = "",
+    pdf_bytes: bytes | None = None,
+    align_pdf: bytes | _Unset | None = _UNSET,
+) -> bytes:
+    """Cached render of one batch scan page — shared by endpoint and warm.
+
+    Same contract as ``cached_packet_page_png``; ``align_pdf`` is only
+    consulted for the enhanced variant when the page maps onto a
+    template page.
+    """
+    if pdf_bytes is None:
+        pdf_bytes = default_store.open(batch.object_key).read()
+    _revision_pk, align_page, align_needed = _batch_page_align(batch, page, ink)
+    resolved_align_pdf = None
+    if align_needed:
+        resolved_align_pdf = (
+            _revision_pdf_bytes(batch.template.current_revision)
+            if isinstance(align_pdf, _Unset)
+            else align_pdf
+        )
+    key = _batch_page_key(batch=batch, page=page, ink=ink)
+    return _cached_bytes(
+        key,
+        lambda: render_page_png(
+            pdf_bytes,
+            page,
+            align_pdf=resolved_align_pdf,
+            align_page=align_page,
+            ink=ink or None,
+        ),
+    )
+
+
+def _page_warm_variants(*, has_revision: bool) -> tuple[str, ...]:
+    """Ink variants the warm pass produces — must match the worker."""
+    return ("", "enhance") if has_revision else ("",)
+
+
+def _packet_needs_page_warm(packet: ExamPacket) -> bool:
+    """True when any of the packet's page-render cache entries is missing."""
+    has_revision = packet.template.current_revision_id is not None
+    return any(
+        not default_store.exists(_packet_page_key(packet=packet, page=page, ink=ink))
+        for page in range(len(packet.page_map))
+        for ink in _page_warm_variants(has_revision=has_revision)
+    )
+
+
+def _batch_needs_page_warm(batch: ScanBatch) -> bool:
+    """True when any of the batch's page-render cache entries is missing."""
+    has_revision = batch.template.current_revision_id is not None
+    return any(
+        not default_store.exists(_batch_page_key(batch=batch, page=page, ink=ink))
+        for page in range(batch.page_count)
+        for ink in _page_warm_variants(has_revision=has_revision)
+    )
+
+
+def _missing_page_warm_keys(course: Any, *, assignment: Assignment | None = None) -> list[str]:
+    """Job item keys (``batch:{pk}``/``packet:{pk}``) with unwarmed pages."""
+    batch_qs = ScanBatch.objects.filter(template__assignment__course=course).select_related(
+        "template__current_revision", "template__assignment"
+    )
+    packet_qs = ExamPacket.objects.filter(assignment__course=course).select_related(
+        "template__current_revision", "template__assignment", "assignment"
+    )
+    if assignment is not None:
+        batch_qs = batch_qs.filter(template__assignment=assignment)
+        packet_qs = packet_qs.filter(assignment=assignment)
+    keys: list[str] = []
+    for batch in batch_qs:
+        if _batch_needs_page_warm(batch):
+            keys.append(f"batch:{batch.pk}")
+    for packet in packet_qs:
+        if _packet_needs_page_warm(packet):
+            keys.append(f"packet:{packet.pk}")
+    return keys
+
+
+def _page_warm_item_keys(course: Any, lms_connection: Any) -> list[str]:
+    """One job item per batch/packet missing page-render cache entries."""
+    if course is None:
+        return []
+    return _missing_page_warm_keys(course)
+
+
+def enqueue_page_warm(assignment: Assignment, *, actor: Any) -> tuple[Job, bool]:
+    """Ensure a page-warm job covers this assignment's unwarmed pages.
+
+    Mirrors ``enqueue_ink_warm``: ``create_job`` dedups on kind+course
+    and ``_ensure_keyed_item`` covers scans created after an
+    already-active job's resolver ran. Returns ``(job, created)``.
+    """
+    course = assignment.course
+    for _attempt in range(2):
+        with transaction.atomic():
+            job, created = create_job(kind=KIND_PAGE_WARM, actor=actor, course=course)
+            locked = Job.objects.select_for_update().get(pk=job.pk)
+            if locked.status in Job.ACTIVE_STATUSES:
+                for key in _missing_page_warm_keys(course, assignment=assignment):
+                    _ensure_keyed_item(locked, key)
+                return locked, created
+    return job, created
+
+
+def warm_scan_pages(item: JobItem, job: Job) -> None:
+    """Render + cache one batch's or packet's page thumbnails (idempotent).
+
+    Item keys are ``batch:{pk}`` or ``packet:{pk}``; each covers every
+    page in both ink variants through the same ``cached_*_page_png``
+    helpers the render endpoints use, so warming writes exactly the
+    entries the UI reads. Source PDFs and the alignment reference are
+    read once per item. Missing objects are skipped; a ``RenderError``
+    or storage failure fails only this item — the worker records it and
+    continues with the rest of the job.
+    """
+    kind, _sep, raw_pk = item.key.partition(":")
+    try:
+        pk = int(raw_pk)
+    except ValueError:
+        raise TemplateError("Unrecognized page-warm item key.") from None
+    _ensure_not_cancelled(job)
+    if kind == "batch":
+        batch = (
+            ScanBatch.objects.select_related("template__current_revision", "template__assignment")
+            .filter(pk=pk)
+            .first()
+        )
+        if batch is None:
+            return
+        pdf_bytes = default_store.open(batch.object_key).read()
+        revision = batch.template.current_revision
+        align_pdf = _revision_pdf_bytes(revision)
+        for page in range(batch.page_count):
+            _ensure_not_cancelled(job)
+            cached_batch_page_png(batch=batch, page=page, ink="", pdf_bytes=pdf_bytes)
+            if revision is not None:
+                cached_batch_page_png(
+                    batch=batch,
+                    page=page,
+                    ink="enhance",
+                    pdf_bytes=pdf_bytes,
+                    align_pdf=align_pdf,
+                )
+        return
+    if kind == "packet":
+        packet = (
+            ExamPacket.objects.select_related(
+                "template__current_revision", "template__assignment", "assignment"
+            )
+            .filter(pk=pk)
+            .first()
+        )
+        if packet is None:
+            return
+        pdf_bytes = default_store.open(packet.object_key).read()
+        revision = packet.template.current_revision
+        align_pdf = _revision_pdf_bytes(revision)
+        for page in range(len(packet.page_map)):
+            _ensure_not_cancelled(job)
+            cached_packet_page_png(
+                packet=packet, page=page, ink="", pdf_bytes=pdf_bytes, align_pdf=align_pdf
+            )
+            if revision is not None:
+                cached_packet_page_png(
+                    packet=packet,
+                    page=page,
+                    ink="enhance",
+                    pdf_bytes=pdf_bytes,
+                    align_pdf=align_pdf,
+                )
+        return
+    raise TemplateError("Unrecognized page-warm item key.")
+
+
+register_job_kind(KIND_PAGE_WARM, warm_scan_pages, item_keys=_page_warm_item_keys, queue="heavy")
