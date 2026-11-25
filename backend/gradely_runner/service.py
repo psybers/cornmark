@@ -80,6 +80,11 @@ class RunnerConfig:
     pids: int = 256
     tmpfs_size: str = "256m"
     jt_tmpfs_size: str = "64m"
+    # Package-install scratch is larger than execution scratch: pip
+    # stages every downloaded wheel and pip-build-env overlay under
+    # TMPDIR before installing, and dependency trees (e.g. scientific
+    # stacks) routinely exceed the execution-stage bound.
+    package_tmpfs_size: str = "1g"
     package_timeout_seconds: int = 600
     max_run_seconds: int = 1800
     max_test_timeout_seconds: int = 600
@@ -133,6 +138,7 @@ class RunnerConfig:
             pids=i("RUNNER_PIDS", 256),
             tmpfs_size=s("RUNNER_TMPFS_SIZE", "256m"),
             jt_tmpfs_size=s("RUNNER_JT_TMPFS_SIZE", "64m"),
+            package_tmpfs_size=s("RUNNER_PACKAGE_TMPFS_SIZE", "1g"),
             package_timeout_seconds=i("RUNNER_PACKAGE_TIMEOUT_SECONDS", 600),
             max_run_seconds=i("RUNNER_MAX_RUN_SECONDS", 1800),
             max_test_timeout_seconds=i("RUNNER_MAX_TEST_TIMEOUT_SECONDS", 600),
@@ -453,7 +459,16 @@ class RunnerService:
                 cmd=cmd,
                 env=env,
                 binds=[f"{workdir}:/work"],
-                tmpfs={"/tmp": f"rw,size={cfg.tmpfs_size}"},
+                # The install stage MUST execute files it creates: pip
+                # build isolation installs build backends (e.g. Cython)
+                # into TMPDIR and dlopen()s their extension modules.
+                # Docker tmpfs mounts default to `noexec` — enforced by
+                # runc — which fails those imports with "failed to map
+                # segment from shared object". The /work bind is already
+                # writable+executable, so `exec` here grants no new
+                # capability to build code. The exec stage keeps the
+                # default noexec tmpfs.
+                tmpfs={"/tmp": f"rw,exec,size={cfg.package_tmpfs_size}"},
                 network=cfg.package_network,
                 timeout=cfg.package_timeout_seconds,
                 containers=containers,
