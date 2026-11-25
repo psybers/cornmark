@@ -72,6 +72,7 @@ export function VerifyMatchesPage() {
   );
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkResult, setBulkResult] = useState<string | null>(null);
+  const [ink, setInk] = useState<InkVariant>("");
   const [bulkDetails, setBulkDetails] = useState<
     BulkMatchResponse["results"] | null
   >(null);
@@ -299,6 +300,7 @@ export function VerifyMatchesPage() {
           ))}
         </select>
         <span className="text-sm text-slate-500">{count} packets</span>
+        <InkToggle value={ink} onChange={setInk} />
       </div>
 
       {error ? (
@@ -484,6 +486,7 @@ export function VerifyMatchesPage() {
             aid={aid}
             packet={p}
             canEdit={isInstructor}
+            ink={ink}
             selected={selected.has(p.id)}
             onToggleSelect={(id, on) =>
               setSelected((prev) => {
@@ -615,6 +618,7 @@ function PacketCard({
   aid,
   packet,
   canEdit,
+  ink,
   selected,
   onToggleSelect,
   onChanged,
@@ -623,12 +627,12 @@ function PacketCard({
   aid: number;
   packet: ExamPacketMatch;
   canEdit: boolean;
+  ink: InkVariant;
   selected: boolean;
   onToggleSelect: (id: number, on: boolean) => void;
   onChanged: () => void;
 }) {
   const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
-  const [ink, setInk] = useState<InkVariant>("");
   const [showPages, setShowPages] = useState(false);
   const [ocrDetail, setOcrDetail] = useState<PacketMatchSuggestion | null>(null);
   const [ocrDetailLoading, setOcrDetailLoading] = useState(false);
@@ -843,9 +847,6 @@ function PacketCard({
         </div>
       ) : null}
 
-      <div className="mt-2 flex items-center gap-2">
-        <InkToggle value={ink} onChange={setInk} />
-      </div>
       <div className="mt-2">
         {crops === null ? (
           <p className="text-xs text-slate-500">Loading identity crops…</p>
