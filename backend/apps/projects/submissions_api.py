@@ -35,6 +35,7 @@ from apps.projects.models import (
     CodeProject,
     TestRun,
 )
+from apps.runner.client import RunnerClient, RunnerError, RunnerUnavailable
 from apps.storage import UnsafeObjectKeyError, default_store
 
 _UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
@@ -166,6 +167,46 @@ class StaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     submitted_at = serializers.DateTimeField(read_only=True)
     finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
     runs = TestRunSerializer(many=True, read_only=True)
+
+
+class AttemptDebugContainerSerializer(serializers.Serializer[dict[str, Any]]):
+    """One sandbox container stage inside a runner debug record."""
+
+    stage = serializers.CharField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    image = serializers.CharField(read_only=True)
+    exit_code = serializers.IntegerField(read_only=True, allow_null=True)
+    timed_out = serializers.BooleanField(read_only=True)
+    duration_seconds = serializers.FloatField(read_only=True)
+    stdout = serializers.CharField(read_only=True, allow_blank=True)
+    stderr = serializers.CharField(read_only=True, allow_blank=True)
+    inspect = serializers.JSONField(read_only=True, allow_null=True)
+
+
+class AttemptDebugSerializer(serializers.Serializer[dict[str, Any]]):
+    """Runner sandbox debug record (staff-only; may contain code output)."""
+
+    request_id = serializers.CharField(read_only=True)
+    kind = serializers.CharField(read_only=True)
+    python_version = serializers.CharField(read_only=True)
+    recorded_at = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    containers = AttemptDebugContainerSerializer(many=True, read_only=True)
+    image = serializers.CharField(read_only=True, required=False, allow_null=True)
+    runtime = serializers.CharField(read_only=True, required=False, allow_null=True)
+    error = serializers.JSONField(read_only=True, required=False, allow_null=True)
+    resolved_requirements = serializers.CharField(read_only=True, required=False, allow_null=True)
+    timing = serializers.JSONField(read_only=True, required=False, allow_null=True)
+    package_seconds = serializers.FloatField(read_only=True, required=False, allow_null=True)
+    execution_seconds = serializers.FloatField(read_only=True, required=False, allow_null=True)
+    total_seconds = serializers.FloatField(read_only=True, required=False, allow_null=True)
+
+
+class _RunnerUnavailableError(exceptions.APIException):
+    """503 when the isolated runner cannot serve the debug record."""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_code = "runner_unavailable"
 
 
 # --- Document builders ---
@@ -440,6 +481,38 @@ class StaffAttemptRetryView(APIView):
             .get(pk=attempt.pk)
         )
         return Response(_staff_attempt_dict(retried, include_runs=True))
+
+
+class StaffAttemptDebugView(APIView):
+    """GET the runner sandbox debug record for one attempt (instructor + TA).
+
+    Proxies the runner's bounded per-run diagnostic record — container
+    stages, exit codes, timing, resolved requirements, capped log tails.
+    The runner keys records by the run ``request_id``, which the app sets
+    to ``attempt-<pk>`` for every execution of this attempt (initial run,
+    staff retry, and automated regrade share the key; the record reflects
+    the most recent run). 404 when the runner has no record — attempts
+    executed before debug capture existed, or records pruned by
+    retention.
+    """
+
+    serializer_class = AttemptDebugSerializer
+
+    @extend_schema(responses={200: AttemptDebugSerializer})
+    def get(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
+        _project_obj, attempt = _attempt_or_404(request, course_id, project_id, attempt_id)
+        client = RunnerClient()
+        try:
+            payload = client.get_run_debug(f"attempt-{attempt.pk}")
+        except (RunnerUnavailable, RunnerError) as exc:
+            raise _RunnerUnavailableError(
+                "Sandbox runner is unavailable; debug info cannot be fetched."
+            ) from exc
+        finally:
+            client.close()
+        if payload is None:
+            raise Http404
+        return Response(payload)
 
 
 class StaffAttemptSourceView(APIView):

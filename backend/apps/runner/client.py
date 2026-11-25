@@ -102,6 +102,33 @@ class RunnerClient:
         except ValueError as exc:
             raise RunnerUnavailable("bad_response", "runner returned invalid JSON") from exc
 
+    def get_run_debug(self, request_id: str) -> dict[str, Any] | None:
+        """Fetch the staff-only sandbox debug record for one run.
+
+        Returns ``None`` when the runner has no record (unknown id,
+        expired, or predates debug capture). Transport failures raise
+        :class:`RunnerUnavailable`; other HTTP errors raise
+        :class:`RunnerError`.
+        """
+        try:
+            response = self._client.get(f"/v1/runs/{request_id}/debug")
+        except httpx.HTTPError as exc:
+            raise RunnerUnavailable("unreachable", f"runner unreachable: {exc}") from exc
+        if response.status_code == 404:
+            return None
+        if response.status_code >= 400:
+            try:
+                err = response.json().get("error", {})
+                code = str(err.get("code", "http_error"))
+                message = str(err.get("message", response.text[:300]))
+            except Exception:
+                code, message = "http_error", response.text[:300]
+            raise RunnerError(code, message)
+        try:
+            return cast(dict[str, Any], response.json())
+        except ValueError as exc:
+            raise RunnerUnavailable("bad_response", "runner returned invalid JSON") from exc
+
 
 def default_client() -> RunnerClient:
     return RunnerClient()

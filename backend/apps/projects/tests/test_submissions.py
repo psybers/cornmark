@@ -1663,3 +1663,174 @@ def test_staff_retry_attempt_api_authz(
     # Guest → unauthenticated.
     client.logout()
     assert client.post(_attempt_url(course, project, attempt)).status_code in (401, 403)
+
+
+# --- Staff attempt sandbox debug (runner proxy) ---
+
+
+def _debug_url(course: Course, project: CodeProject, attempt: CodeAttempt) -> str:
+    return f"{_staff_attempts_url(course, project)}{attempt.pk}/debug/"
+
+
+_DEBUG_PAYLOAD: dict[str, Any] = {
+    "request_id": "attempt-1",
+    "kind": "evaluate",
+    "python_version": "3.13",
+    "recorded_at": "2026-11-21T10:00:00Z",
+    "status": "ok",
+    "image": "gradely-runner-sandbox:py3.13",
+    "runtime": "runsc",
+    "resolved_requirements": "requests==2.31.0\n",
+    "timing": {"package_seconds": 1.5, "execution_seconds": 0.25},
+    "total_seconds": 2.0,
+    "containers": [
+        {
+            "stage": "exec",
+            "name": "gradely-exec-abc",
+            "image": "gradely-runner-sandbox:py3.13",
+            "exit_code": 0,
+            "timed_out": False,
+            "duration_seconds": 0.2,
+            "stdout": "all good",
+            "stderr": "",
+            "inspect": {"runtime": "runsc", "memory": 536870912},
+        }
+    ],
+}
+
+
+def test_staff_attempt_debug_api(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Instructor gets the runner debug record keyed attempt-<pk>."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    seen: list[str] = []
+
+    def fake_debug(self: Any, request_id: str) -> dict[str, Any] | None:
+        seen.append(request_id)
+        return {**_DEBUG_PAYLOAD, "request_id": request_id}
+
+    monkeypatch.setattr("apps.runner.client.RunnerClient.get_run_debug", fake_debug)
+    client.force_login(instructor)
+    resp = client.get(_debug_url(course, project, attempt))
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["containers"][0]["stage"] == "exec"
+    assert seen == [f"attempt-{attempt.pk}"]
+
+
+def test_staff_attempt_debug_api_ta_allowed_and_404_passthrough(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """TA may read debug; a runner-side 404 surfaces as API 404."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    ta = User.objects.create_user(email="tad@example.com", password="pw")
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+
+    monkeypatch.setattr(
+        "apps.runner.client.RunnerClient.get_run_debug",
+        lambda self, request_id: _DEBUG_PAYLOAD,
+    )
+    client.force_login(ta)
+    assert client.get(_debug_url(course, project, attempt)).status_code == 200
+
+    monkeypatch.setattr(
+        "apps.runner.client.RunnerClient.get_run_debug",
+        lambda self, request_id: None,
+    )
+    assert client.get(_debug_url(course, project, attempt)).status_code == 404
+
+
+def test_staff_attempt_debug_api_runner_unavailable(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+
+    def fake_debug(self: Any, request_id: str) -> dict[str, Any] | None:
+        raise RunnerUnavailable("unreachable", "runner down")
+
+    monkeypatch.setattr("apps.runner.client.RunnerClient.get_run_debug", fake_debug)
+    client.force_login(instructor)
+    resp = client.get(_debug_url(course, project, attempt))
+    assert resp.status_code == 503
+    assert resp.json()["code"] == "runner_unavailable"
+
+
+def test_staff_attempt_debug_api_authz(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Same scoping as the staff attempt-detail endpoint: everyone
+    outside course staff gets 404; guests get 401/403."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    monkeypatch.setattr(
+        "apps.runner.client.RunnerClient.get_run_debug",
+        lambda self, request_id: _DEBUG_PAYLOAD,
+    )
+
+    # Learner (approved registration, no CourseMember) → 404.
+    client.force_login(user)
+    assert client.get(_debug_url(course, project, attempt)).status_code == 404
+    # Unrelated user → 404.
+    other = User.objects.create_user(email="other2@example.com", password="pw")
+    client.force_login(other)
+    assert client.get(_debug_url(course, project, attempt)).status_code == 404
+    # Member of a different course → 404.
+    other_course = Course.objects.create(name="Other 103")
+    outsider = User.objects.create_user(email="outsider2@example.com", password="pw")
+    CourseMember.objects.create(
+        course=other_course, user=outsider, role=CourseMember.Role.INSTRUCTOR
+    )
+    client.force_login(outsider)
+    assert client.get(_debug_url(course, project, attempt)).status_code == 404
+    # Guest → unauthenticated.
+    client.logout()
+    assert client.get(_debug_url(course, project, attempt)).status_code in (401, 403)
+    # Attempt in another project of the same course → 404 (scoped lookup).
+    client.force_login(instructor)
+    other_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p2",
+        name="Project 2",
+        points_possible=Decimal("10"),
+    )
+    other_project = _published_project(course, other_assignment, owner)
+    assert client.get(_debug_url(course, other_project, attempt)).status_code == 404

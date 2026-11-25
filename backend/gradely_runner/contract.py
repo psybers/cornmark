@@ -42,6 +42,17 @@ _KINDS = ("evaluate", "prepare")
 _TEST_KINDS = ("unit_test", "cli", "function")
 
 
+def is_request_id(value: str) -> bool:
+    """True when ``value`` is safe to use as a ``request_id``.
+
+    The pattern alone would accept ``"."``/``".."`` (dot-only names are
+    id-safe characters but are path-navigation specials), so those are
+    rejected explicitly — debug records are keyed by request id on the
+    filesystem.
+    """
+    return _REQUEST_ID.fullmatch(value) is not None and value not in {".", ".."}
+
+
 class ContractError(ValueError):
     """The request violated the runner contract."""
 
@@ -187,7 +198,7 @@ def parse_request(body: bytes | dict[str, Any], *, max_archive_bytes: int) -> Ru
         _fail(f"unknown fields {sorted(unknown)}.")
 
     request_id = _require_str(payload, "request_id")
-    if not _REQUEST_ID.match(request_id):
+    if not is_request_id(request_id):
         _fail("request_id must be an id-safe string.")
     kind = _require_str(payload, "kind")
     if kind not in _KINDS:
