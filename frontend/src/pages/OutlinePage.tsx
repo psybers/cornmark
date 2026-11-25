@@ -39,6 +39,7 @@ import {
   type OutlineQuestion,
 } from "../api/client";
 import { RubricPanel } from "../components/RubricPanel";
+import { pointsLabel } from "../lib/points";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -73,11 +74,6 @@ function errorMessage(e: unknown, fallback: string): string {
     return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
   }
   return fallback;
-}
-
-/** "pt" for a single point (incl. -1.00), "pts" otherwise. */
-function pointsLabel(points: string): string {
-  return Math.abs(Number(points)) === 1 ? "pt" : "pts";
 }
 
 /** Lookup maps over the tree: parent id, index within siblings, flat DFS index, sibling lists. */
