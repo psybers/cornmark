@@ -7,9 +7,12 @@ trusted process.
 
 Isolation posture (fail closed, never degraded):
 
-- every container runs with ``--runtime=runsc``; if the runtime is not
+- every container runs with the gVisor ``runsc`` runtime; if it is not
   reported by ``docker info`` the request is refused with
-  ``sandbox_unavailable`` — there is no runc fallback;
+  ``sandbox_unavailable`` — there is no runc fallback in normal
+  operation. A dev-only opt-in (``RUNNER_ALLOW_RUNC``, never set
+  outside local development) may fall back to plain ``runc`` when
+  ``runsc`` is absent; it changes nothing but the container runtime;
 - execution containers get ``--network none``, an unprivileged user,
   read-only root filesystem, tmpfs-backed scratch, and
   CPU/memory/PID/tmpfs bounds; the wall-clock limit is enforced by the
@@ -52,6 +55,12 @@ class RunnerConfig:
 
     docker_socket: str = "/var/run/docker.sock"
     runtime: str = "runsc"
+    # DEV-ONLY escape hatch: when truthy, the runner falls back to the
+    # default ``runc`` container runtime if ``runtime`` is not registered
+    # with Docker (e.g. macOS local development has no runsc). This
+    # weakens the gVisor boundary — never set it outside local
+    # development. See docs/operations.md §11 and ADR 0039.
+    allow_runc: bool = False
     image_template: str = "gradely-runner-sandbox:py{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
@@ -99,6 +108,9 @@ class RunnerConfig:
             except ValueError:
                 return default
 
+        def b(name: str) -> bool:
+            return s(name, "").lower() in {"1", "true", "yes", "on"}
+
         hosts = tuple(
             h.strip()
             for h in s("RUNNER_PACKAGE_ALLOWED_HOSTS", "pypi.org,files.pythonhosted.org").split(",")
@@ -107,6 +119,7 @@ class RunnerConfig:
         return cls(
             docker_socket=s("RUNNER_DOCKER_SOCKET", "/var/run/docker.sock"),
             runtime=s("RUNNER_RUNTIME", "runsc"),
+            allow_runc=b("RUNNER_ALLOW_RUNC"),
             image_template=s("RUNNER_IMAGE_TEMPLATE", "gradely-runner-sandbox:py{version}"),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "gradely-runner-pkg"),
@@ -196,19 +209,23 @@ class RunnerService:
         return 404, contract.error_response("", "not_found", "unknown endpoint")
 
     def _health(self) -> dict[str, Any]:
-        runtime_ok = False
+        effective: str | None = None
         detail = ""
         try:
             runtimes = self._docker.info().get("Runtimes") or {}
-            runtime_ok = self.config.runtime in runtimes
-            if not runtime_ok:
-                detail = f"runtime {self.config.runtime!r} not in {sorted(runtimes)}"
+            effective = self._effective_runtime(runtimes)
+            if effective is None:
+                detail = self._runtime_missing_detail(runtimes)
         except DockerError as exc:
             detail = str(exc)[:300]
         return {
-            "status": "ok" if runtime_ok else "degraded",
+            "status": "ok" if effective is not None else "degraded",
             "runtime": self.config.runtime,
-            "runtime_available": runtime_ok,
+            # The runtime containers would actually launch with —
+            # differs from ``runtime`` only when the dev-only
+            # RUNNER_ALLOW_RUNC fallback engaged.
+            "sandbox_runtime": effective,
+            "runtime_available": effective is not None,
             "runtime_detail": detail,
             "max_concurrent": self.config.max_concurrent,
             "in_flight": self.config.max_concurrent - self._semaphore._value,
@@ -231,7 +248,7 @@ class RunnerService:
         cfg = self.config
         image = cfg.image_template.format(version=request.python_version)
         try:
-            self._ensure_runtime()
+            runtime = self._resolve_runtime()
         except SandboxUnavailable as exc:
             return 503, contract.error_response(request.request_id, "sandbox_unavailable", str(exc))
         try:
@@ -282,6 +299,7 @@ class RunnerService:
                     workdir=workdir,
                     req_lines=req_lines,
                     has_unit=any(t.kind == "unit_test" for t in request.tests),
+                    runtime=runtime,
                 )
                 package_seconds = outcome[1]
                 if outcome[0] is not None:
@@ -293,7 +311,7 @@ class RunnerService:
                 os.chmod(workdir / "spec.json", 0o644)
                 started = time.monotonic()
                 harness_result, harness_error, _logs = self._run_exec_stage(
-                    image=image, workdir=workdir, containers=containers
+                    image=image, workdir=workdir, containers=containers, runtime=runtime
                 )
                 execution_seconds = time.monotonic() - started
             else:
@@ -348,21 +366,45 @@ class RunnerService:
 
     # -- sandbox construction ------------------------------------------
 
-    def _ensure_runtime(self) -> None:
+    def _effective_runtime(self, runtimes: dict[str, Any]) -> str | None:
+        """The container runtime to launch with, or None if none qualifies.
+
+        Prefers the configured runtime (``RUNNER_RUNTIME``, default
+        ``runsc``). Only when it is absent AND the dev-only
+        ``RUNNER_ALLOW_RUNC`` opt-in is set does plain ``runc`` become
+        eligible — runsc is never downgraded while present.
+        """
+        if self.config.runtime in runtimes:
+            return self.config.runtime
+        if self.config.allow_runc and "runc" in runtimes:
+            return "runc"
+        return None
+
+    def _runtime_missing_detail(self, runtimes: dict[str, Any]) -> str:
+        detail = (
+            f"sandbox runtime {self.config.runtime!r} is not available (found: {sorted(runtimes)})"
+        )
+        if self.config.allow_runc:
+            detail += "; RUNNER_ALLOW_RUNC fallback also found no 'runc' runtime"
+        else:
+            detail += "; refusing to execute without gVisor"
+        return detail
+
+    def _resolve_runtime(self) -> str:
+        """Return the effective sandbox runtime or raise SandboxUnavailable."""
         try:
             info = self._docker.info()
         except DockerError as exc:
             raise SandboxUnavailable(f"cannot query docker: {exc}") from exc
         runtimes = info.get("Runtimes") or {}
-        if self.config.runtime not in runtimes:
-            raise SandboxUnavailable(
-                f"sandbox runtime {self.config.runtime!r} is not available "
-                f"(found: {sorted(runtimes)}); refusing to execute without gVisor"
-            )
+        runtime = self._effective_runtime(runtimes)
+        if runtime is None:
+            raise SandboxUnavailable(self._runtime_missing_detail(runtimes))
+        return runtime
 
-    def _base_host_config(self, *, network: str) -> dict[str, Any]:
+    def _base_host_config(self, *, network: str, runtime: str) -> dict[str, Any]:
         return {
-            "Runtime": self.config.runtime,
+            "Runtime": runtime,
             "NetworkMode": network,
             "Memory": _parse_size(self.config.memory),
             "NanoCpus": int(self.config.cpu * 1_000_000_000),
@@ -375,7 +417,13 @@ class RunnerService:
         }
 
     def _run_package_stage(
-        self, *, image: str, workdir: Path, req_lines: list[str], has_unit: bool
+        self,
+        *,
+        image: str,
+        workdir: Path,
+        req_lines: list[str],
+        has_unit: bool,
+        runtime: str,
     ) -> tuple[tuple[str, str] | None, float]:
         """Install requirements inside gVisor on the internal network.
 
@@ -409,6 +457,7 @@ class RunnerService:
                 network=cfg.package_network,
                 timeout=cfg.package_timeout_seconds,
                 containers=containers,
+                runtime=runtime,
             )
         finally:
             for cid in containers:
@@ -450,6 +499,7 @@ class RunnerService:
         network: str,
         timeout: float,
         containers: list[str],
+        runtime: str,
     ) -> tuple[int | None, str | None, str]:
         """Like ``_run_container`` but with a per-stage wall-clock timeout."""
         config = {
@@ -459,7 +509,7 @@ class RunnerService:
             "User": SANDBOX_USER,
             "WorkingDir": "/tmp",
             "HostConfig": {
-                **self._base_host_config(network=network),
+                **self._base_host_config(network=network, runtime=runtime),
                 "Binds": binds,
                 "Tmpfs": tmpfs,
             },
@@ -477,7 +527,7 @@ class RunnerService:
         return code, None, tail[-LOG_TAIL_CHARS:]
 
     def _run_exec_stage(
-        self, *, image: str, workdir: Path, containers: list[str]
+        self, *, image: str, workdir: Path, containers: list[str], runtime: str
     ) -> tuple[dict[str, Any] | None, tuple[str, str] | None, str]:
         cfg = self.config
         venv = workdir / "venv"
@@ -506,6 +556,7 @@ class RunnerService:
             network="none",
             timeout=float(cfg.max_run_seconds),
             containers=containers,
+            runtime=runtime,
         )
         if err_kind == "timeout":
             return None, ("execution_timeout", "execution exceeded the wall-clock limit"), log_tail

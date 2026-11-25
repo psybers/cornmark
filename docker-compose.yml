@@ -173,7 +173,7 @@ services:
   # (https://gvisor.dev/docs/user_guide/install/) and build the sandbox
   # image — see docs/operations.md. The service fails closed (503
   # sandbox_unavailable) when runsc is missing; it never falls back to
-  # runc.
+  # runc except via the dev-only RUNNER_ALLOW_RUNC opt-in below.
   runner:
     build:
       context: .
@@ -181,6 +181,12 @@ services:
     environment:
       RUNNER_DOCKER_SOCKET: /var/run/docker.sock
       RUNNER_RUNTIME: ${RUNNER_RUNTIME:-runsc}
+      # DEV-ONLY escape hatch (never set outside local development —
+      # see docs/operations.md §11 and ADR 0039): when truthy the
+      # runner may fall back to plain `runc` containers if `runsc` is
+      # not registered with Docker (e.g. macOS Docker Desktop). Defaults
+      # to 0; production behavior is unchanged fail-closed.
+      RUNNER_ALLOW_RUNC: ${RUNNER_ALLOW_RUNC:-0}
       RUNNER_IMAGE_TEMPLATE: ${RUNNER_IMAGE_TEMPLATE:-gradely-runner-sandbox:py{version}}
       # Host path mounted into this container at the identical path so
       # per-request workspaces are visible to the Docker daemon when it
