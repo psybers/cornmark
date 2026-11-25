@@ -258,6 +258,46 @@ export interface paths {
         patch: operations["courses_assignments_answer_group_runs_groups_partial_update"];
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/groups/{group_id}/grade/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST apply one grade to every member of a finalized group.
+         *
+         *     Each member's ``GradingResult`` + audit entries are written through
+         *     the standard transactional save path; the whole apply is atomic —
+         *     an ineligible member or a lost revision race rolls everything back.
+         */
+        post: operations["courses_assignments_answer_group_runs_groups_grade_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/groups/{group_id}/grade-preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET the affected-answers preview for one finalized group. */
+        get: operations["courses_assignments_answer_group_runs_groups_grade_preview_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/groups/{group_id}/split/": {
         parameters: {
             query?: never;
@@ -320,6 +360,31 @@ export interface paths {
         get: operations["courses_assignments_answer_questions_config_retrieve"];
         /** @description GET effective config; PUT CAS-checked update (instructor + TA). */
         put: operations["courses_assignments_answer_questions_config_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-questions/{question_id}/grading-groups/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET finalized groups for a leaf question, newest run first.
+         *
+         *     The grading workspace's group surface: each entry lists the group's
+         *     members with their current per-answer results — the affected-answers
+         *     preview. ``?version_id=`` narrows to the group containing that
+         *     answer. Only ``finalized`` groups appear; ungrouped answers grade
+         *     individually through the normal result endpoints.
+         */
+        get: operations["courses_assignments_answer_questions_grading_groups_retrieve"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -3031,6 +3096,35 @@ export interface components {
         FileRotationResponse: {
             readonly rotation: number;
         };
+        /** @description A finalized group with members and their current results. */
+        GradingGroup: {
+            readonly run_id: number;
+            readonly run_status: string;
+            readonly run_stale: boolean;
+            readonly run_stale_reason: string;
+            readonly group: components["schemas"]["GradingGroupInfo"];
+            readonly member_count: number;
+            readonly members: components["schemas"]["GradingGroupMember"][];
+        };
+        /** @description The group unit a grade applies to (no score lives here). */
+        GradingGroupInfo: {
+            readonly id: number;
+            readonly label: string;
+            readonly origin: string;
+            readonly position: number;
+            readonly finalized: boolean;
+            readonly revision: number;
+        };
+        GradingGroupList: {
+            results: components["schemas"]["GradingGroup"][];
+        };
+        /** @description One affected answer plus its current result (the write preview). */
+        GradingGroupMember: {
+            readonly submission_version_id: number;
+            readonly submission_id: number;
+            readonly student_name: string;
+            readonly result: components["schemas"]["GradingResult"] | null;
+        };
         GradingMatrix: {
             readonly count: number;
             readonly page: number;
@@ -3134,6 +3228,26 @@ export interface components {
             readonly results: components["schemas"]["WorkspaceResult"][];
             readonly packet_id: number | null;
             readonly packet_page_count: number | null;
+        };
+        /**
+         * @description The group-level grade inputs; ``score`` and unknown keys rejected.
+         *
+         *     The same candidate input set a per-answer save accepts — applied to
+         *     every member through the standard save path (contract §9).
+         */
+        GroupGradeApply: {
+            selected_item_ids?: number[];
+            /** Format: decimal */
+            manual_score?: string | null;
+            /** Format: decimal */
+            adjustment?: string | null;
+            comment?: string;
+        };
+        /** @description Apply response: per-member result documents via the save path. */
+        GroupGradeResponse: {
+            readonly group: components["schemas"]["GradingGroupInfo"];
+            readonly member_count: number;
+            readonly results: components["schemas"]["GradingResult"][];
         };
         Health: {
             status: string;
@@ -5701,6 +5815,175 @@ export interface operations {
             };
         };
     };
+    courses_assignments_answer_group_runs_groups_grade_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                group_id: number;
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GroupGradeApply"];
+                "application/x-www-form-urlencoded": components["schemas"]["GroupGradeApply"];
+                "multipart/form-data": components["schemas"]["GroupGradeApply"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupGradeResponse"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description No response body */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_answer_group_runs_groups_grade_preview_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                group_id: number;
+                run_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradingGroup"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     courses_assignments_answer_group_runs_groups_split_create: {
         parameters: {
             query?: never;
@@ -6137,6 +6420,77 @@ export interface operations {
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_answer_questions_grading_groups_retrieve: {
+        parameters: {
+            query?: {
+                /** @description Only return the group containing this submission version. */
+                version_id?: number;
+            };
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradingGroupList"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
