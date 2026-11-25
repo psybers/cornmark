@@ -60,10 +60,21 @@ export function MarkdownEditor({
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
+  // Focus and park the caret at char 0 on open. Also re-check on the next
+  // frame: parent effects (e.g. restoring the source selection) run after
+  // this mount effect and could steal focus back in the same commit.
   useEffect(() => {
     const ta = inputRef.current;
     ta?.focus();
     ta?.setSelectionRange(0, 0);
+    const raf = requestAnimationFrame(() => {
+      const t = inputRef.current;
+      if (t && document.activeElement !== t) {
+        t.focus();
+        t.setSelectionRange(0, 0);
+      }
+    });
+    return () => cancelAnimationFrame(raf);
   }, []);
 
   // Grow with content up to a cap so longer comments stay visible.
