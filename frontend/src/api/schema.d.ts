@@ -3407,6 +3407,10 @@ export interface components {
             readonly due_at: string | null;
             readonly attempt_limit: number | null;
             readonly cooldown: string | null;
+            readonly attempts_used: number;
+            readonly attempts_remaining: number | null;
+            /** Format: date-time */
+            readonly cooldown_until: string | null;
             readonly published: boolean;
         };
         /**

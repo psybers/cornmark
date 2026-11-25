@@ -114,6 +114,9 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
+    attempts_used = serializers.IntegerField(read_only=True)
+    attempts_remaining = serializers.IntegerField(allow_null=True, read_only=True)
+    cooldown_until = serializers.DateTimeField(allow_null=True, read_only=True)
     published = serializers.BooleanField(read_only=True)
 
 
@@ -221,7 +224,15 @@ def _staff_attempt_dict(attempt: CodeAttempt, *, include_runs: bool) -> dict[str
     return doc
 
 
-def _learner_project_dict(project: CodeProject) -> dict[str, Any]:
+def _learner_project_dict(
+    project: CodeProject, usage: tuple[int, Any] | None = None
+) -> dict[str, Any]:
+    used, last_submitted_at = usage or (0, None)
+    cooldown_until = (
+        last_submitted_at + project.cooldown
+        if project.cooldown is not None and last_submitted_at is not None
+        else None
+    )
     return {
         "id": project.id,
         "assignment_name": project.assignment.name,
@@ -230,6 +241,11 @@ def _learner_project_dict(project: CodeProject) -> dict[str, Any]:
         "due_at": project.due_at,
         "attempt_limit": project.attempt_limit,
         "cooldown": project.cooldown,
+        "attempts_used": used,
+        "attempts_remaining": (
+            None if project.attempt_limit is None else max(project.attempt_limit - used, 0)
+        ),
+        "cooldown_until": cooldown_until,
         "published": project.state == CodeProject.State.PUBLISHED
         and project.active_version_id is not None,
     }
@@ -270,14 +286,16 @@ class LearnerProjectListView(APIView):
         except ValueError:
             raise Http404 from None
         course = get_object_or_404(Course, pk=pk)
-        if submissions.learner_enrollment_for(cast(User, request.user), course) is None:
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+        if enrollment is None:
             raise Http404
-        projects = (
+        projects = list(
             CodeProject.objects.filter(course=course)
             .select_related("assignment", "active_version")
             .order_by("id")
         )
-        return Response([_learner_project_dict(p) for p in projects])
+        usage = submissions.attempt_usage_by_project(projects, enrollment)
+        return Response([_learner_project_dict(p, usage.get(p.id)) for p in projects])
 
 
 class LearnerSubmissionListCreateView(APIView):

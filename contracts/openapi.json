@@ -22958,6 +22958,21 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "attempts_used": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "attempts_remaining": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "cooldown_until": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "published": {
                         "type": "boolean",
                         "readOnly": true
@@ -22966,7 +22981,10 @@
                 "required": [
                     "assignment_name",
                     "attempt_limit",
+                    "attempts_remaining",
+                    "attempts_used",
                     "cooldown",
+                    "cooldown_until",
                     "due_at",
                     "id",
                     "open_at",

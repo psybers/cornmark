@@ -36,7 +36,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import F, Max, Q, QuerySet
+from django.db.models import Count, F, Max, Q, QuerySet
 from django.http import Http404
 from django.utils import timezone
 from rest_framework import exceptions
@@ -270,16 +270,41 @@ def prepare_submission(
 # --- Eligibility ---
 
 
+def _consuming_attempts_qs(attempts: QuerySet[CodeAttempt]) -> QuerySet[CodeAttempt]:
+    return attempts.exclude(
+        Q(state=CodeAttempt.State.CANCELLED)
+        | Q(state=CodeAttempt.State.FAILED, failure_kind=CodeAttempt.FailureKind.INFRASTRUCTURE)
+    )
+
+
 def _consuming_attempts(project: CodeProject, enrollment: Enrollment) -> QuerySet[CodeAttempt]:
     """Attempts that count toward the limit/cooldown.
 
     ``cancelled`` attempts and ``failed``/``infrastructure`` attempts are
     excluded: infrastructure failures never consume attempts (PLAN.md §3).
     """
-    return CodeAttempt.objects.filter(project=project, enrollment=enrollment).exclude(
-        Q(state=CodeAttempt.State.CANCELLED)
-        | Q(state=CodeAttempt.State.FAILED, failure_kind=CodeAttempt.FailureKind.INFRASTRUCTURE)
+    return _consuming_attempts_qs(
+        CodeAttempt.objects.filter(project=project, enrollment=enrollment)
     )
+
+
+def attempt_usage_by_project(
+    projects: Sequence[CodeProject], enrollment: Enrollment
+) -> dict[int, tuple[int, Any]]:
+    """Per-project ``(consuming_count, latest_submitted_at)`` for one learner.
+
+    Powers the learner-facing remaining-attempts/cooldown display; uses the
+    same consuming rule as ``check_eligibility`` so the UI cannot disagree
+    with enforcement.
+    """
+    rows = (
+        _consuming_attempts_qs(
+            CodeAttempt.objects.filter(project__in=projects, enrollment=enrollment)
+        )
+        .values("project_id")
+        .annotate(used=Count("id"), last=Max("submitted_at"))
+    )
+    return {row["project_id"]: (row["used"], row["last"]) for row in rows}
 
 
 def check_eligibility(project: CodeProject, enrollment: Enrollment) -> None:
