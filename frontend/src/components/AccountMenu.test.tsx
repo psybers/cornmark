@@ -10,6 +10,7 @@ const CURRENT_USER = {
   first_name: "Sam",
   last_name: "Instructor",
   is_superuser: false,
+  is_learner: false,
 };
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -86,6 +87,21 @@ describe("AccountMenu", () => {
     );
     expect(screen.getByText("Sam Instructor")).toBeInTheDocument();
     expect(meCalls).toBeGreaterThanOrEqual(2);
+  });
+
+  it("hides the Settings link for learner accounts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/auth/me/") {
+          return Promise.resolve(jsonResponse({ ...CURRENT_USER, is_learner: true }));
+        }
+        return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+    renderShell();
+    expect(await screen.findByRole("button", { name: "Log out" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
   });
 
   it("clears the user when a later /me/ probe returns 401 (expired session)", async () => {

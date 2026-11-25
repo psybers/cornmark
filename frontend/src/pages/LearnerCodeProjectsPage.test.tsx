@@ -22,6 +22,9 @@ const PROJECT = {
   open_at: null,
   due_at: "2026-12-01T23:59:00Z",
   attempt_limit: 3,
+  attempts_used: 1,
+  attempts_remaining: 2,
+  cooldown_until: null,
   revision: 2,
   active_version: { id: 11, version: 1 },
 };
@@ -61,7 +64,7 @@ describe("LearnerCodeProjectsPage", () => {
     stubFetch();
     renderPage();
     expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
-    expect(screen.getByText(/3 attempts allowed/)).toBeInTheDocument();
+    expect(screen.getByText(/2 of 3 attempts remaining/)).toBeInTheDocument();
     const link = screen.getByRole("link", { name: "Open project" });
     expect(link).toHaveAttribute("href", "/learner/courses/1/code-projects/7");
   });

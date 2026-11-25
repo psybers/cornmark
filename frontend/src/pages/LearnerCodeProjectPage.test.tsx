@@ -22,6 +22,10 @@ const PROJECT = {
   open_at: null,
   due_at: null,
   attempt_limit: 3,
+  cooldown: null,
+  attempts_used: 1,
+  attempts_remaining: 2,
+  cooldown_until: null,
   revision: 2,
   active_version: { id: 11, version: 1 },
 };
@@ -81,10 +85,12 @@ const FILES = {
 interface StubOptions {
   attempts?: unknown[];
   resultsStatus?: number;
+  project?: Record<string, unknown>;
 }
 
 function stubFetch(opts: StubOptions = {}) {
   const attempts = opts.attempts ?? [ATTEMPT];
+  const project = opts.project ?? PROJECT;
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
@@ -93,7 +99,7 @@ function stubFetch(opts: StubOptions = {}) {
     const method = init?.method ?? "GET";
     requests.push({ url, method, body: init?.body });
     if (url === "/api/v1/learner/courses/1/code-projects/") {
-      return Promise.resolve(jsonResponse([PROJECT]));
+      return Promise.resolve(jsonResponse([project]));
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/" && method === "GET") {
       return Promise.resolve(jsonResponse(attempts));
@@ -191,6 +197,39 @@ describe("LearnerCodeProjectPage", () => {
         screen.queryByText("Best attempt — selected for your grade"),
       ).not.toBeInTheDocument(),
     );
+  });
+
+  it("shows remaining attempts and the exhausted state", async () => {
+    stubFetch();
+    renderPage();
+    expect(
+      await screen.findByText(/2 of 3 attempts remaining/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows unlimited attempts when no limit is set", async () => {
+    stubFetch({
+      project: { ...PROJECT, attempt_limit: null, attempts_remaining: null },
+    });
+    renderPage();
+    expect(await screen.findByText(/Unlimited attempts/)).toBeInTheDocument();
+  });
+
+  it("shows the cooldown notice and disables submit while cooling down", async () => {
+    const until = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    stubFetch({
+      project: {
+        ...PROJECT,
+        cooldown_until: until,
+        attempts_remaining: 2,
+      },
+    });
+    renderPage();
+    expect(await screen.findByText(/On cooldown/)).toBeInTheDocument();
+    const fileInput = screen.getByLabelText("Source archive (.zip)");
+    const file = new File(["zip"], "p.zip", { type: "application/zip" });
+    await userEvent.upload(fileInput, file);
+    expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
   });
 
   it("submits a source archive and refreshes the attempt list", async () => {
