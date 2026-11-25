@@ -419,6 +419,29 @@ class StaffAttemptDetailView(APIView):
         return Response(_staff_attempt_dict(attempt, include_runs=True))
 
 
+class StaffAttemptRetryView(APIView):
+    """POST re-run a failed/infrastructure attempt (instructor + TA).
+
+    Returns the fresh staff attempt document; the same attempt row goes
+    back to ``pending`` and a new execution job is dispatched.
+    """
+
+    serializer_class = StaffAttemptSerializer
+
+    @extend_schema(responses={200: StaffAttemptSerializer})
+    def post(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
+        _project_obj, attempt = _attempt_or_404(request, course_id, project_id, attempt_id)
+        submissions.retry_attempt(attempt=attempt)
+        retried = (
+            CodeAttempt.objects.select_related(
+                "project_version", "enrollment__student", "submitted_by"
+            )
+            .prefetch_related("runs")
+            .get(pk=attempt.pk)
+        )
+        return Response(_staff_attempt_dict(retried, include_runs=True))
+
+
 class StaffAttemptSourceView(APIView):
     """GET the immutable canonical source archive (instructor + TA).
 

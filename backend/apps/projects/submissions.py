@@ -17,7 +17,8 @@ correctly. Accepted attempts get a ``Job``/``JobItem`` on the dedicated
 + the sweeper recover lost publications, the claim lease recovers dead
 workers, and the handler re-checks attempt/learner state before calling
 the runner. Runner error codes map onto the attempt failure taxonomy —
-``infrastructure`` failures never consume attempts.
+``infrastructure`` and ``dependency_resolution`` failures never consume
+attempts.
 """
 
 import base64
@@ -270,18 +271,32 @@ def prepare_submission(
 # --- Eligibility ---
 
 
+# Failure kinds that never consume a student's attempt (limit/cooldown)
+# and are therefore eligible for staff retry: the immutable archive and
+# requirements are re-executed, but the failure was environmental —
+# ``infrastructure`` (PLAN.md §3) and ``dependency_resolution`` (package
+# index/sandbox faults like the runner tmpfs fix, PR #216, can succeed on
+# re-run) are both refunded per product decision.
+REFUNDED_FAILURE_KINDS = (
+    CodeAttempt.FailureKind.INFRASTRUCTURE,
+    CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
+)
+
+
 def _consuming_attempts_qs(attempts: QuerySet[CodeAttempt]) -> QuerySet[CodeAttempt]:
     return attempts.exclude(
         Q(state=CodeAttempt.State.CANCELLED)
-        | Q(state=CodeAttempt.State.FAILED, failure_kind=CodeAttempt.FailureKind.INFRASTRUCTURE)
+        | Q(state=CodeAttempt.State.FAILED, failure_kind__in=REFUNDED_FAILURE_KINDS)
     )
 
 
 def _consuming_attempts(project: CodeProject, enrollment: Enrollment) -> QuerySet[CodeAttempt]:
     """Attempts that count toward the limit/cooldown.
 
-    ``cancelled`` attempts and ``failed``/``infrastructure`` attempts are
-    excluded: infrastructure failures never consume attempts (PLAN.md §3).
+    ``cancelled`` attempts and ``failed`` attempts whose ``failure_kind``
+    is refunded (``infrastructure``, ``dependency_resolution``) are
+    excluded: those failures never consume attempts (PLAN.md §3, extended
+    to dependency resolution by product decision).
     """
     return _consuming_attempts_qs(
         CodeAttempt.objects.filter(project=project, enrollment=enrollment)
@@ -456,6 +471,101 @@ def submit_attempt(
         attempt.save(update_fields=["job"])
         transaction.on_commit(lambda: _publish_attempt_job(job.pk))
     return attempt, True
+
+
+# --- Staff retry of refunded (non-consuming) failures ---
+
+
+def retry_attempt(*, attempt: CodeAttempt) -> CodeAttempt:
+    """Re-dispatch a refunded-failure attempt's stored archive.
+
+    Only refunded failure kinds qualify (``infrastructure`` and
+    ``dependency_resolution`` — see ``REFUNDED_FAILURE_KINDS``):
+    deterministic kinds (``invalid_source``, ``student_runtime``) would
+    fail identically on the same immutable archive, and
+    ``cancelled``/``completed``/``pending`` attempts have no retryable
+    failure — all rejected with ``ConflictError`` (409). The SAME
+    attempt row returns to ``pending`` (attempt number, archive,
+    pinned version, and learner identity are immutable), so no new
+    attempt is created and the attempt limit/cooldown accounting is
+    unchanged — refunded failures never consumed one anyway.
+
+    Execution reuses the ``projects.attempt_run`` job machinery: a
+    fresh Job/JobItem pair re-runs ``attempt:<pk>`` through
+    ``run_attempt_item``, which no-ops unless the attempt is pending.
+    ``requested_by`` stays null like ``submit_attempt``: the job's
+    between-item authorization check defaults to instructor-only, and
+    a TA-initiated retry must not be revoked mid-run.
+
+    Because the retried attempt becomes consuming again (``pending``),
+    the attempt limit is re-validated under the ``CodeProject`` row
+    lock — the same lock ``submit_attempt``/``check_eligibility``
+    serialize on — so a retry cannot push a learner past
+    ``attempt_limit`` when a resubmission already filled it. Cooldown
+    is deliberately NOT applied: it gates learner submissions, while a
+    staff retry re-dispatches an existing attempt (the attempt already
+    counted when first submitted). Lock order is attempt -> project,
+    matching ``_persist_version_runs``; ``submit_attempt`` takes the
+    project lock without locking attempt rows, so no lock cycle exists.
+    """
+    with transaction.atomic():
+        locked = (
+            CodeAttempt.objects.select_for_update()
+            .select_related("project", "enrollment")
+            .get(pk=attempt.pk)
+        )
+        if locked.state != CodeAttempt.State.FAILED or locked.failure_kind not in (
+            REFUNDED_FAILURE_KINDS
+        ):
+            raise ConflictError(
+                "Only attempts that failed due to an infrastructure or "
+                "dependency-resolution error can be retried."
+            )
+        project = CodeProject.objects.select_for_update().get(pk=locked.project_id)
+        if project.attempt_limit is not None:
+            # The retried attempt is currently failed/refunded, so it is
+            # already excluded from the consuming set; exclude it
+            # explicitly anyway so the check stays correct if the
+            # refunded set ever changes. ``pending`` counts as consuming,
+            # so reaching the limit here means the retry would exceed it.
+            consuming = _consuming_attempts(project, locked.enrollment).exclude(pk=locked.pk)
+            if consuming.count() >= project.attempt_limit:
+                raise ConflictError(
+                    "The learner's attempt limit has been reached; retrying would exceed it."
+                )
+        try:
+            with transaction.atomic():
+                job = Job.objects.create(
+                    course=locked.project.course,
+                    kind=KIND_ATTEMPT_RUN,
+                    dedup_key=f"{KIND_ATTEMPT_RUN}:{locked.pk}",
+                    requested_by=None,  # system work; learner authz rechecked in handler
+                    total_items=1,
+                )
+                JobItem.objects.create(job=job, key=f"{_ITEM_KEY_PREFIX}{locked.pk}", position=0)
+        except IntegrityError:
+            # The dedup key is unique only across *active* jobs, so this
+            # means an orphaned active job still claims this attempt —
+            # refuse rather than risk a duplicate execution.
+            raise ConflictError("This attempt already has an active execution job.") from None
+        locked.state = CodeAttempt.State.PENDING
+        locked.failure_kind = None
+        locked.failure_detail = ""
+        locked.resolved_requirements = ""
+        locked.finished_at = None
+        locked.job = job
+        locked.save(
+            update_fields=[
+                "state",
+                "failure_kind",
+                "failure_detail",
+                "resolved_requirements",
+                "finished_at",
+                "job",
+            ]
+        )
+        transaction.on_commit(lambda: _publish_attempt_job(job.pk))
+    return locked
 
 
 # --- Execution handler ---
@@ -864,6 +974,7 @@ register_job_kind(
 
 __all__ = [
     "KIND_ATTEMPT_RUN",
+    "REFUNDED_FAILURE_KINDS",
     "AttemptRunFailed",
     "PreparedSubmission",
     # P17-02 regrade plumbing (used by apps.projects.regrade).
@@ -873,6 +984,7 @@ __all__ = [
     "check_eligibility",
     "learner_enrollment_for",
     "prepare_submission",
+    "retry_attempt",
     "run_attempt_item",
     "submit_attempt",
 ]

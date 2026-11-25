@@ -12,6 +12,7 @@ import {
   getProjectReview,
   listAttemptAnnotations,
   listAttemptScores,
+  retryProjectAttempt,
   staffAttemptSourceUrl,
   updateAttemptAnnotation,
   upsertManualScore,
@@ -42,6 +43,9 @@ const ATTEMPT_STATE_CLASS: Record<string, string> = {
   failed: "bg-red-100 text-red-800",
   cancelled: "bg-slate-200 text-slate-700",
 };
+
+// Failure kinds the backend accepts for staff retry (refunded failures).
+const RETRYABLE_FAILURE_KINDS = new Set(["infrastructure", "dependency_resolution"]);
 
 interface RunDetails {
   exit_code?: number | null;
@@ -391,6 +395,8 @@ export function CodeProjectAttemptPage() {
   const [expandedRuns, setExpandedRuns] = useState<Set<number>>(new Set());
   const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
@@ -443,6 +449,20 @@ export function CodeProjectAttemptPage() {
       .catch(() => undefined);
   }
 
+  async function retryAttempt() {
+    if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
+    setRetrying(true);
+    setActionError(null);
+    try {
+      await retryProjectAttempt(courseId, pid, aid);
+      await load();
+    } catch (e) {
+      setActionError(errorDetail(e, "Failed to retry attempt."));
+    } finally {
+      setRetrying(false);
+    }
+  }
+
   if (error && !attempt) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
@@ -478,14 +498,36 @@ export function CodeProjectAttemptPage() {
               {selectedElsewhere !== null ? " · selected for review" : ""}
             </p>
           </div>
-          <a
-            href={staffAttemptSourceUrl(courseId!, pid, aid)}
-            className="rounded bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
-            download
-          >
-            Download source archive
-          </a>
+          <div className="flex items-center gap-2">
+            {attempt.state === "failed" &&
+            attempt.failure_kind !== null &&
+            RETRYABLE_FAILURE_KINDS.has(attempt.failure_kind) ? (
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={() => void retryAttempt()}
+                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {retrying ? "Retrying…" : "Retry attempt"}
+              </button>
+            ) : null}
+            <a
+              href={staffAttemptSourceUrl(courseId!, pid, aid)}
+              className="rounded bg-slate-700 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
+              download
+            >
+              Download source archive
+            </a>
+          </div>
         </div>
+        {actionError ? (
+          <p
+            role="alert"
+            className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+          >
+            {actionError}
+          </p>
+        ) : null}
         {attempt.failure_detail ? (
           <p className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
             {attempt.failure_detail}
