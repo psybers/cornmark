@@ -3592,6 +3592,7 @@ export interface components {
             readonly score: string | null;
             readonly comment: string;
             readonly revision: number;
+            readonly graded_by_name: string | null;
             readonly graded_by_email: string | null;
             readonly last_grader_email: string | null;
             /** Format: date-time */
@@ -4504,6 +4505,7 @@ export interface components {
             readonly score: string | null;
             readonly comment: string;
             readonly score_revision: number;
+            readonly graded_by_name: string | null;
             readonly graded_by_email: string | null;
             /** Format: date-time */
             readonly graded_at: string | null;

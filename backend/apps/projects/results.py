@@ -225,6 +225,7 @@ def manual_score_document(score: ManualScore) -> dict[str, Any]:
         "score": _decimal_str(score.score),
         "comment": score.comment,
         "revision": score.revision,
+        "graded_by_name": (score.graded_by.get_full_name() or None if score.graded_by else None),
         "graded_by_email": (score.graded_by.email if score.graded_by else None),
         "last_grader_email": (score.last_grader.email if score.last_grader else None),
         "graded_at": score.graded_at.isoformat() if score.graded_at else None,
@@ -245,6 +246,7 @@ def _staff_manual_criterion_entry(
         "score": None,
         "comment": "",
         "score_revision": 0,
+        "graded_by_name": None,
         "graded_by_email": None,
         "graded_at": None,
     }
@@ -254,6 +256,9 @@ def _staff_manual_criterion_entry(
                 "score": _decimal_str(score.score),
                 "comment": score.comment,
                 "score_revision": score.revision,
+                "graded_by_name": (
+                    score.graded_by.get_full_name() or None if score.graded_by else None
+                ),
                 "graded_by_email": (score.graded_by.email if score.graded_by else None),
                 "graded_at": score.graded_at.isoformat() if score.graded_at else None,
                 # P17-02: the stored score no longer matches this version's

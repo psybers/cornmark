@@ -23772,6 +23772,11 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "graded_by_name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "graded_by_email": {
                         "type": "string",
                         "readOnly": true,
@@ -23807,6 +23812,7 @@
                     "criterion_name",
                     "graded_at",
                     "graded_by_email",
+                    "graded_by_name",
                     "id",
                     "last_grader_email",
                     "max_points",
@@ -26948,6 +26954,11 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "graded_by_name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "graded_by_email": {
                         "type": "string",
                         "readOnly": true,
@@ -26968,6 +26979,7 @@
                     "comment",
                     "graded_at",
                     "graded_by_email",
+                    "graded_by_name",
                     "max_points",
                     "name",
                     "needs_regrade",
