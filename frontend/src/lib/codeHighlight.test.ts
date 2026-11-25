@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { highlightFile, languageForPath } from "./codeHighlight";
+import {
+  highlightCode,
+  highlightFile,
+  languageForPath,
+} from "./codeHighlight";
 
 describe("languageForPath", () => {
   it("maps common extensions", () => {
@@ -34,5 +38,29 @@ describe("highlightFile", () => {
     const joined = segments.map((s) => `${s.className}:${text.slice(s.start, s.end)}`);
     expect(joined.some((s) => s.includes("token keyword") && s.endsWith(":def"))).toBe(true);
     expect(joined.some((s) => s.includes("token string") && s.includes('"hi"'))).toBe(true);
+  });
+});
+
+describe("highlightCode", () => {
+  it("resolves fence names and aliases", async () => {
+    const text = 'def f():\n    return "hi"\n';
+    const segments = await highlightCode(text, "python");
+    expect(segments).not.toBeNull();
+    const joined = segments!.map(
+      (s) => `${s.className}:${text.slice(s.start, s.end)}`,
+    );
+    expect(joined.some((s) => s.includes("token keyword"))).toBe(true);
+  });
+
+  it("handles extension-style and alias names", async () => {
+    expect(await highlightCode("x", "js")).not.toBeNull();
+    expect(await highlightCode("echo hi", "shell")).not.toBeNull();
+    expect(await highlightCode("x = 1", "golang")).not.toBeNull();
+  });
+
+  it("returns null for unknown or plain-text languages", async () => {
+    expect(await highlightCode("x", "notalanguage")).toBeNull();
+    expect(await highlightCode("x", "text")).toBeNull();
+    expect(await highlightCode("x", "")).toBeNull();
   });
 });
