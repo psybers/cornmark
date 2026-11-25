@@ -54,6 +54,17 @@
   font-weight: 600;
 }
 
+/* Pending annotation selection: translucent blue like native text
+   selection, painted across the full line height. */
+.pending-sel {
+  background-color: rgb(14 165 233 / 0.4);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  /* Vertical padding on inline boxes paints without affecting layout. */
+  padding-top: 3px;
+  padding-bottom: 3px;
+}
+
 /* Compact Markdown styling for annotation bodies. */
 .annotation-body > :first-child {
   margin-top: 0;

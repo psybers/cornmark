@@ -432,7 +432,7 @@ function SourceFileView({
         // The in-progress selection renders as a sky highlight so it
         // stays visible after the input steals DOM focus.
         const markClass = pending
-          ? "bg-sky-200"
+          ? "pending-sel"
           : marked
             ? "cursor-pointer bg-amber-200"
             : null;
