@@ -26,7 +26,7 @@ build-profile target, not a running service):
 | `worker` | same image | Celery worker, `--concurrency=2`, queues `sync,celery` — routine sync/export job kinds | none |
 | `heavy-worker` | same image | Celery worker, `--concurrency=1`, queue `heavy` — CPU-bound PDF/OCR kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
 | `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period (ADR 0017) | none |
-| `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz` + `POST /v1/runs`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
+| `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz`, `POST /v1/runs`, `GET /v1/runs/{request_id}/debug`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
 | `runner-proxy` | same image | Allowlisting HTTP/CONNECT egress proxy for package installs (`python -m gradely_runner.proxy`); sole peer of install containers on the `internal: true` `runner-pkg` network | none |
 | `runner-worker` | same image as `web` | Celery worker, `--concurrency=2`, queue `runner` — code-project job kinds (registered by later P16 issues) so sandbox waits cannot starve routine/heavy work | none |
 | `db` | `postgres:17-alpine` | PostgreSQL — authoritative store for all application records, jobs, progress, audit | none (internal only) |
@@ -731,6 +731,24 @@ scratch; expected outputs/matcher expressions never enter the sandbox
 (the spec is sanitized service-side and deleted by the harness before
 student code runs).
 
+Every `/v1/runs` request also leaves a bounded staff-debug record at
+`RUNNER_WORK_DIR/debug/<request_id>/` (`record.json` plus per-stage
+`<stage>.stdout.log`/`<stage>.stderr.log` files, each capped at 64
+KiB): request metadata, per-container exit codes/timing/runtime, a
+Docker inspect subset, resolved requirements, and the final
+status/error — captured on success and failure alike, including runs
+that never reached a container. The app surfaces it through
+`GET /api/v1/courses/{cid}/code-projects/{pid}/attempts/{aid}/debug/`
+(same instructor+TA scoping as attempt detail) on the attempt page's
+Debug button; the runner keys records by `request_id` (`attempt-<pk>`),
+so retries/regrades overwrite the previous record. Records may contain
+student code output — treat them like source archives. Retention is
+bounded: entries older than `RUNNER_DEBUG_RETENTION_SECONDS` (default
+24h) are deleted on each write, and at most `RUNNER_DEBUG_MAX_RECORDS`
+(default 200) are kept; non-positive values disable that bound. A runner
+restart preserves records (they live on the host work dir); wiping
+`RUNNER_WORK_DIR` removes them.
+
 ### Health and failure taxonomy
 
 `GET http://runner:8080/healthz` (inside the Compose network) reports
@@ -794,6 +812,10 @@ three levels:
   `gradely-run-*` directories under `RUNNER_WORK_DIR` older than the
   longest possible run (`RUNNER_MAX_RUN_SECONDS` +
   `RUNNER_PACKAGE_TIMEOUT_SECONDS`). There is no automatic sweeper.
+  The sibling `debug/` tree holds bounded staff-debug records (above);
+  it self-prunes by age/count on write, but a crashed-then-abandoned
+  runner still leaves whatever the last write retained — delete
+  `debug/` alongside stale workspaces if a full wipe is needed.
 - **Submission archives:** the canonical ZIP of each accepted attempt
   lives in private storage (`projects/<project>/submissions/<uuid>.zip`)
   keyed by `CodeAttempt.archive_object_key`; it is immutable and
