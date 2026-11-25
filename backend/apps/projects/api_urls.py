@@ -45,6 +45,7 @@ from apps.projects.submissions_api import (
     LearnerSubmissionListCreateView,
     StaffAttemptDetailView,
     StaffAttemptListView,
+    StaffAttemptRetryView,
     StaffAttemptSourceView,
 )
 
@@ -160,6 +161,11 @@ urlpatterns = [
         "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/",
         StaffAttemptDetailView.as_view(),
         name="code-project-attempt-detail",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/retry/",
+        StaffAttemptRetryView.as_view(),
+        name="code-project-attempt-retry",
     ),
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/attempts/<int:attempt_id>/source/",

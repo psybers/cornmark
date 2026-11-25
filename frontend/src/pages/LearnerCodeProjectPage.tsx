@@ -39,7 +39,8 @@ const ATTEMPT_STATE_CLASS: Record<string, string> = {
 
 const FAILURE_COPY: Record<string, string> = {
   invalid_source: "The submitted archive could not be read as source code.",
-  dependency_resolution: "Dependencies for this submission could not be resolved.",
+  dependency_resolution:
+    "Dependencies for this submission could not be resolved; this attempt did not count against your limit — you can submit again.",
   student_runtime: "Your code raised an error while the tests ran.",
   infrastructure:
     "Grading infrastructure failed; this attempt did not count against your limit — you can submit again.",

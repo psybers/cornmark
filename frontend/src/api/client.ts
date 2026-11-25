@@ -1756,6 +1756,17 @@ export function getProjectAttempt(
   return apiFetch<StaffAttempt>(attemptBase(courseId, projectId, attemptId) + "/");
 }
 
+export function retryProjectAttempt(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<StaffAttempt> {
+  return apiFetch<StaffAttempt>(attemptBase(courseId, projectId, attemptId) + "/retry/", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
 export function staffAttemptSourceUrl(
   courseId: string,
   projectId: number,

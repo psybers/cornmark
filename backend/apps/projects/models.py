@@ -289,9 +289,10 @@ class CodeAttempt(models.Model):
     (job cancellation, learner access revoked mid-flight).
 
     Attempts that consume the student's attempt limit/cooldown are every
-    state *except* ``cancelled`` and ``failed`` with
-    ``failure_kind=infrastructure`` — infrastructure failures never
-    consume attempts (PLAN.md §3). ``submission_key`` is the client's
+    state *except* ``cancelled`` and ``failed`` with a refunded
+    ``failure_kind`` (``infrastructure``, ``dependency_resolution``) —
+    those failures never consume attempts (PLAN.md §3, extended to
+    dependency resolution by product decision). ``submission_key`` is the client's
     idempotency key: replaying it returns the original attempt instead
     of creating a duplicate.
     """
