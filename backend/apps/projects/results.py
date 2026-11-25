@@ -629,7 +629,12 @@ def annotation_document(annotation: SourceAnnotation, *, staff: bool) -> dict[st
         "updated_at": annotation.updated_at.isoformat(),
     }
     if staff:
-        doc["author_email"] = annotation.author.email if annotation.author else None
+        if annotation.author:
+            doc["author_name"] = annotation.author.get_full_name() or None
+            doc["author_email"] = annotation.author.email
+        else:
+            doc["author_name"] = None
+            doc["author_email"] = None
         doc["deleted"] = annotation.deleted_at is not None
     return doc
 

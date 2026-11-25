@@ -2641,6 +2641,7 @@ export interface components {
             readonly end_offset: number;
             readonly body: string;
             readonly revision: number;
+            readonly author_name: string | null;
             readonly author_email: string | null;
             readonly deleted: boolean;
             /** Format: date-time */

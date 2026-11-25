@@ -163,6 +163,7 @@ class AnnotationSerializer(serializers.Serializer[dict[str, Any]]):
     end_offset = serializers.IntegerField(read_only=True)
     body = serializers.CharField(read_only=True)
     revision = serializers.IntegerField(read_only=True)
+    author_name = serializers.CharField(allow_null=True, read_only=True)
     author_email = serializers.CharField(allow_null=True, read_only=True)
     deleted = serializers.BooleanField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
