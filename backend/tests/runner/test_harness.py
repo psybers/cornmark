@@ -515,3 +515,27 @@ def test_trace_output_is_bounded(tmp_path: Path) -> None:
     # The excerpt is capped far below the raw output size.
     assert "trace truncated" not in proc.stderr
     assert len(proc.stderr) < 20000
+
+
+def test_result_echoes_call_signature(tmp_path: Path) -> None:
+    """The result document carries enough info to render each call."""
+    result = run_harness(
+        tmp_path,
+        {"a.py": "def add(a, b):\n    return a + b\n"},
+        [function_test(cases=[{"arguments": ["1", "2"]}])],
+    )
+    test = result["tests"][0]
+    assert test["target_function"] == "add"
+    assert test["cases"][0]["arguments"] == ["1", "2"]
+
+
+def test_cli_result_echoes_args_and_stdin(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"main.py": "import sys\nprint(sys.argv[1:])\n"},
+        [cli_test(cases=[{"args": ["--flag", "x"], "stdin": "data"}])],
+        entrypoint="main.py",
+    )
+    case = result["tests"][0]["cases"][0]
+    assert case["args"] == ["--flag", "x"]
+    assert case["stdin"] == "data"

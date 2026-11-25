@@ -149,8 +149,10 @@ const DEBUG = {
             id: "t1",
             kind: "function",
             file: "solution.py",
+            target_function: "test",
             cases: [
               {
+                arguments: ["5", "7"],
                 exit_code: 0,
                 stdout: "working\n",
                 stderr: "",
@@ -393,7 +395,8 @@ describe("CodeProjectAttemptPage", () => {
       await within(dialog).findByText("Harness result — 1 test"),
     ).toBeInTheDocument();
     expect(within(dialog).getByText("solution.py")).toBeInTheDocument();
-    expect(within(dialog).getByText(/→\s*42/)).toBeInTheDocument();
+    expect(within(dialog).getByText("test(5, 7)")).toBeInTheDocument();
+    expect(within(dialog).getByText(/=\s*42/)).toBeInTheDocument();
     expect(within(dialog).queryByText(/"ok":\s*true/)).not.toBeInTheDocument();
     // Escape closes the dialog.
     await userEvent.keyboard("{Escape}");

@@ -576,9 +576,7 @@ def _output_excerpts(outcome: dict[str, Any]) -> list[str]:
         # Worker stdout interleaves the result-marker protocol line with
         # student prints; the marker is harness plumbing, not program
         # output, so keep it out of the staff-facing excerpt.
-        text = "\n".join(
-            line for line in text.splitlines() if not line.startswith(RESULT_MARKER)
-        )
+        text = "\n".join(line for line in text.splitlines() if not line.startswith(RESULT_MARKER))
         if text.strip():
             lines.append(f"{stream}:")
             lines.extend(_clip(text, TRACE_EXCERPT_CHARS).splitlines())
@@ -709,6 +707,8 @@ def run(spec_path: str) -> dict[str, Any]:
                         _trace_cli_case(entrypoint, case, case_index, outcome)
                         cases_out.append(
                             {
+                                "args": [str(a) for a in case.get("args") or []],
+                                "stdin": stdin_text[:2000],
                                 "exit_code": outcome["exit_code"],
                                 "stdout": outcome["stdout"],
                                 "stderr": outcome["stderr"],
@@ -759,6 +759,7 @@ def run(spec_path: str) -> dict[str, Any]:
                         )
                         cases_out.append(
                             {
+                                "arguments": arg_sources,
                                 "exit_code": outcome["exit_code"],
                                 "stdout": outcome["stdout"],
                                 "stderr": outcome["stderr"],
@@ -771,6 +772,7 @@ def run(spec_path: str) -> dict[str, Any]:
                         )
                     base["cases"] = cases_out
                     base["file"] = relpath
+                    base["target_function"] = target
             else:
                 base.update({"error": "unknown_test_kind", "cases": []})
         except Exception as exc:  # harness bug must not kill the batch

@@ -73,6 +73,9 @@ interface HarnessOutcome {
   stdout?: string;
   stderr?: string;
   worker?: HarnessWorker;
+  arguments?: string[];
+  args?: string[];
+  stdin?: string;
 }
 
 interface HarnessTest extends HarnessOutcome {
@@ -80,6 +83,7 @@ interface HarnessTest extends HarnessOutcome {
   kind?: string;
   file?: string;
   entrypoint?: string;
+  target_function?: string;
   error?: string;
   cases?: HarnessOutcome[];
 }
@@ -200,25 +204,44 @@ function OutcomeOutput({ outcome }: { outcome: HarnessOutcome }) {
   );
 }
 
+function callLabel(test: HarnessTest, outcome: HarnessOutcome): string | null {
+  if (test.target_function) {
+    return `${test.target_function}(${(outcome.arguments ?? []).join(", ")})`;
+  }
+  if (test.entrypoint) {
+    const argv = (outcome.args ?? []).join(" ");
+    return `python ${test.entrypoint}${argv ? ` ${argv}` : ""}`;
+  }
+  return null;
+}
+
 function HarnessCaseView({
   index,
   outcome,
+  test,
 }: {
   index: number;
   outcome: HarnessOutcome;
+  test: HarnessTest;
 }) {
   const worker = outcome.worker;
+  const label = callLabel(test, outcome);
   return (
     <li className="rounded border border-slate-200 px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <span className="font-medium">case {index}</span>
+        {label ? (
+          <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">
+            {label}
+          </code>
+        ) : null}
         {outcome.exit_code != null ? (
           <span className="text-xs text-slate-600">exit {outcome.exit_code}</span>
         ) : null}
         <OutcomeFlags outcome={outcome} />
         {worker?.ok ? (
           <span className="font-mono text-xs text-slate-700">
-            → {renderEncoded(worker.result)}
+            = {renderEncoded(worker.result)}
           </span>
         ) : worker ? (
           <span className="text-xs text-red-700">
@@ -226,6 +249,11 @@ function HarnessCaseView({
           </span>
         ) : null}
       </div>
+      {outcome.stdin ? (
+        <p className="mt-1 font-mono text-xs text-slate-500">
+          stdin: {clipReport(outcome.stdin, 200)}
+        </p>
+      ) : null}
       <OutcomeOutput outcome={outcome} />
     </li>
   );
@@ -249,7 +277,7 @@ function HarnessTestView({ test }: { test: HarnessTest }) {
       {test.cases && test.cases.length > 0 ? (
         <ul className="space-y-2 border-t border-slate-100 px-3 py-2">
           {test.cases.map((outcome, index) => (
-            <HarnessCaseView key={index} index={index} outcome={outcome} />
+            <HarnessCaseView key={index} index={index} outcome={outcome} test={test} />
           ))}
         </ul>
       ) : test.cases ? null : (
