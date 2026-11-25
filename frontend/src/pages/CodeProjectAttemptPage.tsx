@@ -44,6 +44,9 @@ const ATTEMPT_STATE_CLASS: Record<string, string> = {
   cancelled: "bg-slate-200 text-slate-700",
 };
 
+// Failure kinds the backend accepts for staff retry (refunded failures).
+const RETRYABLE_FAILURE_KINDS = new Set(["infrastructure", "dependency_resolution"]);
+
 interface RunDetails {
   exit_code?: number | null;
   stdout?: string;
@@ -496,7 +499,9 @@ export function CodeProjectAttemptPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {attempt.state === "failed" && attempt.failure_kind === "infrastructure" ? (
+            {attempt.state === "failed" &&
+            attempt.failure_kind !== null &&
+            RETRYABLE_FAILURE_KINDS.has(attempt.failure_kind) ? (
               <button
                 type="button"
                 disabled={retrying}

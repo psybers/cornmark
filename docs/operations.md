@@ -798,11 +798,17 @@ three levels:
   attempt handler marks the attempt `failed` with
   `failure_kind=infrastructure` — it does **not** consume the
   student's attempt limit or cooldown, and the job item ends `FAILED`
-  (there is no automatic retry of the attempt itself). Recovery: fix
+  (there is no automatic retry of the attempt itself; staff can
+  re-dispatch refunded failures via
+  `POST .../attempts/<id>/retry/`). `dependency_resolution` failures
+  are refunded the same way — environmental package faults (index
+  outage, sandbox bug since fixed) can succeed on re-run — and are
+  likewise staff-retryable; `invalid_source`/`student_runtime` remain
+  consuming and non-retryable. Recovery: fix
   the runner (§11 prerequisites, `docker compose up -d runner
-  runner-proxy`, check `docker logs runner`), then the learner
-  resubmits — the resubmission is free because infrastructure failures
-  never count. Completed attempts keep their last good results; failed
+  runner-proxy`, check `docker logs runner`), then staff retries the
+  attempt or the learner resubmits — both are free because refunded
+  failures never count. Completed attempts keep their last good results; failed
   regrade items stay `FAILED` on their job and are re-driven by the
   next publish-triggered or manual (`POST .../regrade/`, TA-allowed)
   regrade once the runner answers — review approval and export stay

@@ -17,7 +17,8 @@ correctly. Accepted attempts get a ``Job``/``JobItem`` on the dedicated
 + the sweeper recover lost publications, the claim lease recovers dead
 workers, and the handler re-checks attempt/learner state before calling
 the runner. Runner error codes map onto the attempt failure taxonomy —
-``infrastructure`` failures never consume attempts.
+``infrastructure`` and ``dependency_resolution`` failures never consume
+attempts.
 """
 
 import base64
@@ -270,18 +271,32 @@ def prepare_submission(
 # --- Eligibility ---
 
 
+# Failure kinds that never consume a student's attempt (limit/cooldown)
+# and are therefore eligible for staff retry: the immutable archive and
+# requirements are re-executed, but the failure was environmental —
+# ``infrastructure`` (PLAN.md §3) and ``dependency_resolution`` (package
+# index/sandbox faults like the runner tmpfs fix, PR #216, can succeed on
+# re-run) are both refunded per product decision.
+REFUNDED_FAILURE_KINDS = (
+    CodeAttempt.FailureKind.INFRASTRUCTURE,
+    CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
+)
+
+
 def _consuming_attempts_qs(attempts: QuerySet[CodeAttempt]) -> QuerySet[CodeAttempt]:
     return attempts.exclude(
         Q(state=CodeAttempt.State.CANCELLED)
-        | Q(state=CodeAttempt.State.FAILED, failure_kind=CodeAttempt.FailureKind.INFRASTRUCTURE)
+        | Q(state=CodeAttempt.State.FAILED, failure_kind__in=REFUNDED_FAILURE_KINDS)
     )
 
 
 def _consuming_attempts(project: CodeProject, enrollment: Enrollment) -> QuerySet[CodeAttempt]:
     """Attempts that count toward the limit/cooldown.
 
-    ``cancelled`` attempts and ``failed``/``infrastructure`` attempts are
-    excluded: infrastructure failures never consume attempts (PLAN.md §3).
+    ``cancelled`` attempts and ``failed`` attempts whose ``failure_kind``
+    is refunded (``infrastructure``, ``dependency_resolution``) are
+    excluded: those failures never consume attempts (PLAN.md §3, extended
+    to dependency resolution by product decision).
     """
     return _consuming_attempts_qs(
         CodeAttempt.objects.filter(project=project, enrollment=enrollment)
@@ -458,21 +473,22 @@ def submit_attempt(
     return attempt, True
 
 
-# --- Staff retry of infrastructure failures ---
+# --- Staff retry of refunded (non-consuming) failures ---
 
 
 def retry_attempt(*, attempt: CodeAttempt) -> CodeAttempt:
-    """Re-dispatch a ``failed``/``infrastructure`` attempt's stored archive.
+    """Re-dispatch a refunded-failure attempt's stored archive.
 
-    Only infrastructure failures qualify: deterministic failure kinds
-    (``invalid_source``, ``dependency_resolution``, ``student_runtime``)
-    would fail identically on the same immutable archive, and
+    Only refunded failure kinds qualify (``infrastructure`` and
+    ``dependency_resolution`` — see ``REFUNDED_FAILURE_KINDS``):
+    deterministic kinds (``invalid_source``, ``student_runtime``) would
+    fail identically on the same immutable archive, and
     ``cancelled``/``completed``/``pending`` attempts have no retryable
     failure — all rejected with ``ConflictError`` (409). The SAME
     attempt row returns to ``pending`` (attempt number, archive,
     pinned version, and learner identity are immutable), so no new
     attempt is created and the attempt limit/cooldown accounting is
-    unchanged — infrastructure failures never consumed one anyway.
+    unchanged — refunded failures never consumed one anyway.
 
     Execution reuses the ``projects.attempt_run`` job machinery: a
     fresh Job/JobItem pair re-runs ``attempt:<pk>`` through
@@ -487,12 +503,12 @@ def retry_attempt(*, attempt: CodeAttempt) -> CodeAttempt:
             .select_related("project", "enrollment")
             .get(pk=attempt.pk)
         )
-        if (
-            locked.state != CodeAttempt.State.FAILED
-            or locked.failure_kind != CodeAttempt.FailureKind.INFRASTRUCTURE
+        if locked.state != CodeAttempt.State.FAILED or locked.failure_kind not in (
+            REFUNDED_FAILURE_KINDS
         ):
             raise ConflictError(
-                "Only attempts that failed due to an infrastructure error can be retried."
+                "Only attempts that failed due to an infrastructure or "
+                "dependency-resolution error can be retried."
             )
         try:
             with transaction.atomic():
@@ -935,6 +951,7 @@ register_job_kind(
 
 __all__ = [
     "KIND_ATTEMPT_RUN",
+    "REFUNDED_FAILURE_KINDS",
     "AttemptRunFailed",
     "PreparedSubmission",
     # P17-02 regrade plumbing (used by apps.projects.regrade).

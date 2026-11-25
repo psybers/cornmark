@@ -1061,6 +1061,18 @@ def test_learner_project_reports_attempt_usage_and_cooldown(
     expected_until = first.submitted_at + timedelta(hours=1)
     assert datetime.fromisoformat(row["cooldown_until"].replace("Z", "+00:00")) == expected_until
 
+    # A refunded dependency-resolution failure also drops out of the
+    # learner-facing usage/cooldown display (same consuming rule).
+    CodeAttempt.objects.filter(pk=first.pk).update(
+        state=CodeAttempt.State.FAILED,
+        failure_kind=CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
+        finished_at=timezone.now(),
+    )
+    row = project_row()
+    assert row["attempts_used"] == 0
+    assert row["attempts_remaining"] == 3
+    assert row["cooldown_until"] is None
+
 
 def test_learner_api_rejects_non_learner_and_guests(
     client: Client,
@@ -1132,18 +1144,36 @@ def _fail_attempt(
     monkeypatch: pytest.MonkeyPatch,
     *,
     unavailable: bool = True,
+    runner_code: str | None = None,
 ) -> CodeAttempt:
-    """Submit then fail the attempt through the real handler path."""
+    """Submit then fail the attempt through the real handler path.
+
+    ``unavailable=True`` simulates a transport failure (infrastructure);
+    otherwise ``runner_code`` (default ``invalid_source``) is returned as
+    a runner error response mapped through the failure taxonomy.
+    """
     attempt = _submit_pending(private_root, project, user)
+    code = runner_code or "invalid_source"
     if unavailable:
 
         def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
             raise RunnerUnavailable("unreachable", "runner down")
 
-    else:
+    elif runner_code is None:
 
         def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
             raise RunnerError("invalid_source", "bad archive")
+
+    else:
+
+        def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "request_id": "x",
+                "status": "error",
+                "error": {"code": code, "message": "boom"},
+                "resolved_requirements": None,
+                "tests": [],
+            }
 
     monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
     _item, job = _run_attempt(attempt)
@@ -1230,7 +1260,6 @@ def test_retry_infra_failure_requeues_same_attempt_and_reexecutes(
         (CodeAttempt.State.COMPLETED, None),
         (CodeAttempt.State.CANCELLED, None),
         (CodeAttempt.State.FAILED, CodeAttempt.FailureKind.INVALID_SOURCE),
-        (CodeAttempt.State.FAILED, CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION),
         (CodeAttempt.State.FAILED, CodeAttempt.FailureKind.STUDENT_RUNTIME),
         (CodeAttempt.State.FAILED, None),
     ],
@@ -1256,6 +1285,81 @@ def test_retry_rejects_non_retryable_attempts(
     assert attempt.state == state
     # No new job was dispatched for the rejected retry.
     assert Job.objects.filter(dedup_key=f"{KIND_ATTEMPT_RUN}:{attempt.pk}").count() == 1
+
+
+def test_retry_dependency_resolution_failure_requeues(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Dependency-resolution failures are refunded like infrastructure
+    failures, so staff may retry the same attempt (e.g. after a runner
+    package-pipeline fix)."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _fail_attempt(
+        private_root,
+        project,
+        user,
+        monkeypatch,
+        unavailable=False,
+        runner_code="dependency_resolution",
+    )
+    assert attempt.failure_kind == CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION
+    retried = submissions.retry_attempt(attempt=attempt)
+    retried.refresh_from_db()
+    assert retried.state == CodeAttempt.State.PENDING
+    assert retried.failure_kind is None
+    assert retried.job_id is not None and retried.job_id != attempt.job_id
+    job = Job.objects.get(pk=retried.job_id)
+    assert JobItem.objects.filter(job=job, key=f"attempt:{attempt.pk}").exists()
+
+
+def test_attempt_limit_and_dependency_failure_refund(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    """Dependency-resolution failures never consume the attempt limit."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    CodeAttempt.objects.filter(pk=attempt.pk).update(
+        state=CodeAttempt.State.FAILED,
+        failure_kind=CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
+        finished_at=timezone.now(),
+    )
+    attempt2, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created2 and attempt2.attempt_number == 2
+    # A real consuming attempt still hits the limit.
+    CodeAttempt.objects.filter(pk=attempt2.pk).update(
+        state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
+    )
+    with pytest.raises(ConflictError):
+        submissions.submit_attempt(
+            user=user, project=project, prepared=_prepare(project, "v3.py", b"z=3\n")
+        )
+
+
+def test_cooldown_ignores_dependency_resolution_failure(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    """A dependency-resolution failure does not start the cooldown either."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, cooldown=timedelta(hours=1))
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    CodeAttempt.objects.filter(pk=attempt.pk).update(
+        state=CodeAttempt.State.FAILED,
+        failure_kind=CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
+        finished_at=timezone.now(),
+    )
+    attempt2, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created2 and attempt2.attempt_number == 2
 
 
 def test_retry_rejects_deterministic_failures(
@@ -1348,6 +1452,36 @@ def test_staff_retry_attempt_api(
     # Second retry now conflicts: the attempt is pending, not failed.
     resp2 = client.post(_attempt_url(course, project, attempt))
     assert resp2.status_code == 409
+
+
+def test_staff_retry_dependency_failure_api(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The retry endpoint accepts dependency-resolution failures too."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _fail_attempt(
+        private_root,
+        project,
+        user,
+        monkeypatch,
+        unavailable=False,
+        runner_code="dependency_resolution",
+    )
+    client.force_login(instructor)
+    resp = client.post(_attempt_url(course, project, attempt))
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["state"] == "pending"
+    assert body["failure_kind"] is None
 
 
 def test_staff_retry_attempt_api_authz(

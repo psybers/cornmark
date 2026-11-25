@@ -188,7 +188,9 @@ describe("LearnerCodeProjectPage", () => {
     const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
     await userEvent.click(attemptButton);
     expect(
-      await screen.findByText(/Dependencies for this submission could not be resolved/),
+      await screen.findByText(
+        /Dependencies for this submission could not be resolved; this attempt did not count against your limit — you can submit again/,
+      ),
     ).toBeInTheDocument();
     // Results fetch 404s (not released) — the failure banner still shows
     // and no crash occurs.

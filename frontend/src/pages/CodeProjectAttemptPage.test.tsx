@@ -267,7 +267,7 @@ describe("CodeProjectAttemptPage", () => {
     });
   });
 
-  it("shows Retry attempt only for infrastructure failures and posts to the retry endpoint", async () => {
+  it("shows Retry attempt for refunded failures and posts to the retry endpoint", async () => {
     const infraAttempt = {
       ...ATTEMPT,
       state: "failed",
@@ -295,7 +295,20 @@ describe("CodeProjectAttemptPage", () => {
     expect(await screen.findByText("pending")).toBeInTheDocument();
   });
 
-  it("hides Retry attempt for deterministic failures and completed attempts", async () => {
+  it("shows Retry attempt for dependency-resolution failures", async () => {
+    stubFetch({
+      ...ATTEMPT,
+      state: "failed",
+      failure_kind: "dependency_resolution",
+      failure_detail: "pip could not resolve requirements",
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("button", { name: "Retry attempt" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides Retry attempt for deterministic failures", async () => {
     stubFetch({ ...ATTEMPT, state: "failed", failure_kind: "invalid_source" });
     renderPage();
     await screen.findByText("failed (invalid source)");
