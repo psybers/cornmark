@@ -24,6 +24,8 @@ import {
   type RosterEnrollment,
 } from "../api/client";
 import { InkToggle } from "../components/InkToggle";
+import { PdfPageThumb } from "../components/PdfPageThumb";
+import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { EmptyState, LoadingState } from "../components/states";
 import { formatPageRanges } from "../lib/pageRanges";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -639,6 +641,7 @@ function PacketCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmUnconfirm, setConfirmUnconfirm] = useState(false);
+  const [viewerPage, setViewerPage] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -872,7 +875,7 @@ function PacketCard({
       {showPages ? (
         <div className="mt-2 flex flex-wrap gap-1">
           {packet.page_map.slice(0, 4).map((_, i) => (
-            <img
+            <PdfPageThumb
               key={i}
               src={packetPageImageUrl(
                 courseId,
@@ -882,8 +885,9 @@ function PacketCard({
                 packet.page_order_version,
                 ink,
               )}
-              alt={`Packet ${packet.packet_index + 1} page ${i + 1}`}
-              className="h-20 rounded border border-slate-200"
+              label={`Packet ${packet.packet_index + 1} page ${i + 1}`}
+              onOpen={() => setViewerPage(i + 1)}
+              imgClassName="h-20"
             />
           ))}
           {packet.page_map.length > 4 ? (
@@ -898,6 +902,16 @@ function PacketCard({
         <p role="alert" className="mt-2 text-sm text-red-700">
           {error}
         </p>
+      ) : null}
+
+      {viewerPage !== null ? (
+        <PdfViewerDialog
+          url={examPacketFileUrl(courseId, aid, packet.id, ink)}
+          initialPage={viewerPage}
+          pageCount={packet.page_map.length}
+          label={`Packet ${packet.packet_index + 1}`}
+          onClose={() => setViewerPage(null)}
+        />
       ) : null}
 
       {canEdit ? (
