@@ -795,3 +795,205 @@ def test_ink_warm_skips_packets_without_revision(
     services.warm_packet_ink_pdf(item, item.job)  # returns early, no raise
     assert _enhanced_cache_files(private_root) == []
     assert packet.pk not in services._packets_needing_ink_warm(packet.assignment.course)
+
+
+# --- page render warm job (exams.page_warm) ----------------------------------
+#
+# Page thumbnails (batch strip + packet cards) hit the same render
+# sandbox per page per ink variant; ``exams.page_warm`` pre-renders
+# both variants through the same ``services.cached_*_page_png`` helpers
+# the endpoints use, so warmed entries are exactly what first view reads.
+
+
+def _page_warm_items(course: Course) -> list[JobItem]:
+    job = Job.objects.get(kind=services.KIND_PAGE_WARM, course=course)
+    return list(JobItem.objects.filter(job=job).order_by("position"))
+
+
+def _page_cache_files(private_root: Path) -> list[Path]:
+    return list(private_root.rglob("packet-pages/**/*.png")) + list(
+        private_root.rglob("batch-pages/**/*.png")
+    )
+
+
+@pytest.mark.django_db
+def test_split_enqueues_page_warm_job(
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+) -> None:
+    """Splitting a batch queues one warm item per unwarmed batch+packet."""
+    _tpl, packet = packet_setup
+    items = _page_warm_items(packet.assignment.course)
+    assert {i.key for i in items} == {
+        f"batch:{packet.batch_id}",
+        f"packet:{packet.pk}",
+    }
+
+
+@pytest.mark.django_db
+def test_page_warm_renders_and_caches(
+    client: Client,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    private_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The warm handler writes the exact cache entries the endpoints read."""
+    _tpl, packet = packet_setup
+    for item in _page_warm_items(course):
+        services.warm_scan_pages(item, item.job)
+    # 3-page batch + 3-page packet, plain + enhance each → 6 files/prefix.
+    assert len(list(private_root.rglob("packet-pages/**/*.png"))) == 6
+    assert len(list(private_root.rglob("batch-pages/**/*.png"))) == 6
+
+    # Endpoints now serve the warmed bytes without re-rendering — a
+    # key/produce drift between warm and serve would miss and raise.
+    monkeypatch.setattr(
+        "apps.exams.services.render_page_png",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("re-rendered")),
+    )
+    client.force_login(instructor)
+    base = _base(course, assignment)
+    for url in (
+        f"{base}/exam-packets/{packet.pk}/pages/0/render/",
+        f"{base}/exam-packets/{packet.pk}/pages/0/render/?ink=enhance",
+        f"{base}/exam-batches/{packet.batch_id}/pages/0/render/",
+        f"{base}/exam-batches/{packet.batch_id}/pages/0/render/?ink=enhance",
+    ):
+        resp = client.get(url)
+        assert resp.status_code == 200, url
+        assert resp.content.startswith(b"\x89PNG")
+
+
+@pytest.mark.django_db
+def test_page_warm_rerun_skips_cached(
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    private_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Re-running warm items serves the cache — no re-render."""
+    _tpl, packet = packet_setup
+    items = _page_warm_items(packet.assignment.course)
+    for item in items:
+        services.warm_scan_pages(item, item.job)
+    assert len(_page_cache_files(private_root)) == 12
+    monkeypatch.setattr(
+        "apps.exams.services.render_page_png",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("re-rendered")),
+    )
+    for item in items:
+        services.warm_scan_pages(item, item.job)  # cache hits: must not raise
+
+
+@pytest.mark.django_db
+def test_page_warm_failure_is_isolated(
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One packet's RenderError fails only its item; siblings still warm."""
+    tpl, _first = packet_setup
+    batch2, created = services.create_scan_batch(
+        template=tpl, actor=instructor, pdf_bytes=_scan_pdf_pages(6), filename="scan2.pdf"
+    )
+    assert created
+    job = services.enqueue_batch_split(batch2, actor=instructor)
+    split_item = JobItem.objects.get(job=job, key=str(batch2.pk))
+    services.split_scan_batch(split_item, job)
+    packets = list(ExamPacket.objects.filter(batch=batch2).order_by("packet_index"))
+    assert len(packets) == 2
+
+    bad_packet = packets[1]
+    bad_bytes = default_store.open(bad_packet.object_key).read()
+    real_render = render_page_png
+
+    def flaky(pdf_bytes: bytes, *args: Any, **kwargs: Any) -> bytes:
+        if pdf_bytes == bad_bytes:
+            raise RenderError("synthetic render failure")
+        return real_render(pdf_bytes, *args, **kwargs)
+
+    monkeypatch.setattr("apps.exams.services.render_page_png", flaky)
+    warm_items = _page_warm_items(course)
+    # The first split's job is still active, so batch2's enqueue deduped
+    # onto it and appended its missing batch/packet items — batch1 and
+    # packet1 items remain because nothing ran them yet.
+    assert {i.key for i in warm_items} == {
+        f"batch:{_first.batch_id}",
+        f"packet:{_first.pk}",
+        f"batch:{batch2.pk}",
+        *(f"packet:{p.pk}" for p in packets),
+    }
+    for item in warm_items:
+        if item.key == f"packet:{bad_packet.pk}":
+            with pytest.raises(RenderError):
+                services.warm_scan_pages(item, item.job)
+        else:
+            services.warm_scan_pages(item, item.job)
+    # The good packet's page entries exist; the failed packet's do not.
+    good_key = services._packet_page_key(packet=packets[0], page=0, ink="")
+    bad_key = services._packet_page_key(packet=bad_packet, page=0, ink="")
+    assert default_store.exists(good_key)
+    assert not default_store.exists(bad_key)
+
+
+@pytest.mark.django_db
+def test_page_warm_without_revision_warms_plain_only(
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    private_root: Path,
+) -> None:
+    """No current revision → enhance variant is meaningless → plain only.
+
+    Packet pages still render (unaligned) and batch pages never needed
+    a revision for the plain variant, so those entries are warmed; the
+    enhance keys are neither produced nor counted as missing (matching
+    the ``ink_warm`` skip rationale).
+    """
+    tpl, packet = packet_setup
+    ExamTemplate.objects.filter(pk=tpl.pk).update(current_revision=None)
+    for item in _page_warm_items(packet.assignment.course):
+        services.warm_scan_pages(item, item.job)
+    # 3 pages x plain only per object → 3 files under each prefix.
+    assert len(list(private_root.rglob("packet-pages/**/*.png"))) == 3
+    assert len(list(private_root.rglob("batch-pages/**/*.png"))) == 3
+    assert services._missing_page_warm_keys(packet.assignment.course) == []
+
+
+@pytest.mark.django_db
+def test_reorder_enqueues_page_warm(
+    instructor: User,
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A page-order rewrite re-warms: batch enhance keys pin the order version."""
+    _tpl, packet = packet_setup
+    calls: list[Any] = []
+
+    def _fake_enqueue(*a: Any, **k: Any) -> tuple[None, bool]:
+        calls.append((a, k))
+        return None, False
+
+    monkeypatch.setattr(services, "enqueue_page_warm", _fake_enqueue)
+    services.reorder_batch_pages(batch=packet.batch, actor=instructor, new_page_order=[2, 0, 1])
+    assert calls
+
+
+@pytest.mark.django_db
+def test_revision_enqueues_page_warm(
+    instructor: User,
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A new template revision invalidates page-render keys → re-warm."""
+    tpl, _packet = packet_setup
+    calls: list[Any] = []
+
+    def _fake_enqueue(*a: Any, **k: Any) -> tuple[None, bool]:
+        calls.append((a, k))
+        return None, False
+
+    monkeypatch.setattr(services, "enqueue_page_warm", _fake_enqueue)
+    services.create_revision(template=tpl, actor=instructor)
+    assert calls
