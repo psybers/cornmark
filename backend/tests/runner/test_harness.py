@@ -18,7 +18,7 @@ from typing import Any
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
-def run_harness(
+def _harness_proc(
     tmp_path: Path,
     src_files: dict[str, str],
     tests: list[dict[str, Any]],
@@ -27,7 +27,7 @@ def run_harness(
     venv_python: str | None = None,
     timeout: float = 30.0,
     max_output: int = 4096,
-) -> dict[str, Any]:
+) -> subprocess.CompletedProcess[str]:
     src_dir = tmp_path / "src"
     src_dir.mkdir(parents=True, exist_ok=True)
     for name, content in src_files.items():
@@ -58,6 +58,28 @@ def run_harness(
     )
     assert spec_path.exists() is False, "harness must delete the spec file"
     assert proc.returncode == 0, proc.stderr
+    return proc
+
+
+def run_harness(
+    tmp_path: Path,
+    src_files: dict[str, str],
+    tests: list[dict[str, Any]],
+    *,
+    entrypoint: str | None = None,
+    venv_python: str | None = None,
+    timeout: float = 30.0,
+    max_output: int = 4096,
+) -> dict[str, Any]:
+    proc = _harness_proc(
+        tmp_path,
+        src_files,
+        tests,
+        entrypoint=entrypoint,
+        venv_python=venv_python,
+        timeout=timeout,
+        max_output=max_output,
+    )
     return json.loads(proc.stdout.strip().splitlines()[-1])  # type: ignore[no-any-return]
 
 
@@ -416,3 +438,80 @@ def test_large_stdin_does_not_block_timeout(tmp_path: Path) -> None:
     )
     case = result["tests"][0]["cases"][0]
     assert case["timed_out"] is True
+
+
+# --- invocation tracing (staff debug records) ---
+
+
+def test_trace_function_case_shows_call_return_and_output(tmp_path: Path) -> None:
+    proc = _harness_proc(
+        tmp_path,
+        {"calc.py": ("def add(a, b):\n    print('adding', a, b)\n    return a + b\n")},
+        [function_test(cases=[{"arguments": ["1", "2"]}])],
+    )
+    err = proc.stderr
+    assert "[trace] function case 0: calc.py::add(1, 2)" in err
+    assert "returned 3" in err
+    assert "adding 1 2" in err
+    # The worker's result-marker protocol line is plumbing, not output.
+    assert "GRADELY_RESULT" not in err
+    # Trace lines must never leak into the result document on stdout.
+    result = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert result["tests"][0]["cases"][0]["worker"]["ok"] is True
+
+
+def test_trace_function_case_shows_raised_error(tmp_path: Path) -> None:
+    proc = _harness_proc(
+        tmp_path,
+        {"boom.py": "def f(x):\n    raise ValueError('nope')\n"},
+        [function_test(target="f", cases=[{"arguments": ["1"]}])],
+    )
+    assert "[trace] function case 0: boom.py::f(1)" in proc.stderr
+    assert "error ValueError: nope" in proc.stderr
+
+
+def test_trace_cli_case_shows_command_and_output(tmp_path: Path) -> None:
+    proc = _harness_proc(
+        tmp_path,
+        {"main.py": ("import sys\ndata = sys.stdin.read()\nprint('echo:' + data)\n")},
+        [cli_test(cases=[{"args": ["--flag"], "stdin": "hello"}])],
+        entrypoint="main.py",
+    )
+    err = proc.stderr
+    assert "[trace] cli case 0: python main.py --flag" in err
+    assert "exit 0" in err
+    assert "stdin: hello" in err
+    assert "echo:hello" in err
+
+
+def test_trace_unit_test_shows_pytest_invocation(tmp_path: Path) -> None:
+    proc = _harness_proc(
+        tmp_path,
+        {"m.py": "x = 1\n"},
+        [unit_test(source="def test_ok():\n    assert 1 == 1\n")],
+    )
+    err = proc.stderr
+    assert "[trace] unit_test u1: pytest u1.py -q --tb=short" in err
+    assert "exit 0" in err
+
+
+def test_trace_function_not_found(tmp_path: Path) -> None:
+    proc = _harness_proc(
+        tmp_path,
+        {"m.py": "x = 1\n"},
+        [function_test(target="missing")],
+    )
+    assert "function_not_found" in proc.stderr
+    assert "[trace]" in proc.stderr
+
+
+def test_trace_output_is_bounded(tmp_path: Path) -> None:
+    proc = _harness_proc(
+        tmp_path,
+        {"noisy.py": "def f(x):\n    print('y' * 100000)\n    return x\n"},
+        [function_test(cases=[{"arguments": ["1"]}])],
+        max_output=4096,
+    )
+    # The excerpt is capped far below the raw output size.
+    assert "trace truncated" not in proc.stderr
+    assert len(proc.stderr) < 20000
