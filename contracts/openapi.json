@@ -12644,6 +12644,108 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/code-projects/{project_id}/attempts/{attempt_id}/debug/": {
+            "get": {
+                "operationId": "courses_code_projects_attempts_debug_retrieve",
+                "description": "GET the runner sandbox debug record for one attempt (instructor + TA).\n\nProxies the runner's bounded per-run diagnostic record — container\nstages, exit codes, timing, resolved requirements, capped log tails.\nThe runner keys records by the run ``request_id``, which the app sets\nto ``attempt-<pk>`` for every execution of this attempt (initial run,\nstaff retry, and automated regrade share the key; the record reflects\nthe most recent run). 404 when the runner has no record — attempts\nexecuted before debug capture existed, or records pruned by\nretention.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "attempt_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AttemptDebug"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/code-projects/{project_id}/attempts/{attempt_id}/files/": {
             "get": {
                 "operationId": "courses_code_projects_attempts_files_retrieve",
@@ -21040,6 +21142,151 @@
                     "name",
                     "points_possible",
                     "published"
+                ]
+            },
+            "AttemptDebug": {
+                "type": "object",
+                "description": "Runner sandbox debug record (staff-only; may contain code output).",
+                "properties": {
+                    "request_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "python_version": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "recorded_at": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "containers": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AttemptDebugContainer"
+                        },
+                        "readOnly": true
+                    },
+                    "image": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "runtime": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "error": {
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "resolved_requirements": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "timing": {
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "package_seconds": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "execution_seconds": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "total_seconds": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "containers",
+                    "error",
+                    "execution_seconds",
+                    "image",
+                    "kind",
+                    "package_seconds",
+                    "python_version",
+                    "recorded_at",
+                    "request_id",
+                    "resolved_requirements",
+                    "runtime",
+                    "status",
+                    "timing",
+                    "total_seconds"
+                ]
+            },
+            "AttemptDebugContainer": {
+                "type": "object",
+                "description": "One sandbox container stage inside a runner debug record.",
+                "properties": {
+                    "stage": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "image": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "exit_code": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "timed_out": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "duration_seconds": {
+                        "type": "number",
+                        "format": "double",
+                        "readOnly": true
+                    },
+                    "stdout": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "stderr": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "inspect": {
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "duration_seconds",
+                    "exit_code",
+                    "image",
+                    "inspect",
+                    "name",
+                    "stage",
+                    "stderr",
+                    "stdout",
+                    "timed_out"
                 ]
             },
             "BatchPageOrder": {

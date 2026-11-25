@@ -1697,6 +1697,8 @@ export function reorderManualCriteria(
 
 export type ReleaseState = components["schemas"]["ReleaseState"];
 export type StaffAttempt = components["schemas"]["StaffAttempt"];
+export type AttemptDebug = components["schemas"]["AttemptDebug"];
+export type AttemptDebugContainer = components["schemas"]["AttemptDebugContainer"];
 export type StaffAttemptResults = components["schemas"]["StaffAttemptResults"];
 export type StaffCriterionScore = components["schemas"]["StaffCriterionScore"];
 export type ManualScore = components["schemas"]["ManualScore"];
@@ -1765,6 +1767,14 @@ export function retryProjectAttempt(
     method: "POST",
     body: JSON.stringify({}),
   });
+}
+
+export function getAttemptDebug(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+): Promise<AttemptDebug> {
+  return apiFetch<AttemptDebug>(attemptBase(courseId, projectId, attemptId) + "/debug/");
 }
 
 export function staffAttemptSourceUrl(

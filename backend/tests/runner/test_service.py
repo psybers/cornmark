@@ -78,6 +78,20 @@ class FakeDocker:
     def remove_container(self, cid: str) -> None:
         self.removed.append(cid)
 
+    def inspect_container(self, cid: str) -> dict[str, Any]:
+        return {
+            "Id": cid,
+            "Image": "sha256:fakeimage",
+            "HostConfig": {
+                "Runtime": "runsc",
+                "Memory": 536870912,
+                "NanoCpus": 1000000000,
+                "PidsLimit": 256,
+                "NetworkMode": "none",
+            },
+            "State": {"ExitCode": 0, "StartedAt": "2026-01-01T00:00:00Z", "FinishedAt": "x"},
+        }
+
     def container_logs(self, cid: str, *, tail: int = 2000) -> tuple[bytes, bytes]:
         idx = int(cid[3:]) - 1
         created = self.created[idx]["config"]["Cmd"]
