@@ -1,0 +1,1362 @@
+/**
+ * Answer groups review UI (P13-01, PLAN.md §5 "Answer groups", Phase 13).
+ *
+ * Per-question view of similar-answer analysis: candidate groups with
+ * labels, member counts, answer crops, recognition evidence, and the
+ * six distinct answer states; run lifecycle (start/cancel/retry),
+ * staleness notices, and manual group editing (merge/split/move/label/
+ * create/finalize) with revision-checked conflicts that preserve local
+ * input for explicit resolution (contract §6/§7).
+ */
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+
+import {
+  ApiError,
+  answerCropUrl,
+  cancelAnswerGroupRun,
+  createAnswerGroup,
+  getAnswerGroupRun,
+  getAnswerQuestionConfig,
+  getCourse,
+  getOutline,
+  listAnswerGroupRuns,
+  listAnswerGroups,
+  listAnswerRecognitions,
+  mergeAnswerGroups,
+  moveAnswerGroupMember,
+  retryAnswerGroupRun,
+  splitAnswerGroup,
+  startAnswerGroupRun,
+  updateAnswerGroup,
+  updateAnswerQuestionConfig,
+  type AnswerGroup,
+  type AnswerGroupRun,
+  type AnswerGroupRunListResponse,
+  type AnswerQuestionConfig,
+  type AnswerRecognition,
+  type AnswerStatus,
+} from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorMessage(e: unknown, fallback: string): string {
+  return e instanceof ApiError ? e.message : fallback;
+}
+
+const ACTIVE_RUN_STATUSES = new Set(["queued", "running"]);
+
+// Non-color-only state indicators: icon + text per contract §5.
+const STATUS_BADGES: Record<AnswerStatus, { text: string; cls: string }> = {
+  grouped: { text: "Grouped", cls: "bg-sky-100 text-sky-900" },
+  ungrouped: { text: "Ungrouped", cls: "bg-slate-100 text-slate-700" },
+  blank: { text: "Blank", cls: "bg-slate-100 text-slate-500" },
+  unreadable: { text: "Unreadable", cls: "bg-amber-100 text-amber-900" },
+  unsupported: { text: "Unsupported", cls: "bg-violet-100 text-violet-900" },
+  failed: { text: "Failed", cls: "bg-red-100 text-red-900" },
+};
+
+/** Comparable answers a reviewer may place into groups (contract §3). */
+const GROUPABLE = new Set<AnswerStatus>(["grouped", "ungrouped"]);
+
+function gradingHref(courseId: string, aid: number, versionId: number, questionId: number) {
+  return `/courses/${courseId}/assignments/${aid}/grading/${versionId}?question=${questionId}`;
+}
+
+export function AnswerGroupsPage() {
+  usePageTitle("Answer groups");
+  const { courseId, assignmentId } = useParams<{
+    courseId: string;
+    assignmentId: string;
+  }>();
+  const aid = Number(assignmentId);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [leafQuestions, setLeafQuestions] = useState<
+    { id: number; title: string; points: string | null }[] | null
+  >(null);
+  const [isInstructor, setIsInstructor] = useState(false);
+  const [canEdit, setCanEdit] = useState(false);
+  const [config, setConfig] = useState<AnswerQuestionConfig | null>(null);
+  const [runs, setRuns] = useState<AnswerGroupRunListResponse["results"] | null>(null);
+  const [run, setRun] = useState<AnswerGroupRun | null>(null);
+  const [groups, setGroups] = useState<AnswerGroup[] | null>(null);
+  const [answers, setAnswers] = useState<AnswerRecognition[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ n: number; text: string }>({ n: 0, text: "" });
+  const announce = useCallback((text: string) => {
+    setNotice((a) => ({ n: a.n + 1, text }));
+  }, []);
+
+  // Editing state — preserved across conflict refreshes for explicit
+  // resolution (contract §7; never silently overwritten).
+  const [conflict, setConflict] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [looseSelection, setLooseSelection] = useState<Set<number>>(new Set());
+  const [mergeSelection, setMergeSelection] = useState<Set<number>>(new Set());
+  const [splitSelections, setSplitSelections] = useState<Record<number, Set<number>>>({});
+  const [newGroupLabel, setNewGroupLabel] = useState("");
+  const [mergeLabel, setMergeLabel] = useState("");
+  const [splitLabels, setSplitLabels] = useState<Record<number, string>>({});
+  const [labelDrafts, setLabelDrafts] = useState<Record<number, string>>({});
+
+  const questionId = Number(searchParams.get("question") ?? "") || null;
+  const runId = Number(searchParams.get("run") ?? "") || null;
+
+  const loadShell = useCallback(async () => {
+    if (!courseId || !aid) return;
+    const [outline, course] = await Promise.all([getOutline(courseId, aid), getCourse(courseId)]);
+    const all = outline.questions;
+    const leaves = all
+      .filter((q) => !all.some((c) => c.parent_id === q.id))
+      .map((q) => ({ id: q.id, title: q.title, points: q.points }));
+    setLeafQuestions(leaves);
+    setIsInstructor(course.role === "instructor");
+    setCanEdit(course.role === "instructor" || course.role === "ta");
+  }, [courseId, aid]);
+
+  const loadQuestionData = useCallback(
+    async (qid: number) => {
+      if (!courseId || !aid) return;
+      const [cfg, runList] = await Promise.all([
+        getAnswerQuestionConfig(courseId, aid, qid),
+        listAnswerGroupRuns(courseId, aid, qid),
+      ]);
+      setConfig(cfg);
+      setRuns(runList.results);
+      const wanted =
+        runList.results.find((r) => r.id === runId) ?? runList.results[0] ?? null;
+      if (wanted) {
+        const [detail, groupList, answerList] = await Promise.all([
+          getAnswerGroupRun(courseId, aid, wanted.id),
+          listAnswerGroups(courseId, aid, wanted.id),
+          listAnswerRecognitions(courseId, aid, wanted.id),
+        ]);
+        setRun(detail);
+        setGroups(groupList.results);
+        setAnswers(answerList.results);
+      } else {
+        setRun(null);
+        setGroups([]);
+        setAnswers([]);
+      }
+    },
+    [courseId, aid, runId],
+  );
+
+  const load = useCallback(async () => {
+    if (!courseId || !aid) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await loadShell();
+    } catch (e) {
+      setError(errorMessage(e, "Failed to load the course outline."));
+      setLoading(false);
+      return;
+    }
+    setLoading(false);
+  }, [courseId, aid, loadShell]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  // Resolve the effective question once the outline is known.
+  useEffect(() => {
+    if (!leafQuestions || leafQuestions.length === 0 || questionId !== null) return;
+    const first = leafQuestions[0].id;
+    const next = new URLSearchParams(searchParams);
+    next.set("question", String(first));
+    setSearchParams(next, { replace: true });
+  }, [leafQuestions, questionId, searchParams, setSearchParams]);
+
+  const effectiveQuestionId =
+    questionId !== null && leafQuestions?.some((q) => q.id === questionId)
+      ? questionId
+      : (leafQuestions?.[0]?.id ?? null);
+
+  useEffect(() => {
+    if (effectiveQuestionId === null) return;
+    void Promise.resolve()
+      .then(() => loadQuestionData(effectiveQuestionId))
+      .catch((e) => setError(errorMessage(e, "Failed to load answer groups.")));
+  }, [effectiveQuestionId, loadQuestionData]);
+
+  // Poll while a run is active so job progress stays live.
+  const runActive = run !== null && ACTIVE_RUN_STATUSES.has(run.status);
+  useEffect(() => {
+    if (!runActive || !courseId || !aid || run === null) return;
+    const t = setInterval(() => {
+      void Promise.all([
+        getAnswerGroupRun(courseId, aid, run.id),
+        listAnswerGroups(courseId, aid, run.id),
+        listAnswerRecognitions(courseId, aid, run.id),
+      ])
+        .then(([detail, groupList, answerList]) => {
+          setRun(detail);
+          setGroups(groupList.results);
+          setAnswers(answerList.results);
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => clearInterval(t);
+  }, [runActive, courseId, aid, run]);
+
+  const refreshRunData = useCallback(async () => {
+    if (!courseId || !aid || run === null) return;
+    const [detail, groupList, answerList] = await Promise.all([
+      getAnswerGroupRun(courseId, aid, run.id),
+      listAnswerGroups(courseId, aid, run.id),
+      listAnswerRecognitions(courseId, aid, run.id),
+    ]);
+    setRun(detail);
+    setGroups(groupList.results);
+    setAnswers(answerList.results);
+  }, [courseId, aid, run]);
+
+  /** Run a mutation; on 409 refresh data but keep local input. */
+  const mutate = useCallback(
+    async (fn: () => Promise<unknown>, successText: string) => {
+      if (!courseId || !aid || run === null) return;
+      setBusy(true);
+      setActionError(null);
+      setConflict(null);
+      try {
+        await fn();
+        await refreshRunData();
+        announce(successText);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          // Changed since load: refresh the lists, keep every local
+          // input (selections, drafts) so the reviewer can re-apply.
+          setConflict(
+            "These groups changed since this page loaded. The lists below were refreshed — your selections and text are kept; apply the action again.",
+          );
+          try {
+            await refreshRunData();
+          } catch {
+            /* refresh failure surfaces on next load */
+          }
+        } else {
+          setActionError(errorMessage(e, "The change could not be saved."));
+        }
+      } finally {
+        setBusy(false);
+      }
+    },
+    [courseId, aid, run, refreshRunData, announce],
+  );
+
+  const revisionMap = useCallback(
+    (ids: number[]): Record<string, number> => {
+      const map: Record<string, number> = {};
+      for (const g of groups ?? []) {
+        if (ids.includes(g.id)) map[String(g.id)] = g.revision;
+      }
+      return map;
+    },
+    [groups],
+  );
+
+  const memberGroupOf = useCallback(
+    (versionId: number): AnswerGroup | undefined =>
+      (groups ?? []).find((g) => g.members.some((m) => m.submission_version_id === versionId)),
+    [groups],
+  );
+
+  function selectQuestion(qid: number) {
+    const next = new URLSearchParams(searchParams);
+    next.set("question", String(qid));
+    next.delete("run");
+    setSearchParams(next);
+  }
+
+  function selectRun(rid: number) {
+    const next = new URLSearchParams(searchParams);
+    next.set("run", String(rid));
+    setSearchParams(next);
+  }
+
+  async function handleStartRun() {
+    if (!courseId || !aid || effectiveQuestionId === null) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const created = await startAnswerGroupRun(courseId, aid, effectiveQuestionId);
+      const next = new URLSearchParams(searchParams);
+      next.set("run", String(created.id));
+      setSearchParams(next);
+      announce("Answer analysis started.");
+      await loadQuestionData(effectiveQuestionId);
+    } catch (e) {
+      setActionError(errorMessage(e, "Could not start the analysis."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRunAction(action: "cancel" | "retry") {
+    if (!courseId || !aid || run === null) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      if (action === "cancel") {
+        await cancelAnswerGroupRun(courseId, aid, run.id);
+        announce("Analysis cancelled.");
+      } else {
+        const created = await retryAnswerGroupRun(courseId, aid, run.id);
+        const next = new URLSearchParams(searchParams);
+        next.set("run", String(created.id));
+        setSearchParams(next);
+        announce("Analysis re-queued as a new run.");
+      }
+      await loadQuestionData(effectiveQuestionId ?? 0);
+    } catch (e) {
+      setActionError(errorMessage(e, `Could not ${action} the run.`));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // --- editing handlers -------------------------------------------------------
+
+  function handleCreateGroup() {
+    const vids = [...looseSelection];
+    if (vids.length === 0 || !courseId || !aid || run === null) return;
+    void mutate(
+      () =>
+        createAnswerGroup(courseId, aid, run.id, {
+          label: newGroupLabel,
+          submission_version_ids: vids,
+        }),
+      "Manual group created.",
+    ).then(() => {
+      setLooseSelection(new Set());
+      setNewGroupLabel("");
+    });
+  }
+
+  function handleSaveLabel(group: AnswerGroup) {
+    const label = labelDrafts[group.id] ?? group.label;
+    if (!courseId || !aid || run === null) return;
+    void mutate(
+      () =>
+        updateAnswerGroup(courseId, aid, run.id, group.id, {
+          expected_revision: group.revision,
+          label,
+        }),
+      "Group label saved.",
+    );
+  }
+
+  function handleToggleFinalize(group: AnswerGroup) {
+    if (!courseId || !aid || run === null) return;
+    void mutate(
+      () =>
+        updateAnswerGroup(courseId, aid, run.id, group.id, {
+          expected_revision: group.revision,
+          finalized: !group.finalized,
+        }),
+      group.finalized ? "Group unfinalized." : "Group finalized.",
+    );
+  }
+
+  function handleMerge() {
+    const ids = [...mergeSelection];
+    if (ids.length < 2 || !courseId || !aid || run === null) return;
+    void mutate(
+      () =>
+        mergeAnswerGroups(courseId, aid, run.id, {
+          group_ids: ids,
+          expected_revisions: revisionMap(ids),
+          ...(mergeLabel.trim() ? { label: mergeLabel.trim() } : {}),
+        }),
+      "Groups merged.",
+    ).then(() => {
+      setMergeSelection(new Set());
+      setMergeLabel("");
+    });
+  }
+
+  function handleSplit(group: AnswerGroup) {
+    const vids = [...(splitSelections[group.id] ?? [])];
+    if (vids.length === 0 || !courseId || !aid || run === null) return;
+    void mutate(
+      () =>
+        splitAnswerGroup(courseId, aid, run.id, group.id, {
+          expected_revision: group.revision,
+          submission_version_ids: vids,
+          label: splitLabels[group.id] ?? "",
+        }),
+      "Group split.",
+    ).then(() => {
+      setSplitSelections((s) => ({ ...s, [group.id]: new Set() }));
+      setSplitLabels((s) => ({ ...s, [group.id]: "" }));
+    });
+  }
+
+  function handleMove(versionId: number, targetGroupId: number | null) {
+    if (!courseId || !aid || run === null) return;
+    const source = memberGroupOf(versionId);
+    const touched = [source?.id, targetGroupId].filter(
+      (v): v is number => typeof v === "number",
+    );
+    void mutate(
+      () =>
+        moveAnswerGroupMember(courseId, aid, run.id, {
+          submission_version_id: versionId,
+          target_group_id: targetGroupId,
+          expected_revisions: revisionMap(touched),
+        }),
+      targetGroupId === null ? "Answer ungrouped." : "Answer moved.",
+    );
+  }
+
+  async function handleSaveConfig(form: {
+    answer_kind: "short_answer" | "multiple_choice";
+    options: string;
+    allow_multiple: boolean;
+    case_policy: "fold" | "preserve";
+  }) {
+    if (!courseId || !aid || effectiveQuestionId === null || config === null) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      const updated = await updateAnswerQuestionConfig(courseId, aid, effectiveQuestionId, {
+        expected_revision: config.revision,
+        answer_kind: form.answer_kind,
+        options: form.options
+          .split(",")
+          .map((o) => o.trim())
+          .filter(Boolean),
+        allow_multiple: form.allow_multiple,
+        case_policy: form.case_policy,
+      });
+      setConfig(updated);
+      announce("Answer configuration saved. Affected runs are now stale.");
+    } catch (e) {
+      setActionError(errorMessage(e, "Could not save the configuration."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // --- derived views ------------------------------------------------------------
+
+  const groupedVersionIds = useMemo(() => {
+    const ids = new Set<number>();
+    for (const g of groups ?? []) {
+      for (const m of g.members) ids.add(m.submission_version_id);
+    }
+    return ids;
+  }, [groups]);
+
+  const looseAnswers = useMemo(
+    () =>
+      (answers ?? []).filter(
+        (a) =>
+          GROUPABLE.has(a.status) &&
+          (!groupedVersionIds.has(a.submission_version_id) ||
+            a.status === "ungrouped"),
+      ),
+    [answers, groupedVersionIds],
+  );
+
+  const nonGroupableAnswers = useMemo(
+    () => (answers ?? []).filter((a) => !GROUPABLE.has(a.status)),
+    [answers],
+  );
+
+  if (error && !leafQuestions) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (loading || leafQuestions === null) {
+    return <LoadingState label="Loading answer groups…" />;
+  }
+  if (leafQuestions.length === 0) {
+    return (
+      <EmptyState
+        title="No questions yet"
+        description="Build the exam outline before reviewing answer groups."
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <Link
+          to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
+          className="text-sm text-sky-700 hover:underline"
+        >
+          ← Grading matrix
+        </Link>
+        <h1 className="mt-1 text-2xl font-bold">Answer groups</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          Similar-answer review for uploaded exams. Groups are proposals until
+          finalized; every answer stays visible in exactly one state.
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">
+          <span className="font-medium text-slate-700">Question</span>
+          <select
+            className="mt-1 block rounded border border-slate-300 px-2 py-1"
+            value={effectiveQuestionId ?? ""}
+            onChange={(e) => selectQuestion(Number(e.target.value))}
+            aria-label="Question"
+          >
+            {leafQuestions.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {runs && runs.length > 0 ? (
+          <label className="text-sm">
+            <span className="font-medium text-slate-700">Analysis run</span>
+            <select
+              className="mt-1 block rounded border border-slate-300 px-2 py-1"
+              value={run?.id ?? ""}
+              onChange={(e) => selectRun(Number(e.target.value))}
+              aria-label="Analysis run"
+            >
+              {runs.map((r) => (
+                <option key={r.id} value={r.id}>
+                  Run {r.id} — {r.status}
+                  {r.stale ? " (stale)" : ""} — {new Date(r.created_at).toLocaleString()}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {canEdit ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleStartRun()}
+            className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            Run analysis
+          </button>
+        ) : null}
+      </div>
+
+      {actionError ? (
+        <p role="alert" className="text-sm text-red-700">
+          {actionError}
+        </p>
+      ) : null}
+      {conflict ? (
+        <div
+          role="alert"
+          className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+        >
+          {conflict}
+        </div>
+      ) : null}
+      <p aria-live="polite" className="sr-only" data-testid="groups-announcement">
+        {notice.text}
+      </p>
+
+      {run === null ? (
+        <EmptyState
+          title="No analysis yet"
+          description="Run an analysis to propose similar-answer groups for this question. Manual grouping is also available after the first run."
+        />
+      ) : (
+        <RunPanel
+          run={run}
+          isInstructor={isInstructor}
+          busy={busy}
+          onCancel={() => void handleRunAction("cancel")}
+          onRetry={() => void handleRunAction("retry")}
+        />
+      )}
+
+      {run !== null && groups !== null && answers !== null ? (
+        <>
+          <ConfigSection
+            key={`${effectiveQuestionId}:${config ? `${config.revision}:${config.configured}` : "unset"}`}
+            config={config}
+            canEdit={canEdit}
+            busy={busy}
+            onSave={(form) => void handleSaveConfig(form)}
+          />
+
+          {mergeSelection.size >= 2 ? (
+            <div className="flex flex-wrap items-center gap-2 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+              <span>{mergeSelection.size} groups selected to merge.</span>
+              <input
+                type="text"
+                value={mergeLabel}
+                onChange={(e) => setMergeLabel(e.target.value)}
+                placeholder="Merged group label (optional)"
+                aria-label="Merged group label"
+                className="rounded border border-slate-300 px-2 py-1"
+              />
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleMerge}
+                className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                Merge selected
+              </button>
+              <button
+                type="button"
+                onClick={() => setMergeSelection(new Set())}
+                className="text-sm text-slate-600 hover:underline"
+              >
+                Clear
+              </button>
+            </div>
+          ) : null}
+
+          <section aria-label="Answer groups" className="space-y-3">
+            {groups.length === 0 ? (
+              <EmptyState
+                title="No groups yet"
+                description="Machine proposals appear when the analysis finishes; you can also create manual groups from ungrouped answers below."
+              />
+            ) : (
+              groups.map((g) => (
+                <GroupCard
+                  key={g.id}
+                  group={g}
+                  groups={groups}
+                  run={run}
+                  courseId={courseId!}
+                  aid={aid}
+                  questionId={effectiveQuestionId!}
+                  answers={answers}
+                  canEdit={canEdit}
+                  busy={busy}
+                  mergeChecked={mergeSelection.has(g.id)}
+                  onToggleMerge={() =>
+                    setMergeSelection((s) => {
+                      const next = new Set(s);
+                      if (next.has(g.id)) next.delete(g.id);
+                      else next.add(g.id);
+                      return next;
+                    })
+                  }
+                  splitSelection={splitSelections[g.id] ?? new Set()}
+                  onToggleSplitMember={(vid) =>
+                    setSplitSelections((s) => {
+                      const cur = new Set(s[g.id] ?? []);
+                      if (cur.has(vid)) cur.delete(vid);
+                      else cur.add(vid);
+                      return { ...s, [g.id]: cur };
+                    })
+                  }
+                  splitLabel={splitLabels[g.id] ?? ""}
+                  onSplitLabel={(v) => setSplitLabels((s) => ({ ...s, [g.id]: v }))}
+                  onSplit={() => handleSplit(g)}
+                  labelDraft={labelDrafts[g.id] ?? g.label}
+                  onLabelDraft={(v) => setLabelDrafts((s) => ({ ...s, [g.id]: v }))}
+                  onSaveLabel={() => handleSaveLabel(g)}
+                  onToggleFinalize={() => handleToggleFinalize(g)}
+                  onMove={handleMove}
+                />
+              ))
+            )}
+          </section>
+
+          <section aria-label="Other answers" className="space-y-3">
+            <h2 className="text-lg font-semibold">Other answers</h2>
+            <p className="text-sm text-slate-600">
+              Ungrouped and non-comparable answers stay visible here. Select
+              ungrouped answers to create a manual group.
+            </p>
+
+            {looseAnswers.length > 0 ? (
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={newGroupLabel}
+                    onChange={(e) => setNewGroupLabel(e.target.value)}
+                    placeholder="New group label (optional)"
+                    aria-label="New group label"
+                    className="rounded border border-slate-300 px-2 py-1 text-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || looseSelection.size === 0}
+                    onClick={handleCreateGroup}
+                    className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                  >
+                    Create group from {looseSelection.size} selected
+                  </button>
+                </div>
+                <ul className="divide-y divide-slate-100">
+                  {looseAnswers.map((a) => (
+                    <AnswerRow
+                      key={a.id}
+                      answer={a}
+                      run={run}
+                      courseId={courseId!}
+                      aid={aid}
+                      questionId={effectiveQuestionId!}
+                      groups={groups}
+                      canEdit={canEdit}
+                      selectable={a.status === "ungrouped"}
+                      selected={looseSelection.has(a.submission_version_id)}
+                      onToggleSelect={() =>
+                        setLooseSelection((s) => {
+                          const next = new Set(s);
+                          const vid = a.submission_version_id;
+                          if (next.has(vid)) next.delete(vid);
+                          else next.add(vid);
+                          return next;
+                        })
+                      }
+                      onMove={handleMove}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+
+            {nonGroupableAnswers.length > 0 ? (
+              <div className="rounded-lg border border-slate-200 bg-white p-3">
+                <h3 className="mb-2 text-sm font-semibold text-slate-700">
+                  Not comparable ({nonGroupableAnswers.length})
+                </h3>
+                <ul className="divide-y divide-slate-100">
+                  {nonGroupableAnswers.map((a) => (
+                    <AnswerRow
+                      key={a.id}
+                      answer={a}
+                      run={run}
+                      courseId={courseId!}
+                      aid={aid}
+                      questionId={effectiveQuestionId!}
+                      groups={groups}
+                      canEdit={false}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+// --- Run panel -----------------------------------------------------------------
+
+function RunPanel({
+  run,
+  isInstructor,
+  busy,
+  onCancel,
+  onRetry,
+}: {
+  run: AnswerGroupRun;
+  isInstructor: boolean;
+  busy: boolean;
+  onCancel: () => void;
+  onRetry: () => void;
+}) {
+  const active = ACTIVE_RUN_STATUSES.has(run.status);
+  const progress =
+    run.total_answers > 0
+      ? `${run.processed_answers}/${run.total_answers} answers`
+      : "no answers";
+  return (
+    <section
+      aria-label="Analysis run"
+      className="rounded-lg border border-slate-200 bg-white p-3 text-sm"
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="font-medium">Run {run.id}</span>
+        <span
+          className={`rounded px-2 py-0.5 text-xs font-medium ${
+            run.status === "succeeded"
+              ? "bg-emerald-100 text-emerald-900"
+              : run.status === "failed" || run.status === "cancelled"
+                ? "bg-red-100 text-red-900"
+                : "bg-sky-100 text-sky-900"
+          }`}
+        >
+          {run.status}
+        </span>
+        <span className="text-slate-600">{progress} processed</span>
+        {run.job ? (
+          <span className="text-slate-600">
+            job {run.job.completed_items}/{run.job.total_items} items
+          </span>
+        ) : null}
+        {isInstructor && active ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            className="rounded border border-red-300 px-2 py-1 text-xs text-red-800 hover:bg-red-50 disabled:opacity-50"
+          >
+            Cancel run
+          </button>
+        ) : null}
+        {isInstructor && (run.status === "failed" || run.status === "cancelled") ? (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onRetry}
+            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
+          >
+            Retry as new run
+          </button>
+        ) : null}
+      </div>
+      {active ? (
+        <p role="status" className="mt-2 text-sky-800">
+          Analysis in progress — {progress}. This view refreshes automatically.
+        </p>
+      ) : null}
+      {run.stale || (run.stale_reasons?.length ?? 0) > 0 ? (
+        <p role="status" className="mt-2 rounded bg-amber-50 px-2 py-1 text-amber-900">
+          Stale run
+          {run.stale_reasons && run.stale_reasons.length > 0
+            ? `: ${run.stale_reasons.join(", ").replaceAll("_", " ")}`
+            : run.stale_reason
+              ? `: ${run.stale_reason.replaceAll(",", ", ").replaceAll("_", " ")}`
+              : ""}
+          . Results are preserved but may not reflect current submissions,
+          templates, or configuration — run a new analysis for current data.
+        </p>
+      ) : null}
+      {run.error ? (
+        <p role="alert" className="mt-2 text-red-700">
+          {run.error}
+        </p>
+      ) : null}
+      {run.requested_by_email ? (
+        <p className="mt-1 text-xs text-slate-500">
+          Requested by {run.requested_by_email}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+// --- Config section -------------------------------------------------------------
+
+type ConfigFormState = {
+  answer_kind: "short_answer" | "multiple_choice";
+  options: string;
+  allow_multiple: boolean;
+  case_policy: "fold" | "preserve";
+};
+
+function ConfigSection({
+  config,
+  canEdit,
+  busy,
+  onSave,
+}: {
+  config: AnswerQuestionConfig | null;
+  canEdit: boolean;
+  busy: boolean;
+  onSave: (form: ConfigFormState) => void;
+}) {
+  const [form, setForm] = useState<ConfigFormState>(() => ({
+    answer_kind: (config?.answer_kind ?? "short_answer") as ConfigFormState["answer_kind"],
+    options: (config?.options ?? []).join(", "),
+    allow_multiple: config?.allow_multiple ?? false,
+    case_policy: (config?.case_policy ?? "fold") as ConfigFormState["case_policy"],
+  }));
+  if (!config) return null;
+  return (
+    <details className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+      <summary className="cursor-pointer font-medium">
+        Answer configuration
+        <span className="ml-2 text-xs font-normal text-slate-500">
+          {config.answer_kind === "multiple_choice" ? "Multiple choice" : "Short answer"}
+          {config.configured ? "" : " (defaults)"} · revision {config.revision}
+        </span>
+      </summary>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="text-sm">
+          <span className="font-medium text-slate-700">Answer kind</span>
+          <select
+            className="mt-1 block w-full rounded border border-slate-300 px-2 py-1"
+            value={form.answer_kind}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({
+                ...form,
+                answer_kind: e.target.value as "short_answer" | "multiple_choice",
+              })
+            }
+          >
+            <option value="short_answer">Short answer</option>
+            <option value="multiple_choice">Multiple choice</option>
+          </select>
+        </label>
+        <label className="text-sm">
+          <span className="font-medium text-slate-700">Case policy</span>
+          <select
+            className="mt-1 block w-full rounded border border-slate-300 px-2 py-1"
+            value={form.case_policy}
+            disabled={!canEdit}
+            onChange={(e) =>
+              setForm({ ...form, case_policy: e.target.value as "fold" | "preserve" })
+            }
+          >
+            <option value="fold">Case-insensitive</option>
+            <option value="preserve">Case-sensitive</option>
+          </select>
+        </label>
+        {form.answer_kind === "multiple_choice" ? (
+          <label className="text-sm sm:col-span-2">
+            <span className="font-medium text-slate-700">
+              Option identifiers (comma-separated)
+            </span>
+            <input
+              type="text"
+              value={form.options}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, options: e.target.value })}
+              placeholder="A, B, C, D"
+              className="mt-1 block w-full rounded border border-slate-300 px-2 py-1"
+            />
+          </label>
+        ) : null}
+        {form.answer_kind === "multiple_choice" ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.allow_multiple}
+              disabled={!canEdit}
+              onChange={(e) => setForm({ ...form, allow_multiple: e.target.checked })}
+            />
+            Allow multiple selections
+          </label>
+        ) : null}
+      </div>
+      {canEdit ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onSave(form)}
+          className="mt-3 rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        >
+          Save configuration
+        </button>
+      ) : null}
+      <p className="mt-2 text-xs text-slate-500">
+        Configuration changes mark affected runs stale; runs keep the values
+        they were analyzed under.
+      </p>
+    </details>
+  );
+}
+
+// --- Group card -----------------------------------------------------------------
+
+function GroupCard({
+  group,
+  groups,
+  run,
+  courseId,
+  aid,
+  questionId,
+  answers,
+  canEdit,
+  busy,
+  mergeChecked,
+  onToggleMerge,
+  splitSelection,
+  onToggleSplitMember,
+  splitLabel,
+  onSplitLabel,
+  onSplit,
+  labelDraft,
+  onLabelDraft,
+  onSaveLabel,
+  onToggleFinalize,
+  onMove,
+}: {
+  group: AnswerGroup;
+  groups: AnswerGroup[];
+  run: AnswerGroupRun;
+  courseId: string;
+  aid: number;
+  questionId: number;
+  answers: AnswerRecognition[];
+  canEdit: boolean;
+  busy: boolean;
+  mergeChecked: boolean;
+  onToggleMerge: () => void;
+  splitSelection: Set<number>;
+  onToggleSplitMember: (vid: number) => void;
+  splitLabel: string;
+  onSplitLabel: (v: string) => void;
+  onSplit: () => void;
+  labelDraft: string;
+  onLabelDraft: (v: string) => void;
+  onSaveLabel: () => void;
+  onToggleFinalize: () => void;
+  onMove: (versionId: number, targetGroupId: number | null) => void;
+}) {
+  const recognitionByVersion = useMemo(() => {
+    const map = new Map<number, AnswerRecognition>();
+    for (const a of answers) map.set(a.submission_version_id, a);
+    return map;
+  }, [answers]);
+
+  return (
+    <article
+      className="rounded-lg border border-slate-200 bg-white p-3"
+      aria-label={`Group ${group.label || group.id}`}
+    >
+      <header className="flex flex-wrap items-center gap-2">
+        {canEdit ? (
+          <input
+            type="checkbox"
+            checked={mergeChecked}
+            onChange={onToggleMerge}
+            aria-label={`Select group ${group.label || group.id} for merge`}
+            className="h-4 w-4"
+          />
+        ) : null}
+        <span className="text-sm font-semibold">
+          {group.label || `Group ${group.id}`}
+        </span>
+        <span
+          className={`rounded px-2 py-0.5 text-xs font-medium ${
+            group.origin === "machine"
+              ? "bg-violet-100 text-violet-900"
+              : "bg-emerald-100 text-emerald-900"
+          }`}
+        >
+          {group.origin === "machine" ? "Machine proposal" : "Manual"}
+        </span>
+        {group.finalized ? (
+          <span className="rounded bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-900">
+            Finalized
+          </span>
+        ) : null}
+        <span className="text-xs text-slate-500">
+          {group.members.length} answer{group.members.length === 1 ? "" : "s"} · revision{" "}
+          {group.revision}
+        </span>
+        {group.machine_key ? (
+          <span className="text-xs text-slate-400" title="Machine comparison key">
+            key {group.machine_key.slice(0, 24)}
+            {group.machine_key.length > 24 ? "…" : ""}
+          </span>
+        ) : null}
+      </header>
+
+      {canEdit ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1 text-xs text-slate-600">
+            Label
+            <input
+              type="text"
+              value={labelDraft}
+              onChange={(e) => onLabelDraft(e.target.value)}
+              aria-label={`Label for group ${group.label || group.id}`}
+              className="w-40 rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+          </label>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onSaveLabel}
+            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
+          >
+            Save label
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onToggleFinalize}
+            className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
+          >
+            {group.finalized ? "Unfinalize" : "Finalize"}
+          </button>
+          {group.members.length > 1 ? (
+            <span className="flex items-center gap-1 text-xs text-slate-600">
+              Split
+              <input
+                type="text"
+                value={splitLabel}
+                onChange={(e) => onSplitLabel(e.target.value)}
+                placeholder="new group label"
+                aria-label={`Split-off group label for group ${group.label || group.id}`}
+                className="w-32 rounded border border-slate-300 px-2 py-1"
+              />
+              <button
+                type="button"
+                disabled={busy || splitSelection.size === 0}
+                onClick={onSplit}
+                className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Split {splitSelection.size > 0 ? `${splitSelection.size} selected` : "selected"}
+                into new group
+              </button>
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      <ul className="mt-2 divide-y divide-slate-100">
+        {group.members.map((m) => {
+          const rec = recognitionByVersion.get(m.submission_version_id);
+          return (
+            <MemberRow
+              key={m.id}
+              member={m}
+              recognition={rec}
+              run={run}
+              courseId={courseId}
+              aid={aid}
+              questionId={questionId}
+              canEdit={canEdit}
+              groups={groups}
+              group={group}
+              splitChecked={splitSelection.has(m.submission_version_id)}
+              onToggleSplit={
+                group.members.length > 1 ? () => onToggleSplitMember(m.submission_version_id) : undefined
+              }
+              onMove={onMove}
+            />
+          );
+        })}
+      </ul>
+    </article>
+  );
+}
+
+// --- Answer row -----------------------------------------------------------------
+
+function MemberRow({
+  member,
+  recognition,
+  run,
+  courseId,
+  aid,
+  questionId,
+  canEdit,
+  groups,
+  group,
+  splitChecked,
+  onToggleSplit,
+  onMove,
+}: {
+  member: AnswerGroup["members"][number];
+  recognition: AnswerRecognition | undefined;
+  run: AnswerGroupRun;
+  courseId: string;
+  aid: number;
+  questionId: number;
+  canEdit: boolean;
+  groups: AnswerGroup[];
+  group: AnswerGroup;
+  splitChecked: boolean;
+  onToggleSplit?: () => void;
+  onMove: (versionId: number, targetGroupId: number | null) => void;
+}) {
+  return (
+    <li className="flex flex-wrap items-start gap-3 py-2">
+      {onToggleSplit ? (
+        <input
+          type="checkbox"
+          checked={splitChecked}
+          onChange={onToggleSplit}
+          aria-label={`Select ${member.student_name ?? "answer"} for split`}
+          className="mt-1 h-4 w-4"
+        />
+      ) : (
+        <span className="mt-1 inline-block h-4 w-4" aria-hidden="true" />
+      )}
+      {recognition?.has_crop ? (
+        <img
+          src={answerCropUrl(courseId, aid, run.id, member.submission_version_id)}
+          alt={`Answer crop for ${member.student_name ?? "student"}`}
+          className="h-16 w-24 rounded border border-slate-200 object-contain"
+          loading="lazy"
+        />
+      ) : (
+        <span className="flex h-16 w-24 items-center justify-center rounded border border-dashed border-slate-300 text-xs text-slate-400">
+          no crop
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{member.student_name ?? "Unknown student"}</span>
+          <Link
+            to={gradingHref(courseId, aid, member.submission_version_id, questionId)}
+            className="text-xs text-sky-700 hover:underline"
+          >
+            Open in grading workspace →
+          </Link>
+          {member.origin === "manual" ? (
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+              manual
+            </span>
+          ) : null}
+        </div>
+        <EvidenceLine recognition={recognition} />
+      </div>
+      {canEdit ? (
+        <MoveSelect
+          versionId={member.submission_version_id}
+          currentGroupId={group.id}
+          groups={groups}
+          onMove={onMove}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+function AnswerRow({
+  answer,
+  run,
+  courseId,
+  aid,
+  questionId,
+  groups,
+  canEdit,
+  selectable = false,
+  selected = false,
+  onToggleSelect,
+  onMove,
+}: {
+  answer: AnswerRecognition;
+  run: AnswerGroupRun;
+  courseId: string;
+  aid: number;
+  questionId: number;
+  groups: AnswerGroup[];
+  canEdit: boolean;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: () => void;
+  onMove?: (versionId: number, targetGroupId: number | null) => void;
+}) {
+  const badge = STATUS_BADGES[answer.status];
+  return (
+    <li className="flex flex-wrap items-start gap-3 py-2">
+      {selectable && onToggleSelect ? (
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggleSelect}
+          aria-label={`Select ${answer.student_name ?? "answer"} for new group`}
+          className="mt-1 h-4 w-4"
+        />
+      ) : (
+        <span className="mt-1 inline-block h-4 w-4" aria-hidden="true" />
+      )}
+      {answer.has_crop ? (
+        <img
+          src={answerCropUrl(courseId, aid, run.id, answer.submission_version_id)}
+          alt={`Answer crop for ${answer.student_name ?? "student"}`}
+          className="h-16 w-24 rounded border border-slate-200 object-contain"
+          loading="lazy"
+        />
+      ) : (
+        <span className="flex h-16 w-24 items-center justify-center rounded border border-dashed border-slate-300 text-xs text-slate-400">
+          no crop
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{answer.student_name ?? "Unknown student"}</span>
+          <span className={`rounded px-2 py-0.5 text-xs font-medium ${badge.cls}`}>
+            {badge.text}
+          </span>
+          {answer.detail ? (
+            <span className="text-xs text-slate-500">{answer.detail.replaceAll("_", " ")}</span>
+          ) : null}
+          <Link
+            to={gradingHref(courseId, aid, answer.submission_version_id, questionId)}
+            className="text-xs text-sky-700 hover:underline"
+          >
+            Open in grading workspace →
+          </Link>
+        </div>
+        <EvidenceLine recognition={answer} />
+      </div>
+      {canEdit && onMove && GROUPABLE.has(answer.status) ? (
+        <MoveSelect
+          versionId={answer.submission_version_id}
+          currentGroupId={answer.group_id}
+          groups={groups}
+          onMove={onMove}
+        />
+      ) : null}
+    </li>
+  );
+}
+
+function EvidenceLine({ recognition }: { recognition: AnswerRecognition | undefined }) {
+  if (!recognition) {
+    return <p className="mt-1 text-xs text-slate-400">No recognition record.</p>;
+  }
+  const bits: string[] = [];
+  if (recognition.normalized_text) bits.push(`“${recognition.normalized_text}”`);
+  else if (recognition.raw_text) bits.push(`raw “${recognition.raw_text}”`);
+  if (recognition.comparison_key) bits.push(`key ${recognition.comparison_key}`);
+  if (recognition.confidence !== null && recognition.confidence !== undefined) {
+    bits.push(`confidence ${Math.round(recognition.confidence * 100)}%`);
+  }
+  if (recognition.engine) bits.push(recognition.engine);
+  return (
+    <p className="mt-1 text-xs text-slate-600">
+      {bits.length > 0 ? bits.join(" · ") : "No recognized text."}
+      {recognition.status === "unreadable" || recognition.status === "failed"
+        ? " — review the crop image directly."
+        : ""}
+    </p>
+  );
+}
+
+function MoveSelect({
+  versionId,
+  currentGroupId,
+  groups,
+  onMove,
+}: {
+  versionId: number;
+  currentGroupId: number | null;
+  groups: AnswerGroup[];
+  onMove: (versionId: number, targetGroupId: number | null) => void;
+}) {
+  return (
+    <label className="flex items-center gap-1 text-xs text-slate-600">
+      Move to
+      <select
+        className="rounded border border-slate-300 px-1 py-1 text-xs"
+        value={currentGroupId ?? ""}
+        onChange={(e) => {
+          const v = e.target.value;
+          onMove(versionId, v === "" ? null : Number(v));
+        }}
+        aria-label={`Move answer ${versionId} to group`}
+      >
+        <option value="">— Ungrouped —</option>
+        {groups.map((g) => (
+          <option key={g.id} value={g.id} disabled={g.id === currentGroupId}>
+            {g.label || `Group ${g.id}`}
+            {g.origin === "machine" ? " (proposal)" : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

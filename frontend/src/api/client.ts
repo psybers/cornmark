@@ -2144,12 +2144,83 @@ export function retryAnswerGroupRun(
   });
 }
 
+export type AnswerGroupCreateBody =
+  paths["/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/groups/"]["post"]["requestBody"]["content"]["application/json"];
+
+export type AnswerGroupUpdateBody = components["schemas"]["PatchedAnswerGroupUpdate"];
+export type AnswerGroupMergeBody = components["schemas"]["AnswerGroupMerge"];
+export type AnswerGroupSplitBody = components["schemas"]["AnswerGroupSplit"];
+export type AnswerGroupMoveBody = components["schemas"]["AnswerGroupMove"];
+
 export function listAnswerGroups(
   courseId: string,
   assignmentId: number,
   runId: number,
 ): Promise<AnswerGroupListResponse> {
   return apiFetch<AnswerGroupListResponse>(answerRunBase(courseId, assignmentId, runId) + "/groups/");
+}
+
+/** Every group mutation returns the run's refreshed group list (P13-01). */
+export function createAnswerGroup(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  body: AnswerGroupCreateBody,
+): Promise<AnswerGroupListResponse> {
+  return apiFetch<AnswerGroupListResponse>(answerRunBase(courseId, assignmentId, runId) + "/groups/", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateAnswerGroup(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  groupId: number,
+  body: AnswerGroupUpdateBody,
+): Promise<AnswerGroupListResponse> {
+  return apiFetch<AnswerGroupListResponse>(
+    `${answerRunBase(courseId, assignmentId, runId)}/groups/${groupId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+export function mergeAnswerGroups(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  body: AnswerGroupMergeBody,
+): Promise<AnswerGroupListResponse> {
+  return apiFetch<AnswerGroupListResponse>(
+    `${answerRunBase(courseId, assignmentId, runId)}/groups/merge/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function splitAnswerGroup(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  groupId: number,
+  body: AnswerGroupSplitBody,
+): Promise<AnswerGroupListResponse> {
+  return apiFetch<AnswerGroupListResponse>(
+    `${answerRunBase(courseId, assignmentId, runId)}/groups/${groupId}/split/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function moveAnswerGroupMember(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  body: AnswerGroupMoveBody,
+): Promise<AnswerGroupListResponse> {
+  return apiFetch<AnswerGroupListResponse>(
+    `${answerRunBase(courseId, assignmentId, runId)}/answers/move/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
 }
 
 export function listAnswerRecognitions(
