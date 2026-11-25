@@ -816,6 +816,9 @@ def test_annotation_create_edit_delete_and_audit(
 ) -> None:
     user, _e = learner
     attempt = _submit(project, user)
+    instructor.first_name = "Ivy"
+    instructor.last_name = "Instructor"
+    instructor.save()
     _staff(client, instructor)
     urls = _urls(course, project)
     list_url = urls["annotations"].format(attempt=attempt.pk)
@@ -827,6 +830,8 @@ def test_annotation_create_edit_delete_and_audit(
     ann = resp.json()
     assert ann["file_path"] == "solution.py"
     assert ann["revision"] == 1
+    assert ann["author_name"] == "Ivy Instructor"
+    assert ann["author_email"] == instructor.email
     ann_url = urls["annotation"].format(attempt=attempt.pk, ann=ann["id"])
     hist_url = urls["annotation_history"].format(attempt=attempt.pk, ann=ann["id"])
 
@@ -882,6 +887,15 @@ def test_annotation_create_edit_delete_and_audit(
     # Staff list retains the soft-deleted row flagged as deleted.
     rows = client.get(list_url).json()
     assert len(rows) == 1 and rows[0]["deleted"] is True
+
+    # Authors without a name expose a null name; clients fall back to email.
+    _staff(client, ta)
+    resp = client.post(
+        list_url, data=json.dumps(_annotation_payload()), content_type="application/json"
+    )
+    assert resp.status_code == 201
+    assert resp.json()["author_name"] is None
+    assert resp.json()["author_email"] == ta.email
 
 
 def test_annotation_range_and_file_validation(

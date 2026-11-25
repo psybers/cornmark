@@ -82,6 +82,7 @@ const ANNOTATIONS = [
     end_offset: 3,
     body: "Nice start.",
     revision: 1,
+    author_name: "TA One",
     author_email: "ta@example.com",
     deleted: false,
     created_at: "2026-11-21T10:00:00Z",
@@ -267,7 +268,8 @@ describe("CodeProjectAttemptPage", () => {
     expect(screen.getByLabelText("Comment for style")).toHaveValue("Mostly clean");
     // Source file + existing annotation render.
     expect(await screen.findByText("Nice start.")).toBeInTheDocument();
-    expect(screen.getByText(/ta@example\.com/)).toBeInTheDocument();
+    expect(screen.getByText(/TA One/)).toBeInTheDocument();
+    expect(screen.queryByText(/ta@example\.com/)).not.toBeInTheDocument();
     // The annotated char range is highlighted in the source view.
     const mark = document.querySelector("mark");
     expect(mark?.textContent).toBe("def");

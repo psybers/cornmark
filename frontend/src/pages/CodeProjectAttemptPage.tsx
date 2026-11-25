@@ -862,7 +862,7 @@ function SourceFileView({
             {tip.items.map((a, i) => (
               <div key={a.id} className={i > 0 ? "mt-2 border-t border-slate-100 pt-2" : ""}>
                 <p className="mb-0.5 text-[11px] font-medium text-slate-500">
-                  {a.author_email ?? "Unknown author"}
+                  {a.author_name ?? a.author_email ?? "Unknown author"}
                 </p>
                 <div className="text-slate-800">
                   <AnnotationMarkdown text={a.body} />
@@ -902,6 +902,7 @@ function SourceFileView({
                 fileText != null
                   ? describeCharRange(fileText, a.start_offset, a.end_offset)
                   : `chars ${a.start_offset}–${a.end_offset}`;
+              const author = a.author_name ?? a.author_email;
               return (
             <li
               key={a.id}
@@ -932,7 +933,7 @@ function SourceFileView({
                   <div>
                     <p className="font-mono text-xs text-slate-500">
                       {a.file_path} · {location}
-                      {a.author_email ? ` · ${a.author_email}` : ""}
+                      {author ? ` · ${author}` : ""}
                     </p>
                     <div className="mt-0.5">
                       <AnnotationMarkdown text={a.body} />

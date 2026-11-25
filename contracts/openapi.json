@@ -20363,6 +20363,11 @@
                         "type": "integer",
                         "readOnly": true
                     },
+                    "author_name": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "author_email": {
                         "type": "string",
                         "readOnly": true,
@@ -20386,6 +20391,7 @@
                 "required": [
                     "attempt_id",
                     "author_email",
+                    "author_name",
                     "body",
                     "created_at",
                     "deleted",
