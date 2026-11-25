@@ -1504,6 +1504,41 @@ def test_retry_does_not_consume_under_attempt_limit(
     assert created and followup.attempt_number == 3
 
 
+def test_retried_attempt_stays_non_consuming_after_deterministic_failure(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The exact regression: a retried attempt that re-fails with a
+    deterministic kind (``invalid_source`` — normally consuming) must
+    still not count toward the limit, and the learner keeps their slot."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    failed = _fail_attempt(private_root, project, user, monkeypatch)
+    retried = submissions.retry_attempt(attempt=failed)
+    job = Job.objects.get(pk=retried.job_id)
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        raise RunnerError("invalid_source", "bad archive")
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    assert job_tasks._run_job_body(job.pk) is True
+    retried.refresh_from_db()
+    assert retried.state == CodeAttempt.State.FAILED
+    assert retried.failure_kind == CodeAttempt.FailureKind.INVALID_SOURCE
+    assert retried.consumes_attempt is False
+    # Deterministic failure on a retried attempt still consumes nothing:
+    # the learner may submit a fresh attempt under attempt_limit=1.
+    assert submissions._consuming_attempts(project, retried.enrollment).count() == 0
+    followup, created = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created and followup.attempt_number == 2
+
+
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_retry_and_submit_both_succeed(
     private_root: Path,
