@@ -333,6 +333,9 @@ def test_exec_container_is_sandboxed() -> None:
     assert any(b.endswith(":/work/src:ro") for b in binds)
     assert "/work/jt" in host["Tmpfs"]
     assert "/tmp" in host["Tmpfs"]
+    # Execution scratch stays noexec (Docker tmpfs default): only the
+    # package-install stage needs exec for pip build backends.
+    assert "exec" not in host["Tmpfs"]["/tmp"]
 
 
 def test_function_literal_case_passes() -> None:
@@ -524,6 +527,12 @@ def test_package_stage_uses_internal_network_and_proxy() -> None:
     host = pkg["config"]["HostConfig"]
     assert host["Runtime"] == "runsc"
     assert host["NetworkMode"] == "gradely-runner-pkg"
+    # Package scratch must be executable: pip build isolation dlopen()s
+    # build backends (e.g. Cython) from TMPDIR, and Docker tmpfs defaults
+    # to noexec (enforced by runc). It also gets the larger
+    # package_tmpfs_size bound — pip stages all downloads under TMPDIR.
+    assert "exec" in host["Tmpfs"]["/tmp"]
+    assert "size=1g" in host["Tmpfs"]["/tmp"]
     env = dict(e.split("=", 1) for e in pkg["config"]["Env"])
     assert env["PIP_INDEX_URL"] == "https://pypi.org/simple"
     assert "runner:8899" in env["HTTPS_PROXY"]
