@@ -4,10 +4,6 @@ PDF exam grading for instructors and TAs: connect a course roster from Canvas, i
 
 **Authoritative docs:** [PLAN.md](PLAN.md) (requirements, phases, gates) · [ARCHITECTURE.md](ARCHITECTURE.md) (boundaries, open decisions) · [DEVELOPMENT.md](DEVELOPMENT.md) (setup/commands) · [TESTING.md](TESTING.md) (verification) · [docs/PROGRESS.md](docs/PROGRESS.md) (what's implemented) · [docs/decisions/](docs/decisions/README.md) (ADRs).
 
-## Status
-
-Phases 0–10 are implemented and verified through their gates — see PLAN.md for phases and docs/PROGRESS.md for verified status and evidence. Live Canvas read/passback remains an explicit live-deployment blocker (no authorized test course/token), documented in docs/live-lms-verification.md — mocks and the fake adapter do not establish live compatibility.
-
 ## Prerequisites
 
 - Python 3.13 + [uv](https://docs.astral.sh/uv/)
@@ -38,7 +34,7 @@ docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gr
   -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine
 ```
 
-### Demo data (Phase 1)
+### Demo data
 
 With demo mode enabled, seed the deterministic offline dataset (fixture accounts, fake-LMS courses/roster/submissions, and private PDF fixtures — no network access):
 
