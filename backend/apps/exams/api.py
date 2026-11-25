@@ -47,7 +47,6 @@ from apps.exams.models import (
 from apps.exams.render import (
     RenderError,
     extract_crops,
-    render_enhanced_pdf,
     render_page_png,
 )
 from apps.jobs.api import JobSerializer
@@ -1155,37 +1154,10 @@ class ExamPacketFileView(APIView):
         except Exception:
             raise Http404 from None
         if ink == "enhance":
-            revision = packet.template.current_revision
-            align_pdf = None
-            revision_pk = 0
-            if revision is not None:
-                revision_pk = revision.pk
-                try:
-                    align_pdf = default_store.open(revision.object_key).read()
-                except Exception:
-                    align_pdf = None
-            key = _render_cache_key(
-                f"packet-enhanced/{course_id}/{assignment_id}/{packet.pk}",
-                [
-                    packet.sha256,
-                    str(len(packet.page_map)),
-                    ink,
-                    str(revision_pk),
-                    services._ALIGN_PIPELINE_VERSION,
-                    ink_core.INK_PIPELINE_VERSION,
-                ],
-                suffix=".pdf",
-            )
-
-            def _produce_pdf() -> bytes:
-                return render_enhanced_pdf(
-                    data,
-                    page_count=len(packet.page_map),
-                    align_pdf=align_pdf,
-                )
-
+            # Shared with the exams.ink_warm job so the background pass
+            # writes exactly the cache entry this endpoint reads.
             try:
-                data = _cached_bytes(key, _produce_pdf)
+                data = services.packet_enhanced_pdf(packet=packet, pdf_bytes=data)
             except RenderError as exc:
                 raise exceptions.ValidationError({"detail": str(exc)}) from exc
         response = HttpResponse(data, content_type="application/pdf")
