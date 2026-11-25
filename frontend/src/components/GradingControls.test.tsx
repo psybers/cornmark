@@ -1116,4 +1116,62 @@ describe("GradingControls", () => {
     ).not.toBeInTheDocument();
     expect(calls.some((c) => c.url.endsWith("/grade/"))).toBe(false);
   });
+
+  it("warns when the finalized group comes from a stale run", async () => {
+    stubApi({
+      gradingGroups: {
+        results: [
+          {
+            ...GRADING_GROUP,
+            run_stale: true,
+            run_stale_reason: "template_revision",
+          },
+        ],
+      },
+    });
+    renderControls();
+    await screen.findByText("Method");
+
+    const panel = await screen.findByTestId("group-grade-panel");
+    expect(panel).toHaveTextContent(/may be stale/);
+    expect(panel).toHaveTextContent(/Answer groups page/);
+    // Grading is still offered — the warning is advisory, not a block.
+    expect(
+      screen.getByRole("button", { name: /Grade whole group/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("group grade panel is operable by keyboard alone", async () => {
+    const { calls } = stubApi({ gradingGroups: { results: [GRADING_GROUP] } });
+    const user = userEvent.setup();
+    renderControls();
+    await screen.findByText("Method");
+
+    // Tab until the group's action button holds focus, then open the
+    // preview with Space (native button activation).
+    const openButton = await screen.findByRole("button", {
+      name: /Grade whole group/,
+    });
+    for (let i = 0; i < 200 && document.activeElement !== openButton; i += 1) {
+      await user.tab();
+    }
+    expect(openButton).toHaveFocus();
+    await user.keyboard(" ");
+    expect(
+      await screen.findByText(/Apply this grade to all 2 answers/),
+    ).toBeInTheDocument();
+
+    // Tab to "Apply to group" and activate it with Enter.
+    const applyButton = screen.getByRole("button", { name: "Apply to group" });
+    for (let i = 0; i < 200 && document.activeElement !== applyButton; i += 1) {
+      await user.tab();
+    }
+    expect(applyButton).toHaveFocus();
+    await user.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(screen.getByText(/Applied to 2 answers/)).toBeInTheDocument(),
+    );
+    expect(calls.some((c) => c.url.endsWith("/grade/"))).toBe(true);
+  });
 });
