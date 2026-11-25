@@ -24,14 +24,16 @@ from apps.courses.models import Course, CourseMember
 from apps.exams import ink_core, services
 from apps.exams.models import ExamPacket, ExamTemplate
 from apps.exams.render import (
+    RenderError,
     extract_crops,
     render_enhanced_pdf,
     render_page_png,
 )
-from apps.jobs.models import JobItem
+from apps.jobs.models import Job, JobItem
 from apps.jobs.services import create_job
 from apps.lms.fixtures import EXAM_PDF_3PAGE
 from apps.lms.models import Assignment, LmsConnection
+from apps.storage import default_store
 
 W, H = 700, 900
 
@@ -568,3 +570,166 @@ def test_workspace_packet_fields(
     body = resp.json()
     assert body["packet_id"] == packet.pk
     assert body["packet_page_count"] == len(packet.page_map)
+
+
+# --- ink warm job (exams.ink_warm) ------------------------------------------
+
+
+def _ink_warm_items(course: Course) -> list[JobItem]:
+    job = Job.objects.get(kind=services.KIND_INK_WARM, course=course)
+    return list(JobItem.objects.filter(job=job).order_by("position"))
+
+
+def _enhanced_cache_files(private_root: Path) -> list[Path]:
+    return list(private_root.rglob("packet-enhanced/**/*.pdf"))
+
+
+@pytest.mark.django_db
+def test_split_enqueues_ink_warm_job(
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+) -> None:
+    """Splitting a batch queues one warm item per unwarmed packet."""
+    _tpl, packet = packet_setup
+    items = _ink_warm_items(packet.assignment.course)
+    assert [int(i.key) for i in items] == [packet.pk]
+
+
+@pytest.mark.django_db
+def test_ink_warm_renders_and_caches_enhanced_pdf(
+    client: Client,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    private_root: Path,
+) -> None:
+    """The warm handler writes the exact cache entry the endpoint reads."""
+    _tpl, packet = packet_setup
+    item = _ink_warm_items(course)[0]
+    services.warm_packet_ink_pdf(item, item.job)
+    cached = _enhanced_cache_files(private_root)
+    assert len(cached) == 1
+    # The endpoint now serves the warmed bytes — proof the warm pass
+    # used the same cache key (a drift would miss and re-render).
+    client.force_login(instructor)
+    url = f"{_base(course, assignment)}/exam-packets/{packet.pk}/file/?ink=enhance"
+    resp = client.get(url)
+    assert resp.status_code == 200
+    assert resp.content == cached[0].read_bytes()
+
+
+@pytest.mark.django_db
+def test_ink_warm_rerun_skips_cached(
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    private_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Re-running the warm item serves the cache — no re-render."""
+    _tpl, packet = packet_setup
+    item = _ink_warm_items(packet.assignment.course)[0]
+    services.warm_packet_ink_pdf(item, item.job)
+    assert len(_enhanced_cache_files(private_root)) == 1
+    monkeypatch.setattr(
+        "apps.exams.services.render_enhanced_pdf",
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("re-rendered")),
+    )
+    services.warm_packet_ink_pdf(item, item.job)  # cache hit: must not raise
+
+
+def _scan_pdf_pages(count: int) -> bytes:
+    """``count``-page scan of template pages, each with unique strokes.
+
+    Pages cycle through the 3-page template but carry seed-unique
+    handwriting so every packet's bytes differ — tests can tell
+    packets apart by content.
+    """
+    pages = []
+    for i in range(count):
+        png = render_page_png(EXAM_PDF_3PAGE, i % 3)
+        img = Image.open(io.BytesIO(png)).convert("RGB")
+        draw = ImageDraw.Draw(img)
+        rng = np.random.default_rng(1000 + i)
+        for _ in range(20):
+            x0 = int(rng.integers(20, img.width - 120))
+            y0 = int(rng.integers(20, img.height - 120))
+            draw.line(
+                [
+                    (x0, y0),
+                    (x0 + int(rng.integers(30, 160)), y0 + int(rng.integers(-40, 40))),
+                ],
+                fill=(30, 30, 30),
+                width=3,
+            )
+        pages.append(img)
+    buf = io.BytesIO()
+    pages[0].save(buf, "PDF", save_all=True, append_images=pages[1:], resolution=150.0)
+    return buf.getvalue()
+
+
+@pytest.mark.django_db
+def test_ink_warm_packet_failure_is_isolated(
+    private_root: Path,
+    instructor: User,
+    course: Course,
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One packet's RenderError fails only its item; siblings still warm."""
+    tpl, _first = packet_setup
+    batch2, created = services.create_scan_batch(
+        template=tpl, actor=instructor, pdf_bytes=_scan_pdf_pages(6), filename="scan2.pdf"
+    )
+    assert created
+    job = services.enqueue_batch_split(batch2, actor=instructor)
+    split_item = JobItem.objects.get(job=job, key=str(batch2.pk))
+    services.split_scan_batch(split_item, job)
+    packets = list(ExamPacket.objects.filter(batch=batch2).order_by("packet_index"))
+    assert len(packets) == 2
+
+    bad_packet = packets[1]
+    bad_bytes = default_store.open(bad_packet.object_key).read()
+    real_render = render_enhanced_pdf
+
+    def flaky(pdf_bytes: bytes, **kwargs: Any) -> bytes:
+        if pdf_bytes == bad_bytes:
+            raise RenderError("synthetic render failure")
+        return real_render(pdf_bytes, **kwargs)
+
+    monkeypatch.setattr("apps.exams.services.render_enhanced_pdf", flaky)
+    warm_items = _ink_warm_items(course)
+    assert len(warm_items) == 3  # first packet + two new ones
+    for item in warm_items:
+        if int(item.key) == bad_packet.pk:
+            with pytest.raises(RenderError):
+                services.warm_packet_ink_pdf(item, item.job)
+        else:
+            services.warm_packet_ink_pdf(item, item.job)
+    # The good packets' cache entries exist; the failed one does not.
+    revision = tpl.current_revision
+    assert revision is not None
+    good_keys = {
+        services._enhanced_pdf_cache_key(packet=p, revision_pk=revision.pk)
+        for p in ExamPacket.objects.exclude(pk=bad_packet.pk)
+    }
+    bad_key = services._enhanced_pdf_cache_key(packet=bad_packet, revision_pk=revision.pk)
+    assert all(default_store.exists(k) for k in good_keys)
+    assert not default_store.exists(bad_key)
+
+
+@pytest.mark.django_db
+def test_ink_warm_skips_packets_without_revision(
+    packet_setup: tuple[ExamTemplate, ExamPacket],
+    private_root: Path,
+) -> None:
+    """No current revision → no alignment reference → warming is skipped.
+
+    Without ``align_pdf`` the sandbox's ``_enhance_ink`` returns ``None``
+    for every page, so the "enhanced" PDF would be a plain raster
+    re-encode with no student-ink signal — pointless to pre-render.
+    """
+    tpl, packet = packet_setup
+    ExamTemplate.objects.filter(pk=tpl.pk).update(current_revision=None)
+    item = _ink_warm_items(packet.assignment.course)[0]
+    services.warm_packet_ink_pdf(item, item.job)  # returns early, no raise
+    assert _enhanced_cache_files(private_root) == []
+    assert packet.pk not in services._packets_needing_ink_warm(packet.assignment.course)
