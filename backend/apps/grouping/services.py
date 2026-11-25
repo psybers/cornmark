@@ -22,7 +22,7 @@ import logging
 from collections.abc import Sequence
 from typing import Any
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import F
 from django.utils import timezone
 from rest_framework import exceptions
@@ -350,9 +350,14 @@ def cancel_run(*, run: AnswerGroupRun) -> AnswerGroupRun:
 
     The run row is marked ``cancelled`` under its lock so in-flight
     ``_persist_outcome`` writes stop landing; the backing job is then
-    cancelled cooperatively (workers stop between items). A job that
-    finished on its own between the status check and the cancel call is
-    fine — the run was still non-terminal and stays cancelled.
+    cancelled cooperatively (workers stop between items) — but only when
+    no other active run shares it. Jobs dedup per course+kind, so one
+    job can carry items for several runs; cancelling it unconditionally
+    would abandon every sibling run's pending items. When siblings
+    exist the job stays active: this run's remaining items simply
+    early-return against its terminal status. A job that finished on
+    its own between the status check and the cancel call is fine — the
+    run was still non-terminal and stays cancelled.
     """
     locked = AnswerGroupRun.objects.select_for_update().get(pk=run.pk)
     if locked.status in TERMINAL_RUN_STATUSES:
@@ -362,10 +367,16 @@ def cancel_run(*, run: AnswerGroupRun) -> AnswerGroupRun:
     locked.finished_at = timezone.now()
     locked.save(update_fields=["status", "finished_at"])
     if job is not None and job.status in Job.ACTIVE_STATUSES:
-        # The job may have finished between our status check and this
-        # call; the run is already cancelled either way.
-        with contextlib.suppress(ConflictError):
-            request_cancel(job)
+        # ``locked`` is already cancelled, so any active run still
+        # pointing at this job is a sibling this cancel must not kill.
+        has_sibling = AnswerGroupRun.objects.filter(
+            job=job, status__in=(RunStatus.QUEUED, RunStatus.RUNNING)
+        ).exists()
+        if not has_sibling:
+            # The job may have finished between our status check and
+            # this call; the run is already cancelled either way.
+            with contextlib.suppress(ConflictError):
+                request_cancel(job)
     return locked
 
 
@@ -964,11 +975,18 @@ def update_config(
             # config" (revision 0) before creating one.
             if expected_revision not in (None, 0):
                 raise ConflictError("Configuration changed; reload and retry.")
-            config = AnswerQuestionConfig.objects.create(
-                assignment=assignment,
-                question=leaf,
-                updated_by=actor if getattr(actor, "is_authenticated", False) else None,
-            )
+            try:
+                # Savepoint: a concurrent first write wins the unique
+                # constraint and this caller must see a conflict, not a
+                # 500 (select_for_update cannot lock a missing row).
+                with transaction.atomic():
+                    config = AnswerQuestionConfig.objects.create(
+                        assignment=assignment,
+                        question=leaf,
+                        updated_by=(actor if getattr(actor, "is_authenticated", False) else None),
+                    )
+            except IntegrityError:
+                raise ConflictError("Configuration changed; reload and retry.") from None
         elif expected_revision is not None and config.revision != expected_revision:
             raise ConflictError("Configuration changed; reload and retry.")
         changed = False

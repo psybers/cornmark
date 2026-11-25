@@ -368,6 +368,31 @@ def test_cancel_run_marks_cancelled_and_cancels_job(
 
 
 @pytest.mark.django_db
+def test_cancel_run_preserves_sibling_runs_on_shared_job(
+    client: Client, course: Course, assignment: Assignment, question: Question, instructor: User
+) -> None:
+    """Jobs dedup per course+kind: one job can carry several runs.
+
+    Cancelling one run must not cancel the shared job — that would
+    abandon every sibling run's pending items via the jobs framework.
+    """
+    job, _ = create_job(kind=services.KIND_GROUPING_RUN, actor=instructor, course=course)
+    run = _make_run(assignment, question, status=RunStatus.RUNNING, job=job, total_answers=2)
+    sibling = _make_run(assignment, question, status=RunStatus.RUNNING, job=job, total_answers=2)
+    client.force_login(instructor)
+    resp = client.post(_run_url(course, assignment, run, "cancel/"))
+    assert resp.status_code == 200, resp.content
+    run.refresh_from_db()
+    sibling.refresh_from_db()
+    job.refresh_from_db()
+    assert run.status == RunStatus.CANCELLED
+    assert sibling.status == RunStatus.RUNNING
+    assert job.status in Job.ACTIVE_STATUSES
+    # Once the sibling also reaches a terminal state the job can be
+    # cancelled normally (covered by the exclusive-job test above).
+
+
+@pytest.mark.django_db
 def test_retry_failed_run_creates_new_run(
     client: Client, course: Course, assignment: Assignment, question: Question, instructor: User
 ) -> None:
@@ -470,6 +495,7 @@ def test_answer_crop_requires_crop_and_stays_private(
     assignment: Assignment,
     question: Question,
     instructor: User,
+    outsider: User,
     connection: LmsConnection,
     tmp_path: Any,
     settings: Any,
@@ -522,3 +548,9 @@ def test_answer_crop_requires_crop_and_stays_private(
     # No stored crop → 404.
     missing = _run_url(course, assignment, run, f"answers/{no_crop_version.pk}/crop/")
     assert client.get(missing).status_code == 404
+    # Crop reads follow the same authz: unauthenticated 401, non-member 404.
+    crop_url = _run_url(course, assignment, run, f"answers/{version.pk}/crop/")
+    client.logout()
+    assert client.get(crop_url).status_code == 401
+    client.force_login(outsider)
+    assert client.get(crop_url).status_code == 404
