@@ -14,6 +14,8 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 const COURSE = { id: "1", name: "Bio 101", role: "instructor" };
 
+const PROJECT = { id: 2, assignment_name: "Program 1" };
+
 const ATTEMPT = {
   id: 7,
   attempt_number: 2,
@@ -193,6 +195,9 @@ function stubFetch(attempt: unknown = ATTEMPT, debug: unknown = DEBUG) {
     requests.push({ url, method, body });
     const base = "/api/v1/courses/1/code-projects/2/attempts/7";
     if (url === "/api/v1/courses/1/") return Promise.resolve(jsonResponse(COURSE));
+    if (url === "/api/v1/courses/1/code-projects/2/") {
+      return Promise.resolve(jsonResponse(PROJECT));
+    }
     const pendingAttempt = { ...(attempt as object), state: "pending", failure_kind: null };
     if (url === `${base}/` && method === "GET") {
       return Promise.resolve(jsonResponse(retried ? pendingAttempt : attempt));
@@ -258,6 +263,7 @@ describe("CodeProjectAttemptPage", () => {
       await screen.findByRole("heading", { name: /Ada Learner — attempt 2/ }),
     ).toBeInTheDocument();
     expect(await screen.findByText(/selected for review/)).toBeInTheDocument();
+    expect(screen.getByText(/Bio 101 · Program 1/)).toBeInTheDocument();
     // Run row expands to show bounded output (a11y: aria-expanded).
     const runButton = screen.getByRole("button", { name: /unit suite/ });
     expect(runButton).toHaveAttribute("aria-expanded", "false");

@@ -15,6 +15,7 @@ import {
   deleteAttemptAnnotation,
   getAttemptFiles,
   getAttemptResults,
+  getCodeProject,
   getCourse,
   getProjectAttempt,
   getProjectReview,
@@ -1064,6 +1065,7 @@ export function CodeProjectAttemptPage() {
   } | null>(null);
   const [expandedRuns, setExpandedRuns] = useState<Set<number>>(new Set());
   const [courseName, setCourseName] = useState("");
+  const [projectName, setProjectName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -1072,13 +1074,14 @@ export function CodeProjectAttemptPage() {
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid) || !Number.isInteger(aid)) return;
     try {
-      const [att, res, scr, fil, ann, course] = await Promise.all([
+      const [att, res, scr, fil, ann, course, proj] = await Promise.all([
         getProjectAttempt(courseId, pid, aid),
         getAttemptResults(courseId, pid, aid),
         listAttemptScores(courseId, pid, aid).catch(() => [] as StaffCriterionScore[]),
         getAttemptFiles(courseId, pid, aid).catch(() => ({ files: [] }) as SourceFilesDocument),
         listAttemptAnnotations(courseId, pid, aid).catch(() => [] as Annotation[]),
         getCourse(courseId).catch(() => null),
+        getCodeProject(courseId, pid).catch(() => null),
       ]);
       setAttempt(att);
       setResults(res);
@@ -1086,6 +1089,7 @@ export function CodeProjectAttemptPage() {
       setFiles(fil);
       setAnnotations(ann);
       if (course) setCourseName(course.name);
+      if (proj) setProjectName(proj.assignment_name);
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load attempt."));
@@ -1165,6 +1169,7 @@ export function CodeProjectAttemptPage() {
             </h1>
             <p className="text-sm text-slate-600">
               {courseName ? `${courseName} · ` : ""}
+              {projectName ? `${projectName} · ` : ""}
               <span
                 className={`rounded px-2 py-0.5 text-xs font-medium ${ATTEMPT_STATE_CLASS[attempt.state] ?? "bg-slate-200 text-slate-700"}`}
               >
