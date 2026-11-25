@@ -213,6 +213,10 @@ services:
       RUNNER_PIDS: ${RUNNER_PIDS:-256}
       RUNNER_TMPFS_SIZE: ${RUNNER_TMPFS_SIZE:-256m}
       RUNNER_JT_TMPFS_SIZE: ${RUNNER_JT_TMPFS_SIZE:-64m}
+      # Package-install scratch is separate and larger: pip stages all
+      # downloads + build-isolation overlays under TMPDIR (exec tmpfs —
+      # build backends must be dlopen'able).
+      RUNNER_PACKAGE_TMPFS_SIZE: ${RUNNER_PACKAGE_TMPFS_SIZE:-1g}
       RUNNER_PACKAGE_TIMEOUT_SECONDS: ${RUNNER_PACKAGE_TIMEOUT_SECONDS:-600}
       RUNNER_MAX_RUN_SECONDS: ${RUNNER_MAX_RUN_SECONDS:-1800}
       RUNNER_MAX_TEST_TIMEOUT_SECONDS: ${RUNNER_MAX_TEST_TIMEOUT_SECONDS:-600}

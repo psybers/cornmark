@@ -747,7 +747,11 @@ three levels:
   RUNNER_MEMORY)` plus package-stage venv disk under `RUNNER_WORK_DIR`.
 - **Per-container bounds:** each sandbox gets `RUNNER_CPU`,
   `RUNNER_MEMORY`, `RUNNER_PIDS`, `RUNNER_TMPFS_SIZE` (+
-  `RUNNER_JT_TMPFS_SIZE` for pytest scratch); wall clocks are
+  `RUNNER_JT_TMPFS_SIZE` for pytest scratch); the package-install
+  stage uses the larger, executable `RUNNER_PACKAGE_TMPFS_SIZE`
+  scratch because pip stages downloads and build-isolation overlays
+  under `TMPDIR` and must `dlopen` build backends (Docker tmpfs
+  defaults to `noexec`, which `runc` enforces); wall clocks are
   `RUNNER_PACKAGE_TIMEOUT_SECONDS` (install stage) and
   `RUNNER_MAX_RUN_SECONDS` (whole execution), with
   `RUNNER_MAX_TEST_TIMEOUT_SECONDS` capping each test and
