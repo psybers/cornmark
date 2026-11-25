@@ -230,6 +230,24 @@ function offsetOfTarget(pre: HTMLElement, target: Node): number | null {
   return null;
 }
 
+// Locate the DOM point for a file offset by walking text nodes in
+// document order (mirrors domPointToOffset).
+function domPointForOffset(
+  pre: HTMLElement,
+  offset: number,
+): { node: Node; offset: number } | null {
+  const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+  let acc = 0;
+  let node = walker.nextNode();
+  while (node) {
+    const len = node.textContent?.length ?? 0;
+    if (acc + len >= offset) return { node, offset: offset - acc };
+    acc += len;
+    node = walker.nextNode();
+  }
+  return null;
+}
+
 /** Convert a DOM boundary point to a file character offset. */
 function domPointToOffset(
   pre: HTMLElement,
@@ -288,6 +306,11 @@ function SourceFileView({
     items: Annotation[];
   } | null>(null);
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
+  const [anchor, setAnchor] = useState<{
+    left: number;
+    top: number;
+    above: boolean;
+  } | null>(null);
   const [body, setBody] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -417,25 +440,64 @@ function SourceFileView({
     });
   }, [text, highlightRanges, segments]);
 
+  // Wrapper-relative position for the floating annotation box, anchored
+  // just below the start of the selection (above when near the bottom).
+  function computeAnchor(rect: DOMRect) {
+    const wrap = wrapRef.current;
+    if (!wrap) return null;
+    const wrapRect = wrap.getBoundingClientRect();
+    const left = Math.min(
+      Math.max(rect.left - wrapRect.left, 4),
+      Math.max(4, wrapRect.width - 328),
+    );
+    const belowTop = rect.bottom - wrapRect.top + 6;
+    const above = belowTop + 110 > wrapRect.height;
+    return {
+      left,
+      top: above ? rect.top - wrapRect.top - 6 : belowTop,
+      above,
+    };
+  }
+
   function captureSelection() {
     const pre = preRef.current;
     const sel = window.getSelection();
     if (!pre || !sel || sel.rangeCount === 0 || sel.isCollapsed) {
       setSelection(null);
+      setAnchor(null);
       return;
     }
     const range = sel.getRangeAt(0);
     if (!pre.contains(range.commonAncestorContainer)) {
       setSelection(null);
+      setAnchor(null);
       return;
     }
     const start = domPointToOffset(pre, range.startContainer, range.startOffset);
     const end = domPointToOffset(pre, range.endContainer, range.endOffset);
     if (start === null || end === null || end <= start) {
       setSelection(null);
+      setAnchor(null);
       return;
     }
     setSelection({ start: Math.min(start, end), end: Math.max(start, end) });
+    const caret = range.cloneRange();
+    caret.collapse(true);
+    setAnchor(computeAnchor(caret.getBoundingClientRect()));
+  }
+
+  // Keep the floating box glued to the selection while the code scrolls.
+  function handlePreScroll() {
+    setTip(null);
+    if (!selection) return;
+    const pre = preRef.current;
+    if (!pre) return;
+    const point = domPointForOffset(pre, selection.start);
+    if (!point) return;
+    const range = document.createRange();
+    range.setStart(point.node, point.offset);
+    range.collapse(true);
+    setAnchor(computeAnchor(range.getBoundingClientRect()));
   }
 
   // Clicking the source resolves the caret position to a file offset and
@@ -559,6 +621,7 @@ function SourceFileView({
 
   function cancelAnnotation() {
     setSelection(null);
+    setAnchor(null);
     setBody("");
   }
 
@@ -575,6 +638,7 @@ function SourceFileView({
       });
       setBody("");
       setSelection(null);
+      setAnchor(null);
       onAnnotationsChanged();
     } catch (e) {
       setError(errorDetail(e, "Failed to add annotation."));
@@ -637,11 +701,61 @@ function SourceFileView({
           onClick={handleCodeClick}
           onMouseOver={handleCodeOver}
           onMouseOut={handleCodeOut}
-          onScroll={() => setTip(null)}
+          onScroll={handlePreScroll}
           className="max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
         >
           {sourceContent}
         </pre>
+        {selection && anchor ? (
+          <div
+            className="absolute z-20 w-80 rounded-lg border border-slate-200 bg-white p-3 shadow-xl"
+            style={{
+              left: anchor.left,
+              top: anchor.top,
+              transform: anchor.above ? "translateY(-100%)" : undefined,
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") cancelAnnotation();
+            }}
+          >
+            <button
+              type="button"
+              onClick={cancelAnnotation}
+              aria-label="Cancel annotation"
+              className="absolute top-1.5 right-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+            >
+              ×
+            </button>
+            <p className="mb-2 pr-6 text-xs text-sky-800">
+              Annotating {describeCharRange(text, selection.start, selection.end)} of{" "}
+              {filePath}
+            </p>
+            <div className="flex gap-2">
+              <input
+                ref={inputRef}
+                type="text"
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void addAnnotation();
+                  }
+                }}
+                placeholder="Annotation comment"
+                className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+              />
+              <button
+                type="button"
+                disabled={busy || !body.trim()}
+                onClick={() => void addAnnotation()}
+                className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                Add annotation
+              </button>
+            </div>
+          </div>
+        ) : null}
         {tip ? (
           <div
             className="pointer-events-none absolute z-20 w-72 rounded-md border border-slate-200 bg-white p-2.5 text-xs shadow-lg"
@@ -662,49 +776,11 @@ function SourceFileView({
           </div>
         ) : null}
       </div>
-      {selection ? (
-        <div
-          className="relative rounded border border-sky-200 bg-sky-50 p-3"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") cancelAnnotation();
-          }}
-        >
-          <button
-            type="button"
-            onClick={cancelAnnotation}
-            aria-label="Cancel annotation"
-            className="absolute top-1.5 right-1.5 rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-sky-100 hover:text-slate-700"
-          >
-            ×
-          </button>
-          <p className="mb-2 pr-6 text-xs text-sky-800">
-            Annotating {describeCharRange(text, selection.start, selection.end)} of{" "}
-            {filePath}
-          </p>
-          <div className="flex gap-2">
-            <input
-              ref={inputRef}
-              type="text"
-              value={body}
-              onChange={(e) => setBody(e.target.value)}
-              placeholder="Annotation comment"
-              className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
-            />
-            <button
-              type="button"
-              disabled={busy || !body.trim()}
-              onClick={() => void addAnnotation()}
-              className="rounded bg-sky-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-            >
-              Add annotation
-            </button>
-          </div>
-        </div>
-      ) : (
+      {!selection ? (
         <p className="text-xs text-slate-500">
           Select text in the file above to attach an annotation.
         </p>
-      )}
+      ) : null}
       {error ? (
         <p role="alert" className="text-sm text-red-700">
           {error}
