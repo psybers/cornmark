@@ -182,6 +182,28 @@ def test_unknown_answer_kind_uncomparable() -> None:
     assert key is None
 
 
+def test_long_text_key_is_bounded_and_still_exact() -> None:
+    """Keys must fit CharField(500); distinct long answers never merge."""
+    long_a = "x" * 600 + "alpha"
+    long_b = "x" * 600 + "beta"
+    same_a = "x" * 600 + "alpha"
+    key_a, _ = compare.comparison_key_for(answer_kind=AnswerKind.SHORT_ANSWER, text=long_a)
+    key_b, _ = compare.comparison_key_for(answer_kind=AnswerKind.SHORT_ANSWER, text=long_b)
+    key_same, _ = compare.comparison_key_for(answer_kind=AnswerKind.SHORT_ANSWER, text=same_a)
+    assert key_a is not None and key_a.startswith("sha256:")
+    assert len(key_a) <= 500
+    assert key_a == key_same
+    assert key_a != key_b
+
+
+def test_math_parser_input_bounded() -> None:
+    """Pathological-length numeric input falls back to text equality."""
+    huge = "9" * 500
+    assert compare.math_key(huge) is None
+    key, _ = compare.comparison_key_for(answer_kind=AnswerKind.SHORT_ANSWER, text=huge)
+    assert key is not None and key.startswith("sha256:")
+
+
 # --- blank assessment -----------------------------------------------------------
 
 

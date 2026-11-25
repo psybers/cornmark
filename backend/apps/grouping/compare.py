@@ -16,6 +16,7 @@ and docs/answer-grouping-contract.md §4:
   contract's equivalence (not similarity) relation.
 """
 
+import hashlib
 import re
 import unicodedata
 from decimal import Decimal, InvalidOperation
@@ -64,6 +65,11 @@ def normalize_text(text: str, *, case_policy: str = CasePolicy.FOLD) -> str:
 
 _MATH_TOKEN_RE = re.compile(r"\s*(\d+(?:\.\d+)?|\.\d+|[-+*/^()])")
 _MATH_ALLOWED_RE = re.compile(r"[0-9+\-*/^().\s]+")
+
+# Bound parser input: pathological digit strings (e.g. a hundreds-of-
+# digits number raised to a power) must not turn into giant exact
+# rationals. Over-long expressions fall back to normalized-text keys.
+_MATH_MAX_INPUT_LENGTH = 200
 
 
 class _MathParseError(ValueError):
@@ -177,6 +183,8 @@ def parse_math(text: str) -> Fraction | None:
     """
     if not text:
         return None
+    if len(text) > _MATH_MAX_INPUT_LENGTH:
+        return None
     # The tokenizer must cover the entire string; reject any character
     # outside the numeric grammar up front (letters, %, commas, =, etc.).
     if not _MATH_ALLOWED_RE.fullmatch(text):
@@ -247,6 +255,19 @@ def resolve_choice_set(
 
 # --- Canonical comparison keys ----------------------------------------------
 
+# ``AnswerRecognition.comparison_key``/``AnswerGroup.machine_key`` are
+# CharField(500). Keys are derived from recognized text of unbounded
+# length, so oversized keys are replaced by a deterministic digest of
+# the full key — still injective for practical purposes (no false
+# merges) and always storable.
+_MAX_KEY_LENGTH = 500
+
+
+def _bounded_key(key: str) -> str:
+    if len(key) <= _MAX_KEY_LENGTH:
+        return key
+    return "sha256:" + hashlib.sha256(key.encode("utf-8")).hexdigest()
+
 
 def comparison_key_for(
     *,
@@ -275,12 +296,12 @@ def comparison_key_for(
         )
         if choice is None:
             return None, normalized
-        return "mc:" + ",".join(sorted(choice)), normalized
+        return _bounded_key("mc:" + ",".join(sorted(choice))), normalized
     if answer_kind == AnswerKind.SHORT_ANSWER:
         mkey = math_key(normalized)
         if mkey is not None:
-            return mkey, normalized
-        return f"text:{normalized}", normalized
+            return _bounded_key(mkey), normalized
+        return _bounded_key(f"text:{normalized}"), normalized
     return None, normalized
 
 

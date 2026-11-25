@@ -262,16 +262,16 @@ def create_run(*, assignment: Assignment, question: Question, actor: Any) -> Ans
     )
 
 
-def _pending_keys_for_run(run: AnswerGroupRun) -> list[str]:
+def _pending_keys_for_run(
+    run: AnswerGroupRun, *, versions: list[SubmissionVersion] | None = None
+) -> list[str]:
     """Item keys for the run's eligible answers lacking a recognition."""
     done = set(
         AnswerRecognition.objects.filter(run=run).values_list("submission_version_id", flat=True)
     )
-    return [
-        f"{run.pk}:{version.pk}"
-        for version in eligible_versions(assignment=run.assignment)
-        if version.pk not in done
-    ]
+    if versions is None:
+        versions = eligible_versions(assignment=run.assignment)
+    return [f"{run.pk}:{version.pk}" for version in versions if version.pk not in done]
 
 
 def _ensure_keyed_item(job: Job, key: str) -> None:
@@ -310,11 +310,22 @@ def enqueue_analysis(run: AnswerGroupRun, *, actor: Any) -> tuple[Job, bool]:
             locked_job = Job.objects.select_for_update().get(pk=job.pk)
             if locked_job.status in Job.ACTIVE_STATUSES:
                 locked_run = AnswerGroupRun.objects.select_for_update().get(pk=run.pk)
+                # The answer universe is pinned at dispatch, not at run
+                # creation: eligibility may have changed in between, and
+                # ``total_answers`` must equal the versions this job can
+                # actually account for or the run could never finish.
+                versions = eligible_versions(assignment=locked_run.assignment)
+                locked_run.total_answers = len(versions)
                 if locked_run.status == RunStatus.QUEUED:
                     locked_run.status = RunStatus.RUNNING
-                    locked_run.save(update_fields=["status"])
-                for key in _pending_keys_for_run(locked_run):
+                for key in _pending_keys_for_run(locked_run, versions=versions):
                     _ensure_keyed_item(locked_job, key)
+                if locked_run.processed_answers >= locked_run.total_answers:
+                    # Universe shrank below what is already accounted
+                    # (or was empty at dispatch): terminal, not stuck.
+                    locked_run.status = RunStatus.SUCCEEDED
+                    locked_run.finished_at = timezone.now()
+                locked_run.save(update_fields=["status", "total_answers", "finished_at"])
                 AnswerGroupRun.objects.filter(pk=locked_run.pk).update(job=locked_job)
                 return locked_job, created
     return job, created
@@ -405,6 +416,25 @@ def _answer_noise_tokens(*, revision: TemplateRevision, region: dict[str, Any]) 
         return frozenset()
 
 
+def _version_still_eligible(version: SubmissionVersion) -> bool:
+    """Re-check the run-universe rule at processing time.
+
+    Item keys are issued for versions eligible at dispatch, but
+    eligibility can change before the item runs (superseded attempt,
+    exclusion, acknowledgment of a replacement). The contract pins the
+    universe to the active acknowledged version grading would read, so
+    a version that lost eligibility is recorded ``unsupported`` —
+    visible, never grouped — rather than analyzed.
+    """
+    submission = version.submission
+    if submission.state in (Submission.State.MISSING, Submission.State.EXCLUDED):
+        return False
+    if version.superseded or version.excused:
+        return False
+    active = active_version(submission)
+    return active is not None and active.pk == version.pk
+
+
 def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[str, Any]:
     """Compute one answer's outcome: crop, assess, recognize, compare.
 
@@ -424,7 +454,9 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
             **fields,
         }
 
-    # --- eligibility guards (single-region rule, packet confirmation) ---
+    # --- eligibility guards (universe membership, single-region rule) ---
+    if not _version_still_eligible(version):
+        return base(AnswerStatus.UNSUPPORTED, "no_longer_eligible")
     if version.source_type != SubmissionVersion.SourceType.UPLOADED_EXAM or packet is None:
         return base(AnswerStatus.UNSUPPORTED, "no_exam_packet")
     if packet.status != PacketStatus.CONFIRMED:
@@ -634,7 +666,7 @@ def _persist_outcome(
         if (
             locked_run.total_answers > 0
             and locked_run.processed_answers >= locked_run.total_answers
-            and locked_run.status == RunStatus.RUNNING
+            and locked_run.status in (RunStatus.QUEUED, RunStatus.RUNNING)
         ):
             locked_run.status = RunStatus.SUCCEEDED
             locked_run.finished_at = timezone.now()
@@ -736,6 +768,10 @@ def process_answer_item(item: JobItem, job: Job) -> None:
         .first()
     )
     if version is None:
+        return
+    # Defense in depth: item keys are server-generated, but a version
+    # outside this run's assignment must never enter its accounting.
+    if version.submission.assignment_id != run.assignment_id:
         return
     _ensure_not_cancelled(job)
     try:
@@ -910,6 +946,15 @@ def update_config(
                 raise exceptions.ValidationError({"case_policy": "Unknown case policy."})
             config.case_policy = case_policy
             changed = True
+        # Multiple-choice resolution needs at least one configured
+        # option in the FINAL state — switching kind without options
+        # would leave every answer unresolvable.
+        if config.answer_kind == AnswerKind.MULTIPLE_CHOICE and not any(
+            str(o).strip() for o in (config.options or [])
+        ):
+            raise exceptions.ValidationError(
+                {"options": "Multiple-choice questions require option identifiers."}
+            )
         if changed:
             config.revision = F("revision") + 1
             config.updated_by = (

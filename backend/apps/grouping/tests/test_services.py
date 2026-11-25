@@ -672,6 +672,75 @@ def test_compute_stale_reasons_detects_version_drift(
     assert "submission_version" in reasons
 
 
+@pytest.mark.django_db
+def test_evaluate_answer_superseded_version_unsupported(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+) -> None:
+    """A version that lost eligibility after dispatch is unsupported,
+    never analyzed or grouped (contract §1 universe rule)."""
+    version = _answer(assignment, course, connection, "sup1", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    version.superseded = True
+    version.save(update_fields=["superseded"])
+    outcome = services._evaluate_answer(run, version)
+    assert outcome["status"] == AnswerStatus.UNSUPPORTED
+    assert outcome["detail"] == "no_longer_eligible"
+
+
+@pytest.mark.django_db
+def test_enqueue_analysis_repins_universe_at_dispatch(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    revision: TemplateRevision,
+    packet: ExamPacket,
+    course: Course,
+    connection: LmsConnection,
+) -> None:
+    """Eligibility shrinking between create_run and dispatch must not
+    strand the run: total_answers tracks the dispatch-time universe."""
+    v1 = _answer(assignment, course, connection, "sh1", packet=packet)
+    v2 = _answer(assignment, course, connection, "sh2", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    assert run.total_answers == 2
+    # v2's submission is excluded before dispatch.
+    v2.submission.state = Submission.State.EXCLUDED
+    v2.submission.save(update_fields=["state"])
+    job, _ = services.enqueue_analysis(run, actor=instructor)
+    run.refresh_from_db()
+    assert run.total_answers == 1
+    keys = set(JobItem.objects.filter(job=job).values_list("key", flat=True))
+    assert keys == {f"{run.pk}:{v1.pk}"}
+    # One processed answer now completes the run.
+    services._persist_outcome(
+        run, v1, _outcome(AnswerStatus.UNGROUPED, v1, comparison_key="math:1/1")
+    )
+    run.refresh_from_db()
+    assert run.status == RunStatus.SUCCEEDED
+
+
+@pytest.mark.django_db
+def test_update_config_mc_kind_requires_options(
+    assignment: Assignment, question: Question, instructor: User
+) -> None:
+    """Switching to multiple_choice with no options anywhere is rejected
+    even when the options argument itself is omitted."""
+    with pytest.raises(exceptions.ValidationError):
+        services.update_config(
+            assignment=assignment,
+            question=question,
+            actor=instructor,
+            answer_kind=AnswerKind.MULTIPLE_CHOICE,
+        )
+
+
 # --- item processing ------------------------------------------------------------
 
 
