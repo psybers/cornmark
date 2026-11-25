@@ -1,6 +1,6 @@
 # ADR 0044: Prebuilt per-version project environment images
 
-- Status: Accepted (product decision; implementation in progress).
+- Status: Accepted (product decision; implemented on `devin/env-images`).
 - Source: PLAN.md §3 code-project package pipeline ("Packages come only
   from an operator-approved index … installation/builds run isolated"),
   ADR 0039 (runner isolation), user directive 2026-11-25.

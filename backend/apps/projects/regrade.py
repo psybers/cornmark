@@ -33,7 +33,7 @@ from apps.accounts.models import User
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.jobs.services import sanitize_error
-from apps.projects import submissions
+from apps.projects import envbuild, submissions
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
@@ -243,7 +243,14 @@ def run_regrade_item(item: JobItem, job: Job) -> None:
         return  # already covered (e.g. by a concurrent item's persist)
     try:
         payload = submissions._build_run_payload(attempt, version=version)
+    except envbuild.EnvironmentNotReady as exc:
+        # ADR 0044: the active version's env image is not built; the
+        # lazy build was already enqueued by the payload builder. The
+        # item fails visibly — a staff retry (or next publish) re-runs
+        # it once the image exists.
+        raise submissions.AttemptRunFailed("dependency_resolution", str(exc)) from exc
     except RunnerUnavailable as exc:
+        envbuild.note_image_unavailable(version, exc)
         raise submissions.AttemptRunFailed("infrastructure", str(exc)) from exc
     except Exception as exc:
         raise submissions.AttemptRunFailed("infrastructure", sanitize_error(exc)) from exc
@@ -251,7 +258,10 @@ def run_regrade_item(item: JobItem, job: Job) -> None:
     client = RunnerClient()
     try:
         response = client.run(payload)
-    except (RunnerUnavailable, RunnerError) as exc:
+    except RunnerUnavailable as exc:
+        envbuild.note_image_unavailable(version, exc)
+        raise submissions.AttemptRunFailed("runner", sanitize_error(exc)) from exc
+    except RunnerError as exc:
         raise submissions.AttemptRunFailed("runner", sanitize_error(exc)) from exc
     finally:
         client.close()

@@ -236,13 +236,13 @@ class RunnerService:
             return self._dispatch(request)
         if method == "POST" and path == "/v1/environments":
             try:
-                request = contract.parse_environment_request(body)
+                env_request = contract.parse_environment_request(body)
             except contract.ContractError as exc:
                 rid = ""
                 with suppress(Exception):
                     rid = str(json.loads(body).get("request_id", ""))[:128]
                 return exc.status, contract.error_response(rid, exc.code, str(exc))
-            return self._build_environment(request)
+            return self._build_environment(env_request)
         if method == "POST" and path == "/v1/environments/prune":
             return self._prune_environments(body)
         if method == "GET" and path.startswith("/v1/runs/") and path.endswith("/debug"):
@@ -564,7 +564,7 @@ class RunnerService:
         digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
         return f"{self.config.env_image_prefix}:py{python_version}-{digest}"
 
-    def _env_image_ref(self, tag: str) -> str:
+    def _env_image_ref(self, tag: str) -> tuple[str, str]:
         """Split a ``repo:tag`` env image reference for ``docker commit``."""
         repo, _, tag_name = tag.rpartition(":")
         return repo, tag_name

@@ -48,6 +48,7 @@ from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.jobs.services import sanitize_error
 from apps.lms.models import Enrollment
+from apps.projects import envbuild
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
@@ -631,17 +632,20 @@ def _build_run_payload(
     """
     version = version or attempt.project_version
     snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
-    configuration = snapshot.get("configuration") or {}
     environment = snapshot.get("environment") or {}
-    instructor_required = configuration.get("required_packages") or []
     try:
         archive_bytes = default_store.open(attempt.archive_object_key).read()
     except (OSError, UnsafeObjectKeyError) as exc:
         raise RunnerUnavailable(
             "archive_missing", f"stored submission archive unreadable: {exc}"
         ) from exc
-    requirements_text = runner_services.merge_requirements(
-        instructor_required, attempt.requirements_text or None
+    # ADR 0044: runs always reference the version's prebuilt env image;
+    # ``requirements`` then carries only the student's additions (the
+    # instructor packages are baked into the image). Raises
+    # EnvironmentNotReady — after lazily enqueueing the build — when
+    # the image does not exist yet.
+    environment_image, requirements_text = envbuild.run_environment(
+        version, attempt.requirements_text
     )
     return runner_services.build_run_request(
         request_id=f"attempt-{attempt.pk}",
@@ -652,6 +656,7 @@ def _build_run_payload(
         archive_b64=base64.b64encode(archive_bytes).decode("ascii"),
         requirements_text=requirements_text,
         snapshot=snapshot,
+        environment_image=environment_image,
     )
 
 
@@ -830,6 +835,18 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
         return
     try:
         payload = _build_run_payload(attempt)
+    except envbuild.EnvironmentNotReady as exc:
+        # ADR 0044: the version's env image is not built (or failed
+        # deterministically). Refunded like any dependency failure —
+        # ensure_env_build already queued a rebuild for the retry.
+        kind = CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION.value
+        _mark_attempt(
+            attempt,
+            state=CodeAttempt.State.FAILED,
+            failure_kind=kind,
+            failure_detail=sanitize_error(exc),
+        )
+        raise AttemptRunFailed(kind, str(exc)) from exc
     except RunnerUnavailable as exc:
         kind = CodeAttempt.FailureKind.INFRASTRUCTURE.value
         _mark_attempt(
@@ -838,6 +855,7 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             failure_kind=kind,
             failure_detail=sanitize_error(exc),
         )
+        envbuild.note_image_unavailable(attempt.project_version, exc)
         raise AttemptRunFailed(kind, str(exc)) from exc
     except Exception as exc:
         # Unexpected payload-build failure (storage, snapshot shape):
@@ -863,6 +881,7 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             failure_kind=kind,
             failure_detail=sanitize_error(exc),
         )
+        envbuild.note_image_unavailable(attempt.project_version, exc)
         raise AttemptRunFailed(kind, str(exc)) from exc
     except RunnerError as exc:
         kind = _map_runner_code(exc.code)
