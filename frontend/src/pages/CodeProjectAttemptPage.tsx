@@ -648,6 +648,36 @@ function SourceFileView({
     if (selection) inputRef.current?.focus();
   }, [selection]);
 
+  // Re-apply the native DOM selection from the stored offsets so the
+  // browser paints the real selection highlight (correct color and
+  // line-break extents) even after the input takes focus. Re-runs when
+  // the rendered tokens change, since that rebuilds the text nodes.
+  const appliedSel = useRef(false);
+  useEffect(() => {
+    const pre = preRef.current;
+    if (!selection || !pre) {
+      if (appliedSel.current) {
+        window.getSelection()?.removeAllRanges();
+        appliedSel.current = false;
+      }
+      return;
+    }
+    const s = domPointForOffset(pre, selection.start);
+    const e = domPointForOffset(pre, selection.end);
+    if (!s || !e) return;
+    try {
+      const range = document.createRange();
+      range.setStart(s.node, s.offset);
+      range.setEnd(e.node, e.offset);
+      const domSel = window.getSelection();
+      domSel?.removeAllRanges();
+      domSel?.addRange(range);
+      appliedSel.current = true;
+    } catch {
+      appliedSel.current = false;
+    }
+  }, [selection, text, segments, highlightRanges]);
+
   function cancelAnnotation() {
     setSelection(null);
     setAnchor(null);

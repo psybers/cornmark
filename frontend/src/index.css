@@ -54,18 +54,14 @@
   font-weight: 600;
 }
 
-/* Pending annotation selection: same translucent blue as ::selection on
-   the source viewer, painted across the full line height. */
+/* Pending annotation selection fallback: identical color to ::selection
+   on the source viewer, used only if the restored native selection
+   does not paint (e.g. while the comment input holds focus). */
 .source-viewer ::selection {
   background-color: rgb(14 165 233 / 0.4);
 }
 .pending-sel {
   background-color: rgb(14 165 233 / 0.4);
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  /* Vertical padding on inline boxes paints without affecting layout. */
-  padding-top: 3px;
-  padding-bottom: 3px;
 }
 
 /* Compact Markdown styling for annotation bodies. */
