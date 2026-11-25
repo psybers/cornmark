@@ -709,10 +709,13 @@ describe("GradingPage", () => {
     expect(button).toBeDisabled();
   });
 
-  it("Full page resets to 100% zoom centred in the viewport", async () => {
+  it("Full page fits the whole page inside the viewport", async () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText(/Stu Dent/);
+    const vp = await screen.findByTestId("pdf-viewport");
+    Object.defineProperty(vp, "clientWidth", { value: 800, configurable: true });
+    Object.defineProperty(vp, "clientHeight", { value: 600, configurable: true });
     await waitFor(() =>
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1"),
     );
@@ -721,13 +724,14 @@ describe("GradingPage", () => {
       expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1.25"),
     );
     await user.click(screen.getByRole("button", { name: "Full page" }));
+    // 612x792 page in an 800x600 viewport: min(800/612, 600/792)*0.95
+    // = 0.72, centred.
     await waitFor(() =>
-      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "1"),
+      expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-scale", "0.72"),
     );
-    // jsdom's 0x0 viewport centres the 612x792 page at its negative half.
     await waitFor(() =>
       expect(screen.getByTestId("pdf-transform")).toHaveStyle({
-        transform: "translate(-306px, -396px)",
+        transform: "translate(179.68px, 14.88px)",
       }),
     );
   });
