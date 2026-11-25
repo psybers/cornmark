@@ -312,12 +312,15 @@ describe("CodeProjectAttemptPage", () => {
     renderPage();
     await screen.findByText("Nice start.");
     await userEvent.click(screen.getByRole("button", { name: "Edit" }));
-    const editInput = screen.getByDisplayValue("Nice start.");
+    const editDialog = await screen.findByRole("dialog", {
+      name: "Markdown editor",
+    });
+    const editInput = within(editDialog).getByDisplayValue("Nice start.");
     await userEvent.clear(editInput);
     await userEvent.type(editInput, "Updated note.");
-    // Scope to the annotation <li> so we don't hit the manual-score Save.
-    const editRow = editInput.closest("li")!;
-    await userEvent.click(within(editRow).getByRole("button", { name: "Save" }));
+    await userEvent.click(
+      within(editDialog).getByRole("button", { name: "Save" }),
+    );
     await waitFor(() => {
       const patch = requests.find(
         (r) => r.method === "PATCH" && r.url.includes("/annotations/9/"),
