@@ -496,7 +496,6 @@ export function CodeProjectAttemptPage() {
                 {attempt.state}
                 {attempt.failure_kind ? ` (${attempt.failure_kind.replaceAll("_", " ")})` : ""}
               </span>
-              {" · "}grading version {attempt.project_version}
               {selectedElsewhere !== null ? " · selected for review" : ""}
             </p>
           </div>
