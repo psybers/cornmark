@@ -820,11 +820,9 @@ function SourceFileView({
           </div>
         ) : null}
       </div>
-      {!selection ? (
-        <p className="text-xs text-slate-500">
-          Select text in the file above to attach an annotation.
-        </p>
-      ) : null}
+      <p className="text-xs text-slate-500">
+        Select text in the file above to attach an annotation.
+      </p>
       {error ? (
         <p role="alert" className="text-sm text-red-700">
           {error}
