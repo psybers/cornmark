@@ -193,6 +193,66 @@ def test_health_reports_runtime() -> None:
     assert status == 200
     assert body["runtime_available"] is False
     assert body["status"] == "degraded"
+    assert body["sandbox_runtime"] is None
+
+
+# --- dev-only RUNNER_ALLOW_RUNC fallback ---
+
+
+def test_allow_runc_uses_runc_when_runsc_missing() -> None:
+    encoded = literals.encode_result(3)
+    docker = FakeDocker(runtimes=("runc",), exec_stdout=fn_stdout(encoded))
+    svc = make_service(docker, allow_runc=True)
+    status, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 200
+    assert body["tests"][0]["status"] == "passed"
+    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    assert exec_cfg is not None
+    host = exec_cfg["config"]["HostConfig"]
+    assert host["Runtime"] == "runc"
+    # Only the runtime changes — the rest of the sandbox posture is identical.
+    assert host["NetworkMode"] == "none"
+    assert host["ReadonlyRootfs"] is True
+    assert host["User"] == "65534:65534"
+    assert host["CapDrop"] == ["ALL"]
+    assert "no-new-privileges" in host["SecurityOpt"]
+
+
+def test_allow_runc_prefers_runsc_when_present() -> None:
+    encoded = literals.encode_result(3)
+    docker = FakeDocker(runtimes=("runsc", "runc"), exec_stdout=fn_stdout(encoded))
+    svc = make_service(docker, allow_runc=True)
+    status, _body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 200
+    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    assert exec_cfg is not None
+    assert exec_cfg["config"]["HostConfig"]["Runtime"] == "runsc"
+
+
+def test_allow_runc_still_fails_closed_without_either() -> None:
+    docker = FakeDocker(runtimes=("kata",))
+    svc = make_service(docker, allow_runc=True)
+    status, body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 503
+    assert body["error"]["code"] == "sandbox_unavailable"
+    assert docker.created == []
+
+
+def test_allow_runc_health_reports_effective_runtime() -> None:
+    svc = make_service(FakeDocker(runtimes=("runc",)), allow_runc=True)
+    status, body = svc.handle("GET", "/healthz")
+    assert status == 200
+    assert body["status"] == "ok"
+    assert body["runtime"] == "runsc"  # configured preference, unchanged
+    assert body["sandbox_runtime"] == "runc"  # what containers would use
+    assert body["runtime_available"] is True
+
+
+def test_allow_runc_config_parsing() -> None:
+    assert service.RunnerConfig.from_env({"RUNNER_ALLOW_RUNC": "1"}).allow_runc is True
+    assert service.RunnerConfig.from_env({"RUNNER_ALLOW_RUNC": "true"}).allow_runc is True
+    assert service.RunnerConfig.from_env({"RUNNER_ALLOW_RUNC": "0"}).allow_runc is False
+    assert service.RunnerConfig.from_env({}).allow_runc is False
 
 
 # --- contract-level rejections ---

@@ -612,6 +612,21 @@ closed: if the `runsc` runtime is not registered with Docker it answers
 `503` with a `sandbox_unavailable` contract error and launches
 nothing; there is no fallback runtime.
 
+> **Dev-only exception:** `RUNNER_ALLOW_RUNC` (truthy: `1`/`true`/`yes`/`on`)
+> lets the runner fall back to plain `runc` containers when `runsc` is
+> absent — intended solely for local development on hosts that cannot
+> run gVisor (e.g. macOS Docker Desktop). It changes **only** the
+> container runtime; every other sandbox control (network isolation,
+> read-only rootfs, dropped capabilities, unprivileged user, resource
+> and wall-clock limits, package-proxy topology) is unchanged. **It must
+> never be set in any deployed or shared environment** — plain `runc`
+> is the weaker boundary ADR 0039 explicitly rejected, and production
+> fail-closed behavior is unchanged. The Compose file passes it through
+> from `.env` with a `0` default; set it only in a local `.env` alongside
+> `DJANGO_DEBUG=1`, and expect `healthz` to report the effective
+> runtime in `sandbox_runtime` (e.g. `"runc"`) while `runtime` still
+> shows the configured `runsc` preference.
+
 ### Host prerequisites (operator, once per host)
 
 1. Install the gVisor runtime on the Docker host —

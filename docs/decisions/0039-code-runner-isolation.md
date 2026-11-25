@@ -135,3 +135,32 @@ about operational cost.
   topology, artifact retention period, and concrete resource-limit
   values are operator/ADR selections to be recorded when this ADR is
   accepted.
+
+## Amendment — dev-only `RUNNER_ALLOW_RUNC` escape hatch (2026-11-24)
+
+**Date:** 2026-11-24 (user-approved dev-only exception; production
+fail-closed posture unchanged).
+
+A narrowly scoped, explicitly opt-in exception to the "never falls back
+to plain runc" rule was added for **local development only**: the
+`RUNNER_ALLOW_RUNC` environment variable on the runner service. When
+set truthy (`1`/`true`/`yes`/`on`) and the configured runtime
+(`RUNNER_RUNTIME`, default `runsc`) is not registered with Docker, the
+runner launches sandbox containers with plain `runc` instead of
+refusing with `sandbox_unavailable`. When `runsc` is present it is
+always preferred — the flag is a fallback, never a downgrade — and
+when neither runtime exists the runner still fails closed.
+
+- **Scope:** only the container `Runtime` host-config field changes;
+  network isolation, read-only rootfs, dropped capabilities,
+  `no-new-privileges`, unprivileged user, resource limits, tmpfs
+  scratch, and the package-proxy topology are identical.
+- **Guardrails:** the Compose file defaults it to `0` and passes it
+  through from `.env` only; `.env.example`, `docs/operations.md` §11,
+  and `DEVELOPMENT.md` mark it dev-only and forbid setting it outside
+  local development (`DJANGO_DEBUG=1` context). `healthz` reports the
+  effective runtime honestly via `sandbox_runtime`.
+- **Production posture unchanged:** with the flag unset (the default),
+  behavior is byte-for-byte the original fail-closed decision; the
+  live gVisor boundary suite remains runsc-only. Plain runc remains
+  the rejected weaker boundary for any real deployment.
