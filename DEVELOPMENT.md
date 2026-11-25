@@ -76,20 +76,18 @@ Two independent choices, both dev-only:
 To use the amd64 sandbox image:
 
 - Enable **Docker Desktop → Settings → General → "Use Rosetta for x86_64/amd64 emulation"**.
-- In `.env`, set all three together (the tag must match what the runner resolves):
+- In `.env`, set just these two (plus `RUNNER_ALLOW_RUNC=1`):
 
   ```
-  RUNNER_ALLOW_RUNC=1
   SANDBOX_PLATFORM=linux/amd64
   SANDBOX_TAG_SUFFIX=-amd64
-  RUNNER_IMAGE_TEMPLATE=gradely-runner-sandbox:py{version}-amd64
   ```
 
-  The image tag's Python version comes from `GRADELY_CODE_PROJECT_PYTHON_VERSION` — the same setting stamped into `ProjectVersion` snapshots — so there is a single version knob; `SANDBOX_IMAGE` remains a full-tag override if you ever need one. Changing the Python version only requires rebuilding the sandbox image (attempts pinned to older snapshots keep requesting their recorded version — keep old tags around while they can be regraded).
+  Everything else derives automatically: the sandbox image tag is `gradely-runner-sandbox:py<VERSION><SUFFIX>` where `<VERSION>` comes from `GRADELY_CODE_PROJECT_PYTHON_VERSION` — the same setting stamped into `ProjectVersion` snapshots, so there is a single version knob — and the runner's `RUNNER_IMAGE_TEMPLATE` default folds in the same suffix, resolving `py{version}-amd64` with no separate override. `SANDBOX_IMAGE`/`RUNNER_IMAGE_TEMPLATE` remain full-override escape hatches. Changing the Python version only requires rebuilding the sandbox image (attempts pinned to older snapshots keep requesting their recorded version — keep old tags around while they can be regraded).
 
 - Build and restart: `docker compose --profile sandbox build sandbox-image && docker compose up -d runner runner-worker runner-proxy`.
 
-Notes: the `runner`/`runner-proxy`/`runner-worker` services stay arm64 — only the sandbox containers the daemon launches need the emulated arch. CPU-bound student code runs meaningfully slower under Rosetta; pip installs are mostly I/O and are unaffected. `healthz` still reports `sandbox_runtime: "runc"`. To return to native arch, unset the three vars, rebuild `sandbox-image` without them, and restore `RUNNER_IMAGE_TEMPLATE` — keep both image tags on the host if attempts pinned to either may still be regraded. Never use the amd64/runc combination outside local development.
+Notes: the `runner`/`runner-proxy`/`runner-worker` services stay arm64 — only the sandbox containers the daemon launches need the emulated arch. CPU-bound student code runs meaningfully slower under Rosetta; pip installs are mostly I/O and are unaffected. `healthz` still reports `sandbox_runtime: "runc"`. To return to native arch, unset `SANDBOX_PLATFORM`/`SANDBOX_TAG_SUFFIX`, rebuild `sandbox-image` without them — keep both image tags on the host if attempts pinned to either may still be regraded. Never use the amd64/runc combination outside local development.
 
 ## Configuration and secrets
 

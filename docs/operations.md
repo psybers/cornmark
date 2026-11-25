@@ -664,9 +664,10 @@ nothing; there is no fallback runtime.
    override escape hatch. The intended use is Apple Silicon Docker
    Desktop building `linux/amd64` sandbox images under Rosetta
    emulation so packages that only publish `manylinux_x86_64` wheels
-   resolve — set `SANDBOX_PLATFORM`, `SANDBOX_TAG_SUFFIX`, and the
-   runner's `RUNNER_IMAGE_TEMPLATE` together (e.g.
-   `gradely-runner-sandbox:py{version}-amd64`). This path requires
+   resolve — set `SANDBOX_PLATFORM` and `SANDBOX_TAG_SUFFIX` together;
+   the runner's `RUNNER_IMAGE_TEMPLATE` default folds in the same
+   suffix automatically (`RUNNER_IMAGE_TEMPLATE`/`SANDBOX_IMAGE` remain
+   full-override escape hatches). This path requires
    the dev-only `RUNNER_ALLOW_RUNC` exception below (gVisor cannot run
    the emulated arch) and is never appropriate for a real deployment —
    see DEVELOPMENT.md "Code runner on macOS".

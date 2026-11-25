@@ -62,7 +62,7 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for the full command register, test prerequ
 
 ### macOS notes (Apple Silicon)
 
-Everything except student-code execution runs natively. For code projects, `runsc` (gVisor) cannot run on Docker Desktop for Mac, so set `RUNNER_ALLOW_RUNC=1` in `.env` (dev-only — see the warning in `.env.example`). To also run the sandbox image as `linux/amd64` under Rosetta — needed when a package only publishes `manylinux_x86_64` wheels, e.g. `z3-solver` — enable Rosetta in Docker Desktop settings, then set `SANDBOX_PLATFORM=linux/amd64`, `SANDBOX_TAG_SUFFIX=-amd64`, and `RUNNER_IMAGE_TEMPLATE=gradely-runner-sandbox:py{version}-amd64` in `.env` before `docker compose --profile sandbox build sandbox-image` (the tag's Python version comes from `GRADELY_CODE_PROJECT_PYTHON_VERSION`). Full setup and caveats: [DEVELOPMENT.md — Code runner on macOS](DEVELOPMENT.md#code-runner-on-macos-apple-silicon).
+Everything except student-code execution runs natively. For code projects, `runsc` (gVisor) cannot run on Docker Desktop for Mac, so set `RUNNER_ALLOW_RUNC=1` in `.env` (dev-only — see the warning in `.env.example`). To also run the sandbox image as `linux/amd64` under Rosetta — needed when a package only publishes `manylinux_x86_64` wheels, e.g. `z3-solver` — enable Rosetta in Docker Desktop settings, then set `SANDBOX_PLATFORM=linux/amd64` and `SANDBOX_TAG_SUFFIX=-amd64` in `.env` before `docker compose --profile sandbox build sandbox-image` — the tag's Python version comes from `GRADELY_CODE_PROJECT_PYTHON_VERSION` and the runner picks up the suffix automatically. Full setup and caveats: [DEVELOPMENT.md — Code runner on macOS](DEVELOPMENT.md#code-runner-on-macos-apple-silicon).
 
 ## Checks
 
