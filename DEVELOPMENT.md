@@ -66,6 +66,29 @@ Read configured project files and CI before running a command. Do not invent a p
 - **M5 code runner (Phase 16, ADR 0039 — implemented in P16-01):** student code executes only inside gVisor (`runsc`) containers launched by the dedicated `runner` Compose service, reached by app workers over a narrow HTTP contract (`POST /v1/runs`, optional bearer auth). Compose adds `runner` (Docker-socket-mounted control plane, internal-only, workspaces under `RUNNER_WORK_DIR` mounted at the identical host path), `runner-proxy` (allowlisting package egress proxy; the only `runner-pkg` peer reachable by install containers), `runner-worker` (Celery `-Q runner`), the `runner-pkg` internal network, and the build-profile `sandbox-image` target. **Operator prerequisite:** install `runsc` on the Docker host and `docker compose --profile sandbox build sandbox-image` — the runner fails closed (`sandbox_unavailable`) without them; it never falls back to runc except via the dev-only `RUNNER_ALLOW_RUNC` opt-in below. Live-boundary tests: `RUNNER_LIVE=1 uv run pytest tests/runner/test_live.py` (Linux/runsc host only; skipped elsewhere — see docs/operations.md §11).
 - **macOS local dev without gVisor:** `runsc` cannot run on Docker Desktop for Mac, so the `runner` service refuses every run with `sandbox_unavailable`. For local development only, set `RUNNER_ALLOW_RUNC=1` in `.env` (with `DJANGO_DEBUG=1`) and `docker compose up -d runner`; the runner then falls back to plain `runc` containers — same network-isolation/read-only/capability/limit posture, weaker kernel boundary. **Never set `RUNNER_ALLOW_RUNC` outside local development** — see the warning in `.env.example` and docs/operations.md §11; `healthz` shows the effective runtime in `sandbox_runtime`.
 
+#### Code runner on macOS (Apple Silicon)
+
+Two independent choices, both dev-only:
+
+1. **Runtime** — arm64 containers under plain `runc` via `RUNNER_ALLOW_RUNC=1` (above). gVisor `runsc` is Linux-only and cannot run on Docker Desktop for Mac at all.
+2. **Sandbox image architecture** — the `sandbox-image` build defaults to the host arch (`linux/arm64`). Some packages only publish `manylinux_x86_64` wheels (e.g. `z3-solver` pins pulled in by `fuzzingbook`/`isla-solver`), so a `linux/amd64` sandbox image lets pip resolve real wheels instead of failing `dependency_resolution`. Docker Desktop runs amd64 containers via Rosetta emulation.
+
+To use the amd64 sandbox image:
+
+- Enable **Docker Desktop → Settings → General → "Use Rosetta for x86_64/amd64 emulation"**.
+- In `.env`, set just these two (plus `RUNNER_ALLOW_RUNC=1`):
+
+  ```
+  SANDBOX_PLATFORM=linux/amd64
+  SANDBOX_TAG_SUFFIX=-amd64
+  ```
+
+  Everything else derives automatically: the sandbox image tag is `gradely-runner-sandbox:py<VERSION><SUFFIX>` where `<VERSION>` comes from `GRADELY_CODE_PROJECT_PYTHON_VERSION` — the same setting stamped into `ProjectVersion` snapshots, so there is a single version knob — and the runner's `RUNNER_IMAGE_TEMPLATE` default folds in the same suffix, resolving `py{version}-amd64` with no separate override. `SANDBOX_IMAGE`/`RUNNER_IMAGE_TEMPLATE` remain full-override escape hatches. Changing the Python version only requires rebuilding the sandbox image (attempts pinned to older snapshots keep requesting their recorded version — keep old tags around while they can be regraded).
+
+- Build and restart: `docker compose --profile sandbox build sandbox-image && docker compose up -d runner runner-worker runner-proxy`.
+
+Notes: the `runner`/`runner-proxy`/`runner-worker` services stay arm64 — only the sandbox containers the daemon launches need the emulated arch. CPU-bound student code runs meaningfully slower under Rosetta; pip installs are mostly I/O and are unaffected. `healthz` still reports `sandbox_runtime: "runc"`. To return to native arch, unset `SANDBOX_PLATFORM`/`SANDBOX_TAG_SUFFIX`, rebuild `sandbox-image` without them — keep both image tags on the host if attempts pinned to either may still be regraded. Never use the amd64/runc combination outside local development.
+
 ## Configuration and secrets
 
 `.env.example` documents actual variable names, required/optional status, and safe defaults (see the file for the full list). `.env` is not loaded automatically by host-run commands: export it with `set -a; . .env; set +a` before `manage.py`/`uv run`/`pnpm` commands, or rely on the documented defaults (`DJANGO_DEBUG=1` supplies a dev-only secret key; `DATABASE_URL` defaults to the local dev database). Docker Compose loads `.env` itself for interpolation. Worker routing/concurrency/time limits, demo mode (`GRADELY_DEMO_MODE`), LMS token encryption (`GRADELY_LMS_TOKEN_KEY`), approved LMS hosts (`GRADELY_LMS_ALLOWED_HOSTS`), and imported-PDF byte/page limits (`GRADELY_LMS_MAX_FILE_BYTES` default 50 MiB, `GRADELY_LMS_MAX_FILE_PAGES` default 200 — ADR 0018) are all configured (see `.env.example`). Session lifetime (`DJANGO_SESSION_COOKIE_AGE`, default 8 hours) and login throttling (`DJANGO_LOGIN_THROTTLE_RATE`, default `10/min` per IP, applied to authenticated requests too) are configured.
