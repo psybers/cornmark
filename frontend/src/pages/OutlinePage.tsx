@@ -39,6 +39,7 @@ import {
   type OutlineQuestion,
 } from "../api/client";
 import { RubricPanel } from "../components/RubricPanel";
+import { pointsLabel } from "../lib/points";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -222,9 +223,9 @@ function QuestionRow({
             <span className="text-xs text-slate-500">
               {isLeaf
                 ? q.points
-                  ? `${q.points} pts`
+                  ? `${q.points} ${pointsLabel(q.points)}`
                   : "no points"
-                : `total ${q.total_points} pts`}
+                : `total ${q.total_points} ${pointsLabel(q.total_points)}`}
             </span>
             {isLeaf && q.rubric_ready === false ? (
               <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">

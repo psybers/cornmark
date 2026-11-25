@@ -18,6 +18,7 @@ import {
   type RubricEntry,
 } from "../api/client";
 import { LoadingState } from "./states";
+import { pointsLabel } from "../lib/points";
 
 interface Props {
   courseId: string;
@@ -384,7 +385,9 @@ export function RubricPanel({
             </span>
             <span className="text-sm font-medium text-slate-800">{entry.title}</span>
             {entry.kind === "item" ? (
-              <span className="text-xs text-slate-500">{entry.points ?? "—"} pts</span>
+              <span className="text-xs text-slate-500">
+                {entry.points ? `${entry.points} ${pointsLabel(entry.points)}` : "—"}
+              </span>
             ) : null}
             {entry.description ? (
               <span className="text-xs text-slate-500">{entry.description}</span>
