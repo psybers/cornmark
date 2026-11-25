@@ -158,6 +158,30 @@ function ManualScoreRow({
   );
 }
 
+// Stored annotation offsets are 0-based character offsets into the
+// file; the UI presents them as 1-based line + char-within-line
+// positions instead ("line 2, chars 5–10"). Ranges may span lines.
+function offsetToLineCol(
+  text: string,
+  offset: number,
+): { line: number; col: number } {
+  const clamped = Math.max(0, Math.min(offset, text.length));
+  const before = text.slice(0, clamped);
+  const line = (before.match(/\n/g) ?? []).length + 1;
+  const lineStart = before.lastIndexOf("\n") + 1;
+  return { line, col: clamped - lineStart + 1 };
+}
+
+function describeCharRange(text: string, start: number, end: number): string {
+  const s = offsetToLineCol(text, start);
+  // DOM selection end offsets are exclusive; show the last covered char.
+  const e = offsetToLineCol(text, Math.max(start, end - 1));
+  if (s.line === e.line) {
+    return `line ${s.line}, chars ${s.col}–${e.col}`;
+  }
+  return `line ${s.line} char ${s.col} → line ${e.line} char ${e.col}`;
+}
+
 function SourceFileView({
   courseId,
   projectId,
@@ -296,7 +320,8 @@ function SourceFileView({
             ×
           </button>
           <p className="mb-2 pr-6 text-xs text-sky-800">
-            Annotating characters {selection.start}–{selection.end} of {filePath}
+            Annotating {describeCharRange(text, selection.start, selection.end)} of{" "}
+            {filePath}
           </p>
           <div className="flex gap-2">
             <input
@@ -361,7 +386,7 @@ function SourceFileView({
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <p className="font-mono text-xs text-slate-500">
-                      {a.start_offset}–{a.end_offset}
+                      {describeCharRange(text, a.start_offset, a.end_offset)}
                       {a.author_email ? ` · ${a.author_email}` : ""}
                     </p>
                     <p className="mt-0.5">{a.body}</p>
