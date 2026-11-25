@@ -154,6 +154,68 @@ def test_dark_inverted_scan_refused(template: Image.Image) -> None:
     assert ink_core.enhance_ink(dark, template) is None
 
 
+def _bubble_page() -> tuple[Image.Image, Image.Image]:
+    """Template with printed bubble rings; scan fills one bubble solid.
+
+    Mirrors the real Exam-1 MC layout: ~18 px printed rings whose
+    interiors are template paper. A filled bubble's dark interior sits
+    entirely within a few px of the printed ring — inside the printed
+    exclusion band — so it must be rescued by the enclosure/density
+    tests rather than the plain dilation mask.
+    """
+    img = Image.new("RGB", (W, H), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    for y in range(80, 200, 40):
+        draw.rectangle([60, y, 320, y + 12], fill=(0, 0, 0))
+    centers = [(200 + i * 90, 320) for i in range(4)]
+    for cx, cy in centers:
+        draw.ellipse([cx - 9, cy - 9, cx + 9, cy + 9], outline=(0, 0, 0), width=2)
+    scan = img.copy()
+    sd = ImageDraw.Draw(scan)
+    # Student fills the second bubble nearly edge-to-edge.
+    sd.ellipse(
+        [centers[1][0] - 8, centers[1][1] - 8, centers[1][0] + 8, centers[1][1] + 8],
+        fill=(20, 20, 20),
+    )
+    return img, scan
+
+
+def test_filled_bubble_inside_print_band_is_ink() -> None:
+    """Dark fill enclosed by a printed ring survives the exclude band."""
+    template, scan = _bubble_page()
+    mask = ink_core.ink_mask(scan, template)
+    assert mask is not None
+    # The filled interior must be in the mask...
+    x0, y0 = 200 + 90 - 8, 320 - 8
+    interior = mask[y0 : y0 + 16, x0 : x0 + 16]
+    assert interior.sum() > 30
+    # ...while the unfilled bubbles contribute essentially nothing.
+    for i in (0, 2, 3):
+        cx = 200 + i * 90
+        empty = mask[320 - 8 : 320 + 8, cx - 8 : cx + 8]
+        assert empty.sum() < 10
+
+
+def test_enhance_tints_filled_bubble() -> None:
+    template, scan = _bubble_page()
+    enhanced = ink_core.enhance_ink(scan, template)
+    assert enhanced is not None
+    cx, cy = 200 + 90, 320
+    region = np.asarray(enhanced)[cy - 6 : cy + 6, cx - 6 : cx + 6]
+    px = region.reshape(-1, 3).astype(int)
+    reddish = ((px[:, 0] > px[:, 1] + 30) & (px[:, 0] > 80)).mean()
+    assert reddish > 0.3
+
+
+def test_shifted_print_still_refused() -> None:
+    """A 1 px scan↔template shift leaves only fringe — no rescue."""
+    template, _scan = _bubble_page()
+    shifted = template.copy()
+    shifted.paste(template.crop((1, 0, W, H)), (0, 0))
+    shifted.paste(template.crop((0, 0, 1, H)), (W - 1, 0))
+    assert ink_core.enhance_ink(shifted, template) is None
+
+
 # --- render sandbox plumbing ----------------------------------------------
 
 
