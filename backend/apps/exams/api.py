@@ -424,6 +424,10 @@ class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
 
 
 class ExamPacketSerializer(serializers.ModelSerializer[ExamPacket]):
+    student_name = serializers.CharField(
+        source="enrollment.student.name", read_only=True, default=None
+    )
+
     class Meta:
         model = ExamPacket
         fields: ClassVar[list[str]] = [
@@ -433,6 +437,7 @@ class ExamPacketSerializer(serializers.ModelSerializer[ExamPacket]):
             "page_map_history",
             "page_order_version",
             "status",
+            "student_name",
             "created_at",
             "updated_at",
         ]
@@ -538,7 +543,9 @@ class ScanBatchDetailView(APIView):
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         batch = get_object_or_404(
-            ScanBatch.objects.prefetch_related("packets"), pk=batch_id, template=template
+            ScanBatch.objects.prefetch_related("packets__enrollment__student"),
+            pk=batch_id,
+            template=template,
         )
         return Response(ScanBatchDetailSerializer(batch).data)
 
