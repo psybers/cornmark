@@ -154,7 +154,7 @@ def main() -> None:
                 filename = f"q{qid}.png"
                 with open(os.path.join(packet_dir, filename), "wb") as fh:
                     fh.write(item["png"])
-                if item.get("ink_png"):
+                if item.get("ink_png") and item["ink_png"] != item["png"]:
                     with open(os.path.join(packet_dir, f"q{qid}.ink.png"), "wb") as fh:
                         fh.write(item["ink_png"])
                 question = questions.get(qid)
