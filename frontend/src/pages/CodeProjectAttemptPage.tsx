@@ -388,7 +388,7 @@ function SourceFileView({
           );
         nodes.push(
           marked ? (
-            <mark key={key++} className="bg-amber-200">
+            <mark key={key++} className="cursor-pointer bg-amber-200">
               {inner}
             </mark>
           ) : (
