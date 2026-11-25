@@ -1519,6 +1519,7 @@ def test_retried_attempt_stays_non_consuming_after_deterministic_failure(
     project = _published_project(course, assignment, owner, attempt_limit=1)
     failed = _fail_attempt(private_root, project, user, monkeypatch)
     retried = submissions.retry_attempt(attempt=failed)
+    assert retried.job_id is not None
     job = Job.objects.get(pk=retried.job_id)
 
     def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
