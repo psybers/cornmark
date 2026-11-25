@@ -15,8 +15,11 @@
 #
 # Build (operator prerequisite, see docs/operations.md):
 #   docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
+# PYTHON_VERSION must match GRADELY_CODE_PROJECT_PYTHON_VERSION (the
+# Compose sandbox-image target passes it automatically).
 
-FROM python:3.13-slim
+ARG PYTHON_VERSION=3.13
+FROM python:${PYTHON_VERSION}-slim
 
 # C toolchain for packages with native extensions; builds execute as
 # hostile code inside gVisor with the same resource/network limits.
