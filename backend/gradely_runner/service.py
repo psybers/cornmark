@@ -40,7 +40,7 @@ from typing import Any
 
 import httpx
 
-from gradely_runner import archive, contract, literals, matchers, requirements
+from gradely_runner import archive, contract, debug, literals, matchers, requirements
 from gradely_runner.dockerapi import DockerClient, DockerError
 from gradely_runner.proxy import PackageProxy, proxy_env
 
@@ -92,6 +92,12 @@ class RunnerConfig:
     max_archive_bytes: int = 8 * 1024 * 1024
     auth_token: str = ""
     pytest_version: str = PYTEST_VERSION
+    # Staff-only sandbox debug records (GET /v1/runs/{id}/debug). Records
+    # live under <work_dir>/debug/<request_id>/ and may contain student
+    # code output; retention is bounded by age and count, pruned on write.
+    # Non-positive values disable that bound.
+    debug_retention_seconds: int = 24 * 3600
+    debug_max_records: int = 200
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> "RunnerConfig":
@@ -146,6 +152,8 @@ class RunnerConfig:
             max_archive_bytes=i("RUNNER_MAX_ARCHIVE_BYTES", 8 * 1024 * 1024),
             auth_token=s("RUNNER_AUTH_TOKEN", ""),
             pytest_version=s("RUNNER_PYTEST_VERSION", PYTEST_VERSION),
+            debug_retention_seconds=i("RUNNER_DEBUG_RETENTION_SECONDS", 24 * 3600),
+            debug_max_records=i("RUNNER_DEBUG_MAX_RECORDS", 200),
         )
 
 
@@ -212,6 +220,16 @@ class RunnerService:
                     rid = str(json.loads(body).get("request_id", ""))[:128]
                 return exc.status, contract.error_response(rid, exc.code, str(exc))
             return self._dispatch(request)
+        if method == "GET" and path.startswith("/v1/runs/") and path.endswith("/debug"):
+            request_id = path[len("/v1/runs/") : -len("/debug")]
+            record = self._debug_read(request_id)
+            if record is None:
+                return 404, contract.error_response(
+                    request_id if contract.is_request_id(request_id) else "",
+                    "not_found",
+                    "no debug record for this run",
+                )
+            return 200, record
         return 404, contract.error_response("", "not_found", "unknown endpoint")
 
     def _health(self) -> dict[str, Any]:
@@ -250,9 +268,74 @@ class RunnerService:
 
     # -- orchestration -------------------------------------------------
 
+    def _debug_root(self) -> Path:
+        return debug.debug_root(self.config.work_dir)
+
+    def _debug_store(self, request_id: str, record: dict[str, Any]) -> None:
+        """Best-effort persist; diagnostics must never break a run."""
+        with suppress(Exception):
+            debug.store(
+                self._debug_root(),
+                request_id,
+                record,
+                retention_seconds=self.config.debug_retention_seconds,
+                max_records=self.config.debug_max_records,
+            )
+
+    def _debug_read(self, request_id: str) -> dict[str, Any] | None:
+        with suppress(Exception):
+            return debug.read(self._debug_root(), request_id)
+        return None
+
     def _run(self, request: contract.RunRequest) -> tuple[int, dict[str, Any]]:
+        """Execute a run and persist a bounded staff debug record.
+
+        The record is written on every path — success, contract-level
+        errors, infrastructure failures — keyed by ``request_id`` so the
+        app can surface sandbox diagnostics for one attempt. It lives
+        under ``RUNNER_WORK_DIR`` (host-visible, survives restarts) and
+        never affects the run's outcome.
+        """
+        record: dict[str, Any] = {
+            "request_id": request.request_id,
+            "kind": request.kind,
+            "python_version": request.python_version,
+            "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "containers": [],
+        }
+        started = time.monotonic()
+        try:
+            status, payload = self._run_inner(request, record)
+        except Exception:
+            record["status"] = "error"
+            record["error"] = {"code": "internal", "message": "runner error"}
+            record["total_seconds"] = round(time.monotonic() - started, 3)
+            self._debug_store(request.request_id, record)
+            raise
+        record["total_seconds"] = round(time.monotonic() - started, 3)
+        if isinstance(payload, dict):
+            record["status"] = payload.get("status") or "ok"
+            error = payload.get("error")
+            if isinstance(error, dict):
+                record["error"] = {
+                    "code": error.get("code"),
+                    "message": error.get("message"),
+                }
+            resolved = payload.get("resolved_requirements")
+            if resolved is not None:
+                record["resolved_requirements"] = resolved
+            timing = payload.get("timing")
+            if isinstance(timing, dict):
+                record["timing"] = timing
+        self._debug_store(request.request_id, record)
+        return status, payload
+
+    def _run_inner(
+        self, request: contract.RunRequest, record: dict[str, Any]
+    ) -> tuple[int, dict[str, Any]]:
         cfg = self.config
         image = cfg.image_template.format(version=request.python_version)
+        record["image"] = image
         try:
             runtime = self._resolve_runtime()
         except SandboxUnavailable as exc:
@@ -268,6 +351,7 @@ class RunnerService:
             return 503, contract.error_response(
                 request.request_id, "infrastructure", f"docker error: {exc}"
             )
+        record["runtime"] = runtime
 
         workdir = Path(tempfile.mkdtemp(prefix="gradely-run-", dir=self.config.work_dir or None))
         containers: list[str] = []
@@ -306,8 +390,10 @@ class RunnerService:
                     req_lines=req_lines,
                     has_unit=any(t.kind == "unit_test" for t in request.tests),
                     runtime=runtime,
+                    record=record,
                 )
                 package_seconds = outcome[1]
+                record["package_seconds"] = round(package_seconds, 3)
                 if outcome[0] is not None:
                     code, message = outcome[0]
                     return 200, contract.error_response(request.request_id, code, message)
@@ -317,9 +403,14 @@ class RunnerService:
                 os.chmod(workdir / "spec.json", 0o644)
                 started = time.monotonic()
                 harness_result, harness_error, _logs = self._run_exec_stage(
-                    image=image, workdir=workdir, containers=containers, runtime=runtime
+                    image=image,
+                    workdir=workdir,
+                    containers=containers,
+                    runtime=runtime,
+                    record=record,
                 )
                 execution_seconds = time.monotonic() - started
+                record["execution_seconds"] = round(execution_seconds, 3)
             else:
                 harness_result = {"ok": True, "tests": [], "resolved_requirements": None}
 
@@ -334,6 +425,8 @@ class RunnerService:
                     f"harness failed: {str(harness_result.get('error'))[:500]}",
                 )
             resolved = harness_result.get("resolved_requirements")
+            if resolved is not None:
+                record["resolved_requirements"] = resolved
             if request.kind == "prepare":
                 return 200, {
                     "request_id": request.request_id,
@@ -430,6 +523,7 @@ class RunnerService:
         req_lines: list[str],
         has_unit: bool,
         runtime: str,
+        record: dict[str, Any],
     ) -> tuple[tuple[str, str] | None, float]:
         """Install requirements inside gVisor on the internal network.
 
@@ -473,6 +567,8 @@ class RunnerService:
                 timeout=cfg.package_timeout_seconds,
                 containers=containers,
                 runtime=runtime,
+                debug_stage="package",
+                debug_containers=record["containers"],
             )
         finally:
             for cid in containers:
@@ -515,6 +611,8 @@ class RunnerService:
         timeout: float,
         containers: list[str],
         runtime: str,
+        debug_stage: str | None = None,
+        debug_containers: list[dict[str, Any]] | None = None,
     ) -> tuple[int | None, str | None, str]:
         """Like ``_run_container`` but with a per-stage wall-clock timeout."""
         config = {
@@ -531,18 +629,76 @@ class RunnerService:
         }
         cid = self._docker.create_container(config, name=name)
         containers.append(cid)
+        started = time.monotonic()
         self._docker.start_container(cid)
+        timed_out = False
         try:
             code = self._docker.wait_container(cid, timeout=timeout)
         except httpx.TimeoutException:
+            code = None
+            timed_out = True
             self._docker.kill_container(cid)
-            return None, "timeout", ""
-        out, err = self._docker.container_logs(cid, tail=400)
+        if timed_out:
+            # Logs may still be unreadable on a wedged daemon; a debug
+            # capture failure must not mask the timeout outcome.
+            try:
+                out, err = self._docker.container_logs(cid, tail=2000)
+            except DockerError:
+                out, err = b"", b""
+        else:
+            out, err = self._docker.container_logs(cid, tail=2000)
+        if debug_containers is not None and debug_stage is not None:
+            debug_containers.append(
+                {
+                    "stage": debug_stage,
+                    "name": name,
+                    "image": image,
+                    "exit_code": code,
+                    "timed_out": timed_out,
+                    "duration_seconds": round(time.monotonic() - started, 3),
+                    "stdout": out.decode("utf-8", errors="replace")[-debug.LOG_TAIL_CHARS :],
+                    "stderr": err.decode("utf-8", errors="replace")[-debug.LOG_TAIL_CHARS :],
+                    "inspect": self._inspect_subset(cid),
+                }
+            )
         tail = (out + b"\n--- stderr ---\n" + err).decode("utf-8", errors="replace")
+        if timed_out:
+            return None, "timeout", tail[-LOG_TAIL_CHARS:]
         return code, None, tail[-LOG_TAIL_CHARS:]
 
+    def _inspect_subset(self, container_id: str) -> dict[str, Any] | None:
+        """Bounded ``docker inspect`` fields for the debug record."""
+        try:
+            info = self._docker.inspect_container(container_id)
+        except (DockerError, AttributeError):
+            # AttributeError: fakes/older clients without inspect support.
+            return None
+        if not isinstance(info, dict):
+            return None
+        host = info.get("HostConfig") or {}
+        state = info.get("State") or {}
+        if not isinstance(host, dict) or not isinstance(state, dict):
+            return None
+        return {
+            "image": info.get("Image"),
+            "runtime": host.get("Runtime"),
+            "memory": host.get("Memory"),
+            "nano_cpus": host.get("NanoCpus"),
+            "pids_limit": host.get("PidsLimit"),
+            "network_mode": host.get("NetworkMode"),
+            "exit_code": state.get("ExitCode"),
+            "started_at": state.get("StartedAt"),
+            "finished_at": state.get("FinishedAt"),
+        }
+
     def _run_exec_stage(
-        self, *, image: str, workdir: Path, containers: list[str], runtime: str
+        self,
+        *,
+        image: str,
+        workdir: Path,
+        containers: list[str],
+        runtime: str,
+        record: dict[str, Any],
     ) -> tuple[dict[str, Any] | None, tuple[str, str] | None, str]:
         cfg = self.config
         venv = workdir / "venv"
@@ -572,6 +728,8 @@ class RunnerService:
             timeout=float(cfg.max_run_seconds),
             containers=containers,
             runtime=runtime,
+            debug_stage="exec",
+            debug_containers=record["containers"],
         )
         if err_kind == "timeout":
             return None, ("execution_timeout", "execution exceeded the wall-clock limit"), log_tail
