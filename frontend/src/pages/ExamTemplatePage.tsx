@@ -16,6 +16,7 @@ import {
   type ExamTemplate,
   type OutlineQuestion,
 } from "../api/client";
+import { FilePicker } from "../components/FilePicker";
 import { InkToggle } from "../components/InkToggle";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -207,12 +208,12 @@ function UploadPanel({
       <h2 className="font-semibold">Upload blank template</h2>
       {canEdit ? (
         <>
-          <input
-            type="file"
+          <FilePicker
             accept="application/pdf,.pdf"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="block text-sm"
-            aria-label="Blank template PDF"
+            ariaLabel="Blank template PDF"
+            label="Choose blank template PDF"
+            fileName={file?.name}
+            onChange={setFile}
           />
           <button
             type="button"
@@ -585,12 +586,12 @@ function TemplateEditor({
 
       {canEdit ? (
         <div className="flex flex-wrap items-center gap-3">
-          <input
-            type="file"
+          <FilePicker
             accept="application/pdf,.pdf"
-            onChange={(e) => setNewPdf(e.target.files?.[0] ?? null)}
-            className="text-sm"
-            aria-label="Replace blank template PDF"
+            ariaLabel="Replace blank template PDF"
+            label="Choose replacement PDF"
+            fileName={newPdf?.name}
+            onChange={setNewPdf}
           />
           <button
             type="button"
@@ -614,12 +615,12 @@ function TemplateEditor({
           Upload a sample scan PDF to preview the identity crops for page{" "}
           {page + 1} using this revision's regions and rotation.
         </p>
-        <input
-          type="file"
+        <FilePicker
           accept="application/pdf,.pdf"
-          onChange={(e) => setScanFile(e.target.files?.[0] ?? null)}
-          className="block text-sm"
-          aria-label="Sample scan PDF for crop preview"
+          ariaLabel="Sample scan PDF for crop preview"
+          label="Choose sample scan PDF"
+          fileName={scanFile?.name}
+          onChange={setScanFile}
         />
         <div className="flex items-center gap-3">
           <button

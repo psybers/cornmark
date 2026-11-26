@@ -15,6 +15,7 @@ import {
   type StudentAnnotation,
   type StudentAttemptResults,
 } from "../api/client";
+import { FilePicker } from "../components/FilePicker";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -489,16 +490,16 @@ export function LearnerCodeProjectPage() {
           </p>
           <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
             <div>
-              <label htmlFor="project-file" className="block text-sm font-medium">
+              <span className="block text-sm font-medium">
                 Source archive (.zip)
-              </label>
-              <input
-                id="project-file"
-                type="file"
+              </span>
+              <FilePicker
                 accept=".zip,application/zip"
-                required
-                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-                className="mt-1 block text-sm"
+                ariaLabel="Source archive (.zip)"
+                label="Choose zip archive"
+                fileName={file?.name}
+                onChange={setFile}
+                className="mt-1"
               />
             </div>
             <div>
