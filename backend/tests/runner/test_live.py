@@ -10,7 +10,8 @@ rather than simulate. Run them on the Linux deployment host:
 
 Prerequisites: docker with runsc installed, the sandbox image built
 (``docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 backend``),
-and the internal package network created by Compose.
+the internal package network created by Compose, and the allowlisting
+package proxy reachable at the configured proxy host on that network.
 """
 
 import base64
