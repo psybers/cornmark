@@ -72,7 +72,7 @@ KIND_GROUPING_RUN = "grouping.answer_run"
 # contract §5). Bump when crop extraction, blank assessment, noise
 # subtraction, mark measurement, or comparison semantics change.
 # v2: multiple-choice answers resolve via configured option mark-regions
-# (ADR 0049) instead of OCR option-set resolution.
+# (ADR 0050) instead of OCR option-set resolution.
 GROUPING_PIPELINE_VERSION = "grouping-v2"
 
 # Cache-key version for the per-region print-noise probe.
@@ -662,7 +662,7 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
             page=page,
         )
 
-    # --- multiple-choice: mark-region analysis, no OCR (ADR 0049) ---
+    # --- multiple-choice: mark-region analysis, no OCR (ADR 0050) ---
     if str(pins.get("answer_kind") or "") == AnswerKind.MULTIPLE_CHOICE:
         return _evaluate_mc_marks(
             base=base,

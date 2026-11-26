@@ -1070,7 +1070,7 @@ def test_concurrent_persist_is_exactly_once(
     assert AnswerRecognition.objects.filter(run=run, submission_version=version).count() == 1
 
 
-# --- multiple-choice mark regions (ADR 0049) -------------------------------------
+# --- multiple-choice mark regions (ADR 0050) -------------------------------------
 
 
 def _mc_regions(n: int = 4) -> list[dict[str, Any]]:

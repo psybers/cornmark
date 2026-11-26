@@ -575,7 +575,7 @@ def test_answer_crop_requires_crop_and_stays_private(
     assert client.get(crop_url).status_code == 404
 
 
-# --- MC option mark-regions (ADR 0049) -------------------------------------------
+# --- MC option mark-regions (ADR 0050) -------------------------------------------
 
 
 def _region_preview_url(course: Course, assignment: Assignment, question: Question) -> str:

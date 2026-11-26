@@ -381,7 +381,7 @@ EXAM_RENDER_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_RENDER_TIMEOUT_SECONDS", 60
 EXAM_OCR_MAX_MEMORY_BYTES = _env_int("GRADELY_EXAM_OCR_MAX_MEMORY_BYTES", 1536 * 1024 * 1024)
 EXAM_OCR_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_OCR_TIMEOUT_SECONDS", 120)
 
-# Answer-grouping mark analysis bounds (ADR 0049): option-box detection
+# Answer-grouping mark analysis bounds (ADR 0050): option-box detection
 # on the blank template region and per-option mark measurement on
 # student crops run in a resource-limited subprocess
 # (apps/grouping/marks_sandbox) with the same dual enforcement as the

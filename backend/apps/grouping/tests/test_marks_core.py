@@ -1,4 +1,4 @@
-"""Mark-region detection and measurement tests (ADR 0049).
+"""Mark-region detection and measurement tests (ADR 0050).
 
 Synthetic images only: a "template" page region with printed option
 boxes plus a student scan with added marks, mirroring the real failure

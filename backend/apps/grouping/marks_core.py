@@ -33,7 +33,7 @@ MARK_PIPELINE_VERSION = "marks-v1"
 # A sub-region is "marked" when its best ink score reaches this
 # fraction of the (inset) sub-rectangle. Calibrated on synthetic
 # check/X/fill marks; the labeled-scan benchmark stratum remains the
-# documented caveat (ADR 0049).
+# documented caveat (ADR 0050).
 MARK_SCORE_THRESHOLD = 0.06
 
 # --- Option-region detection ----------------------------------------------

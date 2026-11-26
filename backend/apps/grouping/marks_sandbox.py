@@ -1,4 +1,4 @@
-"""Resource-limited mark-analysis subprocess (ADR 0049).
+"""Resource-limited mark-analysis subprocess (ADR 0050).
 
 Invoked as ``python -m apps.grouping.marks_sandbox <max_memory_bytes>
 <max_cpu_seconds>`` by ``apps.grouping.marks``. Reads a JSON request
