@@ -330,7 +330,7 @@ def run_env_build_item(item: JobItem, job: Job) -> None:
             "Env build failed for version %s (%s); attempts and "
             "deferred regrades stay parked until the instructor republishes",
             version.pk,
-            message[:200],
+            sanitize_error(ValueError(message))[:200],
         )
         return
 

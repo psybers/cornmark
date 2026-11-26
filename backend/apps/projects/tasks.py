@@ -26,9 +26,12 @@ def sweep_env_builds() -> int:
     course_ids = CodeProject.objects.values_list("course_id", flat=True).distinct()
     enqueued = 0
     for course in Course.objects.filter(pk__in=course_ids).order_by("pk"):
-        for version in envbuild._live_versions_needing_build(course):
-            if envbuild.enqueue_env_build(version) is not None:
-                enqueued += 1
+        try:
+            for version in envbuild._live_versions_needing_build(course):
+                if envbuild.enqueue_env_build(version) is not None:
+                    enqueued += 1
+        except Exception:
+            logger.exception("sweep_env_builds failed for course %s", course.pk)
     if enqueued:
         logger.info("sweep_env_builds enqueued builds for %s version(s)", enqueued)
     return enqueued

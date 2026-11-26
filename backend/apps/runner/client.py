@@ -137,6 +137,12 @@ class RunnerClient:
             response = self._client.post("/v1/environments/prune", json={"keep": keep})
         except httpx.HTTPError as exc:
             raise RunnerUnavailable("unreachable", f"runner unreachable: {exc}") from exc
+        if response.status_code == 503:
+            # Semaphore-busy or docker error: retryable like builds.
+            code = "unavailable"
+            with suppress(Exception):
+                code = str(response.json().get("error", {}).get("code", "unavailable"))
+            raise RunnerUnavailable(code, f"runner unavailable ({code})", retryable=True)
         if response.status_code >= 400:
             try:
                 err = response.json().get("error", {})
