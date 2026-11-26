@@ -49,6 +49,19 @@ def _safe_url(match: re.Match[str]) -> str:
     return urlunsplit((parts.scheme, netloc, parts.path, "", ""))
 
 
+def sanitize_text(text: str) -> str:
+    """Redact credential-bearing material from arbitrary text.
+
+    Same redaction rules as :func:`sanitize_error` without the exception
+    wrapper or length cap — callers bound the result themselves. Used
+    where the raw message (not an exception) must be stored, e.g. runner
+    error payloads.
+    """
+    text = _URL_RE.sub(_safe_url, text)
+    text = _AUTH_SCHEME_RE.sub("<redacted>", text)
+    return _SECRET_RE.sub(r"\1<redacted>", text)
+
+
 def sanitize_error(exc: BaseException) -> str:
     """Return a safe, storable error string for a failed work unit.
 
@@ -59,10 +72,7 @@ def sanitize_error(exc: BaseException) -> str:
     the exception class name plus the redacted, truncated message is
     kept — callers must not rely on provider text for diagnosis.
     """
-    text = _URL_RE.sub(_safe_url, str(exc))
-    text = _AUTH_SCHEME_RE.sub("<redacted>", text)
-    text = _SECRET_RE.sub(r"\1<redacted>", text)
-    return f"{type(exc).__name__}: {text[:MAX_ERROR_LEN]}"
+    return f"{type(exc).__name__}: {sanitize_text(str(exc))[:MAX_ERROR_LEN]}"
 
 
 def create_job(

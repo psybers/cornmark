@@ -46,7 +46,7 @@ from apps.accounts.models import CourseJoinRequest, User
 from apps.courses.models import Course
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
-from apps.jobs.services import sanitize_error
+from apps.jobs.services import sanitize_text
 from apps.lms.models import Enrollment
 from apps.projects import envbuild
 from apps.projects.models import (
@@ -590,6 +590,19 @@ def _learner_still_eligible(attempt: CodeAttempt) -> bool:
     ).exists()
 
 
+def _failure_detail(exc: BaseException | str) -> str:
+    """Bounded, sanitized ``failure_detail`` text for an attempt.
+
+    Runner diagnostics (pip output, tracebacks) put the actionable error
+    at the END of the message, so the tail is kept within the field bound
+    rather than the head. The result carries no exception-class wrapper:
+    learners see this text verbatim for ``dependency_resolution``
+    failures, and staff see the same sanitized detail.
+    """
+    text = exc if isinstance(exc, str) else (str(exc) or type(exc).__name__)
+    return sanitize_text(text)[-MAX_FAILURE_DETAIL_CHARS:]
+
+
 def _mark_attempt(
     attempt: CodeAttempt,
     *,
@@ -817,7 +830,7 @@ def run_attempt_item(item: JobItem, job: Job) -> None:
                 attempt,
                 state=CodeAttempt.State.FAILED,
                 failure_kind=kind,
-                failure_detail=sanitize_error(exc),
+                failure_detail=_failure_detail(exc),
             )
         except Exception:
             logger.exception("Could not mark attempt %s failed", attempt.pk)
@@ -844,7 +857,7 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             attempt,
             state=CodeAttempt.State.FAILED,
             failure_kind=kind,
-            failure_detail=sanitize_error(exc),
+            failure_detail=_failure_detail(exc),
         )
         raise AttemptRunFailed(kind, str(exc)) from exc
     except RunnerUnavailable as exc:
@@ -853,7 +866,7 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             attempt,
             state=CodeAttempt.State.FAILED,
             failure_kind=kind,
-            failure_detail=sanitize_error(exc),
+            failure_detail=_failure_detail(exc),
         )
         envbuild.note_image_unavailable(attempt.project_version, exc)
         raise AttemptRunFailed(kind, str(exc)) from exc
@@ -866,7 +879,7 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             attempt,
             state=CodeAttempt.State.FAILED,
             failure_kind=kind,
-            failure_detail=sanitize_error(exc),
+            failure_detail=_failure_detail(exc),
         )
         raise AttemptRunFailed(kind, str(exc)) from exc
 
@@ -879,7 +892,7 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             attempt,
             state=CodeAttempt.State.FAILED,
             failure_kind=kind,
-            failure_detail=sanitize_error(exc),
+            failure_detail=_failure_detail(exc),
         )
         envbuild.note_image_unavailable(attempt.project_version, exc)
         raise AttemptRunFailed(kind, str(exc)) from exc
@@ -889,7 +902,7 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             attempt,
             state=CodeAttempt.State.FAILED,
             failure_kind=kind,
-            failure_detail=sanitize_error(exc),
+            failure_detail=_failure_detail(exc),
         )
         raise AttemptRunFailed(kind, str(exc)) from exc
     finally:
@@ -904,7 +917,7 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             attempt,
             state=CodeAttempt.State.FAILED,
             failure_kind=kind,
-            failure_detail=sanitize_error(ValueError(message)),
+            failure_detail=_failure_detail(message),
         )
         raise AttemptRunFailed(kind, message)
 
@@ -919,7 +932,7 @@ def _execute_attempt(attempt: CodeAttempt) -> None:
             attempt,
             state=CodeAttempt.State.FAILED,
             failure_kind=kind,
-            failure_detail=sanitize_error(exc),
+            failure_detail=_failure_detail(exc),
         )
         raise AttemptRunFailed(kind, str(exc)) from exc
     try:

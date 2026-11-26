@@ -498,10 +498,17 @@ export function LearnerCodeProjectPage() {
                 {selectedAttempt === a.id ? (
                   <div className="border-t border-slate-100 px-4 py-4">
                     {a.state === "failed" && a.failure_kind ? (
-                      <p className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
-                        {FAILURE_COPY[a.failure_kind] ??
-                          "This attempt could not be graded."}
-                      </p>
+                      <div className="mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+                        <p>
+                          {FAILURE_COPY[a.failure_kind] ??
+                            "This attempt could not be graded."}
+                        </p>
+                        {a.failure_detail ? (
+                          <pre className="mt-2 max-h-64 overflow-auto rounded bg-white/70 p-2 text-xs whitespace-pre-wrap text-red-900">
+                            {a.failure_detail}
+                          </pre>
+                        ) : null}
+                      </div>
                     ) : null}
                     {results?.attemptId === a.id ? (
                       <>
