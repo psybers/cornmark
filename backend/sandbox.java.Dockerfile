@@ -33,11 +33,14 @@ FROM eclipse-temurin:${JAVA_VERSION}-jdk
 # JDK), python3 for the harness control plane, curl for the JUnit jar
 # fetch below.
 ARG MAVEN_VERSION=3.9.11
+# python3 -m tarfile instead of tar: GNU tar hits ENOSYS ("Cannot open:
+# Function not implemented") when extracting under amd64 emulation on
+# Apple Silicon (Rosetta/QEMU), which is how SANDBOX_PLATFORM builds run.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl python3 \
     && rm -rf /var/lib/apt/lists/* \
     && curl -fsSL "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" -o /tmp/maven.tgz \
-    && tar xzf /tmp/maven.tgz -C /opt \
+    && python3 -m tarfile -e /tmp/maven.tgz /opt \
     && mv "/opt/apache-maven-${MAVEN_VERSION}" /opt/maven \
     && rm /tmp/maven.tgz
 ENV PATH="/opt/maven/bin:${PATH}"
