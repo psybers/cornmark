@@ -17,7 +17,7 @@ on:
       - "backend/gradely_runner/**"
       - "backend/apps/runner/**"
       - "backend/tests/runner/**"
-      - "backend/sandbox.Dockerfile"
+      - "backend/sandbox.python.Dockerfile"
       - "backend/runner_service.Dockerfile"
       - "docker-compose.yml"
       - ".github/workflows/runner-live.yml"
@@ -67,7 +67,7 @@ jobs:
 
       - name: Build sandbox image
         working-directory: ${{ github.workspace }}
-        run: docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
+        run: docker build -f backend/sandbox.python.Dockerfile -t gradely-runner-sandbox:py3.13 .
 
       - name: Build runner service image
         working-directory: ${{ github.workspace }}

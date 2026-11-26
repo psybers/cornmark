@@ -69,6 +69,9 @@ class PythonRuntime(LanguageRuntime):
     def sandbox_image(self, config: RunnerConfig, runtime_version: str) -> str:
         return config.image_template.format(version=runtime_version)
 
+    def sandbox_dockerfile(self) -> str:
+        return "backend/sandbox.python.Dockerfile"
+
     def environment_image_tag(
         self,
         config: RunnerConfig,

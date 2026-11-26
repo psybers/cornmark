@@ -71,6 +71,18 @@ class LanguageRuntime(ABC):
         """Base sandbox image reference for ``runtime_version``."""
 
     @abstractmethod
+    def sandbox_dockerfile(self) -> str:
+        """Repo-relative path of this language's sandbox image
+        Dockerfile (e.g. ``backend/sandbox.python.Dockerfile``).
+
+        Operators build the image named by :meth:`sandbox_image` from
+        this file — via the Compose ``sandbox-image`` target
+        (``SANDBOX_DOCKERFILE``) or ``docker build -f`` directly. Each
+        language owns its own Dockerfile because base images, toolchain,
+        and baked tooling differ per runtime.
+        """
+
+    @abstractmethod
     def environment_image_tag(
         self,
         config: RunnerConfig,
