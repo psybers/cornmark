@@ -1,9 +1,12 @@
-"""Student registration approval workflow tests (P14-02, ADR 0038).
+"""Student registration + course-join approval workflow tests (P14-02,
+ADR 0038 and its multi-course/invite amendment).
 
-Covers the course-scoped instructor API (list/approve/reject/revoke),
-the authorization matrix (TA/non-member/staff flags), learner scope,
-state-transition conflicts, and real-PostgreSQL concurrency for the
-approval races.
+Covers the public registration and invite/join endpoints, the
+course-scoped instructor API (list/approve/reject/revoke on join
+requests), invite management (create/rotate/disable, auto-approve mode),
+multi-course account reuse, the authorization matrix
+(TA/non-member/staff flags), learner scope, state-transition conflicts,
+and real-PostgreSQL concurrency for the approval races.
 """
 
 import json
@@ -16,8 +19,13 @@ from django.db import connection as db_connection
 from django.test import Client
 
 from apps.accounts import services as registration_services
-from apps.accounts.models import StudentRegistration, StudentRegistrationEvent, User
-from apps.courses.models import Course, CourseMember
+from apps.accounts.models import (
+    CourseJoinRequest,
+    StudentRegistration,
+    StudentRegistrationEvent,
+    User,
+)
+from apps.courses.models import Course, CourseInvite, CourseMember
 from apps.lms.models import Enrollment, LmsConnection, Student
 
 REGISTER_URL = "/api/v1/registrations/"
@@ -123,53 +131,155 @@ def _register(
     return registration
 
 
+def _make_invite(course: Course, mode: str = "manual") -> tuple[CourseInvite, str]:
+    return CourseInvite.create_for_course(course=course, approval_mode=mode)
+
+
+def _join_url(token: str) -> str:
+    return f"/api/v1/invites/{token}/join/"
+
+
+def _join(
+    token: str,
+    email: str = "student@example.com",
+    name: str = "Claimed Name",
+) -> tuple[StudentRegistration, CourseJoinRequest]:
+    """Anonymous join via invite: creates the registration + join request.
+
+    Always uses a fresh unauthenticated client — the join endpoint routes
+    authenticated callers through the session-identity path instead.
+    """
+    client = Client(enforce_csrf_checks=True)
+    response = _send(
+        client,
+        "POST",
+        _join_url(token),
+        {"email": email, "name": name, "password": PASSWORD},
+    )
+    assert response.status_code == 201
+    registration = (
+        StudentRegistration.objects.filter(email=email.strip().lower()).order_by("-id").first()
+    )
+    assert registration is not None
+    join_request = registration.join_requests.order_by("-id").first()
+    assert join_request is not None
+    return registration, join_request
+
+
+def _join_request_for(registration: StudentRegistration, course: Course) -> CourseJoinRequest:
+    return registration.join_requests.get(course=course)
+
+
 def _list_url(course: Course) -> str:
     return f"{COURSES_URL}{course.pk}/registrations/"
 
 
-def _action_url(course: Course, registration: StudentRegistration, action: str) -> str:
-    return f"{_list_url(course)}{registration.pk}/{action}/"
+def _action_url(course: Course, join_request: CourseJoinRequest, action: str) -> str:
+    return f"{_list_url(course)}{join_request.pk}/{action}/"
 
 
-# --- instructor queue ------------------------------------------------------
+# --- public invite endpoints ------------------------------------------------
 
 
 @pytest.mark.django_db
-def test_instructor_lists_pending_and_course_linked_registrations(
+def test_invite_info_and_join_reject_unknown_or_disabled_tokens(
+    csrf_client: Client, course: Course
+) -> None:
+    response = csrf_client.get("/api/v1/invites/not-a-real-token/")
+    assert response.status_code == 404
+    response = _send(
+        csrf_client,
+        "POST",
+        _join_url("not-a-real-token"),
+        {"email": "a@example.com", "name": "A", "password": PASSWORD},
+    )
+    assert response.status_code == 404
+    assert not StudentRegistration.objects.filter(email="a@example.com").exists()
+
+    _invite, token = _make_invite(course)
+    _invite.active = False
+    _invite.save(update_fields=["active"])
+    assert csrf_client.get(f"/api/v1/invites/{token}/").status_code == 404
+    assert (
+        _send(
+            csrf_client,
+            "POST",
+            _join_url(token),
+            {"email": "a@example.com", "name": "A", "password": PASSWORD},
+        ).status_code
+        == 404
+    )
+
+
+@pytest.mark.django_db
+def test_invite_info_returns_course_name_and_mode(csrf_client: Client, course: Course) -> None:
+    _invite, token = _make_invite(course, mode="auto")
+    response = csrf_client.get(f"/api/v1/invites/{token}/")
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["course_name"] == "Biology 101"
+    assert body["approval_mode"] == "auto"
+
+
+# --- instructor queue --------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_instructor_lists_pending_and_course_linked_join_requests(
     csrf_client: Client, course: Course, enrollment: Enrollment
 ) -> None:
-    pending = _register(csrf_client)
-    other_pending = _register(csrf_client, email="other@example.com")
+    _invite, token = _make_invite(course)
+    _pending, pending_jr = _join(token)
+    _other_reg, other_jr = _join(token, email="other@example.com")
 
     _login(csrf_client, "instructor@example.com")
     response = csrf_client.get(_list_url(course))
     assert response.status_code == 200
     results = _json(response)["results"]
-    assert {r["id"] for r in results} == {str(pending.pk), str(other_pending.pk)}
+    assert {r["id"] for r in results} == {str(pending_jr.pk), str(other_jr.pk)}
     assert all(r["status"] == "pending" for r in results)
     assert all(r["enrollment"] is None for r in results)
+    assert all(r["email"] for r in results)
 
-    # After approval the registration stays visible via its course link.
+    # After approval the join request stays visible via its course link.
     approved = _send(
         csrf_client,
         "POST",
-        _action_url(course, pending, "approve"),
+        _action_url(course, pending_jr, "approve"),
         {"enrollment_id": enrollment.pk},
     )
     assert approved.status_code == 200
     response = csrf_client.get(_list_url(course))
     statuses = {r["id"]: r["status"] for r in _json(response)["results"]}
-    assert statuses[str(pending.pk)] == "approved"
-    approved_row = next(r for r in _json(response)["results"] if r["id"] == str(pending.pk))
+    assert statuses[str(pending_jr.pk)] == "approved"
+    assert statuses[str(other_jr.pk)] == "pending"
+    approved_row = next(r for r in _json(response)["results"] if r["id"] == str(pending_jr.pk))
     assert approved_row["enrollment"]["student_name"] == "Roster Student"
+    assert approved_row["auto_approved"] is False
+
+
+@pytest.mark.django_db
+def test_course_queue_only_shows_join_requests_for_that_course(
+    csrf_client: Client, course: Course, other_course: Course
+) -> None:
+    """Registrations and join requests aimed at other courses never
+    appear in this course's queue."""
+    _register(csrf_client)  # generic registration, no join request
+    _invite, token = _make_invite(other_course)
+    _other_reg, _other_jr = _join(token, email="other@example.com")
+
+    _login(csrf_client, "instructor@example.com")
+    response = csrf_client.get(_list_url(course))
+    assert _json(response)["results"] == []
 
 
 @pytest.mark.django_db
 def test_registration_list_supports_status_and_search_filters(
     csrf_client: Client, course: Course
 ) -> None:
-    _register(csrf_client, email="ann@example.com", name="Ann Lee")
-    _register(csrf_client, email="bob@example.com", name="Bob Ray")
+    _invite, token = _make_invite(course)
+    _join(token, email="ann@example.com", name="Ann Lee")
+    _join(token, email="bob@example.com", name="Bob Ray")
     _login(csrf_client, "instructor@example.com")
 
     response = csrf_client.get(f"{_list_url(course)}?q=ann")
@@ -186,7 +296,8 @@ def test_registration_list_supports_status_and_search_filters(
 def test_ta_and_nonmember_cannot_read_registration_queue(
     csrf_client: Client, course: Course, ta: User, outsider: User
 ) -> None:
-    _register(csrf_client)
+    _invite, token = _make_invite(course)
+    _join(token)
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
 
     _login(csrf_client, "ta@example.com")
@@ -196,20 +307,20 @@ def test_ta_and_nonmember_cannot_read_registration_queue(
     assert csrf_client.get(_list_url(course)).status_code == 404
 
 
-# --- approve / reject / revoke ---------------------------------------------
+# --- approve / reject / revoke ----------------------------------------------
 
 
 @pytest.mark.django_db
 def test_approve_creates_learner_login_and_links_enrollment(
     csrf_client: Client, course: Course, enrollment: Enrollment, instructor: User
 ) -> None:
-    registration = _register(csrf_client, name="Claimed Student")
+    registration, join_request = _join(_make_invite(course)[1], name="Claimed Student")
     _login(csrf_client, "instructor@example.com")
 
     response = _send(
         csrf_client,
         "POST",
-        _action_url(course, registration, "approve"),
+        _action_url(course, join_request, "approve"),
         {"enrollment_id": enrollment.pk},
     )
     assert response.status_code == 200
@@ -221,11 +332,14 @@ def test_approve_creates_learner_login_and_links_enrollment(
     assert "password" not in json.dumps(body)
     assert "user" not in body
 
+    join_request.refresh_from_db()
     registration.refresh_from_db()
     assert registration.user is not None
-    assert registration.enrollment_id == enrollment.pk
+    assert join_request.enrollment_id == enrollment.pk
+    assert join_request.decided_by_id == instructor.pk
+    assert join_request.decided_at is not None
+    assert registration.status == StudentRegistration.Status.APPROVED
     assert registration.decided_by_id == instructor.pk
-    assert registration.decided_at is not None
 
     user = registration.user
     assert user.email == "student@example.com"
@@ -241,19 +355,19 @@ def test_approve_creates_learner_login_and_links_enrollment(
         .order_by("created_at", "id")
         .values_list("action", "actor_id")
     )
-    assert actions == [("submitted", None), ("approved", instructor.pk)]
+    assert actions == [("submitted", None), ("submitted", None), ("approved", instructor.pk)]
 
 
 @pytest.mark.django_db
 def test_approved_learner_can_login_but_only_sees_learner_scope(
     csrf_client: Client, course: Course, enrollment: Enrollment
 ) -> None:
-    registration = _register(csrf_client)
+    _registration, join_request = _join(_make_invite(course)[1])
     _login(csrf_client, "instructor@example.com")
     _send(
         csrf_client,
         "POST",
-        _action_url(course, registration, "approve"),
+        _action_url(course, join_request, "approve"),
         {"enrollment_id": enrollment.pk},
     )
 
@@ -282,30 +396,49 @@ def test_approved_learner_can_login_but_only_sees_learner_scope(
 
 
 @pytest.mark.django_db
-def test_learner_registration_status_shows_own_record_only(
-    csrf_client: Client, course: Course, enrollment: Enrollment, outsider: User
+def test_learner_registration_status_shows_own_record_and_course_links(
+    csrf_client: Client,
+    course: Course,
+    other_course: Course,
+    enrollment: Enrollment,
+    outsider: User,
 ) -> None:
-    registration = _register(csrf_client, name="Claimed Student")
+    _registration, join_request = _join(_make_invite(course)[1], name="Claimed Student")
     _login(csrf_client, "instructor@example.com")
     _send(
         csrf_client,
         "POST",
-        _action_url(course, registration, "approve"),
+        _action_url(course, join_request, "approve"),
         {"enrollment_id": enrollment.pk},
     )
 
+    # A rejected join request in another course stays visible to the
+    # learner — decided outcomes are not hidden from course_links.
+    _invite_b, token_b = _make_invite(other_course)
     learner = Client(enforce_csrf_checks=True)
     assert _login(learner, "student@example.com", PASSWORD).status_code == 200
+    assert _send(learner, "POST", _join_url(token_b)).status_code == 201
+    rejected = StudentRegistration.objects.get(email="student@example.com").join_requests.get(
+        course=other_course
+    )
+    _login(csrf_client, "outsider@example.com")
+    _send(csrf_client, "POST", _action_url(other_course, rejected, "reject"))
+
     response = learner.get(LEARNER_REGISTRATION_URL)
     assert response.status_code == 200
     body = _json(response)
     assert body["status"] == "approved"
     assert body["email"] == "student@example.com"
     assert body["name"] == "Claimed Student"
+    # Rejection is per-course and does not rewrite the claim-level
+    # decision that produced the surviving approved status.
     assert body["decided_by_email"] == "instructor@example.com"
-    assert body["enrollment"]["course_id"] == str(course.pk)
-    assert body["enrollment"]["course_name"] == "Biology 101"
-    assert body["enrollment"]["student_name"] == "Roster Student"
+    links = {link["course_id"]: link for link in body["course_links"]}
+    assert set(links) == {str(course.pk), str(other_course.pk)}
+    assert links[str(course.pk)]["status"] == "approved"
+    assert links[str(course.pk)]["course_name"] == "Biology 101"
+    assert links[str(course.pk)]["student_name"] == "Roster Student"
+    assert links[str(other_course.pk)]["status"] == "rejected"
     # The self-view never exposes the stored password hash or internals.
     assert "password" not in json.dumps(body)
     assert "user" not in body
@@ -324,53 +457,52 @@ def test_learner_registration_status_shows_own_record_only(
 
 
 @pytest.mark.django_db
-def test_reject_is_terminal_for_row_but_allows_reregistration(
+def test_reject_is_terminal_for_row_but_allows_rejoin(
     csrf_client: Client, course: Course, enrollment: Enrollment
 ) -> None:
-    registration = _register(csrf_client)
+    token = _make_invite(course)[1]
+    _registration, join_request = _join(token)
     _login(csrf_client, "instructor@example.com")
 
-    response = _send(csrf_client, "POST", _action_url(course, registration, "reject"))
+    response = _send(csrf_client, "POST", _action_url(course, join_request, "reject"))
     assert response.status_code == 200
     assert _json(response)["status"] == "rejected"
-    registration.refresh_from_db()
-    decider = registration.decided_by
+    join_request.refresh_from_db()
+    decider = join_request.decided_by
     assert decider is not None and decider.email == "instructor@example.com"
     assert not User.objects.filter(email="student@example.com").exists()
 
     # The rejected row cannot transition again — even with a valid
     # enrollment the service rejects the stale-state write with 409.
     assert (
-        _send(csrf_client, "POST", _action_url(course, registration, "reject")).status_code == 409
+        _send(csrf_client, "POST", _action_url(course, join_request, "reject")).status_code == 409
     )
     assert (
         _send(
             csrf_client,
             "POST",
-            _action_url(course, registration, "approve"),
-            {
-                "enrollment_id": enrollment.pk,
-            },
+            _action_url(course, join_request, "approve"),
+            {"enrollment_id": enrollment.pk},
         ).status_code
         == 409
     )
 
-    # A fresh registration for the same email is allowed and stays pending.
-    fresh = _register(csrf_client, name="Retry Student")
-    assert fresh.pk != registration.pk
-    assert fresh.status == StudentRegistration.Status.PENDING
+    # A fresh join request for the same course is allowed and stays pending.
+    fresh = _join(token)
+    assert fresh[1].pk != join_request.pk
+    assert fresh[1].status == CourseJoinRequest.Status.PENDING
 
 
 @pytest.mark.django_db
 def test_revoke_disables_login_and_learner_scope_immediately(
     csrf_client: Client, course: Course, enrollment: Enrollment
 ) -> None:
-    registration = _register(csrf_client)
+    registration, join_request = _join(_make_invite(course)[1])
     _login(csrf_client, "instructor@example.com")
     _send(
         csrf_client,
         "POST",
-        _action_url(course, registration, "approve"),
+        _action_url(course, join_request, "approve"),
         {"enrollment_id": enrollment.pk},
     )
 
@@ -378,7 +510,7 @@ def test_revoke_disables_login_and_learner_scope_immediately(
     assert _login(learner, "student@example.com", PASSWORD).status_code == 200
     assert len(_json(learner.get(LEARNER_URL))["results"]) == 1
 
-    response = _send(csrf_client, "POST", _action_url(course, registration, "revoke"))
+    response = _send(csrf_client, "POST", _action_url(course, join_request, "revoke"))
     assert response.status_code == 200
     assert _json(response)["status"] == "revoked"
 
@@ -389,26 +521,26 @@ def test_revoke_disables_login_and_learner_scope_immediately(
     assert _login(learner, "student@example.com", PASSWORD).status_code == 401
 
     registration.refresh_from_db()
+    join_request.refresh_from_db()
     learner_user = registration.user
     assert learner_user is not None and learner_user.is_active is False
     # Links are preserved for audit; only status gates access.
-    assert registration.enrollment_id == enrollment.pk
+    assert join_request.enrollment_id == enrollment.pk
     assert registration.user_id is not None
+    assert registration.status == StudentRegistration.Status.REVOKED
 
-    # A revoked registration cannot be re-approved or re-revoked.
+    # A revoked join request cannot be re-approved or re-revoked.
     assert (
         _send(
             csrf_client,
             "POST",
-            _action_url(course, registration, "approve"),
-            {
-                "enrollment_id": enrollment.pk,
-            },
+            _action_url(course, join_request, "approve"),
+            {"enrollment_id": enrollment.pk},
         ).status_code
         == 409
     )
     assert (
-        _send(csrf_client, "POST", _action_url(course, registration, "revoke")).status_code == 404
+        _send(csrf_client, "POST", _action_url(course, join_request, "revoke")).status_code == 404
     )
 
 
@@ -418,7 +550,7 @@ def test_approve_rejects_foreign_or_inactive_enrollments(
 ) -> None:
     from apps.lms.models import Student as RosterStudent
 
-    registration = _register(csrf_client)
+    _registration, join_request = _join(_make_invite(course)[1])
     _login(csrf_client, "instructor@example.com")
 
     # Enrollment from a course the instructor does not belong to.
@@ -431,7 +563,7 @@ def test_approve_rejects_foreign_or_inactive_enrollments(
     response = _send(
         csrf_client,
         "POST",
-        _action_url(course, registration, "approve"),
+        _action_url(course, join_request, "approve"),
         {"enrollment_id": foreign_enrollment.pk},
     )
     assert response.status_code == 400
@@ -443,12 +575,12 @@ def test_approve_rejects_foreign_or_inactive_enrollments(
     response = _send(
         csrf_client,
         "POST",
-        _action_url(course, registration, "approve"),
+        _action_url(course, join_request, "approve"),
         {"enrollment_id": enrollment.pk},
     )
     assert response.status_code == 400
-    registration.refresh_from_db()
-    assert registration.status == "pending"
+    join_request.refresh_from_db()
+    assert join_request.status == "pending"
 
 
 @pytest.mark.django_db
@@ -456,27 +588,27 @@ def test_approve_conflicts_when_account_already_exists(
     csrf_client: Client, course: Course, enrollment: Enrollment, instructor: User
 ) -> None:
     # A student registers using a staff member's email: the pending
-    # registration is recorded, but approval can never attach it to the
+    # join request is recorded, but approval can never attach it to the
     # existing account.
-    registration = _register(csrf_client, email="instructor@example.com")
+    _registration, join_request = _join(_make_invite(course)[1], email="instructor@example.com")
     _login(csrf_client, "instructor@example.com")
     response = _send(
         csrf_client,
         "POST",
-        _action_url(course, registration, "approve"),
+        _action_url(course, join_request, "approve"),
         {"enrollment_id": enrollment.pk},
     )
     assert response.status_code == 409
     assert response.json()["code"] == "conflict"
-    registration.refresh_from_db()
-    assert registration.status == "pending"
+    join_request.refresh_from_db()
+    assert join_request.status == "pending"
 
 
 @pytest.mark.django_db
-def test_ta_and_nonmember_cannot_decide_registrations(
+def test_ta_and_nonmember_cannot_decide_join_requests(
     csrf_client: Client, course: Course, enrollment: Enrollment, ta: User, outsider: User
 ) -> None:
-    registration = _register(csrf_client)
+    _registration, join_request = _join(_make_invite(course)[1])
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
 
     _login(csrf_client, "ta@example.com")
@@ -484,97 +616,449 @@ def test_ta_and_nonmember_cannot_decide_registrations(
         _send(
             csrf_client,
             "POST",
-            _action_url(course, registration, "approve"),
-            {
-                "enrollment_id": enrollment.pk,
-            },
+            _action_url(course, join_request, "approve"),
+            {"enrollment_id": enrollment.pk},
         ).status_code
         == 403
     )
     assert (
-        _send(csrf_client, "POST", _action_url(course, registration, "reject")).status_code == 403
+        _send(csrf_client, "POST", _action_url(course, join_request, "reject")).status_code == 403
     )
 
     _login(csrf_client, "outsider@example.com")
     for action in ("approve", "reject", "revoke"):
-        url = _action_url(course, registration, action)
+        url = _action_url(course, join_request, action)
         payload = {"enrollment_id": enrollment.pk} if action == "approve" else None
         assert _send(csrf_client, "POST", url, payload).status_code == 404
 
-    registration.refresh_from_db()
-    assert registration.status == "pending"
+    join_request.refresh_from_db()
+    assert join_request.status == "pending"
 
 
 @pytest.mark.django_db
-def test_instructor_of_other_course_cannot_revoke_or_see_linked_registration(
+def test_instructor_of_other_course_cannot_revoke_or_see_join_request(
     csrf_client: Client, course: Course, other_course: Course, enrollment: Enrollment
 ) -> None:
-    registration = _register(csrf_client)
+    _registration, join_request = _join(_make_invite(course)[1])
     _login(csrf_client, "instructor@example.com")
     _send(
         csrf_client,
         "POST",
-        _action_url(course, registration, "approve"),
+        _action_url(course, join_request, "approve"),
         {"enrollment_id": enrollment.pk},
     )
 
     # Log in as the other course's instructor.
     _login(csrf_client, "outsider@example.com")
     assert csrf_client.get(_list_url(other_course)).status_code == 200
-    # The approved registration is not in the other course's queue: only
-    # pending registrations plus this course's links are listed.
+    # The approved join request is not in the other course's queue.
     ids = [r["id"] for r in _json(csrf_client.get(_list_url(other_course)))["results"]]
-    assert str(registration.pk) not in ids
+    assert str(join_request.pk) not in ids
     # Revoke via the wrong course 404s; the approval stands.
     assert (
-        _send(csrf_client, "POST", _action_url(other_course, registration, "revoke")).status_code
+        _send(csrf_client, "POST", _action_url(other_course, join_request, "revoke")).status_code
         == 404
     )
+    join_request.refresh_from_db()
+    assert join_request.status == "approved"
+
+
+# --- multi-course reuse -------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_one_account_joins_and_is_approved_per_course(
+    csrf_client: Client, course: Course, other_course: Course, connection: LmsConnection
+) -> None:
+    """One registration claim can hold approved links in multiple
+    courses; each course's instructor decides independently and the same
+    login is reused."""
+    student_a = Student.objects.create(
+        connection=connection, provider_user_id="stu-a", name="Roster A"
+    )
+    enrollment_a = Enrollment.objects.create(course=course, student=student_a)
+    student_b = Student.objects.create(
+        connection=connection, provider_user_id="stu-b", name="Roster B"
+    )
+    enrollment_b = Enrollment.objects.create(course=other_course, student=student_b)
+
+    _invite_a, token_a = _make_invite(course)
+    _invite_b, token_b = _make_invite(other_course)
+    registration, jr_a = _join(token_a)
+    _registration, jr_b = _join(token_b)
+    assert jr_b.registration_id == registration.pk
+
+    # Course A's instructor approves; the account is created.
+    _login(csrf_client, "instructor@example.com")
+    assert (
+        _send(
+            csrf_client,
+            "POST",
+            _action_url(course, jr_a, "approve"),
+            {"enrollment_id": enrollment_a.pk},
+        ).status_code
+        == 200
+    )
     registration.refresh_from_db()
-    assert registration.status == "approved"
+    user = registration.user
+    assert user is not None
+
+    # Course B's instructor approves independently — same login, no
+    # re-registration, no new password.
+    _login(csrf_client, "outsider@example.com")
+    assert (
+        _send(
+            csrf_client,
+            "POST",
+            _action_url(other_course, jr_b, "approve"),
+            {"enrollment_id": enrollment_b.pk},
+        ).status_code
+        == 200
+    )
+    jr_b.refresh_from_db()
+    assert jr_b.enrollment_id == enrollment_b.pk
+    registration.refresh_from_db()
+    assert registration.user_id == user.pk
+    assert User.objects.filter(email="student@example.com").count() == 1
+
+    # Learner scope spans both courses.
+    learner = Client(enforce_csrf_checks=True)
+    assert _login(learner, "student@example.com", PASSWORD).status_code == 200
+    rows = _json(learner.get(LEARNER_URL))["results"]
+    assert {r["course_id"] for r in rows} == {str(course.pk), str(other_course.pk)}
+
+    # Revoking course A leaves course B access (and the login) intact.
+    _login(csrf_client, "instructor@example.com")
+    assert _send(csrf_client, "POST", _action_url(course, jr_a, "revoke")).status_code == 200
+    user.refresh_from_db()
+    assert user.is_active is True
+    rows = _json(learner.get(LEARNER_URL))["results"]
+    assert [r["course_id"] for r in rows] == [str(other_course.pk)]
+    registration.refresh_from_db()
+    assert registration.status == StudentRegistration.Status.APPROVED
+
+    # Revoking the last approved link deactivates the login.
+    _login(csrf_client, "outsider@example.com")
+    _send(csrf_client, "POST", _action_url(other_course, jr_b, "revoke"))
+    user.refresh_from_db()
+    assert user.is_active is False
+    registration.refresh_from_db()
+    assert registration.status == StudentRegistration.Status.REVOKED
 
 
-# --- concurrency (real PostgreSQL, independent connections) -----------------
+@pytest.mark.django_db
+def test_existing_account_joins_second_course_via_invite(
+    csrf_client: Client, course: Course, other_course: Course, enrollment: Enrollment
+) -> None:
+    """An authenticated learner presents a second course's invite code:
+    no credentials are re-submitted and the join lands on their existing
+    registration claim."""
+    _registration, jr_a = _join(_make_invite(course)[1])
+    _login(csrf_client, "instructor@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(course, jr_a, "approve"),
+        {"enrollment_id": enrollment.pk},
+    )
+
+    # The approved learner opens course B's invite and joins while
+    # authenticated — the endpoint ignores any submitted credentials.
+    _invite_b, token_b = _make_invite(other_course)
+    learner = Client(enforce_csrf_checks=True)
+    assert _login(learner, "student@example.com", PASSWORD).status_code == 200
+    response = _send(
+        learner,
+        "POST",
+        _join_url(token_b),
+        {"email": "attacker@example.com", "name": "X", "password": "whatever-pass-1"},
+    )
+    assert response.status_code == 201
+    assert _json(response)["status"] == "pending"
+
+    registration = StudentRegistration.objects.get(email="student@example.com")
+    jr_b = registration.join_requests.get(course=other_course)
+    assert jr_b.status == CourseJoinRequest.Status.PENDING
+    # No new registration or account was created for the submitted email.
+    assert not StudentRegistration.objects.filter(email="attacker@example.com").exists()
+
+
+@pytest.mark.django_db
+def test_anonymous_join_requires_password_for_existing_registration(
+    csrf_client: Client, course: Course, other_course: Course, enrollment: Enrollment
+) -> None:
+    """An anonymous caller cannot attach join requests to an email that
+    already holds an open registration without proving its password —
+    including on auto-approve invites."""
+    _invite_a, token_a = _make_invite(course)
+    registration, jr_a = _join(token_a)
+    _login(csrf_client, "instructor@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(course, jr_a, "approve"),
+        {"enrollment_id": enrollment.pk},
+    )
+
+    # Approved registration + valid auto invite + victim's email + wrong
+    # password: uniform 404, no join request, no account mutation.
+    _invite_b, token_b = _make_invite(other_course, mode="auto")
+    anon = Client(enforce_csrf_checks=True)
+    response = _send(
+        anon,
+        "POST",
+        _join_url(token_b),
+        {"email": "student@example.com", "name": "X", "password": "wrong-password-1"},
+    )
+    assert response.status_code == 404
+    registration.refresh_from_db()
+    assert registration.join_requests.filter(course=other_course).count() == 0
+
+    # The correct password reuses the claim and creates the join request.
+    response = _send(
+        anon,
+        "POST",
+        _join_url(token_b),
+        {"email": "student@example.com", "name": "X", "password": PASSWORD},
+    )
+    assert response.status_code == 201
+
+
+@pytest.mark.django_db
+def test_second_course_approval_preserves_user_credentials(
+    csrf_client: Client, course: Course, other_course: Course, connection: LmsConnection
+) -> None:
+    """Approving a second course must not roll back a password reset or
+    profile edit made after the first approval."""
+    student_a = Student.objects.create(
+        connection=connection, provider_user_id="stu-a", name="Roster A"
+    )
+    enrollment_a = Enrollment.objects.create(course=course, student=student_a)
+    student_b = Student.objects.create(
+        connection=connection, provider_user_id="stu-b", name="Roster B"
+    )
+    enrollment_b = Enrollment.objects.create(course=other_course, student=student_b)
+
+    _invite_a, token_a = _make_invite(course)
+    _invite_b, token_b = _make_invite(other_course)
+    registration, jr_a = _join(token_a)
+    _registration, jr_b = _join(token_b)
+
+    _login(csrf_client, "instructor@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(course, jr_a, "approve"),
+        {"enrollment_id": enrollment_a.pk},
+    )
+    registration.refresh_from_db()
+    user = registration.user
+    assert user is not None
+
+    # The learner resets their password and edits their name.
+    user.set_password("new-passphrase-2")
+    user.first_name = "Renamed"
+    user.save(update_fields=["password", "first_name"])
+
+    _login(csrf_client, "outsider@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(other_course, jr_b, "approve"),
+        {"enrollment_id": enrollment_b.pk},
+    )
+
+    user.refresh_from_db()
+    assert user.check_password("new-passphrase-2")
+    assert user.first_name == "Renamed"
+    relogin = Client(enforce_csrf_checks=True)
+    assert _login(relogin, "student@example.com", "new-passphrase-2").status_code == 200
+
+
+# --- auto-approve invites ------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_auto_invite_approves_on_unique_roster_login_id_match(
+    csrf_client: Client, course: Course, connection: LmsConnection
+) -> None:
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="stu-auto",
+        name="Auto Student",
+        login_id="student@example.com",
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+
+    response = _send(
+        csrf_client,
+        "POST",
+        _join_url(token),
+        {"email": "student@example.com", "name": "Claimed", "password": PASSWORD},
+    )
+    assert response.status_code == 201
+    assert _json(response)["status"] == "approved"
+
+    join_request = CourseJoinRequest.objects.get(course=course)
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
+    assert join_request.auto_approved is True
+    assert join_request.enrollment_id == enrollment.pk
+    assert join_request.decided_by is None
+    registration = join_request.registration
+    assert registration.status == StudentRegistration.Status.APPROVED
+    assert registration.user is not None
+    assert registration.user.check_password(PASSWORD)
+    # The auto-approval is audited with its roster-match basis.
+    event = registration.events.get(action=StudentRegistrationEvent.Action.APPROVED)
+    assert "auto-approved" in event.detail
+
+
+@pytest.mark.django_db
+def test_auto_invite_falls_back_to_manual_queue_without_unique_match(
+    csrf_client: Client, course: Course, connection: LmsConnection
+) -> None:
+    # No roster match at all.
+    _invite, token = _make_invite(course, mode="auto")
+    _registration, join_request = _join(token)
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+    assert join_request.auto_approved is False
+
+    # An ambiguous match (two active enrollments sharing the login_id)
+    # also stays pending.
+    for pid in ("stu-x", "stu-y"):
+        student = Student.objects.create(
+            connection=connection,
+            provider_user_id=pid,
+            name="Dup",
+            login_id="student2@example.com",
+        )
+        Enrollment.objects.create(course=course, student=student)
+    _registration2, join_request2 = _join(token, email="student2@example.com", name="Second")
+    assert join_request2.status == CourseJoinRequest.Status.PENDING
+    assert join_request2.auto_approved is False
+
+
+@pytest.mark.django_db
+def test_auto_invite_does_not_match_inactive_or_sis_only_wrong_course(
+    csrf_client: Client, course: Course, other_course: Course, connection: LmsConnection
+) -> None:
+    """Auto-match is scoped to the invited course's active enrollments:
+    a sis_user_id match in another course does not approve here."""
+    student = Student.objects.create(
+        connection=connection,
+        provider_user_id="stu-other",
+        name="Other",
+        sis_user_id="student3@example.com",
+    )
+    Enrollment.objects.create(course=other_course, student=student)
+    _invite, token = _make_invite(course, mode="auto")
+    _registration, join_request = _join(token, email="student3@example.com", name="Third")
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+
+    # An inactive enrollment in this course does not match either.
+    student2 = Student.objects.create(
+        connection=connection,
+        provider_user_id="stu-inactive",
+        name="Inactive",
+        login_id="student4@example.com",
+    )
+    inactive = Enrollment.objects.create(course=course, student=student2)
+    inactive.state = Enrollment.State.INACTIVE
+    inactive.save(update_fields=["state"])
+    _registration2, join_request2 = _join(token, email="student4@example.com", name="Fourth")
+    assert join_request2.status == CourseJoinRequest.Status.PENDING
+
+
+# --- invite management (instructor API) ---------------------------------------
+
+
+@pytest.mark.django_db
+def test_instructor_manages_invite_lifecycle(
+    csrf_client: Client, course: Course, outsider: User
+) -> None:
+    base = f"{COURSES_URL}{course.pk}/invite/"
+    _login(csrf_client, "outsider@example.com")
+    assert csrf_client.get(base).status_code == 404
+    assert _send(csrf_client, "POST", base, {}).status_code == 404
+
+    _login(csrf_client, "instructor@example.com")
+    # No invite yet.
+    assert csrf_client.get(base).status_code == 404
+
+    created = _send(csrf_client, "POST", base, {"approval_mode": "auto"})
+    assert created.status_code == 201
+    body = _json(created)
+    token = body["token"]
+    assert body["approval_mode"] == "auto"
+    assert body["active"] is True
+    assert body["invite_path"] == f"/join/{token}"
+    # The raw token is returned once; only its hash is stored.
+    invite = CourseInvite.objects.get(course=course)
+    assert invite.token_hash == CourseInvite.hash_token(token)
+    assert token not in invite.token_hash
+
+    # Duplicate create conflicts; rotate replaces the token.
+    assert _send(csrf_client, "POST", base, {}).status_code == 409
+    rotated = _send(csrf_client, "POST", f"{base}rotate/")
+    assert rotated.status_code == 200
+    new_token = _json(rotated)["token"]
+    assert new_token != token
+    # The old token is dead; the new one resolves.
+    assert csrf_client.get(f"/api/v1/invites/{token}/").status_code == 404
+    assert csrf_client.get(f"/api/v1/invites/{new_token}/").status_code == 200
+
+    # Disable and mode change via PATCH.
+    patched = _send(csrf_client, "PATCH", base, {"active": False, "approval_mode": "manual"})
+    assert patched.status_code == 200
+    assert _json(patched)["active"] is False
+    assert _json(patched)["approval_mode"] == "manual"
+    assert csrf_client.get(f"/api/v1/invites/{new_token}/").status_code == 404
+
+    # TA cannot manage invites.
+    ta = User.objects.create_user(email="ta2@example.com", password="pw")
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "ta2@example.com")
+    assert csrf_client.get(base).status_code == 403
+
+
+# --- concurrency (real PostgreSQL, independent connections) -------------------
 
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_approvals_to_same_enrollment_serialize(
     course: Course, connection: LmsConnection, instructor: User
 ) -> None:
-    """Two pending registrations approved to the same roster enrollment:
+    """Two pending join requests approved to the same roster enrollment:
     the partial unique index lets exactly one win; the loser gets 409."""
     student = Student.objects.create(
         connection=connection, provider_user_id="stu-race", name="Race Student"
     )
     enrollment = Enrollment.objects.create(course=course, student=student)
-    regs = [
-        StudentRegistration.objects.create(
+    join_requests = []
+    for i in range(2):
+        registration = StudentRegistration.objects.create(
             email=f"race{i}@example.com", name="R", password_hash=make_password("race-pw")
         )
-        for i in range(2)
-    ]
+        join_requests.append(
+            CourseJoinRequest.objects.create(registration=registration, course=course)
+        )
     barrier = threading.Barrier(2)
     outcomes: dict[int, str] = {}
 
-    def worker(registration: StudentRegistration) -> None:
+    def worker(join_request: CourseJoinRequest) -> None:
         try:
             barrier.wait(timeout=10)
-            registration_services.approve_registration(
-                registration=registration, enrollment=enrollment, actor=instructor
+            registration_services.approve_join_request(
+                join_request=join_request, enrollment=enrollment, actor=instructor
             )
-            outcomes[registration.pk] = "ok"
+            outcomes[join_request.pk] = "ok"
         except Exception as exc:
-            outcomes[registration.pk] = type(exc).__name__
+            outcomes[join_request.pk] = type(exc).__name__
         finally:
             db_connection.close()
 
-    threads = [
-        threading.Thread(
-            target=worker,
-            args=(reg,),
-        )
-        for reg in regs
-    ]
+    threads = [threading.Thread(target=worker, args=(jr,)) for jr in join_requests]
     for t in threads:
         t.start()
     for t in threads:
@@ -582,15 +1066,15 @@ def test_concurrent_approvals_to_same_enrollment_serialize(
     assert all(not t.is_alive() for t in threads)
 
     assert sorted(outcomes.values()) == ["ConflictError", "ok"]
-    approved = StudentRegistration.objects.filter(status="approved", enrollment=enrollment)
+    approved = CourseJoinRequest.objects.filter(status="approved", enrollment=enrollment)
     assert approved.count() == 1
 
 
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_approve_and_reject_on_same_registration(
+def test_concurrent_approve_and_reject_on_same_join_request(
     course: Course, connection: LmsConnection, instructor: User
 ) -> None:
-    """Approve vs reject race on one registration: row lock serializes
+    """Approve vs reject race on one join request: row lock serializes
     them; exactly one transition wins and the loser conflicts."""
     student = Student.objects.create(
         connection=connection, provider_user_id="stu-race2", name="Race Two"
@@ -599,14 +1083,15 @@ def test_concurrent_approve_and_reject_on_same_registration(
     registration = StudentRegistration.objects.create(
         email="race-single@example.com", name="R", password_hash=make_password("race-pw")
     )
+    join_request = CourseJoinRequest.objects.create(registration=registration, course=course)
     barrier = threading.Barrier(2)
     outcomes: dict[str, str] = {}
 
     def approver() -> None:
         try:
             barrier.wait(timeout=10)
-            registration_services.approve_registration(
-                registration=registration, enrollment=enrollment, actor=instructor
+            registration_services.approve_join_request(
+                join_request=join_request, enrollment=enrollment, actor=instructor
             )
             outcomes["approve"] = "ok"
         except Exception as exc:
@@ -617,7 +1102,7 @@ def test_concurrent_approve_and_reject_on_same_registration(
     def rejecter() -> None:
         try:
             barrier.wait(timeout=10)
-            registration_services.reject_registration(registration=registration, actor=instructor)
+            registration_services.reject_join_request(join_request=join_request, actor=instructor)
             outcomes["reject"] = "ok"
         except Exception as exc:
             outcomes["reject"] = type(exc).__name__
@@ -633,8 +1118,8 @@ def test_concurrent_approve_and_reject_on_same_registration(
     assert outcomes["approve"] in {"ok", "ConflictError"}
     assert outcomes["reject"] in {"ok", "ConflictError"}
     assert sorted(outcomes.values()).count("ok") == 1
-    registration.refresh_from_db()
-    assert registration.status in {"approved", "rejected"}
+    join_request.refresh_from_db()
+    assert join_request.status in {"approved", "rejected"}
 
 
 @pytest.mark.django_db(transaction=True)

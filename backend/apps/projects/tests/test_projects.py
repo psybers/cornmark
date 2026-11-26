@@ -10,7 +10,8 @@ from django.test import Client
 from django.utils import timezone
 from rest_framework import exceptions
 
-from apps.accounts.models import StudentRegistration, User
+from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.projects import services
@@ -400,14 +401,7 @@ def test_approved_learner_gets_no_project_access(
     student = Student.objects.create(connection=connection, provider_user_id="s1", name="Learner")
     enrollment = Enrollment.objects.create(course=course, student=student)
     learner = User.objects.create_user(email="learner@example.com", password="pw")
-    StudentRegistration.objects.create(
-        email="learner@example.com",
-        name="Learner",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=learner,
-        enrollment=enrollment,
-    )
+    approved_learner_link(user=learner, enrollment=enrollment, name="Learner")
     client.force_login(learner)
     assert client.get(_url(course)).status_code == 404
     assert client.get(_detail(course, project)).status_code == 404

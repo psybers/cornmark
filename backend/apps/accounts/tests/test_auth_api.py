@@ -10,8 +10,9 @@ from django.contrib.sessions.models import Session
 from django.test import Client
 from django.utils import timezone
 
-from apps.accounts.models import StudentRegistration, User
+from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.courses.models import Course, CourseMember
+from apps.lms.models import Enrollment, LmsConnection, Student
 
 LOGIN_URL = "/api/v1/auth/login/"
 LOGOUT_URL = "/api/v1/auth/logout/"
@@ -136,17 +137,32 @@ def test_me_reports_is_learner(csrf_client: Client, user: User) -> None:
     )
     assert _json(csrf_client.get(ME_URL))["is_learner"] is False
 
-    StudentRegistration.objects.create(
+    registration = StudentRegistration.objects.create(
         email=user.email,
         name="Learner",
         password_hash=make_password("pw"),
         status=StudentRegistration.Status.APPROVED,
         user=user,
     )
+    course = Course.objects.create(name="Bio")
+    lms_connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email="conn-owner@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://course.fake.invalid",
+    )
+    course.lms_connection = lms_connection
+    course.save()
+    student = Student.objects.create(connection=lms_connection, provider_user_id="s1")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    CourseJoinRequest.objects.create(
+        registration=registration,
+        course=course,
+        enrollment=enrollment,
+        status=CourseJoinRequest.Status.APPROVED,
+    )
     assert _json(csrf_client.get(ME_URL))["is_learner"] is True
 
     # A course membership (instructor/TA) is never a learner account.
-    course = Course.objects.create(name="Bio")
     CourseMember.objects.create(course=course, user=user, role=CourseMember.Role.TA)
     assert _json(csrf_client.get(ME_URL))["is_learner"] is False
 

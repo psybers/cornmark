@@ -10,6 +10,7 @@ import {
   type RosterEnrollment,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { CourseInvitePanel } from "../components/CourseInvitePanel";
 import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -211,7 +212,10 @@ export function RosterPage() {
       )}
 
       {isInstructor && courseId ? (
-        <StudentRegistrationQueue courseId={courseId} enrollments={rows} />
+        <div className="space-y-6">
+          <CourseInvitePanel courseId={courseId} />
+          <StudentRegistrationQueue courseId={courseId} enrollments={rows} />
+        </div>
       ) : null}
     </div>
   );

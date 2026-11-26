@@ -42,7 +42,7 @@ from django.http import Http404
 from django.utils import timezone
 from rest_framework import exceptions
 
-from apps.accounts.models import StudentRegistration, User
+from apps.accounts.models import CourseJoinRequest, User
 from apps.courses.models import Course
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
@@ -112,8 +112,8 @@ def learner_enrollment_for(user: User, course: Course) -> Enrollment | None:
         Enrollment.objects.filter(
             course=course,
             state=Enrollment.State.ACTIVE,
-            student_registrations__user=user,
-            student_registrations__status=StudentRegistration.Status.APPROVED,
+            join_requests__registration__user=user,
+            join_requests__status=CourseJoinRequest.Status.APPROVED,
         )
         .select_related("student", "course")
         .first()
@@ -583,10 +583,10 @@ def _learner_still_eligible(attempt: CodeAttempt) -> bool:
     """Re-check the ADR 0038 learner link at execution time."""
     if attempt.submitted_by_id is None or attempt.enrollment.state != Enrollment.State.ACTIVE:
         return False
-    return StudentRegistration.objects.filter(
+    return CourseJoinRequest.objects.filter(
         enrollment_id=attempt.enrollment_id,
-        user_id=attempt.submitted_by_id,
-        status=StudentRegistration.Status.APPROVED,
+        registration__user_id=attempt.submitted_by_id,
+        status=CourseJoinRequest.Status.APPROVED,
     ).exists()
 
 

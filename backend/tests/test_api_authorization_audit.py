@@ -71,11 +71,15 @@ API_PREFIX = "/api/v1/"
 # - auth/login: the login endpoint itself (throttled + CSRF-checked)
 # - registrations/: M5 student self-registration (throttled + CSRF-checked,
 #   uniform anti-enumeration responses; grants no access until approved)
+# - invites/<token>/ (+ /join/): course join-code landing/submission —
+#   the token is the capability; unknown/disabled tokens uniformly 404
 PUBLIC_PATHS = {
     "/api/v1/health/",
     "/api/v1/auth/csrf/",
     "/api/v1/auth/login/",
     "/api/v1/registrations/",
+    "/api/v1/invites/audit-token/",
+    "/api/v1/invites/audit-token/join/",
 }
 
 # Authenticated users without memberships: account endpoints respond to
@@ -320,6 +324,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "project_export_batch_id": str(project_export_batch.pk),
                 "job_id": str(job.pk),
                 "registration_id": str(registration.pk),
+                "token": "audit-token",
                 "project_id": str(project.pk),
                 "test_id": str(project_test.pk),
                 "criterion_id": str(criterion.pk),

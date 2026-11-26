@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.http import HttpRequest
 
-from apps.courses.models import Course, CourseMember
+from apps.courses.models import Course, CourseInvite, CourseMember
 
 
 @admin.register(Course)
@@ -31,4 +31,24 @@ class CourseMemberAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         return False
 
     def has_delete_permission(self, request: HttpRequest, obj: CourseMember | None = None) -> bool:
+        return False
+
+
+@admin.register(CourseInvite)
+class CourseInviteAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Read-only invite metadata: the raw token is never stored, so there
+    is nothing secret to edit. Create/rotate/disable go through the
+    instructor API which returns the token exactly once."""
+
+    list_display = ("course", "active", "approval_mode", "created_at")
+    list_filter = ("active", "approval_mode")
+    search_fields = ("course__name",)
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: CourseInvite | None = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: CourseInvite | None = None) -> bool:
         return False

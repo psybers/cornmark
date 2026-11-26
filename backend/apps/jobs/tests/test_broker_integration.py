@@ -35,7 +35,8 @@ from django.conf import settings
 from django.db import connections, transaction
 from django.utils import timezone
 
-from apps.accounts.models import StudentRegistration, User
+from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
 from apps.exams import matching as exam_matching
@@ -1014,14 +1015,7 @@ def _approved_learner_for_project(
         course=course, student=student
     )
     user = User.objects.create_user(email=f"e2e-{uuid.uuid4().hex[:8]}@example.com", password="pw")
-    StudentRegistration.objects.create(
-        email=user.email,
-        name="E2E Learner",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=user,
-        enrollment=enrollment,
-    )
+    approved_learner_link(user=user, enrollment=enrollment, name="E2E Learner")
     return user, enrollment
 
 

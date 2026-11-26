@@ -5,6 +5,8 @@ from django.urls import path
 from apps.courses.api import (
     CourseAssignmentListView,
     CourseDetailView,
+    CourseInviteDetailView,
+    CourseInviteRotateView,
     CourseListView,
     CourseMemberDetailView,
     CourseMemberListView,
@@ -59,6 +61,16 @@ urlpatterns = [
         "courses/<str:course_id>/registrations/<str:registration_id>/revoke/",
         CourseRegistrationRevokeView.as_view(),
         name="course-registration-revoke",
+    ),
+    path(
+        "courses/<str:course_id>/invite/",
+        CourseInviteDetailView.as_view(),
+        name="course-invite",
+    ),
+    path(
+        "courses/<str:course_id>/invite/rotate/",
+        CourseInviteRotateView.as_view(),
+        name="course-invite-rotate",
     ),
     path(
         "learner/enrollments/",

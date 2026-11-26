@@ -16735,6 +16735,601 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/invite/": {
+            "get": {
+                "operationId": "courses_invite_retrieve",
+                "description": "Read/create/update the course's single join invite (instructor only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CourseInvite"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "courses_invite_create",
+                "description": "Read/create/update the course's single join invite (instructor only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CourseInviteCreate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CourseInviteCreate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CourseInviteCreate"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CourseInviteToken"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "courses_invite_partial_update",
+                "description": "Read/create/update the course's single join invite (instructor only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedCourseInviteUpdate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedCourseInviteUpdate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedCourseInviteUpdate"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CourseInvite"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "courses_invite_destroy",
+                "description": "Read/create/update the course's single join invite (instructor only).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No response body"
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/invite/rotate/": {
+            "post": {
+                "operationId": "courses_invite_rotate_create",
+                "description": "Rotate the join code: the old token stops working immediately and\nthe new raw token is returned exactly once.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CourseInviteToken"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CourseInviteToken"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CourseInviteToken"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CourseInviteToken"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/jobs/": {
             "get": {
                 "operationId": "courses_jobs_list",
@@ -17670,7 +18265,7 @@
         "/api/v1/courses/{course_id}/registrations/": {
             "get": {
                 "operationId": "courses_registrations_list",
-                "description": "List the pending queue plus registrations linked to this course.\n\nPending registrations are course-agnostic — the roster link is chosen\nat approval — so every course instructor sees the same pending queue.\nDecided registrations surface only on the course they were linked to\n(rejected rows belong to no course and stay in the audit trail).\nInstructors only; TAs get 403, non-members 404.",
+                "description": "List join requests aimed at this course — pending plus decided.\n\nJoin requests are course-scoped by construction (each names its\ncourse), so instructors only ever see requests submitted against\ntheir course's invite or claim. Instructors only; TAs get 403,\nnon-members 404.",
                 "parameters": [
                     {
                         "in": "path",
@@ -17703,7 +18298,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/PaginatedStudentRegistrationList"
+                                    "$ref": "#/components/schemas/PaginatedCourseJoinRequestList"
                                 }
                             }
                         },
@@ -17765,7 +18360,7 @@
         "/api/v1/courses/{course_id}/registrations/{registration_id}/approve/": {
             "post": {
                 "operationId": "courses_registrations_approve_create",
-                "description": "Approve a pending registration, linking it to an enrollment in this\ncourse. The instructor must pick the roster enrollment explicitly —\nthe claimed email/name is never used to infer the link (ADR 0038).",
+                "description": "Approve a pending join request, linking it to an enrollment in this\ncourse. The instructor must pick the roster enrollment explicitly —\nthe claimed email/name is never used to infer the link (ADR 0038).",
                 "parameters": [
                     {
                         "in": "path",
@@ -17791,17 +18386,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/ApproveRegistration"
+                                "$ref": "#/components/schemas/ApproveJoinRequest"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/ApproveRegistration"
+                                "$ref": "#/components/schemas/ApproveJoinRequest"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/ApproveRegistration"
+                                "$ref": "#/components/schemas/ApproveJoinRequest"
                             }
                         }
                     },
@@ -17817,7 +18412,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/StudentRegistration"
+                                    "$ref": "#/components/schemas/CourseJoinRequest"
                                 }
                             }
                         },
@@ -17909,7 +18504,7 @@
         "/api/v1/courses/{course_id}/registrations/{registration_id}/reject/": {
             "post": {
                 "operationId": "courses_registrations_reject_create",
-                "description": "Reject a pending registration (terminal for that row).",
+                "description": "Reject a pending join request (terminal for that row).",
                 "parameters": [
                     {
                         "in": "path",
@@ -17941,7 +18536,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/StudentRegistration"
+                                    "$ref": "#/components/schemas/CourseJoinRequest"
                                 }
                             }
                         },
@@ -18033,7 +18628,7 @@
         "/api/v1/courses/{course_id}/registrations/{registration_id}/revoke/": {
             "post": {
                 "operationId": "courses_registrations_revoke_create",
-                "description": "Revoke an approval, disabling the learner's login immediately.\n\nOnly reachable for registrations approved into *this* course — other\ncourses' registrations 404 like any out-of-scope record.",
+                "description": "Revoke an approval, ending this course's learner access.\n\nOnly reachable for join requests approved into *this* course — other\ncourses' requests 404 like any out-of-scope record, and revoking one\ncourse never deactivates a login still approved elsewhere.",
                 "parameters": [
                     {
                         "in": "path",
@@ -18065,7 +18660,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/StudentRegistration"
+                                    "$ref": "#/components/schemas/CourseJoinRequest"
                                 }
                             }
                         },
@@ -18409,6 +19004,230 @@
                         }
                     },
                     "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/invites/{token}/": {
+            "get": {
+                "operationId": "invites_retrieve",
+                "description": "Describe the course an invite token belongs to (public landing).\n\nInvalid, disabled, or unknown tokens all return the same 404 — the\nendpoint never reveals whether a code existed.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "token",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "invites"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/InviteInfo"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/invites/{token}/join/": {
+            "post": {
+                "operationId": "invites_join_create",
+                "description": "Submit a course join request against an invite token.\n\nAuthenticated callers join with their session identity — their open\nregistration claim is resolved from the authenticated email, so no\ncredentials are re-submitted. Anonymous callers provide\nemail/name/password, which flows through the same uniform,\nanti-enumeration registration path as ``POST /registrations/`` before\nthe join request is recorded. The response reports only this\nrequest's own status (``pending`` or ``approved``); it never reveals\nwhether the email maps to an existing account elsewhere.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "token",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "invites"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StudentRegistrationCreate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StudentRegistrationCreate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/StudentRegistrationCreate"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    },
+                    {}
+                ],
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JoinSubmit"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
                         "description": "Standard Gradely error envelope: {code, detail, field_errors?, request_id}.",
                         "content": {
                             "application/json": {
@@ -19254,7 +20073,7 @@
         "/api/v1/learner/registration/": {
             "get": {
                 "operationId": "learner_registration_retrieve",
-                "description": "Return the caller's own student registration, or 404.\n\nPending registrations have no ``User`` (the account is created only at\napproval), so a reachable registration here is approved in practice —\nrevoked rows deactivate the login and rejected rows never get one. If\na user ever accumulates multiple registration rows (revoke →\nre-register → re-approve), the approved row wins; otherwise the most\nrecent row is returned. Users with no registration (staff, unrelated\naccounts) get the same 404 as any out-of-scope record.",
+                "description": "Return the caller's own student registration plus course links.\n\nA reachable registration here belongs to a login account, which only\nexists after at least one course approval — revoked rows deactivate\nthe login and rejected rows never get one. If a user ever accumulates\nmultiple registration rows (revoke → re-register → re-approve), the\napproved row wins; otherwise the most recent row is returned. Users\nwith no registration (staff, unrelated accounts) get the same 404 as\nany out-of-scope record.",
                 "tags": [
                     "learner"
                 ],
@@ -21206,7 +22025,7 @@
                     "version"
                 ]
             },
-            "ApproveRegistration": {
+            "ApproveJoinRequest": {
                 "type": "object",
                 "description": "Instructor-chosen roster enrollment for an approval.",
                 "properties": {
@@ -21677,6 +22496,152 @@
                     "name",
                     "role",
                     "sync_stale"
+                ]
+            },
+            "CourseInvite": {
+                "type": "object",
+                "description": "Invite metadata for instructors. The raw token is never serialized —\nit is returned exactly once by the create/rotate responses.",
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "approval_mode": {
+                        "enum": [
+                            "manual",
+                            "auto"
+                        ],
+                        "type": "string",
+                        "description": "* `manual` - Manual approval\n* `auto` - Auto-approve on roster match",
+                        "x-spec-enum-id": "31a59733f54dddb8"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created_at"
+                ]
+            },
+            "CourseInviteCreate": {
+                "type": "object",
+                "properties": {
+                    "approval_mode": {
+                        "enum": [
+                            "manual",
+                            "auto"
+                        ],
+                        "type": "string",
+                        "description": "* `manual` - Manual approval\n* `auto` - Auto-approve on roster match",
+                        "x-spec-enum-id": "31a59733f54dddb8",
+                        "default": "manual"
+                    }
+                }
+            },
+            "CourseInviteToken": {
+                "type": "object",
+                "description": "Create/rotate response: invite metadata plus the one-time raw token.\n\n``token``/``invite_path`` appear only here — the stored\n``token_hash`` can never reconstruct them, so these fields exist\nsolely in this response schema.",
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "approval_mode": {
+                        "enum": [
+                            "manual",
+                            "auto"
+                        ],
+                        "type": "string",
+                        "description": "* `manual` - Manual approval\n* `auto` - Auto-approve on roster match",
+                        "x-spec-enum-id": "31a59733f54dddb8"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "invite_path": {
+                        "type": "string"
+                    },
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "active",
+                    "approval_mode",
+                    "created_at",
+                    "invite_path",
+                    "token"
+                ]
+            },
+            "CourseJoinRequest": {
+                "type": "object",
+                "description": "Join request for the instructor approval queue.\n\nFlattens the registration's claimed identity and never exposes\n``password_hash`` or internal user linkage beyond the opaque\napproved-enrollment summary.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "email": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "enum": [
+                            "pending",
+                            "approved",
+                            "rejected",
+                            "revoked"
+                        ],
+                        "type": "string",
+                        "description": "* `pending` - Pending\n* `approved` - Approved\n* `rejected` - Rejected\n* `revoked` - Revoked",
+                        "x-spec-enum-id": "4fae8e91364da359",
+                        "readOnly": true,
+                        "default": "pending"
+                    },
+                    "auto_approved": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "enrollment": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/JoinRequestEnrollment"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "decided_by_email": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "decided_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "auto_approved",
+                    "created_at",
+                    "decided_at",
+                    "decided_by_email",
+                    "email",
+                    "enrollment",
+                    "id",
+                    "name",
+                    "status"
                 ]
             },
             "CourseMember": {
@@ -23151,6 +24116,22 @@
                     "submission_excluded"
                 ]
             },
+            "InviteInfo": {
+                "type": "object",
+                "description": "Public, minimal description of an active join invite.\n\nOnly reachable with a valid token — the token itself is the\ncapability, so the course name and approval mode are safe to show.",
+                "properties": {
+                    "course_name": {
+                        "type": "string"
+                    },
+                    "approval_mode": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "approval_mode",
+                    "course_name"
+                ]
+            },
             "Job": {
                 "type": "object",
                 "properties": {
@@ -23349,6 +24330,47 @@
                     "status"
                 ]
             },
+            "JoinRequestEnrollment": {
+                "type": "object",
+                "description": "Roster link shown to instructors deciding a join request.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "state": {
+                        "enum": [
+                            "active",
+                            "inactive"
+                        ],
+                        "type": "string",
+                        "description": "* `active` - Active\n* `inactive` - Inactive",
+                        "x-spec-enum-id": "a3e272c4b9d7822a",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "state",
+                    "student_name"
+                ]
+            },
+            "JoinSubmit": {
+                "type": "object",
+                "description": "Uniform acceptance body for a join submission.",
+                "properties": {
+                    "status": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "status"
+                ]
+            },
             "LearnerAttempt": {
                 "type": "object",
                 "description": "Student-visible attempt status — never test outcomes pre-release.",
@@ -23406,6 +24428,75 @@
                     "id",
                     "state",
                     "submitted_at"
+                ]
+            },
+            "LearnerCourseLink": {
+                "type": "object",
+                "description": "Learner-scope view of one course join request (any status).\n\nApproved links carry the roster enrollment summary; pending,\nrejected, and revoked requests show the course they target so the\nlearner can see where they stand per course.",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "course_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "course_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "enum": [
+                            "pending",
+                            "approved",
+                            "rejected",
+                            "revoked"
+                        ],
+                        "type": "string",
+                        "description": "* `pending` - Pending\n* `approved` - Approved\n* `rejected` - Rejected\n* `revoked` - Revoked",
+                        "x-spec-enum-id": "4fae8e91364da359",
+                        "readOnly": true
+                    },
+                    "auto_approved": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "enrollment_id": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "student_name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "enrollment_state": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "decided_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "auto_approved",
+                    "course_id",
+                    "course_name",
+                    "created_at",
+                    "decided_at",
+                    "enrollment_id",
+                    "enrollment_state",
+                    "id",
+                    "status",
+                    "student_name"
                 ]
             },
             "LearnerEnrollment": {
@@ -23527,7 +24618,7 @@
             },
             "LearnerRegistration": {
                 "type": "object",
-                "description": "The caller's own registration record for status display (ADR 0038).\n\nExposes only self-asserted fields and the opaque enrollment summary —\nnever ``password_hash`` or staff-side decision internals beyond the\ndeciding instructor's email.",
+                "description": "The caller's own registration record for status display (ADR 0038).\n\nExposes only self-asserted fields and the per-course join links —\nnever ``password_hash`` or staff-side decision internals beyond the\ndeciding instructor's email.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -23557,12 +24648,11 @@
                         "readOnly": true,
                         "default": "pending"
                     },
-                    "enrollment": {
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/LearnerRegistrationEnrollment"
-                            }
-                        ],
+                    "course_links": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LearnerCourseLink"
+                        },
                         "readOnly": true
                     },
                     "decided_by_email": {
@@ -23583,53 +24673,14 @@
                     }
                 },
                 "required": [
+                    "course_links",
                     "created_at",
                     "decided_at",
                     "decided_by_email",
                     "email",
-                    "enrollment",
                     "id",
                     "name",
                     "status"
-                ]
-            },
-            "LearnerRegistrationEnrollment": {
-                "type": "object",
-                "description": "Learner-scope view of the registration's linked roster enrollment.",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "course_id": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "course_name": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "student_name": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "state": {
-                        "enum": [
-                            "active",
-                            "inactive"
-                        ],
-                        "type": "string",
-                        "description": "* `active` - Active\n* `inactive` - Inactive",
-                        "x-spec-enum-id": "a3e272c4b9d7822a",
-                        "readOnly": true
-                    }
-                },
-                "required": [
-                    "course_id",
-                    "course_name",
-                    "id",
-                    "state",
-                    "student_name"
                 ]
             },
             "LmsConnection": {
@@ -24334,6 +25385,37 @@
                     }
                 }
             },
+            "PaginatedCourseJoinRequestList": {
+                "type": "object",
+                "required": [
+                    "count",
+                    "results"
+                ],
+                "properties": {
+                    "count": {
+                        "type": "integer",
+                        "example": 123
+                    },
+                    "next": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=4"
+                    },
+                    "previous": {
+                        "type": "string",
+                        "nullable": true,
+                        "format": "uri",
+                        "example": "http://api.example.org/accounts/?page=2"
+                    },
+                    "results": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/CourseJoinRequest"
+                        }
+                    }
+                }
+            },
             "PaginatedCourseList": {
                 "type": "object",
                 "required": [
@@ -24551,37 +25633,6 @@
                     }
                 }
             },
-            "PaginatedStudentRegistrationList": {
-                "type": "object",
-                "required": [
-                    "count",
-                    "results"
-                ],
-                "properties": {
-                    "count": {
-                        "type": "integer",
-                        "example": 123
-                    },
-                    "next": {
-                        "type": "string",
-                        "nullable": true,
-                        "format": "uri",
-                        "example": "http://api.example.org/accounts/?page=4"
-                    },
-                    "previous": {
-                        "type": "string",
-                        "nullable": true,
-                        "format": "uri",
-                        "example": "http://api.example.org/accounts/?page=2"
-                    },
-                    "results": {
-                        "type": "array",
-                        "items": {
-                            "$ref": "#/components/schemas/StudentRegistration"
-                        }
-                    }
-                }
-            },
             "PatchedAnnotationUpdate": {
                 "type": "object",
                 "properties": {
@@ -24628,6 +25679,23 @@
                     },
                     "token": {
                         "type": "string"
+                    }
+                }
+            },
+            "PatchedCourseInviteUpdate": {
+                "type": "object",
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "approval_mode": {
+                        "enum": [
+                            "manual",
+                            "auto"
+                        ],
+                        "type": "string",
+                        "description": "* `manual` - Manual approval\n* `auto` - Auto-approve on roster match",
+                        "x-spec-enum-id": "31a59733f54dddb8"
                     }
                 }
             },
@@ -25447,35 +26515,6 @@
                     "student_name",
                     "submission_id",
                     "version_id"
-                ]
-            },
-            "RegistrationEnrollment": {
-                "type": "object",
-                "description": "Roster link shown to instructors deciding a registration.",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "student_name": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "state": {
-                        "enum": [
-                            "active",
-                            "inactive"
-                        ],
-                        "type": "string",
-                        "description": "* `active` - Active\n* `inactive` - Inactive",
-                        "x-spec-enum-id": "a3e272c4b9d7822a",
-                        "readOnly": true
-                    }
-                },
-                "required": [
-                    "id",
-                    "state",
-                    "student_name"
                 ]
             },
             "RegistrationSubmit": {
@@ -27169,74 +28208,6 @@
                     "name",
                     "score",
                     "stable_key"
-                ]
-            },
-            "StudentRegistration": {
-                "type": "object",
-                "description": "Registration record for the instructor approval queue.\n\nNever exposes ``password_hash`` or internal user linkage beyond the\nopaque approved-enrollment summary.",
-                "properties": {
-                    "id": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "email": {
-                        "type": "string",
-                        "format": "email",
-                        "readOnly": true,
-                        "title": "Email address"
-                    },
-                    "name": {
-                        "type": "string",
-                        "readOnly": true,
-                        "title": "Claimed name"
-                    },
-                    "status": {
-                        "enum": [
-                            "pending",
-                            "approved",
-                            "rejected",
-                            "revoked"
-                        ],
-                        "type": "string",
-                        "description": "* `pending` - Pending\n* `approved` - Approved\n* `rejected` - Rejected\n* `revoked` - Revoked",
-                        "x-spec-enum-id": "4fae8e91364da359",
-                        "readOnly": true,
-                        "default": "pending"
-                    },
-                    "enrollment": {
-                        "allOf": [
-                            {
-                                "$ref": "#/components/schemas/RegistrationEnrollment"
-                            }
-                        ],
-                        "readOnly": true
-                    },
-                    "decided_by_email": {
-                        "type": "string",
-                        "nullable": true,
-                        "readOnly": true
-                    },
-                    "decided_at": {
-                        "type": "string",
-                        "format": "date-time",
-                        "readOnly": true,
-                        "nullable": true
-                    },
-                    "created_at": {
-                        "type": "string",
-                        "format": "date-time",
-                        "readOnly": true
-                    }
-                },
-                "required": [
-                    "created_at",
-                    "decided_at",
-                    "decided_by_email",
-                    "email",
-                    "enrollment",
-                    "id",
-                    "name",
-                    "status"
                 ]
             },
             "StudentRegistrationCreate": {
