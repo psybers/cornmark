@@ -612,6 +612,10 @@ def test_code_languages_endpoint_lists_enabled_only(
     options = {o["name"]: o["label"] for o in resp.json()}
     assert options == {"python": "Python 3", "java": "Java"}
 
+    placeholders = {o["name"]: o["required_packages_placeholder"] for o in resp.json()}
+    assert placeholders["python"] == "numpy>=1.26\npandas"
+    assert placeholders["java"] == "com.google.guava:guava:33.3.1-jre"
+
 
 def test_code_languages_endpoint_requires_membership(
     client: Client, course: Course, assignment: Assignment

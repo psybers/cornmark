@@ -22825,11 +22825,16 @@
                     "label": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "required_packages_placeholder": {
+                        "type": "string",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "label",
-                    "name"
+                    "name",
+                    "required_packages_placeholder"
                 ]
             },
             "CodeProject": {

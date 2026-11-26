@@ -3139,6 +3139,7 @@ export interface components {
         CodeLanguage: {
             readonly name: string;
             readonly label: string;
+            readonly required_packages_placeholder: string;
         };
         CodeProject: {
             readonly id: number;

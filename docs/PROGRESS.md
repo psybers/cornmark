@@ -2231,3 +2231,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `CreateProjectForm` submit `disabled` now includes `!language`; new test asserts the button stays disabled with no language even after an assignment is chosen.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `CodeProjectsPage.test.tsx` → 6 passed.
 - **Deploy note** — frontend-only; rebuild `web` to ship the new bundle.
+
+### Language-driven required-packages placeholder (main)
+
+- **Scope** — user request: the New code project form's Required packages placeholder was hardcoded Python-style (`numpy>=1.26\npandas`); it must come from language config served by the API so Java shows Maven coordinates.
+- **Backend** — `ProjectLanguage` gains `required_packages_placeholder` (class attr on each adapter: Python `numpy>=1.26\npandas`, Java `com.google.guava:guava:33.3.1-jre`); `project_language_options()` includes it; `CodeLanguageSerializer` exposes it. OpenAPI + `schema.d.ts` regenerated.
+- **Frontend** — `CreateProjectForm` derives the textarea placeholder from the selected `CodeLanguage` option, falling back to the Python example for missing/older payloads.
+- **Tests** — `test_code_languages_endpoint_lists_enabled_only` asserts both placeholders; `CodeProjectsPage.test.tsx` stub languages gained the field (now includes java) plus a new test asserting the placeholder switches with the language select.
+- **Verification** — backend: 12 language/java tests passed against local Postgres (DATABASE_URL rebuilt from POSTGRES_PASSWORD — the checked-in .env DATABASE_URL password is stale on this host, pre-existing); ruff/format/mypy/`manage.py check` clean. Frontend: typecheck/lint clean; `CodeProjectsPage.test.tsx` → 7 passed.
+- **Deploy note** — API + frontend change; rebuild `web`/`worker`/`heavy-worker`/`runner-worker`/`beat` images.

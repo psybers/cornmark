@@ -45,6 +45,9 @@ class ProjectLanguage(Protocol):
     label: str
     #: Archive error fragment naming acceptable source (e.g. ``"Python (.py)"``).
     source_label: str
+    #: Example lines for the instructor ``required_packages`` field,
+    #: sent to the frontend via ``project_language_options``.
+    required_packages_placeholder: str
 
     def runtime_version(self) -> str:
         """Operator-pinned runtime version recorded into snapshots."""
@@ -96,6 +99,7 @@ class PythonProjectLanguage:
     name = "python"
     label = "Python"
     source_label = "Python (.py)"
+    required_packages_placeholder = "numpy>=1.26\npandas"
 
     def runtime_version(self) -> str:
         return str(settings.CODE_PROJECT_PYTHON_VERSION)
@@ -217,6 +221,7 @@ class JavaProjectLanguage:
     name = "java"
     label = "Java"
     source_label = "Java (.java)"
+    required_packages_placeholder = "com.google.guava:guava:33.3.1-jre"
 
     def runtime_version(self) -> str:
         return str(settings.CODE_PROJECT_JAVA_VERSION)
@@ -361,7 +366,8 @@ def _config_enables(name: str, configs: dict[str, Any]) -> bool:
 
 
 def project_language_options() -> list[dict[str, str]]:
-    """``[{name, label}]`` for enabled languages, sorted by name."""
+    """``[{name, label, required_packages_placeholder}]`` for enabled
+    languages, sorted by name."""
     configs = _language_configs()
     options = []
     for name in sorted(_REGISTRY):
@@ -370,5 +376,11 @@ def project_language_options() -> list[dict[str, str]]:
         lang = _REGISTRY[name]
         config = configs.get(name)
         label = (config.label if config else "") or lang.label
-        options.append({"name": name, "label": label})
+        options.append(
+            {
+                "name": name,
+                "label": label,
+                "required_packages_placeholder": lang.required_packages_placeholder,
+            }
+        )
     return options

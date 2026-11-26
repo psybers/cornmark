@@ -232,6 +232,9 @@ function CreateProjectForm({
   const [packages, setPackages] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const packagesPlaceholder =
+    languages.find((l) => l.name === language)?.required_packages_placeholder ??
+    "numpy>=1.26\npandas";
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -405,7 +408,7 @@ function CreateProjectForm({
             value={packages}
             onChange={(e) => setPackages(e.target.value)}
             rows={3}
-            placeholder={"numpy>=1.26\npandas"}
+            placeholder={packagesPlaceholder}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-sm"
           />
           <p className="mt-1 text-xs text-slate-500">

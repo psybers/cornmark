@@ -152,6 +152,7 @@ class CodeLanguageSerializer(serializers.Serializer[dict[str, Any]]):
     # ``label`` collides with Field.label for mypy only; DRF collects it
     # as a declared field correctly (verified).
     label = serializers.CharField(read_only=True)  # type: ignore[assignment]
+    required_packages_placeholder = serializers.CharField(read_only=True)
 
 
 class ProjectTotalsSerializer(serializers.Serializer[dict[str, Any]]):
