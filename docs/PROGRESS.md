@@ -2279,3 +2279,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `GradingPage.test.tsx` +1 regression: move to PDF page 2, toggle a rubric item, wait for autosave, and assert the page/viewer-state fetch count stay unchanged.
 - **Verification** — `pnpm vitest run src/pages/GradingPage.test.tsx` → 39 passed; `pnpm test` → 336 passed (41 files); `pnpm lint`/`pnpm typecheck`/`pnpm build` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Exam template page zoom (branch `template-page-zoom`)
+
+- **Scope** — user request: add zoom to the exam template page so instructors can zoom in on page images while marking regions. Buttons for zoom in/out (zoom-out capped at 100%), trackpad pinch-to-zoom, and two-finger scroll panning, matching the grading view's PDF viewer interactions.
+- **Frontend** — `ExamTemplatePage.tsx`: new `zoom` state (1–4×, floor 100%) with −/%/+ controls in the page toolbar row. The rendered page image is wrapped in a sized container whose dimensions are the measured zoom-1 fit size × zoom (measured from `naturalWidth` capped at the scroll container's content width, recomputed on image load and container resize via `ResizeObserver`). Plain wheel/two-finger scroll pans natively through the existing `overflow-auto` container; Ctrl/⌘+wheel pinch zooms via a non-passive native wheel listener (same convention as `PdfPane`). Zoom commits adjust `scrollLeft`/`scrollTop` in a layout effect so the image point under the cursor (pinch) or viewport centre (buttons) stays put. Region overlays moved inside the sized wrapper so their normalized coordinates stay aligned at any zoom; `toNormPoint` already divides by the rendered image rect, so draw/resize gestures are zoom-correct unchanged.
+- **Tests** — new `ExamTemplatePage.test.tsx` (4 tests): button zoom with 100% floor, 400% cap, Ctrl+wheel pinch zoom, plain wheel leaves zoom unchanged.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest run src/pages/ExamTemplatePage.test.tsx` → 4 passed; full `pnpm test` → 338 passed, 1 unrelated flaky failure in `GradingPage.test.tsx` ("opens shortcut help with ?") which passes in isolation.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
