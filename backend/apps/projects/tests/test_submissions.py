@@ -892,9 +892,13 @@ def test_handler_persists_multiple_runs_and_bounds_details(
     runs = {r.test_ref: r for r in TestRun.objects.filter(attempt=attempt)}
     assert set(runs) == {str(unit_test.id), str(cli_test.id)}
     unit_run = runs[str(unit_test.id)]
-    # Oversized details are offloaded to private storage.
+    # Oversized details are offloaded to private storage; the inline
+    # stub keeps a bounded summary (status/exit_code/stream tails) so
+    # student-visible reveals degrade instead of disappearing.
     assert unit_run.output_object_key
     assert unit_run.details.get("truncated") is True
+    assert unit_run.details.get("exit_code") == 0
+    assert unit_run.details.get("stdout") == big[-2000:]
     stored = default_store_read(unit_run.output_object_key)
     assert big.encode() in stored
     cli_run = runs[str(cli_test.id)]

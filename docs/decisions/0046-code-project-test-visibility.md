@@ -24,7 +24,7 @@ The Phase 15–17 implementation interpreted "visibility" as a post-release-only
   - `cli`: `arguments`, `stdin`, `stdout`, `stderr`, `exit_code`, `expected_stdout`, `expected_stderr`, `expected_exit_code`.
   - `function`: `arguments`, `expected` (return literal or matcher), `actual` (observed return), `stdout`, `stderr`, `expected_stdout`, `expected_stderr`.
 - Hidden tests serialize to students as `{"name": "Hidden N", points, score, passed}` where N is assigned sequentially in published-version test order; the real name, kind, and all details are withheld on every student path, before and after release.
-- Visible tests serialize their real name plus only the flagged fields; per-case entries expose index/status plus flagged fields.
+- Visible tests serialize their real name plus only the flagged fields; per-case entries expose index/status plus flagged fields. Structural outcome metadata — the test's `kind`/`status` and per-case `error_code` — is always present for visible tests (it distinguishes error from failed and is not case detail); everything else requires a flag.
 - Function cases gain optional `expected_stdout`/`expected_stderr` assertions evaluated against the worker's captured streams (result-marker lines stripped) in the runner service.
 - The runner service emits bounded observed/expected detail fields into `TestRun.details` for staff fidelity; reveal flags gate only student serialization, never what is stored.
 - Pre-release, the learner results endpoint returns visibility-filtered per-test outcomes plus the automated total only — no manual scores, comments, annotations, source files, combined totals, or best-attempt selection. Release adds those surfaces permanently.

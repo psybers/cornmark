@@ -681,6 +681,43 @@ def _points_or_none(value: Any) -> Decimal | None:
     return points if points.is_finite() else None
 
 
+# Stream tails kept inline when a test's full details offload to private
+# storage, so student-visible "output" reveals degrade gracefully.
+_OFFLOAD_STREAM_TAIL_CHARS = 2000
+
+
+def _offload_summary(result: dict[str, Any], size: int) -> dict[str, Any]:
+    """Bounded inline stand-in for an offloaded ``details`` payload.
+
+    Preserves what student serialization needs (per-case index/status/
+    error_code and small unit-test stream tails); the full payload stays
+    behind ``output_object_key`` for staff. Revealed per-case fields are
+    absent here, so offloaded runs show case outcomes without detail —
+    the same fields the reveal flags would gate anyway.
+    """
+    summary: dict[str, Any] = {"truncated": True, "bytes": size}
+    for key in ("status", "error_code", "exit_code", "truncated"):
+        if key in result:
+            summary[key] = result[key]
+    cases = result.get("cases")
+    if isinstance(cases, list):
+        summary["cases"] = [
+            {k: case[k] for k in ("index", "status", "error_code") if k in case}
+            for case in cases
+            if isinstance(case, dict)
+        ]
+    else:
+        for key in ("stdout", "stderr"):
+            value = result.get(key)
+            if isinstance(value, str):
+                summary[key] = (
+                    value[-_OFFLOAD_STREAM_TAIL_CHARS:]
+                    if len(value) > _OFFLOAD_STREAM_TAIL_CHARS
+                    else value
+                )
+    return summary
+
+
 def _bounded_details(
     attempt: CodeAttempt, test_ref: str, result: dict[str, Any]
 ) -> tuple[dict[str, Any], str]:
@@ -693,7 +730,7 @@ def _bounded_details(
         return result, ""
     object_key = f"projects/{attempt.project_id}/attempts/{attempt.pk}/runs/{test_ref}.json"
     default_store.put(object_key, encoded)
-    return {"truncated": True, "bytes": len(encoded)}, object_key
+    return _offload_summary(result, len(encoded)), object_key
 
 
 def _persist_version_runs(

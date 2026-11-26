@@ -40,6 +40,10 @@ export interface FunctionCaseForm {
   /** Optional exact stream assertions; blank = not asserted. */
   expectedStdout: string;
   expectedStderr: string;
+  /** Whether each stream assertion is active (key presence is opt-in
+      server-side, so "" only asserts empty output when asserted). */
+  assertStdout: boolean;
+  assertStderr: boolean;
 }
 
 export type CaseForm = CliCaseForm | FunctionCaseForm;
@@ -108,6 +112,8 @@ export function emptyCaseForm(kind: Exclude<TestKind, "unit_test">): CaseForm {
     expectedMatcher: "",
     expectedStdout: "",
     expectedStderr: "",
+    assertStdout: false,
+    assertStderr: false,
   };
 }
 
@@ -213,6 +219,8 @@ function storedCaseToForm(kind: Exclude<TestKind, "unit_test">, value: unknown):
       typeof stored.expected_stdout === "string" ? stored.expected_stdout : "",
     expectedStderr:
       typeof stored.expected_stderr === "string" ? stored.expected_stderr : "",
+    assertStdout: "expected_stdout" in stored,
+    assertStderr: "expected_stderr" in stored,
   };
 }
 
@@ -259,11 +267,10 @@ function caseToPayload(form: CaseForm): Record<string, unknown> {
         ? { matcher: form.expectedMatcher }
         : literalFieldToPayload(form.expectedLiteral),
   };
-  // Stream assertions are opt-in: omit blank fields so "" never
-  // silently asserts empty output (case_validation stores keys only
-  // when supplied).
-  if (form.expectedStdout !== "") payload.expected_stdout = form.expectedStdout;
-  if (form.expectedStderr !== "") payload.expected_stderr = form.expectedStderr;
+  // Stream assertions are opt-in: the key is sent only when asserted,
+  // so "" asserts empty output rather than skipping the check.
+  if (form.assertStdout) payload.expected_stdout = form.expectedStdout;
+  if (form.assertStderr) payload.expected_stderr = form.expectedStderr;
   if (form.name.trim().length > 0) payload.name = form.name.trim();
   return payload;
 }
