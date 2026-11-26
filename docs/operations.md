@@ -32,7 +32,7 @@ build-profile target, not a running service):
 | `db` | `postgres:17-alpine` | PostgreSQL — authoritative store for all application records, jobs, progress, audit | none (internal only) |
 | `rabbitmq` | `rabbitmq:3.13-management` | AMQP broker — internal only; management UI on `127.0.0.1:15672` | `127.0.0.1:15672` |
 
-Build-profile target `sandbox-image` (`backend/sandbox.Dockerfile`,
+Build-profile target `sandbox-image` (`backend/sandbox.python.Dockerfile` — each language runtime declares its sandbox Dockerfile via `LanguageRuntime.sandbox_dockerfile()`;
 profile `sandbox`) produces `gradely-runner-sandbox:py3.13` — the
 untrusted-execution image the runner launches per request. It is never
 started by `up`; build it explicitly (§11).
@@ -638,13 +638,19 @@ nothing; there is no fallback runtime.
 
    ```sh
    docker compose --profile sandbox build sandbox-image
-   # or directly: docker build -f backend/sandbox.Dockerfile \
+   # or directly: docker build -f backend/sandbox.python.Dockerfile \
    #   -t gradely-runner-sandbox:py3.13 .
    ```
 
    Additional Python versions get their own tag via
    `RUNNER_IMAGE_TEMPLATE` (e.g. `gradely-runner-sandbox:py{version}`);
    a missing image yields `image_unavailable`, also fail-closed.
+   Each language owns its sandbox Dockerfile — the language runtime
+   declares it via `LanguageRuntime.sandbox_dockerfile()` (Python:
+   `backend/sandbox.python.Dockerfile`) and the Compose target
+   defaults `SANDBOX_DOCKERFILE` to it; set `SANDBOX_DOCKERFILE` (or
+   pass `dockerfile:`/`-f` directly) to build another language's
+   image.
 
    **Supported Python version:** `GRADELY_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
