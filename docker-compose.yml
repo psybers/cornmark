@@ -91,6 +91,19 @@ services:
       timeout: 5s
       retries: 12
 
+  # One-shot migration gate: every Django-backed service waits for this
+  # to exit 0 before starting, so new code never serves queries against
+  # an unmigrated schema. Re-runs (a no-op) on each `compose up`.
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["python", "manage.py", "migrate", "--no-input"]
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+
   web:
     build:
       context: .
@@ -105,6 +118,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   worker:
     build:
@@ -129,6 +144,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   # CPU-bound PDF/OCR kinds publish to the `heavy` queue; isolate them on
   # a single-concurrency worker so inference cannot starve routine work
@@ -156,6 +173,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   beat:
     build:
@@ -168,6 +187,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   # M5 code-project execution (ADR 0039): dedicated runner service with
   # its own concurrency, reached by app workers only over the narrow
@@ -300,6 +321,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   # Build-only target for the student sandbox image. Not started by
   # `docker compose up`; build explicitly:
