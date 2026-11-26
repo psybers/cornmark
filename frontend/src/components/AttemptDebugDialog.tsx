@@ -468,7 +468,7 @@ export function AttemptDebugDialog({
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 id="attempt-debug-title" className="text-lg font-semibold">
-              Sandbox debug — attempt {attemptId}
+              Debug — attempt {attemptId}
             </h2>
             <p className="mt-1 text-xs text-slate-500">
               Runner diagnostics for the most recent execution of this attempt. Log output
@@ -478,9 +478,10 @@ export function AttemptDebugDialog({
           <button
             type="button"
             onClick={onClose}
-            className="rounded bg-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-300"
+            aria-label="Close debug dialog"
+            className="rounded px-1.5 py-0.5 text-sm leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-700"
           >
-            Close
+            ×
           </button>
         </div>
 
@@ -491,7 +492,7 @@ export function AttemptDebugDialog({
         ) : null}
         {notFound ? (
           <p className="mt-4 rounded border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-            No sandbox debug record is available for this attempt. Records are captured for
+            No debug record is available for this attempt. Records are captured for
             runs executed after this feature shipped and expire after the runner&apos;s
             retention window.
           </p>
