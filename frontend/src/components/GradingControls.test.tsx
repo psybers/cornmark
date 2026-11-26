@@ -1054,8 +1054,11 @@ describe("GradingControls", () => {
     expect(
       await screen.findByText(/Apply this grade to all 2 answers/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/was 3\.00/)).toBeInTheDocument();
-    expect(screen.getAllByText("ungraded").length).toBeGreaterThan(0);
+    // The confirm does not re-list members — each name appears once,
+    // in the panel's member list above.
+    expect(screen.queryByText(/was /)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Other Student")).toHaveLength(1);
+    expect(screen.getAllByText(/Sam Student/)).toHaveLength(1);
 
     await user.click(screen.getByRole("button", { name: "Apply to group" }));
     await waitFor(() =>

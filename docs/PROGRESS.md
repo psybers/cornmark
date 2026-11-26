@@ -2247,3 +2247,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `CreateProjectForm` drops the Python fallback; `packagesPlaceholder` is undefined (no placeholder rendered) while `language` is unset.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `CodeProjectsPage.test.tsx` → 7 passed (placeholder test now asserts empty initial state).
 - **Deploy note** — frontend-only; rebuild `web`.
+
+### Group-grade confirm no longer re-lists members (branch `fix/group-grade-confirm-dedup`)
+
+- **Scope** — user request: clicking "Grade whole group…" listed every member a second time inside the confirm (with "was X"/"ungraded"); the panel above already lists them.
+- **Frontend** — `GradingControls.tsx` confirm block drops the member `<ul>`; the prompt now reads "Apply this grade to all N answers? Members are listed above." The fresh `grade-preview/` fetch is retained — it still gates the confirm on the group being gradable and supplies the authoritative member count.
+- **Tests** — `GradingControls.test.tsx` asserts each member name renders exactly once and no "was X" lines appear; `answer-groups.spec.ts` comment updated (member names still asserted via the single panel list).
+- **Verification** — `pnpm vitest run src/components/GradingControls.test.tsx` → 32 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
