@@ -337,7 +337,11 @@ services:
   # single setting the app stamps into ProjectVersion snapshots.
   # SANDBOX_DOCKERFILE selects the language's sandbox Dockerfile (each
   # language runtime declares its own — see gradely_runner.languages);
-  # SANDBOX_IMAGE remains a full-tag override escape hatch.
+  # SANDBOX_IMAGE remains a full-tag override escape hatch. The build
+  # args (PYTHON_VERSION/PYTEST_VERSION), image tag template, and
+  # entrypoint below are Python-runtime-specific — a non-Python
+  # SANDBOX_DOCKERFILE ignores the args and is normally paired with a
+  # SANDBOX_IMAGE/RUNNER_IMAGE_TEMPLATE override for its own tag.
   sandbox-image:
     build:
       context: .
