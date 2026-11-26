@@ -1,0 +1,92 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createRef, useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+
+import { MarkdownEditor } from "./MarkdownEditor";
+
+function renderEditor(overrides: Partial<Parameters<typeof MarkdownEditor>[0]> = {}) {
+  const props = {
+    boxRef: createRef<HTMLDivElement>(),
+    anchor: { left: 0, top: 0, above: false },
+    title: "Annotating line 1",
+    value: "",
+    onChange: vi.fn(),
+    busy: false,
+    submitLabel: "Add annotation",
+    onSubmit: vi.fn(),
+    onCancel: vi.fn(),
+    ...overrides,
+  };
+  render(<MarkdownEditor {...props} />);
+  return props;
+}
+
+const ta = () =>
+  screen.getByPlaceholderText("Annotation comment") as HTMLTextAreaElement;
+
+describe("MarkdownEditor", () => {
+  it("focuses the textarea with the caret at char 0 on open", () => {
+    renderEditor({ value: "existing body" });
+    expect(ta()).toHaveFocus();
+    expect(ta().selectionStart).toBe(0);
+    expect(ta().selectionEnd).toBe(0);
+  });
+
+  it("submits on Enter and cancels on Escape or the close button", async () => {
+    const props = renderEditor({ value: "a comment" });
+    await userEvent.keyboard("{Enter}");
+    expect(props.onSubmit).toHaveBeenCalledTimes(1);
+
+    fireEvent.keyDown(ta(), { key: "Escape" });
+    expect(props.onCancel).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Cancel annotation" }),
+    );
+    expect(props.onCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not submit on Shift+Enter", () => {
+    const props = renderEditor({ value: "a comment" });
+    fireEvent.keyDown(ta(), { key: "Enter", shiftKey: true });
+    expect(props.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("does not submit an empty comment", async () => {
+    const props = renderEditor({ value: "   " });
+    const add = screen.getByRole("button", { name: "Add annotation" });
+    expect(add).toBeDisabled();
+    await userEvent.keyboard("{Enter}");
+    expect(props.onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("inserts Markdown markers around the selection via the toolbar", async () => {
+    function Harness() {
+      const [value, setValue] = useState("hello world");
+      return (
+        <MarkdownEditor
+          boxRef={createRef<HTMLDivElement>()}
+          anchor={{ left: 0, top: 0, above: false }}
+          title="t"
+          value={value}
+          onChange={setValue}
+          busy={false}
+          submitLabel="Add"
+          onSubmit={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      );
+    }
+    render(<Harness />);
+    const input = ta();
+    input.setSelectionRange(0, 5);
+    await userEvent.click(screen.getByTitle("Bold"));
+    // The wrapped selection is restored after the toolbar click.
+    await vi.waitFor(() => {
+      expect(input).toHaveValue("**hello** world");
+      expect(input.selectionStart).toBe(2);
+      expect(input.selectionEnd).toBe(7);
+    });
+  });
+});

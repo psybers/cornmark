@@ -1,0 +1,36 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { AnnotationMarkdown } from "./AnnotationMarkdown";
+
+describe("AnnotationMarkdown", () => {
+  it("renders Markdown formatting", async () => {
+    const { container } = render(
+      <AnnotationMarkdown text={"**bold** and `code`\n\n- one\n- two"} />,
+    );
+    expect(await screen.findByText("bold")).toBeInTheDocument();
+    expect(container.querySelector("strong")).toHaveTextContent("bold");
+    expect(container.querySelector("code")).toHaveTextContent("code");
+    expect(container.querySelectorAll("li")).toHaveLength(2);
+  });
+
+  it("syntax-highlights fenced code blocks by language", async () => {
+    const { container } = render(
+      <AnnotationMarkdown text={"example:\n\n```python\ndef f():\n    return 1\n```"} />,
+    );
+    await waitFor(() => {
+      expect(container.querySelector(".token.keyword")).not.toBeNull();
+    });
+    expect(container.querySelector("pre code")).toHaveTextContent("def f():");
+  });
+
+  it("leaves inline code and unlabeled fences unhighlighted", async () => {
+    const { container } = render(
+      <AnnotationMarkdown text={"`x = 1`\n\n```\nplain text\n```"} />,
+    );
+    expect(container.querySelector("code")).toBeInTheDocument();
+    // Give any lazy highlighter a chance to run, then assert no tokens.
+    await new Promise((r) => setTimeout(r, 50));
+    expect(container.querySelector(".token")).toBeNull();
+  });
+});
