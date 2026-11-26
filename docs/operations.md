@@ -650,7 +650,14 @@ nothing; there is no fallback runtime.
    `backend/sandbox.python.Dockerfile`) and the Compose target
    defaults `SANDBOX_DOCKERFILE` to it; set `SANDBOX_DOCKERFILE` (or
    pass `dockerfile:`/`-f` directly) to build another language's
-   image.
+   image. Languages whose submissions must compile before running
+   declare `LanguageRuntime.compile_argv`; the runner then runs a
+   bounded compile stage (`RUNNER_COMPILE_TIMEOUT_SECONDS`, default
+   300s) after package install and before tests, mounts artifacts at
+   `/work/build`, and reports failures as the `compile_error` contract
+   code — refunded (never consumes the attempt limit) but not
+   staff-retryable since recompilation is deterministic (ADR 0053).
+   CPython returns `None` and skips the stage entirely.
 
    **Supported Python version:** `GRADELY_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`

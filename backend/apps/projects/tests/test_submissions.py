@@ -897,6 +897,7 @@ def test_test_score_edges() -> None:
         ("invalid_requirements", CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION),
         ("dependency_resolution", CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION),
         ("execution_timeout", CodeAttempt.FailureKind.STUDENT_RUNTIME),
+        ("compile_error", CodeAttempt.FailureKind.COMPILE_ERROR),
         ("infrastructure", CodeAttempt.FailureKind.INFRASTRUCTURE),
         ("something_new", CodeAttempt.FailureKind.INFRASTRUCTURE),
     ],
@@ -1285,6 +1286,65 @@ def test_learner_attempt_exposes_dependency_failure_detail(
     assert resp.json()["failure_detail"] == ""
 
 
+def test_learner_attempt_exposes_compile_failure_detail(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """compile_error failures show the learner the sanitized compiler
+    output tail — the compilation stage ran before any test (ADR 0053)."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    client.force_login(user)
+
+    compile_stderr = "javac: error: ';' expected\n"
+    attempt = _fail_attempt(
+        private_root,
+        project,
+        user,
+        monkeypatch,
+        unavailable=False,
+        runner_code="compile_error",
+        runner_message=(
+            "compilation failed (exit 1): some compiler stdout\n--- stderr ---\n" + compile_stderr
+        ),
+    )
+    attempt.refresh_from_db()
+    assert attempt.failure_kind == CodeAttempt.FailureKind.COMPILE_ERROR
+    detail = client.get(f"{_submit_url(course, project)}{attempt.pk}/")
+    assert detail.status_code == 200
+    assert detail.json()["failure_kind"] == "compile_error"
+    assert detail.json()["failure_detail"] == compile_stderr
+
+
+def test_attempt_limit_and_compile_failure_refund(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    """compile_error failures never consume the attempt limit, and —
+    being deterministic — are not staff-retryable (ADR 0053)."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    attempt, _ = submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    CodeAttempt.objects.filter(pk=attempt.pk).update(
+        state=CodeAttempt.State.FAILED,
+        failure_kind=CodeAttempt.FailureKind.COMPILE_ERROR,
+        finished_at=timezone.now(),
+    )
+    # The refunded failure does not block a fresh submission…
+    attempt2, created2 = submissions.submit_attempt(
+        user=user, project=project, prepared=_prepare(project, "v2.py", b"y=2\n")
+    )
+    assert created2 and attempt2.attempt_number == 2
+    # …but the deterministic failure itself cannot be retried.
+    attempt.refresh_from_db()
+    with pytest.raises(ConflictError):
+        submissions.retry_attempt(attempt=attempt)
+
+
 def test_learner_project_reports_attempt_usage_and_cooldown(
     client: Client,
     private_root: Path,
@@ -1543,6 +1603,7 @@ def test_retry_infra_failure_requeues_same_attempt_and_reexecutes(
         (CodeAttempt.State.CANCELLED, None),
         (CodeAttempt.State.FAILED, CodeAttempt.FailureKind.INVALID_SOURCE),
         (CodeAttempt.State.FAILED, CodeAttempt.FailureKind.STUDENT_RUNTIME),
+        (CodeAttempt.State.FAILED, CodeAttempt.FailureKind.COMPILE_ERROR),
         (CodeAttempt.State.FAILED, None),
     ],
 )

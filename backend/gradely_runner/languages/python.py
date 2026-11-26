@@ -122,6 +122,13 @@ class PythonRuntime(LanguageRuntime):
             script += f' && /work/venv/bin/pip install --no-cache-dir "{req}"'
         return script
 
+    # -- compilation stage ------------------------------------------------
+
+    def compile_argv(self, *, src_dir: str, build_dir: str) -> list[str] | None:
+        # CPython submissions run interpreted — there is no compilation
+        # step, so the service skips the stage entirely.
+        return None
+
     # -- execution stage --------------------------------------------------
 
     def exec_argv(self) -> list[str]:

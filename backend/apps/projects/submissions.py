@@ -20,7 +20,9 @@ correctly. Accepted attempts get a ``Job``/``JobItem`` on the dedicated
 workers, and the handler re-checks attempt/learner state before calling
 the runner. Runner error codes map onto the attempt failure taxonomy —
 ``infrastructure`` and ``dependency_resolution`` failures never consume
-attempts.
+attempts, and neither do deterministic ``compile_error`` failures (a
+language's compilation stage rejected the archive before any test ran;
+see ADR 0053).
 """
 
 import base64
@@ -285,11 +287,21 @@ REFUNDED_FAILURE_KINDS = (
     CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
 )
 
+# Failure kinds that never consume a student's attempt (limit/cooldown)
+# but are NOT staff-retryable: ``compile_error`` is deterministic — the
+# same immutable archive fails compilation identically, so a retry
+# could never succeed (unlike the environmental refunded kinds, whose
+# re-execution may succeed once the fault clears).
+NON_CONSUMING_FAILURE_KINDS = (
+    *REFUNDED_FAILURE_KINDS,
+    CodeAttempt.FailureKind.COMPILE_ERROR,
+)
+
 
 def _consuming_attempts_qs(attempts: QuerySet[CodeAttempt]) -> QuerySet[CodeAttempt]:
     return attempts.filter(consumes_attempt=True).exclude(
         Q(state=CodeAttempt.State.CANCELLED)
-        | Q(state=CodeAttempt.State.FAILED, failure_kind__in=REFUNDED_FAILURE_KINDS)
+        | Q(state=CodeAttempt.State.FAILED, failure_kind__in=NON_CONSUMING_FAILURE_KINDS)
     )
 
 
@@ -297,8 +309,9 @@ def _consuming_attempts(project: CodeProject, enrollment: Enrollment) -> QuerySe
     """Attempts that count toward the limit/cooldown.
 
     ``cancelled`` attempts, ``failed`` attempts whose ``failure_kind``
-    is refunded (``infrastructure``, ``dependency_resolution``), and
-    attempts flagged ``consumes_attempt=False`` are excluded: refunded
+    is non-consuming (``infrastructure``, ``dependency_resolution``,
+    ``compile_error``), and attempts flagged ``consumes_attempt=False``
+    are excluded: refunded
     failures never consume attempts (PLAN.md §3, extended to dependency
     resolution by product decision), and a staff retry of such a failure
     keeps the refund permanently so the instructor's action never
@@ -629,6 +642,7 @@ def _map_runner_code(code: str | None) -> str:
         "invalid_requirements": CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
         "dependency_resolution": CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
         "execution_timeout": CodeAttempt.FailureKind.STUDENT_RUNTIME,
+        "compile_error": CodeAttempt.FailureKind.COMPILE_ERROR,
     }.get(code or "", CodeAttempt.FailureKind.INFRASTRUCTURE)
 
 
