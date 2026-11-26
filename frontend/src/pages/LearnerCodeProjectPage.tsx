@@ -16,6 +16,7 @@ import {
   type StudentAttemptResults,
 } from "../api/client";
 import { FilePicker } from "../components/FilePicker";
+import { FileTree } from "../components/FileTree";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -300,28 +301,21 @@ function AttemptFiles({
   return (
     <div className="mt-4">
       <h3 className="text-sm font-semibold">Submitted source</h3>
-      <ul className="mt-2 space-y-1">
-        {files.files.map((f) => (
-          <li key={f.path} className="rounded border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setOpen(open === f.path ? null : f.path)}
-              className="flex w-full items-center justify-between px-3 py-2 text-left font-mono text-xs hover:bg-slate-50"
-              aria-expanded={open === f.path}
-            >
-              <span>{f.path}</span>
-              <span className="text-slate-500">
-                {f.text === null ? `${f.size} bytes` : `${f.size} bytes · text`}
-              </span>
-            </button>
-            {open === f.path && f.text !== null ? (
-              <pre className="max-h-96 overflow-auto border-t border-slate-100 bg-slate-50 p-3 text-xs leading-5">
+      <FileTree
+        className="mt-2"
+        items={files.files.map((f) => ({
+          path: f.path,
+          selected: open === f.path,
+          label: `${f.size} bytes${f.text === null ? "" : " · text"}`,
+          children:
+            open === f.path && f.text !== null ? (
+              <pre className="max-h-96 overflow-auto rounded border border-slate-100 bg-slate-50 p-3 text-xs leading-5">
                 {f.text}
               </pre>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+            ) : null,
+        }))}
+        onSelect={(path) => setOpen((cur) => (cur === path ? null : path))}
+      />
     </div>
   );
 }

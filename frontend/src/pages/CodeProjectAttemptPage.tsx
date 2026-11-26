@@ -37,6 +37,7 @@ import {
 } from "../components/MarkdownEditor";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
+import { FileTree } from "../components/FileTree";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import {
   highlightFile,
@@ -1457,22 +1458,15 @@ export function CodeProjectAttemptPage() {
           </p>
         ) : (
           <div className="mt-3 grid gap-4 md:grid-cols-[16rem_1fr]">
-            <ul className="max-h-96 space-y-1 overflow-auto rounded border border-slate-200 p-2">
-              {files.files.map((f) => (
-                <li key={f.path}>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFile(f.path)}
-                    className={`w-full rounded px-2 py-1 text-left font-mono text-xs hover:bg-slate-100 ${
-                      currentFile?.path === f.path ? "bg-sky-100 text-sky-900" : "text-slate-700"
-                    }`}
-                  >
-                    {f.path}
-                    {f.text === null ? " (binary)" : ""}
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <FileTree
+              className="max-h-96 overflow-auto rounded border border-slate-200 p-2"
+              items={files.files.map((f) => ({
+                path: f.path,
+                selected: currentFile?.path === f.path,
+                label: f.text === null ? "(binary)" : undefined,
+              }))}
+              onSelect={setSelectedFile}
+            />
             <div>
               {currentFile ? (
                 currentFile.text === null ? (
