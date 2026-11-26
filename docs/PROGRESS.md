@@ -2029,3 +2029,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `CodeProjectsPage` create form sets the open/due `datetime-local` inputs from the selected assignment's `unlock_at`/`due_at` (fields left untouched when the provider has no dates).
 - **Verification** — backend `apps/lms/tests/test_sync.py` + `apps/courses` + `test_canvas_adapter.py` → 123 passed (incl. new availability-window cache/clear test); frontend `CodeProjectsPage.test.tsx` → 5 passed (incl. prefill test); `tsc --noEmit`/ESLint clean; `makemigrations --check` clean; API artifacts regenerated.
 - **Deploy note** — includes a migration (`lms.0012`); rebuild `web` and run `migrate` (the compose `migrate` service handles this on `up`).
+
+### Course-timezone display for Canvas assignment dates (main)
+
+- **Scope** — user report: prefilling Opens/Due from Canvas showed times an hour off because `datetime-local` rendered browser-local while Canvas returns UTC instants displayed in the course timezone (verified live: course `time_zone` = `America/Denver`, `due_at` `2026-11-26T07:24:00Z` = 00:24 Denver).
+- **Backend** — `ProviderCourse.time_zone` (Canvas `time_zone`); new nullable `Course.lms_time_zone` (migration `courses.0009`) cached on connection sync for verified instructors and on demo seed; `CourseSerializer` exposes `lms_time_zone`; OpenAPI/TS types regenerated.
+- **Frontend** — new `src/lib/timezone.ts`: `formatInTimeZone`/`parseInTimeZone` render and parse `datetime-local` wall times in an IANA zone via `Intl` (two-pass offset resolution across DST; browser-local fallback). `CodeProjectsPage` create form and `CodeProjectPage` settings form use the course zone for display and submit parsing, so prefilled Canvas dates round-trip to the same instant.
+- **Verification** — backend `test_sync.py`/`test_canvas_adapter.py`/`apps/courses` → 123 passed (course tz cache + re-sync update covered); frontend vitest → 17 passed in touched files (new `timezone.test.ts` round-trip/DST cases, course-tz prefill assertion); `tsc --noEmit`/ESLint/ruff/mypy clean.
+- **Deploy note** — migrations `lms.0012` + `courses.0009`; course timezones populate on next connection/course sync (existing courses stay null → browser-local fallback until then).

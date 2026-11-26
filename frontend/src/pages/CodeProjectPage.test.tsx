@@ -92,6 +92,22 @@ function stubFetch(options: StubOptions = {}) {
     if (url === "/api/v1/auth/csrf/") {
       return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
     }
+    if (url === "/api/v1/courses/1/" && method === "GET") {
+      return Promise.resolve(
+        jsonResponse({
+          id: "1",
+          name: "Bio 101",
+          role: "instructor",
+          has_lms: true,
+          lms_connection: null,
+          lms_time_zone: null,
+          last_sync_at: null,
+          last_sync_error: "",
+          last_roster_sync_at: null,
+          sync_stale: false,
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/code-projects/2/" && method === "GET") {
       return Promise.resolve(jsonResponse(project));
     }

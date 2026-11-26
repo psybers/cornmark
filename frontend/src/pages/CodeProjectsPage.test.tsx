@@ -17,6 +17,7 @@ const COURSE = {
   role: "instructor",
   has_lms: true,
   lms_connection: null,
+  lms_time_zone: "America/Denver",
   last_sync_at: null,
   last_sync_error: "",
   last_roster_sync_at: null,
@@ -192,16 +193,11 @@ describe("CodeProjectsPage", () => {
     expect(available?.disabled).toBe(false);
   });
 
-  it("prefills open/due dates from the selected assignment", async () => {
+  it("prefills open/due dates from the selected assignment in the course timezone", async () => {
     stubFetch();
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
-    const pad = (n: number) => String(n).padStart(2, "0");
-    const local = (iso: string) => {
-      const d = new Date(iso);
-      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    };
     const openInput = screen.getByLabelText(/Opens at/) as HTMLInputElement;
     const dueInput = screen.getByLabelText(/Due at/) as HTMLInputElement;
     expect(openInput.value).toBe("");
@@ -209,7 +205,8 @@ describe("CodeProjectsPage", () => {
     fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
       target: { value: "6" },
     });
-    expect(openInput.value).toBe(local("2026-02-01T10:00:00Z"));
-    expect(dueInput.value).toBe(local("2026-02-10T23:59:00Z"));
+    // Course tz is America/Denver: 10:00Z -> 03:00 MST, 23:59Z -> 16:59 MST.
+    expect(openInput.value).toBe("2026-02-01T03:00");
+    expect(dueInput.value).toBe("2026-02-10T16:59");
   });
 });

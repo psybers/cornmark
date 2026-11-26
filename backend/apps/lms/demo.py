@@ -129,6 +129,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
                 "name": provider_course.name,
                 "lms_provider": connection.provider,
                 "lms_institution": connection.base_url,
+                "lms_time_zone": provider_course.time_zone,
             },
         )
         courses[provider_course.provider_course_id] = course

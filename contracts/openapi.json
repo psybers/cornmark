@@ -22479,6 +22479,11 @@
                         "nullable": true,
                         "readOnly": true
                     },
+                    "lms_time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "last_sync_at": {
                         "type": "string",
                         "format": "date-time",
@@ -22507,6 +22512,7 @@
                     "last_sync_at",
                     "last_sync_error",
                     "lms_connection",
+                    "lms_time_zone",
                     "name",
                     "role",
                     "sync_stale"

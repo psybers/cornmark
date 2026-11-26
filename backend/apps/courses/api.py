@@ -53,6 +53,7 @@ class CourseSerializer(serializers.ModelSerializer[Course]):
             "role",
             "has_lms",
             "lms_connection",
+            "lms_time_zone",
             "last_sync_at",
             "last_sync_error",
             "last_roster_sync_at",

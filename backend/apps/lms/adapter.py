@@ -106,6 +106,9 @@ class ProviderCourse:
     provider_course_id: str
     name: str
     course_code: str | None = None
+    # Provider course timezone (IANA name, e.g. Canvas ``time_zone``);
+    # assignment dates are displayed by the provider in this zone.
+    time_zone: str | None = None
 
 
 @dataclass(frozen=True)
