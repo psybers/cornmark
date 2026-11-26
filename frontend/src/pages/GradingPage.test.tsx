@@ -897,6 +897,35 @@ describe("GradingPage", () => {
     });
   });
 
+  it("keeps the PDF view stable after a rubric selection autosaves", async () => {
+    const { calls } = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(1));
+    const viewGets = () =>
+      calls.filter(
+        (c) => c.method === "GET" && c.url.includes("/grading/versions/11/view/"),
+      ).length;
+    expect(viewGets()).toBe(1);
+
+    await user.click(screen.getByLabelText("Next page"));
+    await waitFor(() => expect(pageInput).toHaveValue(2));
+    await user.click(screen.getByRole("checkbox", { name: /Correct answer/ }));
+    await waitFor(
+      () => expect(calls.some((c) => c.method === "PATCH")).toBe(true),
+      { timeout: 4000 },
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved"),
+    );
+
+    expect(pageInput).toHaveValue(2);
+    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2");
+    expect(viewGets()).toBe(1);
+  });
+
   it("navigates submissions with arrow keys and announces the action", async () => {
     renderApp();
     await screen.findByText(/Stu Dent/);
