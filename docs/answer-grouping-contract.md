@@ -49,7 +49,7 @@ Exactly two answer kinds are supported initially; every other kind is
 1. **Multiple choice** — the response is a marked
    checkbox/radio-style selection inside the answer region. Option
    boxes are detected once on the blank template's marked question
-   region (instructor-reviewable, ADR 0049); per answer, each
+   region (instructor-reviewable, ADR 0050); per answer, each
    configured option sub-region is scored for student ink and the
    marked set resolves to option identifiers — no OCR runs for MC.
    The semantic is the set of selected option identifiers. A response

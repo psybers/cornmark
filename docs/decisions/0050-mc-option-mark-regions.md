@@ -1,4 +1,4 @@
-# ADR 0049: Multiple-choice answer grouping via option mark-regions
+# ADR 0050: Multiple-choice answer grouping via option mark-regions
 
 - Status: Accepted.
 - Source: Product request (2026-11-26): MC grouping should find the

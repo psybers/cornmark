@@ -1,4 +1,4 @@
-"""Mark-region analysis boundary (ADR 0049).
+"""Mark-region analysis boundary (ADR 0050).
 
 All numpy/PIL mark work — option-box detection on the blank template
 region and per-option mark measurement on student answer crops — runs
