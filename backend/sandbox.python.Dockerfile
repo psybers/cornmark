@@ -14,7 +14,7 @@
 # isolation), and the harness package under /opt/gradely.
 #
 # Build (operator prerequisite, see docs/operations.md):
-#   docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
+#   docker build -f backend/sandbox.python.Dockerfile -t gradely-runner-sandbox:py3.13 .
 # PYTHON_VERSION must match GRADELY_CODE_PROJECT_PYTHON_VERSION and
 # PYTEST_VERSION must match RUNNER_PYTEST_VERSION (the Compose
 # sandbox-image target passes both automatically; direct `docker build`

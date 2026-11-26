@@ -327,7 +327,7 @@ services:
   # Build-only target for the student sandbox image. Not started by
   # `docker compose up`; build explicitly:
   #   docker compose --profile sandbox build sandbox-image
-  #   docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
+  #   docker build -f backend/sandbox.python.Dockerfile -t gradely-runner-sandbox:py3.13 .
   # SANDBOX_PLATFORM (e.g. linux/amd64 on Apple Silicon via Rosetta —
   # dev-only, see DEVELOPMENT.md) selects the build architecture;
   # SANDBOX_TAG_SUFFIX (e.g. -amd64) distinguishes the tag so a
@@ -335,11 +335,17 @@ services:
   # runner's RUNNER_IMAGE_TEMPLATE resolves. The Python version in the
   # tag comes from GRADELY_CODE_PROJECT_PYTHON_VERSION — the same
   # single setting the app stamps into ProjectVersion snapshots.
-  # SANDBOX_IMAGE remains a full-tag override escape hatch.
+  # SANDBOX_DOCKERFILE selects the language's sandbox Dockerfile (each
+  # language runtime declares its own — see gradely_runner.languages);
+  # SANDBOX_IMAGE remains a full-tag override escape hatch. The build
+  # args (PYTHON_VERSION/PYTEST_VERSION), image tag template, and
+  # entrypoint below are Python-runtime-specific — a non-Python
+  # SANDBOX_DOCKERFILE ignores the args and is normally paired with a
+  # SANDBOX_IMAGE/RUNNER_IMAGE_TEMPLATE override for its own tag.
   sandbox-image:
     build:
       context: .
-      dockerfile: backend/sandbox.Dockerfile
+      dockerfile: ${SANDBOX_DOCKERFILE:-backend/sandbox.python.Dockerfile}
       args:
         # Must match the tag's py<version> segment below.
         PYTHON_VERSION: ${GRADELY_CODE_PROJECT_PYTHON_VERSION:-3.13}
