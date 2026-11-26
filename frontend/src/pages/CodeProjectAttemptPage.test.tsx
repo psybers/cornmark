@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -90,6 +90,19 @@ const ANNOTATIONS = [
     deleted: false,
     created_at: "2026-11-21T10:00:00Z",
   },
+  {
+    id: 10,
+    attempt_id: 7,
+    file_path: "solution.py",
+    start_offset: 16,
+    end_offset: 22,
+    body: "Magic return.",
+    revision: 1,
+    author_name: "TA Two",
+    author_email: "ta2@example.com",
+    deleted: false,
+    created_at: "2026-11-21T10:05:00Z",
+  },
 ];
 
 const REVIEW = {
@@ -176,7 +189,11 @@ const DEBUG = {
   ],
 };
 
-function stubFetch(attempt: unknown = ATTEMPT, debug: unknown = DEBUG) {
+function stubFetch(
+  attempt: unknown = ATTEMPT,
+  debug: unknown = DEBUG,
+  annotations: unknown[] = ANNOTATIONS,
+) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   let retried = false;
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
@@ -218,7 +235,12 @@ function stubFetch(attempt: unknown = ATTEMPT, debug: unknown = DEBUG) {
     if (url === `${base}/scores/`) return Promise.resolve(jsonResponse(SCORES));
     if (url === `${base}/files/`) return Promise.resolve(jsonResponse(FILES));
     if (url === `${base}/annotations/` && method === "GET") {
-      return Promise.resolve(jsonResponse(ANNOTATIONS));
+      return Promise.resolve(jsonResponse(annotations));
+    }
+    if (url === `${base}/annotations/` && method === "POST") {
+      return Promise.resolve(
+        jsonResponse({ ...ANNOTATIONS[0], id: 11, ...((body as object) ?? {}) }, 201),
+      );
     }
     if (url.startsWith(`${base}/scores/`) && method === "PUT") {
       return Promise.resolve(jsonResponse({ ...SCORES[0], score: "7.00" }));
@@ -320,7 +342,8 @@ describe("CodeProjectAttemptPage", () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Nice start.");
-    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const card = screen.getByText("Nice start.").closest("li")!;
+    await userEvent.click(within(card).getByRole("button", { name: "Edit" }));
     const editDialog = await screen.findByRole("dialog", {
       name: "Markdown editor",
     });
@@ -337,7 +360,9 @@ describe("CodeProjectAttemptPage", () => {
       expect(patch).toBeDefined();
       expect(patch?.body).toMatchObject({ body: "Updated note.", expected_revision: 1 });
     });
-    await userEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await userEvent.click(
+      within(card).getByRole("button", { name: "Delete" }),
+    );
     await waitFor(() => {
       const del = requests.find(
         (r) => r.method === "DELETE" && r.url.includes("/annotations/9/"),
@@ -432,5 +457,152 @@ describe("CodeProjectAttemptPage", () => {
     expect(
       await within(dialog).findByText(/No sandbox debug record is available/),
     ).toBeInTheDocument();
+  });
+
+  it("selects an annotation on card click and clears on Escape or outside click", async () => {
+    stubFetch();
+    renderPage();
+    const card = (await screen.findByText("Nice start.")).closest("li")!;
+    await userEvent.click(card);
+    expect(card.className).toContain("ring-violet-400");
+    // The selected range's highlight recolors to the selection color.
+    expect(document.querySelector("mark.bg-violet-300")?.textContent).toBe("def");
+    // Re-clicking the same card deselects it.
+    await userEvent.click(card);
+    await waitFor(() =>
+      expect(card.className).not.toContain("ring-violet-400"),
+    );
+    // Select again, then Escape clears.
+    await userEvent.click(card);
+    expect(card.className).toContain("ring-violet-400");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(card.className).not.toContain("ring-violet-400"),
+    );
+    expect(document.querySelector("mark.bg-violet-300")).toBeNull();
+    // Outside mousedown also clears.
+    await userEvent.click(card);
+    expect(card.className).toContain("ring-violet-400");
+    fireEvent.mouseDown(document.body);
+    await waitFor(() =>
+      expect(card.className).not.toContain("ring-violet-400"),
+    );
+  });
+
+  it("moves annotation selection with j/k and arrow keys", async () => {
+    stubFetch();
+    renderPage();
+    const card9 = (await screen.findByText("Nice start.")).closest("li")!;
+    const card10 = screen.getByText("Magic return.").closest("li")!;
+    await userEvent.click(card9);
+    expect(card9.className).toContain("ring-violet-400");
+    fireEvent.keyDown(document.body, { key: "j" });
+    await waitFor(() =>
+      expect(card10.className).toContain("ring-violet-400"),
+    );
+    expect(card9.className).not.toContain("ring-violet-400");
+    // The violet highlight moved to the second annotation's range.
+    expect(document.querySelector("mark.bg-violet-300")?.textContent).toBe(
+      "return",
+    );
+    fireEvent.keyDown(document.body, { key: "ArrowUp" });
+    await waitFor(() =>
+      expect(card9.className).toContain("ring-violet-400"),
+    );
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    await waitFor(() =>
+      expect(card10.className).toContain("ring-violet-400"),
+    );
+    // Keys inside form fields must not navigate: card10 is still selected
+    // after ArrowDown, and k inside the input would move it to card9 if
+    // the guard failed.
+    const input = screen.getByLabelText("Comment for style");
+    input.focus();
+    fireEvent.keyDown(input, { key: "k" });
+    await waitFor(() =>
+      expect(card10.className).toContain("ring-violet-400"),
+    );
+    expect(card9.className).not.toContain("ring-violet-400");
+  });
+
+  it("shows a title-bar tooltip with author and Markdown on mark hover", async () => {
+    stubFetch();
+    renderPage();
+    const mark = await waitFor(() => {
+      const m = document.querySelector("mark");
+      expect(m).not.toBeNull();
+      return m!;
+    });
+    fireEvent.mouseOver(mark);
+    // The author renders as a full-width title strip; the body as Markdown.
+    const title = await screen.findByText("TA One");
+    expect(title.className).toContain("bg-slate-100");
+    const tipRoot = title.parentElement!.parentElement as HTMLElement;
+    expect(within(tipRoot).getByText("Nice start.")).toBeInTheDocument();
+    // Re-query: async syntax highlighting may have rebuilt the mark nodes.
+    const liveMark = document.querySelector("mark")!;
+    fireEvent.mouseOut(liveMark, { relatedTarget: document.body });
+    await waitFor(() =>
+      expect(screen.queryByText("TA One")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("does not render previously deleted annotations", async () => {
+    stubFetch(ATTEMPT, DEBUG, [{ ...ANNOTATIONS[0], deleted: true }]);
+    renderPage();
+    await screen.findByRole("heading", { name: /Ada Learner — attempt 2/ });
+    expect(screen.queryByText("Nice start.")).not.toBeInTheDocument();
+    expect(document.querySelector("mark")).toBeNull();
+  });
+
+  // Select the first text node's first three chars ("def") inside the
+  // source viewer, then release the mouse to open the annotation editor.
+  async function openAnnotationEditorFromSelection() {
+    await screen.findByText("Nice start.");
+    const pre = document.querySelector("pre.source-viewer")!;
+    const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT);
+    const node = walker.nextNode() as Text;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, Math.min(3, node.textContent?.length ?? 0));
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    fireEvent.mouseUp(pre);
+    return screen.findByRole("dialog", { name: "Markdown editor" });
+  }
+
+  it("adds an annotation from a source selection via the floating editor", async () => {
+    const requests = stubFetch();
+    renderPage();
+    const dialog = await openAnnotationEditorFromSelection();
+    const input = within(dialog).getByPlaceholderText("Annotation comment");
+    await userEvent.type(input, "Nice code");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => {
+      const post = requests.find(
+        (r) => r.method === "POST" && r.url.endsWith("/annotations/"),
+      );
+      expect(post).toBeDefined();
+      expect(post?.body).toMatchObject({
+        file_path: "solution.py",
+        start_offset: 0,
+        end_offset: 3,
+        body: "Nice code",
+      });
+    });
+  });
+
+  it("cancels the annotation editor on Escape without posting", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await openAnnotationEditorFromSelection();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(
+      requests.find((r) => r.method === "POST" && r.url.endsWith("/annotations/")),
+    ).toBeUndefined();
   });
 });
