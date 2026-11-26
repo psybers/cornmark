@@ -46,7 +46,8 @@ const ASSIGNMENTS = {
       points_possible: "10.00",
       published: true,
       external_assignment_id: "ext-5",
-      has_template: false,
+      // Also exam-linked: the "already a project" reason must win.
+      has_template: true,
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: false,
@@ -58,6 +59,17 @@ const ASSIGNMENTS = {
       published: true,
       external_assignment_id: "ext-6",
       has_template: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+    },
+    {
+      id: "7",
+      name: "Midterm Exam",
+      points_possible: "50.00",
+      published: true,
+      external_assignment_id: "ext-7",
+      has_template: true,
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: false,
@@ -158,5 +170,19 @@ describe("CodeProjectsPage", () => {
     const linked = Array.from(select.options).find((o) => o.value === "5");
     expect(linked?.disabled).toBe(true);
     expect(linked?.textContent).toContain("already a project");
+    expect(linked?.textContent).not.toContain("already an exam");
+  });
+
+  it("disables assignments already attached to an exam", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const select = screen.getByLabelText(/Canvas assignment/) as HTMLSelectElement;
+    const exam = Array.from(select.options).find((o) => o.value === "7");
+    expect(exam?.disabled).toBe(true);
+    expect(exam?.textContent).toContain("already an exam");
+    const available = Array.from(select.options).find((o) => o.value === "6");
+    expect(available?.disabled).toBe(false);
   });
 });
