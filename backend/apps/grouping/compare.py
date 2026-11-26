@@ -206,6 +206,24 @@ def math_key(text: str) -> str | None:
     return f"math:{value.numerator}/{value.denominator}"
 
 
+def stated_answer_text(text: str) -> str:
+    """Return the stated final answer when ``text`` ends in ``= <math>``.
+
+    Students often show work and then state the result (``"1/2+1/2 = 1"``,
+    ``"... = 0.25"``). ``=`` is outside the math grammar, so the whole
+    string would otherwise fall back to a text key that never merges with
+    plain answers. When the segment after the last ``=`` parses as math,
+    that segment is the comparable answer; anything else returns ``text``
+    unchanged.
+    """
+    if "=" not in text:
+        return text
+    rhs = text.rsplit("=", 1)[1].strip()
+    if rhs and math_key(normalize_text(rhs)) is not None:
+        return rhs
+    return text
+
+
 # --- Multiple-choice resolution --------------------------------------------
 
 _CHOICE_TOKEN_RE = re.compile(r"[0-9a-zA-Z]+")

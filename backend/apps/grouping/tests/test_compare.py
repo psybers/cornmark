@@ -204,6 +204,42 @@ def test_math_parser_input_bounded() -> None:
     assert key is not None and key.startswith("sha256:")
 
 
+# --- stated final answer (post-"=") --------------------------------------------
+
+
+def test_stated_answer_text_extracts_math_rhs() -> None:
+    assert compare.stated_answer_text("1/2+1/2 = 1") == "1"
+    assert compare.stated_answer_text("work... = 0.25") == "0.25"
+    assert compare.stated_answer_text("x = 1/2") == "1/2"
+
+
+def test_stated_answer_text_uses_last_equals() -> None:
+    assert compare.stated_answer_text("1=1/2=0.5") == "0.5"
+
+
+def test_stated_answer_text_passthrough_cases() -> None:
+    # No "=", empty RHS, or non-math RHS all keep the original text.
+    assert compare.stated_answer_text("plain 5") == "plain 5"
+    assert compare.stated_answer_text("2=") == "2="
+    assert compare.stated_answer_text("note = hello") == "note = hello"
+
+
+def test_comparison_key_uses_stated_answer_only_when_asked() -> None:
+    # comparison_key_for itself is unchanged: "=" still yields a text key.
+    key, normalized = compare.comparison_key_for(
+        answer_kind=AnswerKind.SHORT_ANSWER, text="1/2+1/2 = 1"
+    )
+    assert key is not None and key.startswith("text:")
+    assert normalized == "1/2+1/2 = 1"
+    # The service layer passes stated_answer_text output instead.
+    key2, normalized2 = compare.comparison_key_for(
+        answer_kind=AnswerKind.SHORT_ANSWER,
+        text=compare.stated_answer_text("1/2+1/2 = 1"),
+    )
+    assert key2 == "math:1/1"
+    assert normalized2 == "1"
+
+
 # --- blank assessment -----------------------------------------------------------
 
 
