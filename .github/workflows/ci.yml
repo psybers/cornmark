@@ -41,7 +41,7 @@ jobs:
           - group: lms
             paths: apps/lms/tests
           - group: grading
-            paths: apps/grading/tests apps/assignments/tests
+            paths: apps/grading/tests apps/assignments/tests apps/grouping/tests
           - group: exams
             paths: apps/exams/tests apps/core/tests
           - group: jobs

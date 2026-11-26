@@ -109,6 +109,11 @@ pixels and never fuzzy string similarity:
   normalization (case policy per answer-type config, whitespace
   collapse, Unicode normalization), identical normalized strings are
   equivalent.
+- **Short answer — stated result:** when recognized text shows work
+  ending in `= <result>` and the post-`=` segment parses under the
+  math rules below, the stated result is the comparable answer
+  (grouping-v4+, ADR 0056); otherwise the whole normalized string is
+  used.
 - **Short answer — mathematical expressions:** equivalence only where
   semantics are established under explicitly supported assumptions —
   e.g. exact rational arithmetic establishes `1/2` = `0.5`. The

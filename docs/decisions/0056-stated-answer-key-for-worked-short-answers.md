@@ -39,7 +39,7 @@ domain fine-tuning).
 ## Decision
 
 For `grouping-v4`-pinned runs, short-answer comparison keys derive
-from `compare.stated_answer_text(clean_text)`: when the normalized
+from `compare.stated_answer_text(clean_text)`: when the recognized
 text contains `=` and the segment after the *last* `=` parses as an
 exact rational, that segment is the comparable answer; otherwise the
 whole text is used unchanged. `comparison_key_for` itself is
@@ -56,8 +56,11 @@ earlier keep the whole-text keys their pin records.
   (`"note = hello"`) and empty RHS (`"2="`) pass through unchanged,
   preserving today's text-key behavior.
 - `normalized_text` stores the stated result (e.g. `"1"`), while
-  `raw_text` keeps the full recognized string for evidence.
+  `raw_text` keeps the full recognized string; the evidence UI
+  prefers the normalized form, so worked answers display their
+  stated result with the crop still available for the full read.
 - Risk accepted: a student who writes a *wrong* stated result keys
   on that wrong value — but that is the answer they claimed, which
-  is what grouping should reflect; the reviewer still sees raw text.
+  is what grouping should reflect; `raw_text` preserves the full
+  recognized string.
 - New runs pin `grouping-v4`; existing runs are unaffected.
