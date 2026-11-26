@@ -51,4 +51,26 @@ describe("FileTree", () => {
     );
     expect(screen.getByText("(binary)")).toBeInTheDocument();
   });
+
+  it("renders per-item children under the file row", () => {
+    render(
+      <FileTree
+        items={[
+          {
+            path: "main.py",
+            children: <pre>file contents</pre>,
+          },
+        ]}
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("file contents")).toBeInTheDocument();
+  });
+
+  it("renders plain rows without a select handler", () => {
+    render(<FileTree items={[{ path: "docs/readme.txt", label: "12 bytes" }]} />);
+    expect(screen.getByText("readme.txt")).toBeInTheDocument();
+    expect(screen.getByText("docs/")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
 });

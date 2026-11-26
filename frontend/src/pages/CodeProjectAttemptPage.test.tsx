@@ -201,6 +201,7 @@ function stubFetch(
   attempt: unknown = ATTEMPT,
   debug: unknown = DEBUG,
   annotations: unknown[] = ANNOTATIONS,
+  files: unknown = FILES,
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   let retried = false;
@@ -241,7 +242,7 @@ function stubFetch(
       return Promise.resolve(jsonResponse(debug));
     }
     if (url === `${base}/scores/`) return Promise.resolve(jsonResponse(SCORES));
-    if (url === `${base}/files/`) return Promise.resolve(jsonResponse(FILES));
+    if (url === `${base}/files/`) return Promise.resolve(jsonResponse(files));
     if (url === `${base}/annotations/` && method === "GET") {
       return Promise.resolve(jsonResponse(annotations));
     }
@@ -322,6 +323,26 @@ describe("CodeProjectAttemptPage", () => {
       "href",
       "/api/v1/courses/1/code-projects/2/attempts/7/source/",
     );
+  });
+
+  it("renders nested source paths as a directory tree", async () => {
+    stubFetch(ATTEMPT, DEBUG, ANNOTATIONS, {
+      files: [
+        { path: "pkg/__init__.py", size: 0, text: "" },
+        { path: "pkg/util.py", size: 26, text: "def helper():\n    return 2\n" },
+        { path: "main.py", size: 24, text: "def main():\n    return 1\n" },
+      ],
+    });
+    renderPage();
+    // Directory rows and basenames render; full paths stay in titles.
+    expect(await screen.findByText("pkg/")).toBeInTheDocument();
+    const initButton = screen.getByRole("button", { name: "__init__.py" });
+    expect(initButton).toHaveAttribute("title", "pkg/__init__.py");
+    const utilButton = screen.getByRole("button", { name: "util.py" });
+    expect(utilButton).toHaveAttribute("title", "pkg/util.py");
+    // Clicking a nested file selects it (selected-row styling).
+    await userEvent.click(utilButton);
+    expect(utilButton.className).toContain("bg-sky-100");
   });
 
   it("saves a manual score with the criterion revision (CAS)", async () => {
