@@ -387,10 +387,41 @@ function MatrixRowView({
   if (row.import_error) badges.push("Import failed");
   if (row.pending_replacement) badges.push("Pending attempt");
 
+  // Per-student graded fraction over the scored leaf questions. Rows
+  // with no display version (e.g. missing) have no cells — no bar.
+  const gradedCount = Object.values(row.cells).filter(
+    (c) => c === "graded",
+  ).length;
+  const totalQuestions = questions.length;
+  const hasCells = Object.keys(row.cells).length > 0;
+  const rowPct =
+    hasCells && totalQuestions > 0 ? (gradedCount / totalQuestions) * 100 : null;
+
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
       <td className="px-3 py-2">
         <div className="font-medium">{row.student_name}</div>
+        {rowPct !== null ? (
+          <span className="mt-1 flex items-center gap-1">
+            <span
+              role="progressbar"
+              aria-label={`${row.student_name} graded progress`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(rowPct)}
+              title={`${gradedCount}/${totalQuestions} questions graded`}
+              className="block h-1.5 w-20 overflow-hidden rounded bg-slate-200"
+            >
+              <span
+                className="block h-full rounded bg-sky-600"
+                style={{ width: `${rowPct}%` }}
+              />
+            </span>
+            <span className="text-[10px] tabular-nums text-slate-500">
+              {gradedCount}/{totalQuestions}
+            </span>
+          </span>
+        ) : null}
         <div className="text-xs text-slate-500">
           {badges.map((b) => (
             <span
