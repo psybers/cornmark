@@ -612,7 +612,7 @@ export function AnswerGroupsPage() {
       {run === null ? (
         <EmptyState
           title="No analysis yet"
-          description="Run an analysis to propose similar-answer groups for this question. Manual grouping is also available after the first run."
+          description="Configure the answer kind and option regions below, then run an analysis to propose similar-answer groups. Manual grouping is also available after the first run."
         />
       ) : (
         <RunPanel
@@ -624,22 +624,24 @@ export function AnswerGroupsPage() {
         />
       )}
 
+      {config !== null ? (
+        <ConfigSection
+          key={`${effectiveQuestionId}:${config.revision}:${config.configured}`}
+          config={config}
+          canEdit={canEdit}
+          busy={busy}
+          regionPreviewUrl={
+            courseId && aid && effectiveQuestionId !== null
+              ? answerRegionPreviewUrl(courseId, aid, effectiveQuestionId)
+              : null
+          }
+          onDetectRegions={handleDetectRegions}
+          onSave={(form) => void handleSaveConfig(form)}
+        />
+      ) : null}
+
       {run !== null && groups !== null && answers !== null ? (
         <>
-          <ConfigSection
-            key={`${effectiveQuestionId}:${config ? `${config.revision}:${config.configured}` : "unset"}`}
-            config={config}
-            canEdit={canEdit}
-            busy={busy}
-            regionPreviewUrl={
-              courseId && aid && effectiveQuestionId !== null
-                ? answerRegionPreviewUrl(courseId, aid, effectiveQuestionId)
-                : null
-            }
-            onDetectRegions={handleDetectRegions}
-            onSave={(form) => void handleSaveConfig(form)}
-          />
-
           {mergeSelection.size >= 2 ? (
             <div className="flex flex-wrap items-center gap-2 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
               <span>{mergeSelection.size} groups selected to merge.</span>

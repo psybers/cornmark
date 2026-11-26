@@ -182,6 +182,7 @@ interface StubOptions {
   groups?: unknown;
   patchStatus?: number;
   createStatus?: number;
+  emptyRuns?: boolean;
 }
 
 function stubApi(opts: StubOptions = {}) {
@@ -220,7 +221,9 @@ function stubApi(opts: StubOptions = {}) {
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-questions/5/runs/") {
         if (method === "POST") return Promise.resolve(jsonResponse(runDetail, 201));
-        return Promise.resolve(jsonResponse({ results: [RUN_SUMMARY] }));
+        return Promise.resolve(
+          jsonResponse(opts.emptyRuns ? { results: [] } : { results: [RUN_SUMMARY] }),
+        );
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/") {
         return Promise.resolve(jsonResponse(runDetail));
@@ -303,6 +306,18 @@ describe("AnswerGroupsPage", () => {
     expect(screen.getByText("Blank")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
     expect(screen.getByText(/Not comparable \(2\)/)).toBeInTheDocument();
+  });
+
+  it("shows the answer configuration before the first analysis run", async () => {
+    stubApi({ emptyRuns: true });
+    renderApp();
+
+    expect(await screen.findByText("No analysis yet")).toBeInTheDocument();
+    // The collapsed configuration section is visible and expandable
+    // without any run having been created.
+    const summary = screen.getByText("Answer configuration");
+    expect(summary).toBeInTheDocument();
+    expect(summary.closest("details")).not.toHaveAttribute("open");
   });
 
   it("creates a manual group from selected ungrouped answers", async () => {
