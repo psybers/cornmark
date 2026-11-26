@@ -33,6 +33,7 @@ Always do repository work in a dedicated git worktree, never directly in the pri
   - Small changes: run the relevant checks, then commit and push directly.
   - Larger changes: run the relevant tests locally first to catch issues, push the branch, and open a PR; have a subagent review the PR, fix any necessary changes it finds, wait for CI to complete, then merge the PR.
 - After the work is merged or pushed, clean up: `git worktree remove /tmp/gradely-<slug>` and delete the local task branch. Then, if the change affects the running app, rebuild/redeploy as needed — e.g. `docker compose up -d --build`, `docker compose exec web python manage.py migrate`, and `cd frontend && pnpm build` when built frontend assets are served by the stack. Do not run destructive cleanup such as `docker compose down -v`.
+- Always redeploy after pushing to `main` (user directive): pull `main` in the primary checkout, then `docker compose up -d --build` so the running stack matches `origin/main`.
 
 ## Architecture guardrails
 
