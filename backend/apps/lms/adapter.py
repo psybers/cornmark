@@ -115,6 +115,10 @@ class ProviderAssignment:
     name: str
     points_possible: Decimal
     published: bool = True
+    # Provider availability window (Canvas ``unlock_at``/``due_at``);
+    # cached so project creation can prefill its open/due dates.
+    unlock_at: datetime | None = None
+    due_at: datetime | None = None
 
 
 @dataclass(frozen=True)

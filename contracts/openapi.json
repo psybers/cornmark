@@ -22063,6 +22063,18 @@
                         "type": "string",
                         "readOnly": true
                     },
+                    "unlock_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "has_template": {
                         "type": "boolean",
                         "readOnly": true
@@ -22081,6 +22093,7 @@
                     }
                 },
                 "required": [
+                    "due_at",
                     "external_assignment_id",
                     "has_batches",
                     "has_confirmed_matches",
@@ -22089,7 +22102,8 @@
                     "id",
                     "name",
                     "points_possible",
-                    "published"
+                    "published",
+                    "unlock_at"
                 ]
             },
             "AttemptDebug": {

@@ -131,6 +131,11 @@ class Assignment(models.Model):
     name = models.CharField(max_length=255)
     points_possible = models.DecimalField(max_digits=8, decimal_places=2)
     published = models.BooleanField(default=True)
+    # Cached provider availability window (Canvas unlock_at/due_at) used
+    # to prefill code-project open/due dates; None when the provider
+    # does not set them.
+    unlock_at = models.DateTimeField(null=True, blank=True)
+    due_at = models.DateTimeField(null=True, blank=True)
     ingestion_mode = models.CharField(
         max_length=32,
         choices=(

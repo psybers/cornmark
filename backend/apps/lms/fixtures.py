@@ -135,6 +135,8 @@ ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
         course_id=COURSE_ID,
         name="Exam 1 - Written",
         points_possible=Decimal("100.0"),
+        unlock_at=datetime(2026, 1, 10, 9, 0, tzinfo=UTC),
+        due_at=datetime(2026, 1, 20, 23, 59, tzinfo=UTC),
     ),
     # Same external assignment ID as course 1's - only unique per course.
     ProviderAssignment(

@@ -144,6 +144,8 @@ def sync_course_metadata(item: JobItem, job: Job) -> None:
                         "name": provider_assignment.name,
                         "points_possible": provider_assignment.points_possible,
                         "published": provider_assignment.published,
+                        "unlock_at": provider_assignment.unlock_at,
+                        "due_at": provider_assignment.due_at,
                     },
                 )
             except Exception as exc:  # per-record failure is data, not crash

@@ -193,6 +193,8 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "points_possible",
             "published",
             "external_assignment_id",
+            "unlock_at",
+            "due_at",
             "has_template",
             "has_batches",
             "has_confirmed_matches",
