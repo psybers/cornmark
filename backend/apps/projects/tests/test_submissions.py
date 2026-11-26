@@ -1386,7 +1386,7 @@ def test_rerun_attempt_command_requeues_completed_attempt(
     attempt = _terminal_attempt(private_root, project, user)
     old_job_id = attempt.job_id
 
-    call_command("rerun_attempt", str(attempt.pk))
+    call_command("rerun_attempt", str(course.id), str(project.id), str(attempt.pk))
 
     attempt.refresh_from_db()
     assert attempt.pk is not None
@@ -1411,7 +1411,7 @@ def test_rerun_attempt_command_refund_flag_clears_consumes(
     project = _published_project(course, assignment, owner)
     attempt = _terminal_attempt(private_root, project, user)
 
-    call_command("rerun_attempt", str(attempt.pk), "--refund")
+    call_command("rerun_attempt", str(course.id), str(project.id), str(attempt.pk), "--refund")
 
     attempt.refresh_from_db()
     assert attempt.state == CodeAttempt.State.PENDING
@@ -1431,7 +1431,7 @@ def test_rerun_attempt_command_rejects_pending_attempt(
     assert attempt.state == CodeAttempt.State.PENDING
 
     with pytest.raises(CommandError, match="pending"):
-        call_command("rerun_attempt", str(attempt.pk))
+        call_command("rerun_attempt", str(course.id), str(project.id), str(attempt.pk))
 
 
 def test_rerun_attempt_command_rejects_missing_archive(
@@ -1447,7 +1447,29 @@ def test_rerun_attempt_command_rejects_missing_archive(
     CodeAttempt.objects.filter(pk=attempt.pk).update(archive_object_key="")
 
     with pytest.raises(CommandError, match="archive"):
-        call_command("rerun_attempt", str(attempt.pk))
+        call_command("rerun_attempt", str(course.id), str(project.id), str(attempt.pk))
+
+
+def test_rerun_attempt_command_rejects_wrong_course_or_project(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    """The URL ids are a typo-check: an attempt from another
+    course/project is refused rather than silently re-run."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _terminal_attempt(private_root, project, user)
+    other_course = Course.objects.create(name="Other 102")
+
+    with pytest.raises(CommandError, match="belongs to project"):
+        call_command("rerun_attempt", str(course.id), str(project.id + 999), str(attempt.pk))
+    with pytest.raises(CommandError, match="belongs to project"):
+        call_command("rerun_attempt", str(other_course.id), str(project.id), str(attempt.pk))
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.COMPLETED
 
 
 def test_retry_dependency_resolution_failure_requeues(

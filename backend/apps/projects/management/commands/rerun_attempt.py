@@ -10,6 +10,19 @@ path: the SAME attempt row, its stored archive, and its pinned
 version; ``TestRun`` rows are overwritten via ``update_or_create``.
 ``pending`` attempts are already running and rejected.
 
+Attempts are addressed the way the instructor UI shows them — the ids
+in the attempt page URL::
+
+    /courses/<course_id>/code-projects/<project_id>/submissions/<attempt_id>
+
+so::
+
+    manage.py rerun_attempt 4 1 9
+
+re-runs the attempt whose page is
+``/courses/4/code-projects/1/submissions/9``. The attempt must belong
+to that course+project or the command refuses.
+
 ``consumes_attempt`` keeps its pre-command value by default — a forced
 re-run neither refunds nor re-charges the learner's attempt. Pass
 ``--refund`` to clear it so the re-run never counts toward the
@@ -29,7 +42,13 @@ class Command(BaseCommand):
     help = "Force re-run a code-project attempt (any terminal state) via the runner."
 
     def add_arguments(self, parser: Any) -> None:
-        parser.add_argument("attempt_id", type=int, help="CodeAttempt primary key.")
+        parser.add_argument("course_id", type=int, help="Course id (URL segment).")
+        parser.add_argument("project_id", type=int, help="Code project id (URL segment).")
+        parser.add_argument(
+            "attempt_id",
+            type=int,
+            help="Attempt id — the last segment of the instructor attempt-page URL.",
+        )
         parser.add_argument(
             "--refund",
             action="store_true",
@@ -37,9 +56,25 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args: Any, **options: Any) -> None:
-        attempt = CodeAttempt.objects.filter(pk=options["attempt_id"]).first()
+        attempt = (
+            CodeAttempt.objects.select_related(
+                "project__course", "enrollment__student", "submitted_by"
+            )
+            .filter(pk=options["attempt_id"])
+            .first()
+        )
         if attempt is None:
             raise CommandError(f"No code attempt with id {options['attempt_id']}.")
+        if (
+            attempt.project_id != options["project_id"]
+            or attempt.project.course_id != options["course_id"]
+        ):
+            raise CommandError(
+                f"Attempt {attempt.pk} belongs to project {attempt.project_id} "
+                f"(course {attempt.project.course_id}), not "
+                f"{options['course_id']}/{options['project_id']}."
+            )
+
         if attempt.state == CodeAttempt.State.PENDING:
             raise CommandError(f"Attempt {attempt.pk} is pending — already running.")
         if not attempt.archive_object_key:
@@ -71,7 +106,8 @@ class Command(BaseCommand):
         prior = f"{prior_state}/{prior_kind}" if prior_kind else str(prior_state)
         self.stdout.write(
             self.style.SUCCESS(
-                f"Attempt {attempt.pk} re-queued (was {prior}); "
+                f"Attempt {attempt.pk} (attempt {attempt.attempt_number}, "
+                f"{attempt.enrollment.student.name}) re-queued (was {prior}); "
                 f"consumes_attempt={desired_consumes}."
             )
         )
