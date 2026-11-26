@@ -53,6 +53,7 @@ x-backend-env: &backend-env
   # Single source for the sandbox Python version: stamped into
   # ProjectVersion snapshots AND used by the sandbox-image tag above.
   GRADELY_CODE_PROJECT_PYTHON_VERSION: ${GRADELY_CODE_PROJECT_PYTHON_VERSION:-}
+  GRADELY_CODE_PROJECT_JAVA_VERSION: ${GRADELY_CODE_PROJECT_JAVA_VERSION:-}
   # Plain-HTTP localhost reference deployment: disable the production
   # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
   DJANGO_SESSION_COOKIE_SECURE: "0"
@@ -216,6 +217,7 @@ services:
       # without a separate template override; set RUNNER_IMAGE_TEMPLATE
       # explicitly only to escape this default.
       RUNNER_IMAGE_TEMPLATE: ${RUNNER_IMAGE_TEMPLATE:-gradely-runner-sandbox:py{version}${SANDBOX_TAG_SUFFIX:-}}
+      RUNNER_JAVA_IMAGE_TEMPLATE: ${RUNNER_JAVA_IMAGE_TEMPLATE:-gradely-runner-sandbox:java{version}${SANDBOX_TAG_SUFFIX:-}}
       # Host path mounted into this container at the identical path so
       # per-request workspaces are visible to the Docker daemon when it
       # resolves bind-mount sources (see RUNNER_WORK_DIR in
@@ -223,7 +225,7 @@ services:
       # can see — on Docker Desktop pick a shared location.
       RUNNER_WORK_DIR: ${RUNNER_WORK_DIR:-/var/lib/gradely/runner-work}
       RUNNER_PACKAGE_INDEX_URL: ${RUNNER_PACKAGE_INDEX_URL:-https://pypi.org/simple}
-      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org}
+      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org}
       # Package installs reach the allowlisting proxy on the dedicated
       # runner-proxy service — NOT this container, which stays off the
       # internal package network so hostile build code cannot reach the
@@ -291,7 +293,7 @@ services:
     command: ["python", "-m", "gradely_runner.proxy"]
     environment:
       RUNNER_PROXY_PORT: ${RUNNER_PROXY_PORT:-8899}
-      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org}
+      RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org}
     networks:
       - default
       - runner-pkg

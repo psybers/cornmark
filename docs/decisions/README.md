@@ -74,6 +74,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0054](0054-shorter-job-item-claim-lease.md) | Shorter job-item claim lease for faster worker-loss recovery | Accepted |
 | [0055](0055-superuser-managed-code-language-availability.md) | Superuser-managed code-language availability | Accepted |
 | [0056](0056-stated-answer-key-for-worked-short-answers.md) | Key short-answer groups on the stated post-"=" result | Accepted |
+| [0057](0057-java-as-a-second-code-project-language.md) | Java as a second code-project language | Accepted |
 
 ## Pending decisions
 

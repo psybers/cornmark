@@ -397,6 +397,8 @@ GROUPING_MARKS_TIMEOUT_SECONDS = _env_int("GRADELY_GROUPING_MARKS_TIMEOUT_SECOND
 # published ProjectVersion's environment snapshot and enforced by the
 # authoring/execution phases that follow.
 CODE_PROJECT_PYTHON_VERSION = _env_str("GRADELY_CODE_PROJECT_PYTHON_VERSION", "3.13")
+# JDK feature release for Java code projects (eclipse-temurin:{ver}-jdk).
+CODE_PROJECT_JAVA_VERSION = _env_str("GRADELY_CODE_PROJECT_JAVA_VERSION", "25")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
     "GRADELY_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )
