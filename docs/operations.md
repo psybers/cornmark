@@ -661,6 +661,18 @@ nothing; there is no fallback runtime.
    staff-retryable since recompilation is deterministic (ADR 0053).
    CPython returns `None` and skips the stage entirely.
 
+   **Java:** `backend/sandbox.java.Dockerfile` (`eclipse-temurin` JDK,
+   Maven, baked JUnit console-standalone jar) builds
+   `gradely-runner-sandbox:java<ver>` via `RUNNER_JAVA_IMAGE_TEMPLATE`
+   (default `java{version}`); set `SANDBOX_DOCKERFILE` +
+   `SANDBOX_IMAGE`/`RUNNER_JAVA_IMAGE_TEMPLATE` together when building
+   it through the Compose `sandbox-image` target. Java submissions
+   compile with `javac` in the compile stage and resolve
+   `groupId:artifactId:version` Maven coordinates through the same
+   allowlisting proxy — `repo.maven.apache.org`/`repo1.maven.org` are
+   included in the `RUNNER_PACKAGE_ALLOWED_HOSTS` default for this
+   reason (ADR 0057).
+
    **Supported Python version:** `GRADELY_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
    snapshot and sent with every run request; the runner resolves the
@@ -689,7 +701,7 @@ nothing; there is no fallback runtime.
 3. The `runner-pkg` Compose network is `internal: true` — package-install
    containers have **no external route** and can reach exactly one peer:
    the `runner-proxy` service, an allowlisting HTTP/CONNECT proxy
-   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org`,
+   (`RUNNER_PACKAGE_ALLOWED_HOSTS`, default `pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org`,
    ports 80/443 only, `RUNNER_PACKAGE_INDEX_URL` pinned). The proxy is a
    separate container precisely so hostile package-build code on
    `runner-pkg` can never reach the runner's `/v1/runs` API — the `runner`

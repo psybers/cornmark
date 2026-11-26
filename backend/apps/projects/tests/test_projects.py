@@ -4,6 +4,7 @@ import hashlib
 import json
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from django.test import Client
@@ -593,21 +594,23 @@ def test_code_languages_endpoint_lists_enabled_only(
     url = f"/api/v1/courses/{course.id}/code-languages/"
     resp = client.get(url)
     assert resp.status_code == 200, resp.content
-    assert resp.json() == [{"name": "python", "label": "Python"}]
+    assert {o["name"] for o in resp.json()} == {"python", "java"}
 
     config = ProjectLanguageConfig.objects.get(name="python")
     config.enabled = False
     config.save()
     resp = client.get(url)
     assert resp.status_code == 200, resp.content
-    assert resp.json() == []
+    # Java has no config row → still enabled by default.
+    assert [o["name"] for o in resp.json()] == ["java"]
 
     config.label = "Python 3"
     config.save()
     config.enabled = True
     config.save()
     resp = client.get(url)
-    assert resp.json() == [{"name": "python", "label": "Python 3"}]
+    options = {o["name"]: o["label"] for o in resp.json()}
+    assert options == {"python": "Python 3", "java": "Java"}
 
 
 def test_code_languages_endpoint_requires_membership(
@@ -636,13 +639,65 @@ def test_disabled_language_keeps_existing_project_usable(
 ) -> None:
     """Disabling a language does not break existing projects."""
     project = services.create_project(course=course, assignment=assignment, language="python")
-    config = ProjectLanguageConfig.objects.get(name="python")
-    config.enabled = False
-    config.save()
+    for name in ("python", "java"):
+        config = ProjectLanguageConfig.objects.get_or_create(name=name)[0]
+        config.enabled = False
+        config.save()
     project.refresh_from_db()
     assert project.language == "python"
     assert languages.enabled_language_names() == set()
     assert languages.get_language("python") is not None
+
+
+def test_java_language_adapter_rules() -> None:
+    """JavaProjectLanguage: .java sources, Maven coords, idents."""
+    lang = languages.get_language("java")
+    assert lang.name == "java" and lang.label == "Java"
+    assert lang.runtime_version() == "25"
+    assert lang.is_source_filename("Main.java")
+    assert not lang.is_source_filename("main.py")
+    assert lang.is_source_member("com/example/Main.java")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    assert lang.validate_dependencies("com.google.guava:guava:33.4.8-jre") == [
+        "com.google.guava:guava:33.4.8-jre"
+    ]
+    from gradely_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError):
+        lang.validate_dependencies("com.google.guava:guava")
+    assert lang.dependency_key("Com.Google.Guava:Guava:1") == "Com.Google.Guava:Guava"
+    assert lang.is_valid_target_function("add")
+    assert lang.is_valid_target_function("_private$")
+    assert not lang.is_valid_target_function("add-these")
+    assert not lang.is_valid_target_function("")
+
+
+def test_java_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
+    """Wrapper dirs are stripped wholesale — Java has no import roots."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("java")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/com/example/Main.java", "class Main {}")
+        zf.writestr("proj/src/com/example/Util.java", "class Util {}")
+        zf.writestr("proj/dependencies.txt", "com.x:y:1")
+    buf.seek(0)
+    files = [i for i in __import__("zipfile").ZipFile(buf).infolist() if not i.is_dir()]
+    buf.seek(0)
+    out = lang.normalize_archive(buf.read(), files)
+    names = set(__import__("zipfile").ZipFile(io.BytesIO(out)).namelist())
+    # Only the common ``proj/`` wrapper is stripped; ``src/`` remains —
+    # Java packages are declared in-source, not inferred from dirs.
+    assert "src/com/example/Main.java" in names
+    assert "dependencies.txt" in names
+    assert not any(n.startswith("proj/") for n in names)
+
+
+def test_create_java_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(course=course, assignment=assignment, language="java")
+    assert project.language == "java"
 
 
 def test_language_config_admin_superuser_only(db: None) -> None:
