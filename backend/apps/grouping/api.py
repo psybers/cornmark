@@ -5,7 +5,7 @@ Every endpoint is course-scoped and restricted to instructors and TAs
 run lifecycle (list/create/detail/cancel/retry), groups and memberships,
 per-answer recognition evidence, and private answer-crop reads.
 
-Manual group edits (merge/split/move/label/create/finalize) are Phase 13
+Manual group edits (merge/split/move/label/create/finalize/delete) are Phase 13
 scope (P13-01): revision-checked, atomic, audited, and open to
 instructors and TAs per contract §6/§7. Group grade propagation is
 #134. Recognition
@@ -308,6 +308,12 @@ class AnswerGroupUpdateSerializer(serializers.Serializer[dict[str, Any]]):
         if "label" not in attrs and "finalized" not in attrs:
             raise serializers.ValidationError("Provide a label and/or finalized flag.")
         return attrs
+
+
+class AnswerGroupDeleteSerializer(serializers.Serializer[dict[str, Any]]):
+    """CAS-checked delete that returns members to ungrouped."""
+
+    expected_revision = serializers.IntegerField(min_value=1)
 
 
 class AnswerGroupMergeSerializer(serializers.Serializer[dict[str, Any]]):
@@ -699,7 +705,7 @@ class AnswerGroupRunGroupsView(APIView):
 
 
 class AnswerGroupDetailView(APIView):
-    """PATCH label/finalize on one group (CAS ``expected_revision``)."""
+    """PATCH label/finalize or DELETE one group (CAS ``expected_revision``)."""
 
     @extend_schema(
         request=AnswerGroupUpdateSerializer,
@@ -722,6 +728,27 @@ class AnswerGroupDetailView(APIView):
             expected_revision=data["expected_revision"],
             label=data.get("label"),
             finalized=data.get("finalized"),
+        )
+        return _groups_response(run)
+
+    @extend_schema(
+        request=AnswerGroupDeleteSerializer,
+        responses={200: AnswerGroupListSerializer, 409: None},
+    )
+    def delete(
+        self, request: Request, course_id: str, assignment_id: int, run_id: int, group_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        run = _run_for(assignment, run_id)
+        serializer = AnswerGroupDeleteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.delete_group(
+            run=run,
+            group_id=group_id,
+            actor=request.user,
+            expected_revision=serializer.validated_data["expected_revision"],
         )
         return _groups_response(run)
 

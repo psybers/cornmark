@@ -1414,8 +1414,8 @@ def update_config(
 
 # --- Manual group edits (P13-01, contract §6/§7) ------------------------------
 #
-# Instructors and TAs may merge, split, move, label, create, and finalize
-# groups. Every mutation runs in one transaction under the run row lock —
+# Instructors and TAs may merge, split, move, label, create, finalize, and
+# delete groups. Every mutation runs in one transaction under the run row lock —
 # the same lock ``_persist_outcome``/``_recompute_machine_groups`` hold —
 # and only once the run is terminal: editing while items are still being
 # processed would let the next recompute silently re-propose reviewed
@@ -1585,7 +1585,7 @@ def _mark_human_structure(group: AnswerGroup) -> None:
     group.save(update_fields=["origin", "machine_key", "revision", "updated_at"])
 
 
-def _groupable_recognition(run: AnswerGroupRun, version_id: int) -> AnswerRecognition:
+def _recognition_in_run(run: AnswerGroupRun, version_id: int) -> AnswerRecognition:
     rec = (
         AnswerRecognition.objects.filter(run=run, submission_version_id=version_id)
         .select_related("packet", "submission_version")
@@ -1593,6 +1593,11 @@ def _groupable_recognition(run: AnswerGroupRun, version_id: int) -> AnswerRecogn
     )
     if rec is None:
         raise exceptions.NotFound("Answer not found in this run.")
+    return rec
+
+
+def _groupable_recognition(run: AnswerGroupRun, version_id: int) -> AnswerRecognition:
+    rec = _recognition_in_run(run, version_id)
     if rec.status not in _GROUPABLE_STATUSES:
         raise exceptions.ValidationError(
             {"submission_version_id": "Only processed comparable answers can be grouped."}
@@ -1848,11 +1853,14 @@ def move_answer(
     ``target_group_id=None`` removes the answer from its group
     (``ungrouped``). Both the source and target groups — every existing
     group whose membership changes — must appear in
-    ``expected_revisions``.
+    ``expected_revisions``. Unlike create/merge, an explicit move may
+    place even a non-comparable answer (blank/unreadable/unsupported/
+    failed) into a group: the reviewer can see what the machine could
+    not and override it (contract §7 manual edits).
     """
     locked = _lock_run_for_edit(run)
     version_id = int(submission_version_id)
-    rec = _groupable_recognition(locked, version_id)
+    rec = _recognition_in_run(locked, version_id)
     source_member = (
         AnswerGroupMember.objects.filter(run=locked, submission_version_id=version_id)
         .select_related("group")
@@ -1920,6 +1928,39 @@ def move_answer(
         target.refresh_from_db()
         return target
     return None
+
+
+@transaction.atomic
+def delete_group(
+    *,
+    run: AnswerGroupRun,
+    group_id: int,
+    actor: Any,
+    expected_revision: int,
+) -> None:
+    """Delete one group and return every member to ``ungrouped``.
+
+    Membership rows are removed with the group; the recognition statuses
+    are then resynced so the answers appear under "Other answers" for
+    manual regrouping. Existing per-answer grading results are untouched.
+    """
+    locked = _lock_run_for_edit(run)
+    group = _group_in_run(locked, group_id)
+    if group.revision != expected_revision:
+        raise ConflictError("Group changed since you loaded it; reload and retry.")
+    before = {str(group.pk): _snapshot_group(group)}
+    group_pk = group.pk
+    version_ids = set(_member_version_ids(group))
+    group.delete()
+    _sync_grouped_statuses(locked, version_ids)
+    _write_group_edit(
+        run=locked,
+        actor=actor,
+        action=AnswerGroupEditAction.DELETE,
+        group_ids=[group_pk],
+        before=before,
+        after={str(group_pk): {"id": group_pk, "deleted": True}},
+    )
 
 
 # --- Group grading (P13-02, contract §9, PLAN.md §3/§5) ------------------------

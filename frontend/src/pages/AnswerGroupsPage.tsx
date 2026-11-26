@@ -5,7 +5,7 @@
  * labels, member counts, answer crops, recognition evidence, and the
  * six distinct answer states; run lifecycle (start/cancel/retry),
  * staleness notices, and manual group editing (merge/split/move/label/
- * create/finalize) with revision-checked conflicts that preserve local
+ * create/finalize/delete) with revision-checked conflicts that preserve local
  * input for explicit resolution (contract §6/§7).
  */
 
@@ -18,6 +18,7 @@ import {
   answerRegionPreviewUrl,
   cancelAnswerGroupRun,
   createAnswerGroup,
+  deleteAnswerGroup,
   detectAnswerOptionRegions,
   getAnswerGroupRun,
   getAnswerQuestionConfig,
@@ -393,6 +394,40 @@ export function AnswerGroupsPage() {
     );
   }
 
+  function handleDeleteGroup(group: AnswerGroup): Promise<boolean> {
+    if (!courseId || !aid || run === null) return Promise.resolve(false);
+    return mutate(
+      () =>
+        deleteAnswerGroup(courseId, aid, run.id, group.id, {
+          expected_revision: group.revision,
+        }),
+      "Group deleted; its answers moved to Other answers.",
+    ).then((ok) => {
+      if (!ok) return false;
+      setMergeSelection((s) => {
+        const next = new Set(s);
+        next.delete(group.id);
+        return next;
+      });
+      setSplitSelections((s) => {
+        const next = { ...s };
+        delete next[group.id];
+        return next;
+      });
+      setSplitLabels((s) => {
+        const next = { ...s };
+        delete next[group.id];
+        return next;
+      });
+      setLabelDrafts((s) => {
+        const next = { ...s };
+        delete next[group.id];
+        return next;
+      });
+      return true;
+    });
+  }
+
   function handleMerge() {
     const ids = [...mergeSelection];
     if (ids.length < 2 || !courseId || !aid || run === null) return;
@@ -715,6 +750,7 @@ export function AnswerGroupsPage() {
                   onLabelDraft={(v) => setLabelDrafts((s) => ({ ...s, [g.id]: v }))}
                   onSaveLabel={() => handleSaveLabel(g)}
                   onToggleFinalize={() => handleToggleFinalize(g)}
+                  onDeleteGroup={handleDeleteGroup}
                   onMove={handleMove}
                 />
               ))
@@ -725,7 +761,8 @@ export function AnswerGroupsPage() {
             <h2 className="text-lg font-semibold">Other answers</h2>
             <p className="text-sm text-slate-600">
               Ungrouped and non-comparable answers stay visible here. Select
-              ungrouped answers to create a manual group.
+              ungrouped answers to create a manual group; any answer can be
+              moved into a group manually.
             </p>
 
             {looseAnswers.length > 0 ? (
@@ -792,7 +829,8 @@ export function AnswerGroupsPage() {
                       aid={aid}
                       questionId={effectiveQuestionId!}
                       groups={groups}
-                      canEdit={false}
+                      canEdit={groupsEditable}
+                      onMove={handleMove}
                     />
                   ))}
                 </ul>
@@ -1079,6 +1117,7 @@ function GroupCard({
   onLabelDraft,
   onSaveLabel,
   onToggleFinalize,
+  onDeleteGroup,
   onMove,
 }: {
   group: AnswerGroup;
@@ -1101,8 +1140,10 @@ function GroupCard({
   onLabelDraft: (v: string) => void;
   onSaveLabel: () => void;
   onToggleFinalize: () => void;
+  onDeleteGroup: (group: AnswerGroup) => Promise<boolean>;
   onMove: (versionId: number, targetGroupId: number | null) => void;
 }) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const recognitionByVersion = useMemo(() => {
     const map = new Map<number, AnswerRecognition>();
     for (const a of answers) map.set(a.submission_version_id, a);
@@ -1181,6 +1222,44 @@ function GroupCard({
           >
             {group.finalized ? "Unfinalize" : "Finalize"}
           </button>
+          {confirmingDelete ? (
+            <span className="flex flex-wrap items-center gap-1 text-xs">
+              <span className="text-red-700">
+                Delete group? {group.members.length} answer
+                {group.members.length === 1 ? "" : "s"} move to Other answers; saved scores
+                are kept.
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  void onDeleteGroup(group).then((ok) => {
+                    if (ok) setConfirmingDelete(false);
+                  });
+                }}
+                className="rounded border border-red-300 px-2 py-1 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+              >
+                Confirm delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                className="rounded border border-slate-300 px-2 py-1 text-slate-700 hover:bg-slate-50"
+              >
+                Keep group
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setConfirmingDelete(true)}
+              aria-label={`Delete group ${group.label || group.id}`}
+              className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50 disabled:opacity-50"
+            >
+              Delete
+            </button>
+          )}
           {group.members.length > 1 ? (
             <span className="flex items-center gap-1 text-xs text-slate-600">
               Split
@@ -1386,7 +1465,7 @@ function AnswerRow({
         </div>
         <EvidenceLine recognition={answer} />
       </div>
-      {canEdit && onMove && GROUPABLE.has(answer.status) ? (
+      {canEdit && onMove ? (
         <MoveSelect
           versionId={answer.submission_version_id}
           currentGroupId={answer.group_id}

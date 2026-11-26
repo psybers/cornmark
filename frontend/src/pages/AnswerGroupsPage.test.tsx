@@ -196,6 +196,25 @@ function stubApi(opts: StubOptions = {}) {
   };
   const groups = opts.groups ?? GROUPS;
   const calls: { method: string; url: string; body: unknown }[] = [];
+  let deletedGroupId: number | null = null;
+  let deletedMemberIds = new Set<number>();
+  const groupResults = () =>
+    (groups as { results?: { id: number; members?: { submission_version_id: number }[] }[] })
+      .results ?? [];
+  const currentGroups = () =>
+    deletedGroupId === null
+      ? groups
+      : { results: groupResults().filter((g) => g.id !== deletedGroupId) };
+  const currentAnswers = () => {
+    if (deletedMemberIds.size === 0) return ANSWERS;
+    return {
+      results: ANSWERS.results.map((a) =>
+        deletedMemberIds.has(a.submission_version_id)
+          ? { ...a, status: "ungrouped", group_id: null, group_position: null }
+          : a,
+      ),
+    };
+  };
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -237,14 +256,21 @@ function stubApi(opts: StubOptions = {}) {
           }
           return Promise.resolve(jsonResponse(groups, 201));
         }
-        return Promise.resolve(jsonResponse(groups));
+        return Promise.resolve(jsonResponse(currentGroups()));
       }
-      if (
-        /^\/api\/v1\/courses\/c1\/assignments\/7\/answer-group-runs\/9\/groups\/\d+\/$/.test(
+      const groupDetailMatch =
+        /^\/api\/v1\/courses\/c1\/assignments\/7\/answer-group-runs\/9\/groups\/(\d+)\/$/.exec(
           url,
-        ) &&
-        method === "PATCH"
-      ) {
+        );
+      if (groupDetailMatch && method === "DELETE") {
+        deletedGroupId = Number(groupDetailMatch[1]);
+        const deleted = groupResults().find((g) => g.id === deletedGroupId);
+        deletedMemberIds = new Set(
+          (deleted?.members ?? []).map((m) => m.submission_version_id),
+        );
+        return Promise.resolve(jsonResponse(currentGroups()));
+      }
+      if (groupDetailMatch && method === "PATCH") {
         if ((opts.patchStatus ?? 200) === 409) {
           return Promise.resolve(
             errorResponse("Group changed since you loaded it; reload and retry.", 409, "conflict"),
@@ -259,7 +285,7 @@ function stubApi(opts: StubOptions = {}) {
         return Promise.resolve(jsonResponse(groups));
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/answers/") {
-        return Promise.resolve(jsonResponse(ANSWERS));
+        return Promise.resolve(jsonResponse(currentAnswers()));
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/answers/move/") {
         return Promise.resolve(jsonResponse(groups));
@@ -306,6 +332,8 @@ describe("AnswerGroupsPage", () => {
     expect(screen.getByText("Blank")).toBeInTheDocument();
     expect(screen.getByText("Failed")).toBeInTheDocument();
     expect(screen.getByText(/Not comparable \(2\)/)).toBeInTheDocument();
+    // Non-comparable answers still offer a manual "move to" override.
+    expect(screen.getByLabelText("Move answer 506 to group")).toBeInTheDocument();
   });
 
   it("simplifies integer math keys in group headers", async () => {
@@ -390,6 +418,48 @@ describe("AnswerGroupsPage", () => {
         expected_revisions: { "101": 2, "102": 1 },
       });
     });
+  });
+
+  it("requires confirmation before deleting a group and moves answers to Other answers", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    const card = await screen.findByRole("article", { name: "Group 101" });
+    await user.click(within(card).getByRole("button", { name: "Delete group 101" }));
+    expect(
+      await within(card).findByText(/Delete group\? 2 answers move to Other answers/),
+    ).toBeInTheDocument();
+    expect(
+      calls.find((c) => c.method === "DELETE" && c.url.endsWith("/groups/101/")),
+    ).toBeUndefined();
+
+    await user.click(within(card).getByRole("button", { name: "Keep group" }));
+    expect(
+      calls.find((c) => c.method === "DELETE" && c.url.endsWith("/groups/101/")),
+    ).toBeUndefined();
+
+    await user.click(within(card).getByRole("button", { name: "Delete group 101" }));
+    await user.click(within(card).getByRole("button", { name: "Confirm delete" }));
+
+    await waitFor(() => {
+      const del = calls.find(
+        (c) => c.method === "DELETE" && c.url.endsWith("/groups/101/"),
+      );
+      expect(del).toBeDefined();
+      expect(del?.body).toMatchObject({ expected_revision: 2 });
+    });
+    expect(
+      await screen.findByText("Group deleted; its answers moved to Other answers."),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("article", { name: "Group 101" })).not.toBeInTheDocument();
+    });
+
+    const otherAnswers = screen.getByRole("region", { name: "Other answers" });
+    expect(within(otherAnswers).getByText("Ada")).toBeInTheDocument();
+    expect(within(otherAnswers).getByText("Bo")).toBeInTheDocument();
+    expect(within(otherAnswers).getAllByText("Ungrouped").length).toBeGreaterThanOrEqual(2);
   });
 
   it("moves a member to another group via the move endpoint", async () => {
