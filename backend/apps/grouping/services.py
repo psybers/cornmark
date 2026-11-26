@@ -77,7 +77,7 @@ KIND_GROUPING_RUN = "grouping.answer_run"
 # recognition-only mode (ADR 0052) instead of the plain crop +
 # detect/classify/recognize pipeline.
 # v4: short-answer comparison keys derive from the stated result after
-# a trailing "=" (ADR 0055) so "work = answer" reads group with plain
+# a trailing "=" (ADR 0056) so "work = answer" reads group with plain
 # answers of the same value.
 GROUPING_PIPELINE_VERSION = "grouping-v4"
 

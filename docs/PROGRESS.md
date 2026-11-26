@@ -2200,3 +2200,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `PdfViewerDialog.test.tsx` +1 (highlight style, page-scoped visibility, rotate disabled, zoom enabled); `AnswerGroupsPage.test.tsx` +2 (crop click opens the dialog at the right page with the region framed; unpinned/invalid-region crops and stale runs stay non-interactive) plus a react-pdf mock and an `answers` stub option; de-flaked the config-section assertion (`findByText`).
 - **Verification** — frontend `pnpm typecheck`/`lint`/`build` clean; `pnpm test` → 325 passed. No backend or contract changes.
 - **Deploy note** — frontend-only; rebuild `web` (WhiteNoise-served bundle). No migration.
+
+### Stated-answer ("= result") comparison keys — grouping-v4 (main)
+
+- **Report** — P2-S-5 inspection: students who show work then state the result (`"1/2+1/2 = 1"`, `"... = 0.25"`) produced whole-string text keys that never merged with plain answers; the benchmark scan found 6/1000 short-answer reads containing `=`, 4 recoverable as math keys.
+- **Change** — `compare.stated_answer_text` returns the post-last-`=` segment when it parses as an exact rational; `_evaluate_answer` uses it as the key source only for `grouping-v4`-pinned short-answer runs (`_STATED_ANSWER_VERSIONS`). `GROUPING_PIPELINE_VERSION` bumped to `grouping-v4`; `grouping-v3`/`v4` share `_MASKED_LINE_VERSIONS`. ADR 0056 records the decision and the rejected alternatives (fraction-structure reconstruction prototype — vinculum detection works but zone OCR is the same wall; pix2tex — hallucinates on tiny handwriting).
+- **Tests** — `test_compare.py` +4 (`stated_answer_text` extraction/last-`=`/passthrough, key-source separation); `test_services.py` +2 (v4 keys `math:1/1` on `"1/2+1/2 = 1"`, v3 pin keeps `text:` key).
+- **Verification** — `pytest apps/grouping/tests/test_compare.py apps/grouping/tests/test_services.py` → 95 passed (local Postgres via `DB_*` env — `.env` `DATABASE_URL` password is stale on this host, pre-existing); ruff + mypy clean.
+- **Deploy note** — worker-side only; rebuild `worker`/`heavy-worker`/`web`. New runs pin `grouping-v4`; existing runs keep their recorded pipeline.
