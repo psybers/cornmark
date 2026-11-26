@@ -73,7 +73,15 @@ KIND_GROUPING_RUN = "grouping.answer_run"
 # subtraction, mark measurement, or comparison semantics change.
 # v2: multiple-choice answers resolve via configured option mark-regions
 # (ADR 0050) instead of OCR option-set resolution.
-GROUPING_PIPELINE_VERSION = "grouping-v2"
+# v3: short-answer recognition uses the student-ink-masked crop in
+# recognition-only mode (ADR 0052) instead of the plain crop +
+# detect/classify/recognize pipeline.
+GROUPING_PIPELINE_VERSION = "grouping-v3"
+
+# Pipeline versions that recognize short answers from masked
+# recognition-only crops. Runs pinned to older versions keep the
+# plain-crop full-pipeline behavior their pin records.
+_MASKED_LINE_VERSIONS = frozenset({"grouping-v3"})
 
 # Cache-key version for the per-region print-noise probe.
 _ANSWER_NOISE_PROBE_VERSION = "answer-noise-v1"
@@ -620,6 +628,15 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
     if page < 0 or page >= len(packet.page_map or []):
         return base(AnswerStatus.UNSUPPORTED, "region_page_out_of_range")
 
+    # Masked recognition-only input is only computed for pipeline
+    # versions that use it — the mask costs a full-page ink pass plus a
+    # per-region trim inside the render sandbox.
+    answer_kind = str(pins.get("answer_kind") or AnswerKind.SHORT_ANSWER)
+    use_masked_line = (
+        answer_kind == AnswerKind.SHORT_ANSWER
+        and str(pins.get("processing_version") or "") in _MASKED_LINE_VERSIONS
+    )
+
     # --- answer-crop extraction (question region only; never identity) ---
     pdf_bytes = default_store.open(packet.object_key).read()
     template_pdf = default_store.open(revision.object_key).read()
@@ -632,6 +649,7 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
         align_pdf=template_pdf,
         align_page=page,
         with_ink=True,
+        with_mask=use_masked_line,
     )
     if not pairs:
         return base(AnswerStatus.FAILED, "crop_empty")
@@ -676,8 +694,34 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
         )
 
     # --- recognition ---
-    results = ocr.recognize_crops([png], tag="answer-grouping")
+    # Masked-line runs prefer the student-ink-masked crop in
+    # recognition-only mode: the marked region's printed content (box
+    # borders, labels, printed digits) otherwise contaminates both
+    # detection and recognition — the Phase 11 benchmark showed
+    # masked+rec-only roughly doubles short-answer coverage and triples
+    # recall. Without a trustworthy mask the plain crop falls back to
+    # the full pipeline.
+    recognize_png = png
+    recognize_mode = "full"
+    mask_png = crop.get("mask_png")
+    if use_masked_line and isinstance(mask_png, bytes) and mask_png:
+        recognize_png = mask_png
+        recognize_mode = "line"
+    results = ocr.recognize_crops([recognize_png], tag="answer-grouping", mode=recognize_mode)
     result = results[0] if results else {"error": "no_result"}
+    # A masked line read that comes back empty gets one bounded retry on
+    # the plain crop: the ink mask can drop faint strokes the plain crop
+    # would have read. Only a non-empty retry replaces the result — an
+    # empty or failed retry keeps the conservative unreadable outcome.
+    if (
+        recognize_mode == "line"
+        and not result.get("error")
+        and not str(result.get("text") or "").strip()
+    ):
+        retry = ocr.recognize_crops([png], tag="answer-grouping", mode="full")
+        retry_result = retry[0] if retry else {"error": "no_result"}
+        if str(retry_result.get("text") or "").strip():
+            result = retry_result
     if result.get("error"):
         return base(
             AnswerStatus.FAILED,
@@ -713,7 +757,7 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
             page=page,
         )
     key, normalized = compare.comparison_key_for(
-        answer_kind=str(pins.get("answer_kind") or AnswerKind.SHORT_ANSWER),
+        answer_kind=answer_kind,
         text=clean_text,
         options=list(pins.get("options") or []),
         allow_multiple=bool(pins.get("allow_multiple")),

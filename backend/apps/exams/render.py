@@ -157,6 +157,7 @@ def extract_crops(
     align_pdf: bytes | None = None,
     align_page: int = 0,
     with_ink: bool = False,
+    with_mask: bool = False,
 ) -> list[dict[str, Any]]:
     """Render ``page_index`` once and cut each normalized region on it.
 
@@ -169,8 +170,12 @@ def extract_crops(
     (already manually rotated) scan render into template space
     (identity transform on low confidence). ``with_ink`` additionally
     returns an ``ink_png`` student-ink enhanced variant per crop
-    (``None`` when enhancement is unavailable). Returns ``{kind, png,
-    ink_png}`` dicts in region order.
+    (``None`` when enhancement is unavailable). ``with_mask``
+    additionally returns a ``mask_png`` student-ink-only variant —
+    scan pixels on the ink mask over white, trimmed to the ink
+    bounding box — for recognizer input that must exclude printed
+    template content. Returns ``{kind, png, ink_png, mask_png}`` dicts
+    in region order.
     """
     if not regions:
         return []
@@ -187,6 +192,7 @@ def extract_crops(
             ),
             align_page=align_page,
             with_ink=with_ink,
+            with_mask=with_mask,
         )
     )
     crops = result.get("crops")
@@ -197,6 +203,7 @@ def extract_crops(
         if not isinstance(c, dict) or not c.get("png_b64"):
             continue
         ink_png_b64 = c.get("ink_png_b64")
+        mask_png_b64 = c.get("mask_png_b64")
         out.append(
             {
                 "kind": str(c.get("kind", "region")),
@@ -204,6 +211,11 @@ def extract_crops(
                 "ink_png": (
                     base64.b64decode(str(ink_png_b64))
                     if isinstance(ink_png_b64, str) and ink_png_b64
+                    else None
+                ),
+                "mask_png": (
+                    base64.b64decode(str(mask_png_b64))
+                    if isinstance(mask_png_b64, str) and mask_png_b64
                     else None
                 ),
             }

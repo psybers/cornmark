@@ -250,6 +250,39 @@ RapidOCR precision 0.9703 (209 false merges / 7,040 proposed), recall
 0.299, coverage 0.699; Tesseract precision 0.9730 (168 / 6,213), recall
 0.265, coverage 0.641.
 
+### Short-answer pipeline variants (2026-11-26, same dataset/labels)
+
+Follow-up experiments isolated why short-answer recall was ~0.14: the
+PP-OCR detector returns empty on tiny sparse crops, and printed
+content (box borders, labels) contaminates recognition. Variants were
+scored with the same `contract_metrics` on the held-out split;
+recognition CSVs live under the gitignored `out/eval-*/`.
+
+| Variant (held-out `short_answer` stratum) | Coverage | Precision | Recall | Proposed pairs / false merges |
+| --- | --- | --- | --- | --- |
+| plain crop + full pipeline (production baseline) | 0.510 | 0.9885 | 0.144 | 87 / 1 |
+| masked crop + full pipeline | 0.505 | 1.0000 | 0.164 | 98 / 0 |
+| masked crop + recognition-only (`use_det=False, use_cls=False`) | 0.924 | 0.9932 | 0.485 | 292 / 2 |
+| **masked crop, ink-bbox trimmed + recognition-only (adopted, ADR 0052)** | **0.980** | **0.9967** | **0.498** | 299 / 1 |
+
+The adopted variant is what `grouping-v3` runs for `short_answer`
+regions: `extract_crops(with_mask=True)` → `mask_png` (student ink over
+white, trimmed to ink bbox +4 px) → `ocr.recognize_crops(mode="line")`.
+Mask-unavailable crops fall back to plain + `"full"`, as does an empty
+masked-line read (one bounded plain+`"full"` retry); runs pinned to
+`grouping-v1`/`grouping-v2` and MC/other kinds never use the
+masked/line path (masked MC coverage collapses — checkmark answers
+carry no text). Held-out `mc`/`unknown` strata and the plain-crop
+fallback are unchanged from the baseline row.
+
+Negative results recorded so they are not re-tried: upscaling, padding,
+stroke thickening, and binarization were all neutral (the recognizer
+normalizes input height); plain-crop + recognition-only on the tune
+split produced ~2× the false merges of masked input (117 vs 55) —
+printed content becomes part of the "line" read. Remaining recall gap
+(~0.50) is inconsistent misreads of tiny handwriting (`2` vs `2 1`),
+which surface as recall misses, not false merges.
+
 Interpretation caveats (recorded, not smoothed over):
 
 - **The headline precision is below the provisional ≥0.99 bar**, but

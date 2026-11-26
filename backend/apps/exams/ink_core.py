@@ -283,6 +283,24 @@ def ink_mask(scan_img: Image.Image, template_img: Image.Image) -> npt.NDArray[np
     return ink
 
 
+def masked_ink_image(scan_img: Image.Image, template_img: Image.Image) -> Image.Image | None:
+    """Student-ink-only render: scan pixels on the ink mask, white elsewhere.
+
+    Unlike ``enhance_ink`` — which tints detected ink but leaves printed
+    content in place — this variant removes everything the template
+    explains, producing an image containing only student marks. It is
+    intended as recognizer input where printed form content (box borders,
+    labels, printed digits) would otherwise contaminate OCR. Returns
+    ``None`` under the same trust gates as ``ink_mask``.
+    """
+    mask = ink_mask(scan_img, template_img)
+    if mask is None:
+        return None
+    rgb = np.asarray(scan_img.convert("RGB"), dtype=np.uint8)
+    out = np.where(mask[..., None], rgb, np.uint8(255))
+    return Image.fromarray(out.astype(np.uint8), mode="RGB")
+
+
 def enhance_ink(scan_img: Image.Image, template_img: Image.Image) -> Image.Image | None:
     """Return an ink-enhanced variant of ``scan_img``, or ``None``.
 

@@ -564,6 +564,39 @@ def test_real_rapidocr_recognizes_printed_text() -> None:
     assert results[0]["confidence"] is not None
 
 
+def test_real_rapidocr_line_mode_recognizes_single_line() -> None:
+    """``mode="line"`` skips detection: the whole crop is one text line.
+
+    Used for short-answer grouping crops where the detector fails on
+    tiny sparse handwriting (Phase 11 benchmark).
+    """
+    import io
+
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", (500, 100), "white")
+    draw = ImageDraw.Draw(img)
+    font = ImageFont.load_default(size=40)
+    draw.text((10, 20), "1/2", fill="black", font=font)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    results = ocr.recognize_crops([buf.getvalue()], mode="line")
+    assert len(results) == 1
+    assert "1/2" in results[0]["text"]
+
+
+def test_recognize_crops_rejects_unknown_mode() -> None:
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (10, 10), "white").save(buf, format="PNG")
+    with pytest.raises(ocr.OcrError):
+        ocr.recognize_crops([buf.getvalue()], mode="bogus")
+
+
 @pytest.mark.django_db
 def test_approximate_id_and_name_typo_suggests(
     packets: list[ExamPacket],
