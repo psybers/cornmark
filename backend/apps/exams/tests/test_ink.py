@@ -355,6 +355,22 @@ def test_extract_crops_mask_requires_template(template: Image.Image) -> None:
     assert crops[0]["mask_png"] is None
 
 
+def test_trim_to_ink_crops_to_dark_pixels() -> None:
+    """Ink bbox + pad; blank images pass through unchanged."""
+    img = Image.new("RGB", (100, 50), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([40, 20, 60, 30], fill=(0, 0, 0))
+    trimmed = render_core._trim_to_ink(img)
+    assert trimmed.size == (29, 19)  # 21x11 ink + 4px pad each side
+    # Fully blank → unchanged (blankness is judged by coverage, not here).
+    blank = Image.new("RGB", (100, 50), (255, 255, 255))
+    assert render_core._trim_to_ink(blank).size == (100, 50)
+    # Ink touching the edge clamps the pad at the image boundary.
+    edge = Image.new("RGB", (30, 30), (255, 255, 255))
+    ImageDraw.Draw(edge).point((0, 0), fill=(0, 0, 0))
+    assert render_core._trim_to_ink(edge).size == (5, 5)
+
+
 def test_render_page_png_ink_enhance(template: Image.Image) -> None:
     template_pdf = _image_pdf(template)
     scan_pdf = _image_pdf(_handwriting(template))

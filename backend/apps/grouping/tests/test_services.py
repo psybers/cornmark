@@ -1061,6 +1061,59 @@ def test_evaluate_answer_short_answer_without_mask_falls_back(
 
 
 @pytest.mark.django_db
+def test_evaluate_answer_older_pipeline_pin_keeps_plain_recognition(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Runs pinned to pre-v3 pipelines keep plain crop + full mode even
+    when a mask would be available — the pin records the pipeline."""
+    version = _answer(assignment, course, connection, "v2pin", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    run.pins = {**run.pins, "processing_version": "grouping-v2"}
+    run.save(update_fields=["pins"])
+    calls: list[dict[str, Any]] = []
+    _stub_pipeline(monkeypatch, texts=["2"], mask_png=b"MASK", calls=calls)
+    outcome = services._evaluate_answer(run, version)
+    assert outcome["status"] == AnswerStatus.UNGROUPED
+    answer_calls = [c for c in calls if c["tag"] == "answer-grouping"]
+    assert answer_calls == [{"pngs": [b"PNG"], "tag": "answer-grouping", "mode": "full"}]
+
+
+@pytest.mark.django_db
+def test_evaluate_answer_empty_masked_line_retries_plain_crop(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An empty masked-line read gets one bounded plain+full retry —
+    the ink mask can drop faint strokes the plain crop would read."""
+    version = _answer(assignment, course, connection, "rt1", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    calls: list[dict[str, Any]] = []
+    _stub_pipeline(monkeypatch, texts=["", "2"], mask_png=b"MASK", calls=calls)
+    outcome = services._evaluate_answer(run, version)
+    assert outcome["status"] == AnswerStatus.UNGROUPED
+    answer_calls = [c for c in calls if c["tag"] == "answer-grouping"]
+    assert answer_calls == [
+        {"pngs": [b"MASK"], "tag": "answer-grouping", "mode": "line"},
+        {"pngs": [b"PNG"], "tag": "answer-grouping", "mode": "full"},
+    ]
+
+
+@pytest.mark.django_db
 def test_evaluate_answer_mc_never_uses_masked_line_mode(
     assignment: Assignment,
     question: Question,
@@ -1072,23 +1125,17 @@ def test_evaluate_answer_mc_never_uses_masked_line_mode(
     connection: LmsConnection,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Multiple-choice answers keep the plain crop + full pipeline —
-    checkbox/fill marks carry no text for the recognizer."""
-    services.update_config(
-        assignment=assignment,
-        question=question,
-        actor=instructor,
-        answer_kind=AnswerKind.MULTIPLE_CHOICE,
-        options=["A", "B", "C", "D"],
-    )
+    """Multiple-choice resolves via mark-regions (ADR 0050): no OCR call
+    and no masked-crop request even on masked-line pipeline versions."""
+    _mc_config(assignment, question, instructor)
     version = _answer(assignment, course, connection, "mc1", packet=packet)
     run = services.create_run(assignment=assignment, question=question, actor=instructor)
-    calls: list[dict[str, Any]] = []
-    _stub_pipeline(monkeypatch, texts=["B"], mask_png=b"MASK", calls=calls)
+    extract_calls: list[dict[str, Any]] = []
+    _stub_mc_pipeline(monkeypatch, score_sets=[[0.0, 0.4, 0.0, 0.0]], extract_calls=extract_calls)
     outcome = services._evaluate_answer(run, version)
     assert outcome["status"] == AnswerStatus.UNGROUPED
-    answer_calls = [c for c in calls if c["tag"] == "answer-grouping"]
-    assert answer_calls == [{"pngs": [b"PNG"], "tag": "answer-grouping", "mode": "full"}]
+    assert outcome["comparison_key"] == "mc:B"
+    assert extract_calls and all(c.get("with_mask") is not True for c in extract_calls)
 
 
 # --- authorization + job registration -------------------------------------------
@@ -1199,10 +1246,13 @@ def _stub_mc_pipeline(
     *,
     score_sets: list[list[float]] | None = None,
     dark_coverage: float = 0.05,
+    extract_calls: list[dict[str, Any]] | None = None,
 ) -> None:
     """Render/blank stubs + mark scores per answer; OCR must never run."""
 
     def fake_extract(pdf_bytes: bytes, **kwargs: Any) -> list[dict[str, Any]]:
+        if extract_calls is not None:
+            extract_calls.append(dict(kwargs))
         return [
             {"kind": str(r.get("kind", "region")), "png": b"PNG", "ink_png": b"INK"}
             for r in kwargs["regions"]
