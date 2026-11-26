@@ -2224,3 +2224,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `CodeProjectsPage.tsx` `CreateProjectForm` grid reordered: language + assignment, then open/due, then attempt limit + cooldown, then required packages. No behavior or contract change.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run src/pages/CodeProjectsPage.test.tsx` → 5 passed.
 - **Deploy note** — frontend-only; rebuild `web` to ship the new bundle.
+
+### Require language selection before enabling Create project (main)
+
+- **Scope** — user request: the Create project button must stay disabled until a language is picked (previously only the select's `required` attribute blocked submission).
+- **Frontend** — `CreateProjectForm` submit `disabled` now includes `!language`; new test asserts the button stays disabled with no language even after an assignment is chosen.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `CodeProjectsPage.test.tsx` → 6 passed.
+- **Deploy note** — frontend-only; rebuild `web` to ship the new bundle.
