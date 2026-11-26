@@ -71,6 +71,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0051](0051-language-abstraction-for-code-projects.md) | Programming-language abstraction for code projects | Accepted |
 | [0052](0052-masked-line-recognition-for-short-answers.md) | Masked ink-only crops with recognition-only OCR for short-answer grouping | Accepted |
 | [0053](0053-per-language-compilation-stage.md) | Optional per-language compilation stage in the runner | Accepted |
+| [0054](0054-shorter-job-item-claim-lease.md) | Shorter job-item claim lease for faster worker-loss recovery | Accepted |
 
 ## Pending decisions
 

@@ -6,11 +6,14 @@ per-item failure), and the course-scoped API authorization.
 """
 
 import json
+import threading
+import time
 from collections.abc import Generator
 from datetime import timedelta
 from typing import Any, cast
 
 import pytest
+from django.db import connections, transaction
 from django.test import Client
 from django.utils import timezone
 from rest_framework import exceptions
@@ -18,6 +21,7 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.jobs import registry, services
+from apps.jobs import tasks as job_tasks
 from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import _run_job_body, sweep_dispatch
 from config.exceptions import ConflictError
@@ -477,6 +481,103 @@ def test_redelivery_finishes_failed_when_prior_delivery_failed_item(
     assert "1 job item(s) failed" in job.error
     statuses = dict(JobItem.objects.filter(job=job).values_list("key", "status"))
     assert statuses == {"u0": JobItem.Status.FAILED, "u1": JobItem.Status.SUCCEEDED}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_finish_serializes_against_concurrent_item_enqueue(
+    course: Course, instructor: User, kind: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An item enqueued while a delivery finishes must not be orphaned.
+
+    Regression for the finish race: the non-terminal check and job
+    completion now hold the job row lock, so an item-adding path (the
+    same ``select_for_update`` pattern every ``enqueue_*`` service
+    uses) either lands before the check — deferring finish — or blocks
+    until the job is terminal and then targets a fresh job. Without the
+    lock a pending item could commit between the check and ``_finish``,
+    leaving it stranded on a succeeded job forever.
+    """
+    # transaction=True fires on_commit for real; keep dispatch publishes
+    # inert so the job stays queued for the delivery thread below.
+    monkeypatch.setattr("apps.jobs.tasks.run_job.delay", lambda job_id: None)
+    job, _ = services.create_job(course=course, kind=kind, actor=instructor)
+    JobItem.objects.filter(job=job, key="main").delete()
+    JobItem.objects.create(job=job, key="u0", position=0)
+
+    in_finish = threading.Event()
+    release_finish = threading.Event()
+    real_finish = job_tasks._finish
+
+    def _pausing_finish(j: Job, status: str) -> None:
+        in_finish.set()
+        release_finish.wait(timeout=30)
+        real_finish(j, status)
+
+    monkeypatch.setattr(job_tasks, "_finish", _pausing_finish)
+
+    errors: list[BaseException] = []
+
+    def _deliver() -> None:
+        try:
+            _run_job_body(job.pk)
+        except BaseException as exc:
+            errors.append(exc)
+        finally:
+            connections.close_all()
+
+    def _enqueue_extra() -> None:
+        """Mirror the enqueue_* pattern: reuse the active job when seen,
+        otherwise fall through to a fresh job on the next attempt."""
+        last_job: Job | None = None
+        try:
+            for _attempt in range(2):
+                with transaction.atomic():
+                    j, _created = services.create_job(kind=kind, actor=instructor, course=course)
+                    locked = Job.objects.select_for_update().get(pk=j.pk)
+                    last_job = locked
+                    if locked.status in Job.ACTIVE_STATUSES:
+                        JobItem.objects.get_or_create(
+                            job=locked, key="extra", defaults={"position": 50}
+                        )
+                        enq_result["job"] = locked
+                        return
+            assert last_job is not None
+            enq_result["job"] = last_job
+        except BaseException as exc:
+            enq_result["error"] = exc
+        finally:
+            connections.close_all()
+
+    enq_result: dict[str, Any] = {}
+    worker = threading.Thread(target=_deliver)
+    enqueuer = threading.Thread(target=_enqueue_extra)
+    try:
+        worker.start()
+        assert in_finish.wait(timeout=30), "delivery never reached finish"
+        enqueuer.start()
+        # The enqueuer must block on the job row lock held by the
+        # finishing delivery — it cannot observe a half-finished state.
+        time.sleep(1.0)
+        assert enqueuer.is_alive()
+        assert "job" not in enq_result
+        release_finish.set()
+        worker.join(timeout=30)
+        enqueuer.join(timeout=30)
+    finally:
+        release_finish.set()
+        worker.join(timeout=30)
+        enqueuer.join(timeout=30)
+
+    assert not errors
+    assert "error" not in enq_result
+    job.refresh_from_db()
+    assert job.status == Job.Status.SUCCEEDED
+    # The extra item never landed on the finished job.
+    assert not JobItem.objects.filter(job=job, key="extra").exists()
+    # It was re-homed onto a fresh active job instead of being orphaned.
+    new_job = cast(Job, enq_result["job"])
+    assert new_job.pk != job.pk
+    assert JobItem.objects.filter(job=new_job, key="extra").exists()
 
 
 @pytest.mark.django_db

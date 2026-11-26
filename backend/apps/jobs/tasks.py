@@ -41,8 +41,11 @@ DISPATCH_GRACE = timedelta(seconds=60)
 # (worker loss) and may be reclaimed by a redelivered task. While a
 # handler runs, a heartbeat thread renews the claim every
 # CLAIM_RENEW_INTERVAL, so the lease bounds dead-worker detection — not
-# handler duration.
-ITEM_CLAIM_LEASE = timedelta(minutes=15)
+# handler duration. Kept short (ADR 0054) so a restarted worker's
+# orphaned claims are reclaimed within minutes rather than a
+# quarter-hour; handlers are idempotent, so a premature reclaim risks
+# duplicate work, never double-counted outcomes.
+ITEM_CLAIM_LEASE = timedelta(minutes=4)
 CLAIM_RENEW_INTERVAL = ITEM_CLAIM_LEASE / 3
 
 
@@ -260,20 +263,38 @@ def _run_job_body(job_id: int) -> bool:
     if job.status == Job.Status.CANCELLED:
         _skip_remaining(job, reason="cancelled")
         return True
-    # Do not finish while items are still claimed by another live worker;
-    # report unfinished work so the caller reschedules. Once the claim
-    # lease expires, a later delivery reclaims the item and completes.
-    if JobItem.objects.filter(job=job).exclude(status__in=TERMINAL_ITEM_STATUSES).exists():
-        return False
-    # Final status derives from persisted item states, not this
-    # delivery's local view: a redelivery skips items another delivery
-    # already failed, and must still finish the job as failed.
-    failed_items = JobItem.objects.filter(job=job, status=JobItem.Status.FAILED).count()
-    if failed_items:
-        Job.objects.filter(pk=job.pk, status=Job.Status.RUNNING).update(
-            error=f"{failed_items} job item(s) failed."
-        )
-    _finish(job, Job.Status.FAILED if failed_items else Job.Status.SUCCEEDED)
+    # The unfinished check and the finish must be atomic under the job
+    # row lock: item-adding paths (e.g. grouping enqueue_analysis) take
+    # the same lock, so a concurrently enqueued PENDING item is either
+    # observed here — deferring finish via a rescheduled delivery — or
+    # forces the enqueuer onto a fresh job. Without the lock a pending
+    # item could commit between the check and _finish, leaving it
+    # orphaned on a succeeded job forever.
+    with transaction.atomic():
+        locked_job = Job.objects.select_for_update().get(pk=job.pk)
+        if locked_job.status == Job.Status.CANCELLED:
+            _skip_remaining(locked_job, reason="cancelled")
+            return True
+        # Do not finish while items are still claimed by another live
+        # worker; report unfinished work so the caller reschedules.
+        # Once the claim lease expires, a later delivery reclaims the
+        # item and completes.
+        if (
+            JobItem.objects.filter(job=locked_job)
+            .exclude(status__in=TERMINAL_ITEM_STATUSES)
+            .exists()
+        ):
+            return False
+        # Final status derives from persisted item states, not this
+        # delivery's local view: a redelivery skips items another
+        # delivery already failed, and must still finish the job as
+        # failed.
+        failed_items = JobItem.objects.filter(job=locked_job, status=JobItem.Status.FAILED).count()
+        if failed_items:
+            Job.objects.filter(pk=locked_job.pk, status=Job.Status.RUNNING).update(
+                error=f"{failed_items} job item(s) failed."
+            )
+        _finish(locked_job, Job.Status.FAILED if failed_items else Job.Status.SUCCEEDED)
     return True
 
 
