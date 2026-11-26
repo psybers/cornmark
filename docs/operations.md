@@ -26,7 +26,7 @@ build-profile target, not a running service):
 | `worker` | same image | Celery worker, `--concurrency=2`, queues `sync,celery` — routine sync/export job kinds | none |
 | `heavy-worker` | same image | Celery worker, `--concurrency=1`, queue `heavy` — CPU-bound PDF/OCR kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
 | `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period (ADR 0017) | none |
-| `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz`, `POST /v1/runs`, `GET /v1/runs/{request_id}/debug`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
+| `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz`, `POST /v1/runs`, `POST /v1/environments`, `POST /v1/environments/prune`, `GET /v1/runs/{request_id}/debug`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
 | `runner-proxy` | same image | Allowlisting HTTP/CONNECT egress proxy for package installs (`python -m gradely_runner.proxy`); sole peer of install containers on the `internal: true` `runner-pkg` network | none |
 | `runner-worker` | same image as `web` | Celery worker, `--concurrency=2`, queue `runner` — code-project job kinds (registered by later P16 issues) so sandbox waits cannot starve routine/heavy work | none |
 | `db` | `postgres:17-alpine` | PostgreSQL — authoritative store for all application records, jobs, progress, audit | none (internal only) |
@@ -748,6 +748,66 @@ bounded: entries older than `RUNNER_DEBUG_RETENTION_SECONDS` (default
 (default 200) are kept; non-positive values disable that bound. A runner
 restart preserves records (they live on the host work dir); wiping
 `RUNNER_WORK_DIR` removes them.
+
+### Prebuilt environment images (ADR 0044)
+
+Each published `ProjectVersion` gets a derived sandbox image
+`<RUNNER_ENV_IMAGE_PREFIX>:py<ver>-<hash>` (default prefix
+`gradely-runner-env`) containing the version's instructor
+`required_packages` plus the pinned pytest. The tag hash covers the
+Python version, the validated requirement lines, the pytest pin, and
+the base image's content ID — a sandbox-image rebuild (harness fix,
+Python bump) produces new tags and forces env rebuilds. The app
+enqueues a `projects.env_build` job on publish and lazily on the
+first attempt;
+the runner installs the requirements inside the same gVisor +
+internal package network + proxy isolation as per-attempt installs,
+then `docker commit`s the layer (`POST /v1/environments`, idempotent
+on the content-hash tag). Attempts send `environment_image` and only
+install *student-added* requirements into a `--system-site-packages`
+venv — or skip the package stage entirely when the student adds
+nothing. A version whose build has not finished (or recorded
+`failed`) fails attempts as `dependency_resolution` (refunded,
+staff-retryable); there is no silent per-attempt fallback.
+
+Env builds and prunes are capped by `RUNNER_ENV_MAX_CONCURRENT`
+(default 1) independent of the run semaphore — excess requests get
+`503 busy` and are retried by the app's lazy/publish triggers.
+`GRADELY_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS` (default 1900) is the
+app-side HTTP timeout for build calls and must exceed
+`RUNNER_ENV_BUILD_TIMEOUT_SECONDS`.
+
+Transient build failures never mark a version `failed`: runner 503s
+(`busy`, `build_timeout`, `sandbox_unavailable`, `infrastructure`)
+fail the job item retryable, and the `projects.sweep_env_builds` beat
+task (every 5 minutes) re-enqueues builds for every live version
+still lacking an image — this is also what lands regrades that were
+deferred while the image built. Only contract-level rejections
+(`invalid_requirements`, `dependency_resolution`) record `failed`,
+which parks attempts/regrades until the instructor republishes.
+
+Versions published before this feature shipped have no environment
+record; run `manage.py build_project_environments` once after deploy
+to enqueue builds for every live version lacking an image instead of
+letting each version's first attempt absorb one refunded failure.
+
+**Security note:** the build container is the one place package code
+runs as root with a writable rootfs (required for `docker commit` to
+capture the layer). It stays inside the same gVisor/network/proxy/
+resource isolation, and its inputs are instructor-supplied,
+policy-validated, index-only requirements. Execution containers are
+unchanged (nobody + read-only rootfs + `--network none`).
+
+`projects.env_prune` jobs (enqueued after each successful build) call
+`POST /v1/environments/prune` to delete env images no live version
+references — the keep-set covers active versions plus versions pinned
+by pending or refunded-failed attempts. The runner additionally never
+prunes images younger than `RUNNER_ENV_PRUNE_GRACE_SECONDS` (default
+3600) to close the commit→record race. `RUNNER_ENV_BUILD_TIMEOUT_SECONDS`
+(default 1800) bounds a single build. If the runner host loses images
+(e.g. `docker image prune`), the next run reporting
+`image_unavailable` resets the version's environment record and
+rebuilds lazily.
 
 ### Health and failure taxonomy
 

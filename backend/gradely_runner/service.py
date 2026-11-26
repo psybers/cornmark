@@ -25,6 +25,7 @@ Isolation posture (fail closed, never degraded):
   the sanitized spec is deleted by the harness before student code runs.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -35,6 +36,7 @@ import time
 import uuid
 from contextlib import suppress
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +88,20 @@ class RunnerConfig:
     # stacks) routinely exceed the execution-stage bound.
     package_tmpfs_size: str = "1g"
     package_timeout_seconds: int = 600
+    # Prebuilt per-version environment images (ADR 0044): derived images
+    # are tagged ``<env_image_prefix>:py<ver>-<reqhash>``; builds reuse
+    # the isolated package stage then ``docker commit`` the layer.
+    env_image_prefix: str = "gradely-runner-env"
+    env_build_timeout_seconds: int = 1800
+    # Env builds are the heaviest runner operation; they get their own
+    # small semaphore (independent of RUNNER_MAX_CONCURRENT runs) so a
+    # burst of publishes cannot exhaust the host. Excess builds get
+    # 503 busy — retryable, the app's lazy trigger re-enqueues.
+    env_max_concurrent: int = 1
+    # Env images younger than this are never pruned: closes the race
+    # where a build commits its image just before the app records the
+    # tag on the ProjectVersion.
+    env_prune_grace_seconds: int = 3600
     max_run_seconds: int = 1800
     max_test_timeout_seconds: int = 600
     max_output_bytes: int = 65536
@@ -146,6 +162,10 @@ class RunnerConfig:
             jt_tmpfs_size=s("RUNNER_JT_TMPFS_SIZE", "64m"),
             package_tmpfs_size=s("RUNNER_PACKAGE_TMPFS_SIZE", "1g"),
             package_timeout_seconds=i("RUNNER_PACKAGE_TIMEOUT_SECONDS", 600),
+            env_image_prefix=s("RUNNER_ENV_IMAGE_PREFIX", "gradely-runner-env"),
+            env_build_timeout_seconds=i("RUNNER_ENV_BUILD_TIMEOUT_SECONDS", 1800),
+            env_max_concurrent=i("RUNNER_ENV_MAX_CONCURRENT", 1),
+            env_prune_grace_seconds=i("RUNNER_ENV_PRUNE_GRACE_SECONDS", 3600),
             max_run_seconds=i("RUNNER_MAX_RUN_SECONDS", 1800),
             max_test_timeout_seconds=i("RUNNER_MAX_TEST_TIMEOUT_SECONDS", 600),
             max_output_bytes=i("RUNNER_MAX_OUTPUT_BYTES", 65536),
@@ -190,6 +210,7 @@ class RunnerService:
         self._docker = docker or DockerClient(self.config.docker_socket)
         self._owns_docker = docker is None
         self._semaphore = threading.BoundedSemaphore(max(1, self.config.max_concurrent))
+        self._env_semaphore = threading.BoundedSemaphore(max(1, self.config.env_max_concurrent))
         self._proxy = proxy
         self._started = time.monotonic()
 
@@ -220,6 +241,31 @@ class RunnerService:
                     rid = str(json.loads(body).get("request_id", ""))[:128]
                 return exc.status, contract.error_response(rid, exc.code, str(exc))
             return self._dispatch(request)
+        if method == "POST" and path == "/v1/environments":
+            try:
+                env_request = contract.parse_environment_request(body)
+            except contract.ContractError as exc:
+                rid = ""
+                with suppress(Exception):
+                    rid = str(json.loads(body).get("request_id", ""))[:128]
+                return exc.status, contract.error_response(rid, exc.code, str(exc))
+            if not self._env_semaphore.acquire(blocking=False):
+                return 503, contract.error_response(
+                    env_request.request_id, "busy", "environment build capacity exhausted"
+                )
+            try:
+                return self._build_environment(env_request)
+            finally:
+                self._env_semaphore.release()
+        if method == "POST" and path == "/v1/environments/prune":
+            if not self._env_semaphore.acquire(blocking=False):
+                return 503, contract.error_response(
+                    "", "busy", "environment build capacity exhausted"
+                )
+            try:
+                return self._prune_environments(body)
+            finally:
+                self._env_semaphore.release()
         if method == "GET" and path.startswith("/v1/runs/") and path.endswith("/debug"):
             request_id = path[len("/v1/runs/") : -len("/debug")]
             record = self._debug_read(request_id)
@@ -334,7 +380,20 @@ class RunnerService:
         self, request: contract.RunRequest, record: dict[str, Any]
     ) -> tuple[int, dict[str, Any]]:
         cfg = self.config
-        image = cfg.image_template.format(version=request.python_version)
+        # ADR 0044: a prebuilt environment image replaces the base
+        # sandbox image; ``requirements`` then carries only the
+        # student's additions (project packages are already installed).
+        image = request.environment_image or cfg.image_template.format(
+            version=request.python_version
+        )
+        if request.environment_image is not None and not image.startswith(
+            f"{cfg.env_image_prefix}:"
+        ):
+            return 200, contract.error_response(
+                request.request_id,
+                "invalid_environment_image",
+                "environment_image must be a gradely-runner-env tag",
+            )
         record["image"] = image
         try:
             runtime = self._resolve_runtime()
@@ -378,7 +437,11 @@ class RunnerService:
             for p in (workdir / "src").rglob("*"):
                 os.chmod(p, 0o755 if p.is_dir() else 0o644)
 
-            needs_packages = bool(req_lines) or any(t.kind == "unit_test" for t in request.tests)
+            has_unit = any(t.kind == "unit_test" for t in request.tests)
+            # With a prebuilt env image the mandated packages and pytest
+            # are already installed, so only student-added requirements
+            # can require the package stage.
+            needs_packages = bool(req_lines) or (has_unit and request.environment_image is None)
             package_seconds = 0.0
             execution_seconds = 0.0
             harness_result: dict[str, Any] | None = None
@@ -388,9 +451,10 @@ class RunnerService:
                     image=image,
                     workdir=workdir,
                     req_lines=req_lines,
-                    has_unit=any(t.kind == "unit_test" for t in request.tests),
+                    has_unit=has_unit,
                     runtime=runtime,
                     record=record,
+                    system_site=request.environment_image is not None,
                 )
                 package_seconds = outcome[1]
                 record["package_seconds"] = round(package_seconds, 3)
@@ -501,19 +565,258 @@ class RunnerService:
             raise SandboxUnavailable(self._runtime_missing_detail(runtimes))
         return runtime
 
-    def _base_host_config(self, *, network: str, runtime: str) -> dict[str, Any]:
+    def _base_host_config(
+        self,
+        *,
+        network: str,
+        runtime: str,
+        readonly_rootfs: bool = True,
+        user: str = SANDBOX_USER,
+    ) -> dict[str, Any]:
         return {
             "Runtime": runtime,
             "NetworkMode": network,
             "Memory": _parse_size(self.config.memory),
             "NanoCpus": int(self.config.cpu * 1_000_000_000),
             "PidsLimit": self.config.pids,
-            "ReadonlyRootfs": True,
+            "ReadonlyRootfs": readonly_rootfs,
             "SecurityOpt": ["no-new-privileges"],
             "CapDrop": ["ALL"],
-            "User": SANDBOX_USER,
+            "User": user,
             "LogConfig": {"Type": "json-file", "Config": {"max-size": "1m", "max-file": "1"}},
         }
+
+    # -- prebuilt environment images (ADR 0044) -------------------------
+
+    def _env_image_tag(self, python_version: str, req_lines: list[str]) -> str:
+        canonical = "\n".join(req_lines)
+        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+        return f"{self.config.env_image_prefix}:py{python_version}-{digest}"
+
+    def _env_image_ref(self, tag: str) -> tuple[str, str]:
+        """Split a ``repo:tag`` env image reference for ``docker commit``."""
+        repo, _, tag_name = tag.rpartition(":")
+        return repo, tag_name
+
+    def _build_environment(
+        self, request: contract.EnvironmentRequest
+    ) -> tuple[int, dict[str, Any]]:
+        """Build (or reuse) one prebuilt environment image.
+
+        The install runs inside the same gVisor + internal package
+        network + proxy isolation as per-attempt package stages; the
+        only differences are a writable rootfs, root user (pip must
+        write system site-packages), and a ``docker commit`` of the
+        resulting layer — see ADR 0044 for the accepted tradeoff.
+        """
+        cfg = self.config
+        try:
+            req_lines = requirements.validate_requirements(request.requirements)
+        except requirements.RequirementsError as exc:
+            return 200, contract.error_response(
+                request.request_id, "invalid_requirements", str(exc)
+            )
+        base_image = cfg.image_template.format(version=request.python_version)
+        try:
+            runtime = self._resolve_runtime()
+            if not self._docker.image_exists(base_image):
+                return 503, contract.error_response(
+                    request.request_id,
+                    "image_unavailable",
+                    f"sandbox image {base_image!r} is not built on this host",
+                )
+            # The env image captures the *entire* base filesystem —
+            # including the baked-in harness — so the base image's
+            # content ID is part of the tag. A sandbox-image rebuild
+            # (harness fix, Python bump) yields new tags and forces
+            # env rebuilds instead of silently keeping a stale harness.
+            # Fail closed: without a content ID the tag would degrade
+            # to the mutable base name and reintroduce that bug.
+            base_id = str(self._docker.inspect_image(base_image).get("Id") or "")
+            if not base_id:
+                return 503, contract.error_response(
+                    request.request_id,
+                    "infrastructure",
+                    f"could not inspect base image {base_image!r}",
+                )
+        except SandboxUnavailable as exc:
+            return 503, contract.error_response(request.request_id, "sandbox_unavailable", str(exc))
+        except DockerError as exc:
+            return 503, contract.error_response(
+                request.request_id, "infrastructure", f"docker error: {exc}"
+            )
+        # pytest is part of every environment — the per-attempt package
+        # stage installs the same pin, and env-image runs skip that stage
+        # entirely. Including the pin in the tag keeps the cache key
+        # honest across RUNNER_PYTEST_VERSION changes.
+        tag = self._env_image_tag(
+            request.python_version,
+            [
+                *req_lines,
+                f"pytest=={cfg.pytest_version}",
+                f"base:{base_id}",
+            ],
+        )
+        try:
+            if self._docker.image_exists(tag):
+                return 200, {
+                    "request_id": request.request_id,
+                    "status": "ok",
+                    "image": tag,
+                    "cached": True,
+                    "resolved_requirements": None,
+                }
+        except DockerError as exc:
+            return 503, contract.error_response(
+                request.request_id, "infrastructure", f"docker error: {exc}"
+            )
+
+        workdir = Path(tempfile.mkdtemp(prefix="gradely-env-", dir=cfg.work_dir or None))
+        containers: list[str] = []
+        started = time.monotonic()
+        try:
+            os.chmod(workdir, 0o777)
+            (workdir / "requirements.txt").write_text(
+                requirements.requirements_to_text(req_lines), encoding="utf-8"
+            )
+            # proxy_env points PIP_CONFIG_FILE here; pip fails on a
+            # missing config file, so keep the empty placeholder the
+            # run path writes.
+            (workdir / "pip.conf").write_text("", encoding="utf-8")
+            for f in workdir.iterdir():
+                if f.is_file():
+                    f.chmod(0o644)
+            pkg_env = proxy_env(cfg.proxy_port, cfg.package_index_url, proxy_host=cfg.proxy_host)
+            env = [f"{k}={v}" for k, v in pkg_env.items()]
+            env += ["PATH=/usr/local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE=1"]
+            try:
+                code, err_kind, log_tail = self._timed_container(
+                    image=base_image,
+                    name=f"gradely-envbuild-{uuid.uuid4().hex[:12]}",
+                    cmd=[
+                        "sh",
+                        "-c",
+                        "pip install --no-cache-dir -r /work/requirements.txt"
+                        f' && pip install --no-cache-dir "pytest=={cfg.pytest_version}"'
+                        " && pip freeze > /work/freeze.txt",
+                    ],
+                    env=env,
+                    binds=[f"{workdir}:/work"],
+                    tmpfs={"/tmp": f"rw,exec,size={cfg.package_tmpfs_size}"},
+                    network=cfg.package_network,
+                    timeout=float(cfg.env_build_timeout_seconds),
+                    containers=containers,
+                    runtime=runtime,
+                    user="0:0",
+                    readonly_rootfs=False,
+                )
+            except DockerError as exc:
+                return 503, contract.error_response(
+                    request.request_id, "infrastructure", f"docker error: {exc}"
+                )
+            elapsed = time.monotonic() - started
+            if err_kind == "timeout":
+                # Transient, not deterministic: 503 so the app's env
+                # build item fails retryable and the periodic sweep
+                # rebuilds — a slow PyPI day must not brick the version.
+                return 503, contract.error_response(
+                    request.request_id,
+                    "build_timeout",
+                    "environment build exceeded the time limit",
+                )
+            if code != 0:
+                detail = log_tail[-1500:] if log_tail else "no output"
+                return 200, contract.error_response(
+                    request.request_id,
+                    "dependency_resolution",
+                    f"environment build failed (exit {code}): {detail}",
+                )
+            freeze_path = workdir / "freeze.txt"
+            resolved = (
+                freeze_path.read_text(encoding="utf-8", errors="replace")[:262144]
+                if freeze_path.is_file()
+                else ""
+            )
+            cid = containers[-1] if containers else ""
+            repo, tag_name = self._env_image_ref(tag)
+            try:
+                self._docker.commit_container(cid, repo, tag_name)
+            except DockerError as exc:
+                return 503, contract.error_response(
+                    request.request_id, "infrastructure", f"docker commit failed: {exc}"
+                )
+            return 200, {
+                "request_id": request.request_id,
+                "status": "ok",
+                "image": tag,
+                "cached": False,
+                "resolved_requirements": resolved,
+                "timing": {"build_seconds": round(elapsed, 3)},
+            }
+        finally:
+            for cid in containers:
+                self._docker.kill_container(cid)
+                self._docker.remove_container(cid)
+            shutil.rmtree(workdir, ignore_errors=True)
+
+    def _prune_environments(self, body: bytes) -> tuple[int, dict[str, Any]]:
+        """Delete env images not in the caller-supplied keep set (ADR 0044)."""
+        try:
+            payload = json.loads(body) if body else {}
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            return 400, contract.error_response("", "invalid_request", "body is not valid JSON")
+        keep_raw = payload.get("keep", []) if isinstance(payload, dict) else []
+        if not isinstance(keep_raw, list) or not all(isinstance(k, str) for k in keep_raw):
+            return 400, contract.error_response(
+                "", "invalid_request", "'keep' must be a string list"
+            )
+        keep = set(keep_raw)
+        prefix = f"{self.config.env_image_prefix}:"
+        removed: list[str] = []
+        try:
+            for image in self._docker.list_images():
+                for ref in image.get("RepoTags") or []:
+                    if not isinstance(ref, str) or not ref.startswith(prefix):
+                        continue
+                    if ref in keep:
+                        continue
+                    if self._image_younger_than_grace(image):
+                        continue
+                    try:
+                        self._docker.remove_image(ref)
+                        removed.append(ref)
+                    except DockerError:
+                        continue
+        except DockerError as exc:
+            return 503, contract.error_response("", "infrastructure", f"docker error: {exc}")
+        return 200, {"status": "ok", "removed": removed}
+
+    def _image_younger_than_grace(self, image: dict[str, Any]) -> bool:
+        """True when the image's ``Created`` is inside the prune grace window.
+
+        Unparseable/missing timestamps are treated as old (prunable) —
+        the keep-list remains the primary protection.
+        """
+        created = image.get("Created")
+        if not isinstance(created, str):
+            return False
+        try:
+            # Docker emits RFC3339 with up to nanosecond fractions.
+            text = created.strip()
+            if text.endswith("Z"):
+                text = text[:-1] + "+00:00"
+            if "." in text:
+                head, _, frac_tz = text.partition(".")
+                split = next((i for i, ch in enumerate(frac_tz) if not ch.isdigit()), len(frac_tz))
+                frac = frac_tz[:split][:6]
+                text = f"{head}.{frac}{frac_tz[split:]}"
+            when = datetime.fromisoformat(text)
+        except ValueError:
+            return False
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=UTC)
+        age = (datetime.now(UTC) - when).total_seconds()
+        return age < self.config.env_prune_grace_seconds
 
     def _run_package_stage(
         self,
@@ -524,19 +827,25 @@ class RunnerService:
         has_unit: bool,
         runtime: str,
         record: dict[str, Any],
+        system_site: bool = False,
     ) -> tuple[tuple[str, str] | None, float]:
         """Install requirements inside gVisor on the internal network.
 
         Returns ((error_code, message), elapsed) — error tuple is None on
         success. The venv lands in ``workdir/venv`` on the shared
-        per-request mount.
+        per-request mount. ``system_site`` (ADR 0044 env images) creates
+        the venv with ``--system-site-packages`` so the image's
+        preinstalled project packages stay visible to pip's resolver
+        and the harness; pytest is not reinstalled because the env
+        image already provides the same pin in system site-packages.
         """
         cfg = self.config
+        venv_flag = " --system-site-packages" if system_site else ""
         install_cmd = (
-            "python -m venv /work/venv && "
+            f"python -m venv{venv_flag} /work/venv && "
             "/work/venv/bin/pip install --no-cache-dir -r /work/requirements.txt"
         )
-        if has_unit:
+        if has_unit and not system_site:
             install_cmd += (
                 f' && /work/venv/bin/pip install --no-cache-dir "pytest=={cfg.pytest_version}"'
             )
@@ -613,16 +922,23 @@ class RunnerService:
         runtime: str,
         debug_stage: str | None = None,
         debug_containers: list[dict[str, Any]] | None = None,
+        user: str = SANDBOX_USER,
+        readonly_rootfs: bool = True,
     ) -> tuple[int | None, str | None, str]:
         """Like ``_run_container`` but with a per-stage wall-clock timeout."""
         config = {
             "Image": image,
             "Cmd": cmd,
             "Env": env,
-            "User": SANDBOX_USER,
+            "User": user,
             "WorkingDir": "/tmp",
             "HostConfig": {
-                **self._base_host_config(network=network, runtime=runtime),
+                **self._base_host_config(
+                    network=network,
+                    runtime=runtime,
+                    readonly_rootfs=readonly_rootfs,
+                    user=user,
+                ),
                 "Binds": binds,
                 "Tmpfs": tmpfs,
             },

@@ -273,7 +273,14 @@ CELERY_BEAT_SCHEDULE = {
     "sweep-undispatched-jobs": {
         "task": "jobs.sweep_dispatch",
         "schedule": 30.0,
-    }
+    },
+    # ADR 0044: recover env builds lost to transport failures (503
+    # busy/build_timeout, runner restarts) so deferred attempts and
+    # regrades are not parked indefinitely.
+    "sweep-env-builds": {
+        "task": "projects.sweep_env_builds",
+        "schedule": 300.0,
+    },
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
@@ -409,6 +416,11 @@ CODE_RUNNER_TOKEN = _env_str("GRADELY_CODE_RUNNER_TOKEN", "")
 # HTTP timeout must exceed the runner's own worst-case wall clock
 # (RUNNER_MAX_RUN_SECONDS + RUNNER_PACKAGE_TIMEOUT_SECONDS) plus slack.
 CODE_RUNNER_TIMEOUT_SECONDS = _env_int("GRADELY_CODE_RUNNER_TIMEOUT_SECONDS", 2500)
+# HTTP timeout for env-image builds (ADR 0044); must exceed the
+# runner's RUNNER_ENV_BUILD_TIMEOUT_SECONDS plus slack.
+CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS = _env_int(
+    "GRADELY_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS", 1900
+)
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be

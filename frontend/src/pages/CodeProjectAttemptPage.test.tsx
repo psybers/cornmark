@@ -528,22 +528,33 @@ describe("CodeProjectAttemptPage", () => {
   it("shows a title-bar tooltip with author and Markdown on mark hover", async () => {
     stubFetch();
     renderPage();
-    const mark = await waitFor(() => {
-      const m = document.querySelector("mark");
-      expect(m).not.toBeNull();
-      return m!;
-    });
-    fireEvent.mouseOver(mark);
+    // Async syntax highlighting rebuilds the mark nodes; re-query the
+    // live mark on each poll so mouseOver never lands on a detached
+    // node (a detached target never bubbles to the <pre> handler).
+    await waitFor(
+      () => {
+        const m = document.querySelector("mark");
+        expect(m).not.toBeNull();
+        fireEvent.mouseOver(m!);
+        expect(screen.queryByText("TA One")).not.toBeNull();
+      },
+      { timeout: 3000, interval: 50 },
+    );
     // The author renders as a full-width title strip; the body as Markdown.
-    const title = await screen.findByText("TA One");
+    const title = screen.getByText("TA One");
     expect(title.className).toContain("bg-slate-100");
     const tipRoot = title.parentElement!.parentElement as HTMLElement;
     expect(within(tipRoot).getByText("Nice start.")).toBeInTheDocument();
-    // Re-query: async syntax highlighting may have rebuilt the mark nodes.
-    const liveMark = document.querySelector("mark")!;
-    fireEvent.mouseOut(liveMark, { relatedTarget: document.body });
-    await waitFor(() =>
-      expect(screen.queryByText("TA One")).not.toBeInTheDocument(),
+    // Re-query each poll: highlighting may still rebuild the marks.
+    await waitFor(
+      () => {
+        const liveMark = document.querySelector("mark");
+        if (liveMark) {
+          fireEvent.mouseOut(liveMark, { relatedTarget: document.body });
+        }
+        expect(screen.queryByText("TA One")).toBeNull();
+      },
+      { timeout: 3000, interval: 50 },
     );
   });
 

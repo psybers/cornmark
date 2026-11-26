@@ -38,6 +38,9 @@ MAX_TIMEOUT_SECONDS = 3600
 
 _PYTHON_VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+# Docker image references the app may name for a prebuilt environment
+# (ADR 0044): repository/path segments plus tag, no scheme or digest.
+_ENVIRONMENT_IMAGE = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
 _KINDS = ("evaluate", "prepare")
 _TEST_KINDS = ("unit_test", "cli", "function")
 
@@ -84,6 +87,19 @@ class RunRequest:
     requirements: str
     tests: list[TestSpec]
     entrypoint: str | None
+    # Optional prebuilt environment image (ADR 0044): when set, the exec
+    # stage runs on it and ``requirements`` carries ONLY student-added
+    # packages — the image already contains the project's mandated set.
+    environment_image: str | None = None
+
+
+@dataclass(frozen=True)
+class EnvironmentRequest:
+    """``POST /v1/environments`` payload: build/cache one env image."""
+
+    request_id: str
+    python_version: str
+    requirements: str
 
 
 def _fail(message: str) -> None:
@@ -192,6 +208,7 @@ def parse_request(body: bytes | dict[str, Any], *, max_archive_bytes: int) -> Ru
         "requirements",
         "entrypoint",
         "tests",
+        "environment_image",
     }
     unknown = set(payload.keys()) - allowed
     if unknown:
@@ -246,6 +263,13 @@ def parse_request(body: bytes | dict[str, Any], *, max_archive_bytes: int) -> Ru
         if tests_raw:
             _fail("prepare requests must not include 'tests'.")
         tests = []
+    environment_image: str | None = None
+    env_raw = _require_str(payload, "environment_image", required=False)
+    if env_raw:
+        env_image = env_raw.strip()
+        if not _ENVIRONMENT_IMAGE.match(env_image):
+            _fail("environment_image must be a valid image:tag reference.")
+        environment_image = env_image
     return RunRequest(
         request_id=request_id,
         kind=kind,
@@ -254,6 +278,40 @@ def parse_request(body: bytes | dict[str, Any], *, max_archive_bytes: int) -> Ru
         requirements=requirements,
         tests=tests,
         entrypoint=entrypoint,
+        environment_image=environment_image,
+    )
+
+
+def parse_environment_request(body: bytes | dict[str, Any]) -> EnvironmentRequest:
+    """Parse and validate a ``POST /v1/environments`` body (ADR 0044)."""
+    if isinstance(body, (bytes, bytearray)):
+        if len(body) > MAX_REQUEST_BYTES:
+            raise ContractError("request body is too large.", status=413, code="too_large")
+        try:
+            payload = json.loads(body)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            _fail("request body is not valid JSON.")
+    else:
+        payload = body
+    if not isinstance(payload, dict):
+        _fail("request body must be a JSON object.")
+    allowed = {"request_id", "python_version", "requirements"}
+    unknown = set(payload.keys()) - allowed
+    if unknown:
+        _fail(f"unknown fields {sorted(unknown)}.")
+    request_id = _require_str(payload, "request_id")
+    if not is_request_id(request_id):
+        _fail("request_id must be an id-safe string.")
+    python_version = _require_str(payload, "python_version")
+    if not _PYTHON_VERSION.match(python_version):
+        _fail("python_version must look like '3.13'.")
+    requirements = _require_str(payload, "requirements", required=False) or ""
+    if len(requirements) > MAX_REQUIREMENTS_CHARS:
+        _fail("requirements payload is too large.")
+    return EnvironmentRequest(
+        request_id=request_id,
+        python_version=python_version,
+        requirements=requirements,
     )
 
 
