@@ -486,7 +486,7 @@ test.describe("grading conflict resolution", () => {
     }
   });
 
-  test("next-ungraded reports exhaustion clearly once a leaf is fully graded", async ({
+  test("next-ungraded returns to the matrix once a leaf is fully graded", async ({
     browser,
   }) => {
     test.setTimeout(120_000);
@@ -513,16 +513,15 @@ test.describe("grading conflict resolution", () => {
         true,
       );
 
-      // In the workspace, "next ungraded" (z) announces exhaustion
-      // instead of navigating — the queue snapshot is fresh after load.
+      // In the workspace, "next ungraded" (z) returns to the grading
+      // matrix once the leaf is fully graded — the queue snapshot is
+      // fresh after load.
       await instPage.goto(gradingUrl(versions[0].version_id, leafBId));
       await expect(instPage.getByRole("checkbox").first()).toBeVisible({
         timeout: 30_000,
       });
       await instPage.keyboard.press("z");
-      await expect(
-        instPage.getByText("All submissions are graded for this question."),
-      ).toBeVisible({ timeout: 10_000 });
+      await expect(instPage).toHaveURL(/grading-matrix/, { timeout: 10_000 });
     } finally {
       await instPage.context().close();
     }

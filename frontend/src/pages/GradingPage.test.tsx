@@ -215,6 +215,7 @@ function stubApi(
     results?: { question_id: number; status: string | null }[];
     progress?: unknown;
     progressFails?: boolean;
+    queue?: unknown;
     questionRegions?: Record<string, { page: number; rect: number[] }[]>;
     packet?: boolean;
   } = {},
@@ -282,7 +283,7 @@ function stubApi(
       return Promise.resolve(jsonResponse({ rotation: 0 }));
     }
     if (url === `${base}/grading/queue/`) {
-      return Promise.resolve(jsonResponse(QUEUE));
+      return Promise.resolve(jsonResponse(opts.queue ?? QUEUE));
     }
     if (url === `${base}/grading/progress/`) {
       calls.push({ method, url, body });
@@ -362,7 +363,8 @@ function renderApp(path = "/courses/c1/assignments/7/grading/11") {
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
     initialEntries: [path],
   });
-  return render(<RouterProvider router={router} />);
+  const utils = render(<RouterProvider router={router} />);
+  return { ...utils, router };
 }
 
 beforeEach(() => {
@@ -946,6 +948,38 @@ describe("GradingPage", () => {
       timeout: 5000,
     });
     expect(screen.getByText("Next ungraded: Amy Poe")).toBeInTheDocument();
+  });
+
+  it("returns to the grading matrix when z finds nothing ungraded", async () => {
+    stubApi({
+      queue: {
+        versions: [
+          {
+            version_id: 11,
+            submission_id: 21,
+            student_name: "Stu Dent",
+            attempt: 1,
+            graded_question_ids: [2, 3],
+          },
+          {
+            version_id: 12,
+            submission_id: 22,
+            student_name: "Amy Poe",
+            attempt: 1,
+            graded_question_ids: [2, 3],
+          },
+        ],
+      },
+    });
+    const { router } = renderApp();
+    await screen.findByText(/Stu Dent/);
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
+    fireEvent.keyDown(window, { key: "z" });
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe(
+        "/courses/c1/assignments/7/grading-matrix",
+      ),
+    );
   });
 
   it("steps questions with comma and period", async () => {
