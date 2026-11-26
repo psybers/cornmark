@@ -2184,6 +2184,7 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Contract** — `docs/answer-grouping-contract.md` §7 documents the range-toggle semantics.
 - **Verification** — `pnpm vitest run src/lib/rangeSelection.test.ts src/pages/AnswerGroupsPage.test.tsx` → 21 passed; `pnpm typecheck`/`pnpm lint` clean; full `pnpm test` → 326 passed, 1 flaky failure in the pre-existing "shows the answer configuration before the first analysis run" test (known race — "No analysis yet" can render before the config fetch resolves; passes standalone and on rerun, unrelated to this change).
 - **Deploy note** — frontend-only; rebuild the `web` image to ship the new bundle.
+
 ### Code-language picker + superuser-managed availability (branch `devin/language-admin`)
 
 - **Scope** — instructors pick a language when creating a code project; superusers manage which registered languages are offered, in Django admin only (no new React admin surface). ADR [0055](decisions/0055-superuser-managed-code-language-availability.md).
@@ -2191,3 +2192,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `CreateProjectForm` gains a required Language `<select>` fed by `listCodeLanguages`; `CodeProjectPage` header shows the project language read-only via `getLanguageUi`. OpenAPI + `schema.d.ts` regenerated.
 - **Verification** — backend: 5 new tests in `test_projects.py` (endpoint enabled/label-override, membership, disabled-create rejection, existing-project survival, admin superuser-only 403/200) → 7 language tests passed; ruff/mypy/`manage.py check` clean. Frontend: `CodeProjectsPage.test.tsx` stubs `code-languages` and asserts `language` in the create POST → 5 passed; tsc clean.
 - **Deploy note** — migration `projects.0012` seeds `python` enabled; rebuild `web`/`worker` images and run `migrate`.
+
+### Answer-crop zoom into the packet PDF viewer (main)
+
+- **Scope** — user request: zoom functionality on the Answer groups crops. Hovering a crop shows a zoom cursor; clicking opens the existing full-screen `PdfViewerDialog` on that student's exam packet, focused on the page holding the answer with the marked question region outlined.
+- **Frontend** — `PdfViewerDialog` gains an optional `highlight` prop (`{page, rect}` — 1-based page plus normalized unrotated `[x,y,w,h]`, mapped through `rotateRegionRect` like `PdfPane` outlines) rendered as a `pdf-highlight` overlay only on that page, and an `allowRotate` prop that disables the Rotate control. `AnswerGroupsPage` gains an `AnswerCrop` component used by both `MemberRow` and `AnswerRow`: crops with a pinned `packet_id` + 0-based `page` + valid `region.rect` become buttons (`cursor-zoom-in`, aria-label per student) opening the packet file URL (honoring the enhanced-ink toggle) at `page + 1`; crops lacking location data or `has_crop` stay plain images/placeholders.
+- **Tests** — `PdfViewerDialog.test.tsx` +1 (highlight style, page-scoped visibility, rotate disabled, zoom enabled); `AnswerGroupsPage.test.tsx` +1 (crop click opens the dialog at the right page with the region framed; unpinned crops stay non-interactive) plus a react-pdf mock and an `answers` stub option; de-flaked the config-section assertion (`findByText`).
+- **Verification** — frontend `pnpm typecheck`/`lint`/`build` clean; `pnpm test` → 324 passed. No backend or contract changes.
+- **Deploy note** — frontend-only; rebuild `web` (WhiteNoise-served bundle). No migration.
