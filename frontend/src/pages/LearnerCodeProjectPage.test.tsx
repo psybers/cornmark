@@ -250,7 +250,10 @@ describe("LearnerCodeProjectPage", () => {
     const fileInput = screen.getByLabelText("Source archive (.zip)");
     const file = new File(["zip-bytes"], "project.zip", { type: "application/zip" });
     await userEvent.upload(fileInput, file);
-    await userEvent.type(screen.getByLabelText("Requirements notes (optional)"), "requests>=2");
+    await userEvent.type(
+      screen.getByLabelText("Additional Python packages (optional)"),
+      "requests>=2",
+    );
     // jsdom does not perform implicit form submission on button click.
     fireEvent.submit(fileInput.closest("form")!);
 
