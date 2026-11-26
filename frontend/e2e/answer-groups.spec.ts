@@ -437,7 +437,7 @@ test.describe("answer groups workflow", () => {
       name: new RegExp(groupLabel || `Group ${groupId}`),
     });
     await expect(card).toBeVisible();
-    await expect(card.getByText("Finalized")).toBeVisible();
+    await expect(card.getByText("Finalized", { exact: true })).toBeVisible();
     for (const name of memberNames.slice(0, 2)) {
       await expect(card.getByText(name).first()).toBeVisible();
     }
@@ -463,10 +463,10 @@ test.describe("answer groups workflow", () => {
     const announce = page.getByTestId("groups-announcement");
     await card.getByRole("button", { name: "Unfinalize" }).click();
     await expect(announce).toHaveText("Group unfinalized.");
-    await expect(card.getByText("Finalized")).toHaveCount(0);
+    await expect(card.getByText("Finalized", { exact: true })).toHaveCount(0);
     await card.getByRole("button", { name: "Finalize" }).click();
     await expect(announce).toHaveText("Group finalized.");
-    await expect(card.getByText("Finalized")).toBeVisible();
+    await expect(card.getByText("Finalized", { exact: true })).toBeVisible();
   });
 
   test("group-grade preview, confirm, and apply writes per-member results", async ({
@@ -548,7 +548,7 @@ test.describe("answer groups workflow", () => {
       name: new RegExp(groupLabel || `Group ${groupId}`),
     });
     await expect(card).toBeVisible();
-    await expect(card.getByText("Finalized")).toBeVisible();
+    await expect(card.getByText("Finalized", { exact: true })).toBeVisible();
     await expect(
       card.getByRole("img", { name: /Answer crop for/ }).first(),
     ).toBeVisible();
