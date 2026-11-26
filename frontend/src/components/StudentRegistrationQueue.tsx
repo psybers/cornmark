@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   ApiError,
-  approveCourseRegistration,
-  listAllCourseRegistrations,
-  rejectCourseRegistration,
-  revokeCourseRegistration,
+  approveCourseJoinRequest,
+  listAllCourseJoinRequests,
+  rejectCourseJoinRequest,
+  revokeCourseJoinRequest,
+  type CourseJoinRequest,
   type RosterEnrollment,
-  type StudentRegistration,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "./states";
 
@@ -38,8 +38,9 @@ interface StudentRegistrationQueueProps {
 }
 
 /**
- * Instructor-only student-registration queue for the course roster page
- * (P14-03, ADR 0038). Approval requires an explicit roster-enrollment
+ * Instructor-only course join-request queue for the course roster page
+ * (P14-03, ADR 0038 + multi-course amendment). Each row is a request to
+ * join *this* course; approval requires an explicit roster-enrollment
  * selection — the claimed email/name is never used to infer the link.
  * Rendered only for instructors; the API independently returns 403 to TAs.
  */
@@ -47,7 +48,7 @@ export function StudentRegistrationQueue({
   courseId,
   enrollments,
 }: StudentRegistrationQueueProps) {
-  const [registrations, setRegistrations] = useState<StudentRegistration[] | null>(
+  const [joinRequests, setJoinRequests] = useState<CourseJoinRequest[] | null>(
     null,
   );
   const [error, setError] = useState<string | null>(null);
@@ -55,17 +56,17 @@ export function StudentRegistrationQueue({
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [selections, setSelections] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<{
-    registrationId: string;
+    joinRequestId: string;
     action: PendingAction;
   } | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const rows = await listAllCourseRegistrations(courseId);
-      setRegistrations(rows);
+      const rows = await listAllCourseJoinRequests(courseId);
+      setJoinRequests(rows);
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load registrations.");
+      setError(e instanceof Error ? e.message : "Failed to load join requests.");
     }
   }, [courseId]);
 
@@ -74,13 +75,13 @@ export function StudentRegistrationQueue({
   }, [load]);
 
   async function runAction(
-    registration: StudentRegistration,
-    action: () => Promise<StudentRegistration>,
+    joinRequest: CourseJoinRequest,
+    action: () => Promise<CourseJoinRequest>,
   ) {
-    setBusyId(registration.id);
+    setBusyId(joinRequest.id);
     setRowErrors((prev) => {
       const next = { ...prev };
-      delete next[registration.id];
+      delete next[joinRequest.id];
       return next;
     });
     try {
@@ -90,64 +91,64 @@ export function StudentRegistrationQueue({
     } catch (e) {
       // Stale-state conflicts (409) and validation failures surface inline;
       // reload so a concurrently-decided row reflects its real status.
-      setRowErrors((prev) => ({ ...prev, [registration.id]: describeError(e) }));
+      setRowErrors((prev) => ({ ...prev, [joinRequest.id]: describeError(e) }));
       await load();
     } finally {
       setBusyId(null);
     }
   }
 
-  function approve(registration: StudentRegistration) {
-    const selected = selections[registration.id];
+  function approve(joinRequest: CourseJoinRequest) {
+    const selected = selections[joinRequest.id];
     const enrollmentId = selected ? Number(selected) : NaN;
     if (!Number.isInteger(enrollmentId)) return;
-    void runAction(registration, () =>
-      approveCourseRegistration(courseId, registration.id, enrollmentId),
+    void runAction(joinRequest, () =>
+      approveCourseJoinRequest(courseId, joinRequest.id, enrollmentId),
     );
   }
 
-  function confirmAction(registration: StudentRegistration, action: PendingAction) {
-    setConfirming({ registrationId: registration.id, action });
+  function confirmAction(joinRequest: CourseJoinRequest, action: PendingAction) {
+    setConfirming({ joinRequestId: joinRequest.id, action });
   }
 
   function cancelConfirm() {
     setConfirming(null);
   }
 
-  function decidedAction(registration: StudentRegistration, action: PendingAction) {
-    void runAction(registration, () =>
+  function decidedAction(joinRequest: CourseJoinRequest, action: PendingAction) {
+    void runAction(joinRequest, () =>
       action === "reject"
-        ? rejectCourseRegistration(courseId, registration.id)
-        : revokeCourseRegistration(courseId, registration.id),
+        ? rejectCourseJoinRequest(courseId, joinRequest.id)
+        : revokeCourseJoinRequest(courseId, joinRequest.id),
     );
   }
 
-  if (error && !registrations) {
+  if (error && !joinRequests) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
-  if (!registrations) {
-    return <LoadingState label="Loading student registrations…" />;
+  if (!joinRequests) {
+    return <LoadingState label="Loading join requests…" />;
   }
 
-  const pending = registrations.filter((r) => r.status === "pending");
-  const decided = registrations.filter((r) => r.status !== "pending");
+  const pending = joinRequests.filter((r) => r.status === "pending");
+  const decided = joinRequests.filter((r) => r.status !== "pending");
   const linkable = enrollments.filter((e) => e.state === "active");
 
   return (
-    <section aria-labelledby="registrations-heading" className="space-y-4">
+    <section aria-labelledby="join-requests-heading" className="space-y-4">
       <div>
-        <h2 id="registrations-heading" className="text-lg font-semibold">
-          Student registrations
+        <h2 id="join-requests-heading" className="text-lg font-semibold">
+          Student join requests
         </h2>
         <p className="mt-1 text-sm text-slate-600">
           {pending.length} pending · {decided.length} decided for this course
         </p>
       </div>
 
-      {registrations.length === 0 ? (
+      {joinRequests.length === 0 ? (
         <EmptyState
-          title="No student registrations"
-          description="Student self-registrations for code projects appear here for review."
+          title="No join requests"
+          description="Students who join this course with its invite code appear here for review."
         />
       ) : (
         <>
@@ -177,10 +178,19 @@ export function StudentRegistrationQueue({
                   {pending.map((r) => {
                     const busy = busyId === r.id;
                     const selected = selections[r.id] ?? "";
-                    const isConfirming = confirming?.registrationId === r.id;
+                    const isConfirming =
+                      confirming?.joinRequestId === r.id &&
+                      confirming.action === "reject";
                     return (
                       <tr key={r.id} className="border-b border-slate-100 align-top last:border-0">
-                        <td className="px-4 py-3">{r.name}</td>
+                        <td className="px-4 py-3">
+                          {r.name}
+                          {r.auto_approved ? (
+                            <span className="ml-2 rounded bg-sky-100 px-2 py-0.5 text-xs text-sky-800">
+                              auto-approved
+                            </span>
+                          ) : null}
+                        </td>
                         <td className="px-4 py-3">{r.email}</td>
                         <td className="px-4 py-3">
                           {new Date(r.created_at).toLocaleString()}
@@ -222,10 +232,10 @@ export function StudentRegistrationQueue({
                             >
                               {busy ? "Working…" : "Approve"}
                             </button>
-                            {isConfirming && confirming.action === "reject" ? (
+                            {isConfirming ? (
                               <>
                                 <span className="text-xs text-slate-600">
-                                  Reject this registration?
+                                  Reject this join request?
                                 </span>
                                 <button
                                   type="button"
@@ -297,11 +307,18 @@ export function StudentRegistrationQueue({
                   {decided.map((r) => {
                     const busy = busyId === r.id;
                     const isConfirming =
-                      confirming?.registrationId === r.id &&
+                      confirming?.joinRequestId === r.id &&
                       confirming.action === "revoke";
                     return (
                       <tr key={r.id} className="border-b border-slate-100 align-top last:border-0">
-                        <td className="px-4 py-3">{r.name}</td>
+                        <td className="px-4 py-3">
+                          {r.name}
+                          {r.auto_approved ? (
+                            <span className="ml-2 rounded bg-sky-100 px-2 py-0.5 text-xs text-sky-800">
+                              auto-approved
+                            </span>
+                          ) : null}
+                        </td>
                         <td className="px-4 py-3">{r.email}</td>
                         <td className="px-4 py-3">
                           <span
@@ -329,7 +346,7 @@ export function StudentRegistrationQueue({
                             isConfirming ? (
                               <div className="flex flex-wrap items-center gap-2">
                                 <span className="text-xs text-slate-600">
-                                  Revoke access for this learner?
+                                  Revoke access for this learner in this course?
                                 </span>
                                 <button
                                   type="button"

@@ -62,6 +62,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0042](0042-student-ink-enhancement.md) | Student-ink enhancement for aligned scan views | Accepted |
 | [0043](0043-ink-enhancement-enclosed-fill-rescue.md) | Rescuing enclosed student ink inside the printed-exclusion band | Accepted |
 | [0044](0044-prebuilt-project-environment-images.md) | Prebuilt per-version project environment images | Accepted (product decision; implementation in progress) |
+| [0045](0045-course-join-invites-and-auto-approval.md) | Course join invites, per-course join requests, and roster-matched auto-approval | Accepted |
 
 ## Pending decisions
 

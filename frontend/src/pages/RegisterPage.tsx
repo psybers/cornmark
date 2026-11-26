@@ -170,6 +170,11 @@ export function RegisterPage() {
         <Link to="/login" className="text-sky-700 hover:underline">
           Log in
         </Link>
+        . Have an invite code from your instructor?{" "}
+        <Link to="/join" className="text-sky-700 hover:underline">
+          Enter it
+        </Link>
+        .
       </p>
     </div>
   );

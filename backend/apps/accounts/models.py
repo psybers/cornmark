@@ -47,10 +47,20 @@ class StudentRegistration(models.Model):
     endpoint. The registrant's password is stored only as a Django password
     hash in ``password_hash`` — no ``User`` row exists until an instructor
     approves, so a pending registration can never authenticate. Approval
-    links the account to a specific course ``Enrollment`` chosen explicitly
-    by the instructor; the link is never inferred from the claimed
-    email/name. Rejected and revoked rows are retained for audit and do
-    not block a fresh registration for the same email.
+    happens per course through ``CourseJoinRequest``: each approved join
+    request links the account to a specific course ``Enrollment`` chosen
+    explicitly by the instructor (or by the roster auto-match rule on an
+    auto-approve invite); the link is never inferred from the claimed
+    email/name alone. One registration (one claimed email) may hold approved
+    links in multiple courses, so a single account is reusable across
+    courses. Rejected and revoked rows are retained for audit and do not
+    block a fresh registration for the same email.
+
+    ``status`` tracks the identity claim, not per-course access: it is
+    ``approved`` while at least one course join is approved, returns to
+    ``pending`` when approved links are gone but join requests remain
+    open, and becomes ``revoked`` when the last approved link is revoked
+    with nothing left pending.
     """
 
     class Status(models.TextChoices):
@@ -62,12 +72,12 @@ class StudentRegistration(models.Model):
     email = models.EmailField(_("email address"))
     name = models.CharField(_("claimed name"), max_length=255)
     # Django password hash (``make_password``) copied onto the ``User`` at
-    # approval. Never serialized by the API, logged, or shown in admin.
+    # first approval. Never serialized by the API, logged, or shown in admin.
     password_hash = models.CharField(max_length=255)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
-    # Set at approval; SET_NULL preserves the audit record if the user is
-    # ever deleted. ``enrollment`` keeps the roster link after revocation
-    # for history — access is governed by ``status``, not link presence.
+    # Set at first approval; SET_NULL preserves the audit record if the
+    # user is ever deleted. Course access lives on ``CourseJoinRequest`` —
+    # this link only identifies which login the claim resolved to.
     user = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -75,15 +85,9 @@ class StudentRegistration(models.Model):
         blank=True,
         related_name="student_registration",
     )
-    enrollment = models.ForeignKey(
-        "lms.Enrollment",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="student_registrations",
-    )
-    # Latest instructor decision (approve/reject/revoke); the full history
-    # lives in ``StudentRegistrationEvent``.
+    # Latest instructor decision affecting this claim (approve/reject/
+    # revoke); the full per-course history lives in the join requests and
+    # ``StudentRegistrationEvent``.
     decided_by = models.ForeignKey(
         User,
         on_delete=models.SET_NULL,
@@ -104,17 +108,6 @@ class StudentRegistration(models.Model):
                 condition=models.Q(status__in=("pending", "approved")),
                 name="unique_open_student_registration",
             ),
-            # One roster enrollment backs at most one approved login.
-            models.UniqueConstraint(
-                fields=("enrollment",),
-                condition=models.Q(status="approved"),
-                name="unique_approved_registration_enrollment",
-            ),
-            models.UniqueConstraint(
-                fields=("user",),
-                condition=models.Q(status="approved"),
-                name="unique_approved_registration_user",
-            ),
         )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
@@ -123,6 +116,75 @@ class StudentRegistration(models.Model):
 
     def __str__(self) -> str:
         return f"{self.email} ({self.status})"
+
+
+class CourseJoinRequest(models.Model):
+    """A student's request to join one course's code projects.
+
+    Per-course access decisions hang off the identity claim
+    (``StudentRegistration``): instructors of each course approve, reject,
+    or revoke independently, and an approved request carries the roster
+    ``Enrollment`` the login is bound to. ``auto_approved`` marks links
+    created by an auto-approve invite's roster match (ADR 0038 amendment);
+    those still went through ``approve_join_request`` and carry the same
+    audit events.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        APPROVED = "approved", _("Approved")
+        REJECTED = "rejected", _("Rejected")
+        REVOKED = "revoked", _("Revoked")
+
+    registration = models.ForeignKey(
+        StudentRegistration, on_delete=models.CASCADE, related_name="join_requests"
+    )
+    course = models.ForeignKey(
+        "courses.Course", on_delete=models.CASCADE, related_name="join_requests"
+    )
+    # Set at approval; SET_NULL preserves the audit record. ``state`` on the
+    # enrollment still gates access at request time.
+    enrollment = models.ForeignKey(
+        "lms.Enrollment",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="join_requests",
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    auto_approved = models.BooleanField(default=False)
+    # Latest instructor/system decision; the full history lives in
+    # ``StudentRegistrationEvent`` rows pointing at this request.
+    decided_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="join_request_decisions",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("created_at", "id")
+        constraints = (
+            # At most one open (pending or approved) request per
+            # registration+course; rejected/revoked rows may re-request.
+            models.UniqueConstraint(
+                fields=("registration", "course"),
+                condition=models.Q(status__in=("pending", "approved")),
+                name="unique_open_join_request",
+            ),
+            # One roster enrollment backs at most one approved login.
+            models.UniqueConstraint(
+                fields=("enrollment",),
+                condition=models.Q(status="approved"),
+                name="unique_approved_join_enrollment",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.registration.email} -> course {self.course_id} ({self.status})"
 
 
 class StudentRegistrationEvent(models.Model):
@@ -145,6 +207,15 @@ class StudentRegistrationEvent(models.Model):
 
     registration = models.ForeignKey(
         StudentRegistration, on_delete=models.CASCADE, related_name="events"
+    )
+    # Set for per-course join lifecycle events (approve/reject/revoke and
+    # the join submission itself); null for registration-level events.
+    join_request = models.ForeignKey(
+        CourseJoinRequest,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
     )
     action = models.CharField(max_length=20, choices=Action.choices)
     actor = models.ForeignKey(

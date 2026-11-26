@@ -162,7 +162,7 @@ describe("RosterPage", () => {
     expect(screen.queryByRole("button", { name: /sync roster/i })).not.toBeInTheDocument();
   });
 
-  it("shows the student registration queue to instructors", async () => {
+  it("shows the student join-request queue to instructors", async () => {
     stubApi({
       "/api/v1/courses/c1/registrations/": {
         count: 1,
@@ -174,6 +174,7 @@ describe("RosterPage", () => {
             email: "student@example.com",
             name: "Claimed Student",
             status: "pending",
+            auto_approved: false,
             enrollment: null,
             decided_by_email: null,
             decided_at: null,
@@ -183,7 +184,7 @@ describe("RosterPage", () => {
       },
     });
     renderApp("/courses/c1/roster");
-    expect(await screen.findByText("Student registrations")).toBeInTheDocument();
+    expect(await screen.findByText("Student join requests")).toBeInTheDocument();
     expect(await screen.findByText("Claimed Student")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Approve" }),
@@ -197,7 +198,7 @@ describe("RosterPage", () => {
     renderApp("/courses/c1/roster");
     await screen.findByText("Ada Lovelace");
 
-    expect(screen.queryByText("Student registrations")).not.toBeInTheDocument();
+    expect(screen.queryByText("Student join requests")).not.toBeInTheDocument();
     const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
     expect(called.some((u) => u.includes("/registrations/"))).toBe(false);
   });

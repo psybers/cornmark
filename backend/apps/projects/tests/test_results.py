@@ -21,7 +21,8 @@ from django.db import connection
 from django.test import Client
 from django.utils import timezone
 
-from apps.accounts.models import StudentRegistration, User
+from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.projects import results, services, submissions
@@ -104,14 +105,7 @@ def learner(db: None, course: Course) -> tuple[User, Enrollment]:
     )
     enrollment = Enrollment.objects.create(course=course, student=student)
     user = User.objects.create_user(email="learner@example.com", password="pw")
-    StudentRegistration.objects.create(
-        email="learner@example.com",
-        name="Learner",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=user,
-        enrollment=enrollment,
-    )
+    approved_learner_link(user=user, enrollment=enrollment, name="Learner")
     return user, enrollment
 
 
@@ -331,14 +325,7 @@ def test_learner_cannot_see_other_students_attempt(
         name="Other",
     )
     enrollment = Enrollment.objects.create(course=course, student=student)
-    StudentRegistration.objects.create(
-        email="other@example.com",
-        name="Other",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=other,
-        enrollment=enrollment,
-    )
+    approved_learner_link(user=other, enrollment=enrollment, name="Other")
     attempt = _submit(project, other)
     _make_runs(attempt, project)
     releaser = User.objects.create_user(email="r@example.com", password="pw")

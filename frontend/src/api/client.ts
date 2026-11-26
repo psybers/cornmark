@@ -1388,15 +1388,15 @@ export function getQuestionComments(
   );
 }
 
-// --- Student registration + learner identity (P14-03, ADR 0038) -------------
+// --- Student registration + course joins + learner identity (ADR 0038) ----
 
-export type StudentRegistration = components["schemas"]["StudentRegistration"];
 export type StudentRegistrationCreate =
   components["schemas"]["StudentRegistrationCreate"];
 export type RegistrationSubmitResponse =
   paths["/api/v1/registrations/"]["post"]["responses"][201]["content"]["application/json"];
 
-export type CourseRegistrationListResponse =
+export type CourseJoinRequest = components["schemas"]["CourseJoinRequest"];
+export type CourseJoinRequestListResponse =
   paths["/api/v1/courses/{course_id}/registrations/"]["get"]["responses"][200]["content"]["application/json"];
 
 export type LearnerEnrollment = components["schemas"]["LearnerEnrollment"];
@@ -1405,6 +1405,21 @@ export type LearnerEnrollmentListResponse =
 
 export type LearnerRegistration =
   paths["/api/v1/learner/registration/"]["get"]["responses"][200]["content"]["application/json"];
+export type LearnerCourseLink = components["schemas"]["LearnerCourseLink"];
+
+// --- Course join invites ----------------------------------------------------
+
+export type CourseInvite = components["schemas"]["CourseInvite"];
+export type CourseInviteCreate = components["schemas"]["CourseInviteCreate"];
+export type PatchedCourseInviteUpdate =
+  components["schemas"]["PatchedCourseInviteUpdate"];
+export type JoinInviteInfo = components["schemas"]["InviteInfo"];
+export type JoinSubmitResponse =
+  paths["/api/v1/invites/{token}/join/"]["post"]["responses"][201]["content"]["application/json"];
+
+/** Create/rotate response: invite metadata plus the raw token, which the
+ * API returns exactly once because only its hash is stored. */
+export type CourseInviteWithToken = components["schemas"]["CourseInviteToken"];
 
 /**
  * Public self-registration for code projects. The 201 response is uniform
@@ -1420,15 +1435,15 @@ export function submitStudentRegistration(
   });
 }
 
-/** Fetch every course registration page; the API paginates at 50 rows. */
-export async function listAllCourseRegistrations(
+/** Fetch every course join-request page; the API paginates at 50 rows. */
+export async function listAllCourseJoinRequests(
   courseId: string,
-): Promise<StudentRegistration[]> {
-  const all: StudentRegistration[] = [];
+): Promise<CourseJoinRequest[]> {
+  const all: CourseJoinRequest[] = [];
   let url: string | null = `/api/v1/courses/${courseId}/registrations/`;
   while (url) {
-    const page: CourseRegistrationListResponse =
-      await apiFetch<CourseRegistrationListResponse>(url);
+    const page: CourseJoinRequestListResponse =
+      await apiFetch<CourseJoinRequestListResponse>(url);
     all.push(...page.results);
     const next = page.next;
     url = next
@@ -1438,42 +1453,98 @@ export async function listAllCourseRegistrations(
   return all;
 }
 
-function registrationActionUrl(
+function joinRequestActionUrl(
   courseId: string,
-  registrationId: string,
+  joinRequestId: string,
   action: "approve" | "reject" | "revoke",
 ): string {
-  return `/api/v1/courses/${courseId}/registrations/${registrationId}/${action}/`;
+  return `/api/v1/courses/${courseId}/registrations/${joinRequestId}/${action}/`;
 }
 
-/** Approve a pending registration, explicitly linked to a roster enrollment. */
-export function approveCourseRegistration(
+/** Approve a pending join request, explicitly linked to a roster enrollment. */
+export function approveCourseJoinRequest(
   courseId: string,
-  registrationId: string,
+  joinRequestId: string,
   enrollmentId: number,
-): Promise<StudentRegistration> {
-  return apiFetch<StudentRegistration>(
-    registrationActionUrl(courseId, registrationId, "approve"),
+): Promise<CourseJoinRequest> {
+  return apiFetch<CourseJoinRequest>(
+    joinRequestActionUrl(courseId, joinRequestId, "approve"),
     { method: "POST", body: JSON.stringify({ enrollment_id: enrollmentId }) },
   );
 }
 
-export function rejectCourseRegistration(
+export function rejectCourseJoinRequest(
   courseId: string,
-  registrationId: string,
-): Promise<StudentRegistration> {
-  return apiFetch<StudentRegistration>(
-    registrationActionUrl(courseId, registrationId, "reject"),
+  joinRequestId: string,
+): Promise<CourseJoinRequest> {
+  return apiFetch<CourseJoinRequest>(
+    joinRequestActionUrl(courseId, joinRequestId, "reject"),
     { method: "POST" },
   );
 }
 
-export function revokeCourseRegistration(
+export function revokeCourseJoinRequest(
   courseId: string,
-  registrationId: string,
-): Promise<StudentRegistration> {
-  return apiFetch<StudentRegistration>(
-    registrationActionUrl(courseId, registrationId, "revoke"),
+  joinRequestId: string,
+): Promise<CourseJoinRequest> {
+  return apiFetch<CourseJoinRequest>(
+    joinRequestActionUrl(courseId, joinRequestId, "revoke"),
+    { method: "POST" },
+  );
+}
+
+// --- Course join invites (public token + instructor management) --------------
+
+/** Public invite landing info; unknown/disabled tokens return 404. */
+export function getJoinInviteInfo(token: string): Promise<JoinInviteInfo> {
+  return apiFetch<JoinInviteInfo>(`/api/v1/invites/${encodeURIComponent(token)}/`);
+}
+
+/**
+ * Submit a course join request against an invite token. Anonymous callers
+ * must pass registration credentials; authenticated callers join with
+ * their session identity and may omit the body entirely.
+ */
+export function joinCourseViaInvite(
+  token: string,
+  body?: StudentRegistrationCreate,
+): Promise<JoinSubmitResponse> {
+  return apiFetch<JoinSubmitResponse>(
+    `/api/v1/invites/${encodeURIComponent(token)}/join/`,
+    body ? { method: "POST", body: JSON.stringify(body) } : { method: "POST" },
+  );
+}
+
+/** Read the course's join invite (instructor only; 404 when none exists). */
+export function getCourseInvite(courseId: string): Promise<CourseInvite> {
+  return apiFetch<CourseInvite>(`/api/v1/courses/${courseId}/invite/`);
+}
+
+/** Create the course's join invite; the raw token is returned once. */
+export function createCourseInvite(
+  courseId: string,
+  approvalMode: "manual" | "auto" = "manual",
+): Promise<CourseInviteWithToken> {
+  return apiFetch<CourseInviteWithToken>(`/api/v1/courses/${courseId}/invite/`, {
+    method: "POST",
+    body: JSON.stringify({ approval_mode: approvalMode }),
+  });
+}
+
+export function updateCourseInvite(
+  courseId: string,
+  body: PatchedCourseInviteUpdate,
+): Promise<CourseInvite> {
+  return apiFetch<CourseInvite>(`/api/v1/courses/${courseId}/invite/`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+/** Rotate the join code; the old token dies and the new one is returned once. */
+export function rotateCourseInvite(courseId: string): Promise<CourseInviteWithToken> {
+  return apiFetch<CourseInviteWithToken>(
+    `/api/v1/courses/${courseId}/invite/rotate/`,
     { method: "POST" },
   );
 }
