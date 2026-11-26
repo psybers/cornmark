@@ -2217,3 +2217,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **App/frontend** — `JavaProjectLanguage` adapter (`.java`, `dependencies.txt`, coordinate validation, wrapper-dir stripping, Java-identifier targets); `CODE_PROJECT_JAVA_VERSION` (default 25); `languages.ts` JAVA entry + language-aware unit-test source hint; proxy allowlist default gains `repo.maven.apache.org,repo1.maven.org`; compose `RUNNER_JAVA_IMAGE_TEMPLATE`.
 - **Verification** — `tests/runner/test_java.py` 28 unit tests; `test_java_harness.py` 10 end-to-end tests against real javac/java/JUnit (JDK-gated, verified locally: function/cli/unit/ambiguous/missing all pass); Maven resolve script verified against Maven Central (guava + transitives → jars + freeze.txt); `pytest tests/runner apps/projects` → 550 passed; ruff/format/mypy/`manage.py check` clean; frontend tsc/ESLint/vitest → 333 passed.
 - **Deploy note** — build `SANDBOX_DOCKERFILE=backend/sandbox.java.Dockerfile SANDBOX_IMAGE=gradely-runner-sandbox:java25 docker compose --profile sandbox build sandbox-image` (or direct `docker build -f backend/sandbox.java.Dockerfile -t gradely-runner-sandbox:java25 .`) before Java projects can run; Python unaffected.
+
+### Code-project create form field order (main)
+
+- **Scope** — user request: reorder the New code project form so Opens at / Due at share a row, followed by Attempt limit / Cooldown.
+- **Frontend** — `CodeProjectsPage.tsx` `CreateProjectForm` grid reordered: language + assignment, then open/due, then attempt limit + cooldown, then required packages. No behavior or contract change.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run src/pages/CodeProjectsPage.test.tsx` → 5 passed.
+- **Deploy note** — frontend-only; rebuild `web` to ship the new bundle.
