@@ -109,6 +109,10 @@ class RunnerConfig:
     # development. See docs/operations.md §11 and ADR 0039.
     allow_runc: bool = False
     image_template: str = "gradely-runner-sandbox:py{version}"
+    # Per-language sandbox image naming: JavaRuntime formats its own
+    # template (``java{version}``) since the Python-shaped default
+    # cannot express it.
+    java_image_template: str = "gradely-runner-sandbox:java{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -118,7 +122,12 @@ class RunnerConfig:
     work_dir: str = ""
     package_network: str = "gradely-runner-pkg"
     package_index_url: str = "https://pypi.org/simple"
-    package_allowed_hosts: tuple[str, ...] = ("pypi.org", "files.pythonhosted.org")
+    package_allowed_hosts: tuple[str, ...] = (
+        "pypi.org",
+        "files.pythonhosted.org",
+        "repo.maven.apache.org",
+        "repo1.maven.org",
+    )
     proxy_host: str = "runner"
     proxy_port: int = 8899
     max_concurrent: int = 2
@@ -194,7 +203,10 @@ class RunnerConfig:
 
         hosts = tuple(
             h.strip()
-            for h in s("RUNNER_PACKAGE_ALLOWED_HOSTS", "pypi.org,files.pythonhosted.org").split(",")
+            for h in s(
+                "RUNNER_PACKAGE_ALLOWED_HOSTS",
+                "pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org",
+            ).split(",")
             if h.strip()
         )
         return cls(
@@ -202,6 +214,10 @@ class RunnerConfig:
             runtime=s("RUNNER_RUNTIME", "runsc"),
             allow_runc=b("RUNNER_ALLOW_RUNC"),
             image_template=s("RUNNER_IMAGE_TEMPLATE", "gradely-runner-sandbox:py{version}"),
+            java_image_template=s(
+                "RUNNER_JAVA_IMAGE_TEMPLATE",
+                "gradely-runner-sandbox:java{version}",
+            ),
             work_dir=s("RUNNER_WORK_DIR", ""),
             package_network=s("RUNNER_PACKAGE_NETWORK", "gradely-runner-pkg"),
             package_index_url=s("RUNNER_PACKAGE_INDEX_URL", "https://pypi.org/simple"),
@@ -1471,6 +1487,7 @@ class RunnerService:
             "SpecTooLarge",
             "BadSpec",
             "MissingFunction",
+            "AmbiguousFunction",
             "BadLiteral",
             "FileNotFound",
         }

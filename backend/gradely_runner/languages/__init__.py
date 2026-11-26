@@ -6,7 +6,7 @@ supplies every language-specific behaviour — archive source-file rules,
 entrypoint shape, dependency (package manifest) policy, sandbox/env image
 naming, install/freeze commands, and the in-sandbox harness invocation.
 
-Only ``python`` is implemented today; adding a language means adding one
+``python`` and ``java`` are implemented; adding a language means adding one
 module here and registering it — the contract, service orchestration,
 and evaluation pipeline stay unchanged.
 """
@@ -50,6 +50,8 @@ def is_registered(name: str) -> bool:
 
 
 # Importing the implementation modules performs registration.
+from gradely_runner.languages import java as _java  # noqa: E402
 from gradely_runner.languages import python as _python  # noqa: E402
 
 register(_python.PythonRuntime())
+register(_java.JavaRuntime())

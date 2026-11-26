@@ -4,7 +4,7 @@
  * Mirrors the backend registries (`apps/projects/languages.py` on the
  * Django side, `gradely_runner/languages/` in the sandbox runner): the
  * `language` field on project payloads selects which copy and field
- * hints the UI shows. Only `python` is registered today; adding a
+ * hints the UI shows. adding a
  * language means adding one entry here plus the backend/runner
  * adapters — no component changes.
  */
@@ -33,6 +33,11 @@ export interface LanguageUi {
    * (e.g. `"pytest"`).
    */
   unitTestRunner: string;
+  /**
+   * Helper paragraph under the unit-test source field describing how
+   * the runner discovers call targets (or that it does not).
+   */
+  unitTestSourceHint: string;
 }
 
 const PYTHON: LanguageUi = {
@@ -45,10 +50,30 @@ const PYTHON: LanguageUi = {
   matcherHint:
     "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
   unitTestRunner: "pytest",
+  unitTestSourceHint:
+    "Functions your test calls but never defines or imports are auto-discovered in the student's files (same lookup as function tests); ambiguous or missing names fail with NameError.",
+};
+
+const JAVA: LanguageUi = {
+  name: "java",
+  label: "Java",
+  dependencyLabel: "Java libraries (Maven)",
+  requirementsPlaceholder:
+    "Maven coordinates, one per line, e.g. com.google.guava:guava:33.4.8-jre",
+  argumentHint:
+    "Each argument is a Python-style literal (strings quoted, lists/dicts supported) or a JSON value; validated server-side.",
+  // Java discovery has no main-guard tiebreak — ambiguity is an error.
+  entrypointGuard: null,
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "JUnit",
+  unitTestSourceHint:
+    "Write a JUnit test class (org.junit.jupiter.api.Test). It is compiled with javac and run through the JUnit console launcher; dependencies come from the project's Maven coordinates.",
 };
 
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
+  java: JAVA,
 };
 
 /**
