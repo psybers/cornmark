@@ -280,7 +280,14 @@ function CreateProjectForm({
             id="cp-assignment"
             required
             value={assignmentId}
-            onChange={(e) => setAssignmentId(e.target.value)}
+            onChange={(e) => {
+              setAssignmentId(e.target.value);
+              const selected = assignments.find((a) => a.id === e.target.value);
+              // Prefill the project window from the Canvas assignment's
+              // availability dates; leave fields untouched when unset.
+              if (selected?.unlock_at) setOpenAt(toDateTimeLocal(selected.unlock_at));
+              if (selected?.due_at) setDueAt(toDateTimeLocal(selected.due_at));
+            }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
             <option value="">Select an assignment…</option>

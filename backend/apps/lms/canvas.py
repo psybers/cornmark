@@ -401,6 +401,8 @@ class CanvasAdapter:
                     name=str(raw.get("name", "")),
                     points_possible=ensure_point_precision(_decimal(raw.get("points_possible"))),
                     published=bool(raw.get("published", True)),
+                    unlock_at=_datetime(raw.get("unlock_at")),
+                    due_at=_datetime(raw.get("due_at")),
                 )
                 for raw in raws
             ],

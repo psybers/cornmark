@@ -51,6 +51,8 @@ const ASSIGNMENTS = {
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: false,
+      unlock_at: null,
+      due_at: null,
     },
     {
       id: "6",
@@ -62,6 +64,8 @@ const ASSIGNMENTS = {
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: false,
+      unlock_at: "2026-02-01T10:00:00Z",
+      due_at: "2026-02-10T23:59:00Z",
     },
     {
       id: "7",
@@ -73,6 +77,8 @@ const ASSIGNMENTS = {
       has_batches: false,
       has_confirmed_matches: false,
       has_grades: false,
+      unlock_at: null,
+      due_at: null,
     },
   ],
   next: null,
@@ -184,5 +190,26 @@ describe("CodeProjectsPage", () => {
     expect(exam?.textContent).toContain("already an exam");
     const available = Array.from(select.options).find((o) => o.value === "6");
     expect(available?.disabled).toBe(false);
+  });
+
+  it("prefills open/due dates from the selected assignment", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const local = (iso: string) => {
+      const d = new Date(iso);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    const openInput = screen.getByLabelText(/Opens at/) as HTMLInputElement;
+    const dueInput = screen.getByLabelText(/Due at/) as HTMLInputElement;
+    expect(openInput.value).toBe("");
+    expect(dueInput.value).toBe("");
+    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+      target: { value: "6" },
+    });
+    expect(openInput.value).toBe(local("2026-02-01T10:00:00Z"));
+    expect(dueInput.value).toBe(local("2026-02-10T23:59:00Z"));
   });
 });

@@ -2985,6 +2985,10 @@ export interface components {
             readonly points_possible: string;
             readonly published: boolean;
             readonly external_assignment_id: string;
+            /** Format: date-time */
+            readonly unlock_at: string | null;
+            /** Format: date-time */
+            readonly due_at: string | null;
             readonly has_template: boolean;
             readonly has_batches: boolean;
             readonly has_confirmed_matches: boolean;

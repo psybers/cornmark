@@ -6,6 +6,7 @@ job fan-out dedup, and the course/connection API authorization surface.
 """
 
 import json
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, cast
 
@@ -119,12 +120,19 @@ def linked_course(db: None, connection: LmsConnection) -> Course:
     )
 
 
-def _assignment(pid: str, points: str = "10") -> ProviderAssignment:
+def _assignment(
+    pid: str,
+    points: str = "10",
+    unlock_at: Any = None,
+    due_at: Any = None,
+) -> ProviderAssignment:
     return ProviderAssignment(
         provider_assignment_id=pid,
         course_id="c1",
         name=f"Assignment {pid}",
         points_possible=Decimal(points),
+        unlock_at=unlock_at,
+        due_at=due_at,
     )
 
 
@@ -157,6 +165,28 @@ def test_course_metadata_upserts_and_dedups(
     linked_course.refresh_from_db()
     assert linked_course.last_sync_at is not None
     assert linked_course.last_sync_error == ""
+
+
+@pytest.mark.django_db
+def test_course_metadata_caches_assignment_availability_window(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unlock = datetime(2026, 2, 1, 10, 0, tzinfo=UTC)
+    due = datetime(2026, 2, 10, 23, 59, tzinfo=UTC)
+    adapter = _FakeSyncAdapter(assignments=[[_assignment("a1", unlock_at=unlock, due_at=due)]])
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(course=linked_course, kind=sync.KIND_COURSE)
+    item = JobItem.objects.create(job=job, key="metadata", position=0)
+    sync.sync_course_metadata(item, job)
+    row = Assignment.objects.get(course=linked_course, external_assignment_id="a1")
+    assert row.unlock_at == unlock
+    assert row.due_at == due
+    # A later sync without dates clears the cached window (provider mirror).
+    adapter._assignments = [[_assignment("a1")]]
+    sync.sync_course_metadata(item, job)
+    row.refresh_from_db()
+    assert row.unlock_at is None
+    assert row.due_at is None
 
 
 @pytest.mark.django_db
