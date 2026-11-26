@@ -225,15 +225,14 @@ def prepare_submission(
     filename: str,
     data: bytes,
     requirements_text: str | None = None,
-    zip_requirements: str | None = None,
 ) -> PreparedSubmission:
     """Validate an upload into canonical archive bytes + requirement text.
 
-    ``requirements_text`` is the explicit form field; ``zip_requirements``
-    is the archive's top-level dependency-manifest member (named by the
-    project's language adapter), used only when no explicit requirements
-    were supplied. Raises ``ValidationError`` (422) on any policy
-    violation — nothing is persisted for rejected uploads.
+    ``requirements_text`` is the explicit form field; when absent, the
+    archive's top-level dependency-manifest member (named by the
+    project's language adapter) supplies the requirements. Raises
+    ``ValidationError`` on any policy violation — nothing is persisted
+    for rejected uploads.
     """
     lang = languages.get_language(project.language)
     name = _safe_basename(filename)
@@ -648,16 +647,11 @@ def _build_run_payload(
     """
     version = version or attempt.project_version
     snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
-    environment = snapshot.get("environment") or {}
     # The pinned snapshot names the language; versions published before
-    # the language field existed (or drafts) fall back to the project
-    # row, then the registry default — always ``python`` today.
-    language = str(snapshot.get("language") or attempt.project.language or "python")
-    lang = languages.get_language(language)
-    runtime_version = str(
-        environment.get("runtime_version")
-        or environment.get("python_version")  # pre-language snapshots
-        or lang.runtime_version()
+    # the language field existed fall back to the project row, then the
+    # registry default — always ``python`` today.
+    language, runtime_version = languages.snapshot_language_runtime(
+        snapshot, project_language=attempt.project.language
     )
     try:
         archive_bytes = default_store.open(attempt.archive_object_key).read()
