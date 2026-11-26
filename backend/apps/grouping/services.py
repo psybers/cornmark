@@ -416,6 +416,19 @@ def _answer_crop_key(course_id: int, assignment_id: int, version_id: int, digest
     return f"answer-crops/{course_id}/{assignment_id}/{version_id}/{digest[:32]}.png"
 
 
+def answer_ink_crop_key(crop_object_key: str) -> str:
+    """Storage key for the ink-enhanced variant of a stored answer crop.
+
+    Derived deterministically from the plain crop key so the crop
+    endpoint can locate the variant without a schema change; runs
+    processed before enhanced crops were stored simply have no object
+    at this key and the endpoint falls back to the plain crop.
+    """
+    if crop_object_key.endswith(".png"):
+        return f"{crop_object_key[:-4]}.ink.png"
+    return f"{crop_object_key}.ink"
+
+
 def _noise_key(revision: TemplateRevision, region: dict[str, Any]) -> str:
     material = "|".join(
         [
@@ -673,6 +686,8 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
         digest,
     )
     default_store.put(crop_key, png)
+    if isinstance(ink_png, bytes) and ink_png:
+        default_store.put(answer_ink_crop_key(crop_key), ink_png)
 
     # --- blank assessment BEFORE recognition (contract §3) ---
     # Prefer the student-ink enhanced variant: its red-ink coverage

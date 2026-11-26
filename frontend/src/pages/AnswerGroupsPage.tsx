@@ -41,6 +41,7 @@ import {
   type AnswerQuestionConfig,
   type AnswerRecognition,
   type AnswerStatus,
+  type InkVariant,
 } from "../api/client";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -107,6 +108,7 @@ export function AnswerGroupsPage() {
   const [mergeLabel, setMergeLabel] = useState("");
   const [splitLabels, setSplitLabels] = useState<Record<number, string>>({});
   const [labelDrafts, setLabelDrafts] = useState<Record<number, string>>({});
+  const [enhancedInk, setEnhancedInk] = useState(false);
 
   const questionId = Number(searchParams.get("question") ?? "") || null;
   const runId = Number(searchParams.get("run") ?? "") || null;
@@ -576,6 +578,7 @@ export function AnswerGroupsPage() {
   // (proposals are still repartitioning); mirror that here so reviewers
   // never submit an edit guaranteed to conflict.
   const groupsEditable = canEdit && !runActive;
+  const inkVariant: InkVariant = enhancedInk ? "enhance" : "";
 
   if (error && !leafQuestions) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -652,6 +655,18 @@ export function AnswerGroupsPage() {
             Run analysis
           </button>
         ) : null}
+        <button
+          type="button"
+          aria-pressed={enhancedInk}
+          onClick={() => setEnhancedInk((v) => !v)}
+          className={`rounded border px-3 py-1.5 text-sm font-medium ${
+            enhancedInk
+              ? "border-sky-700 bg-sky-50 text-sky-900"
+              : "border-slate-300 text-slate-700 hover:bg-slate-50"
+          }`}
+        >
+          Enhanced ink {enhancedInk ? "on" : "off"}
+        </button>
       </div>
 
       {actionError ? (
@@ -751,6 +766,7 @@ export function AnswerGroupsPage() {
                   questionId={effectiveQuestionId!}
                   answers={answers}
                   canEdit={groupsEditable}
+                  ink={inkVariant}
                   busy={busy}
                   mergeChecked={mergeSelection.has(g.id)}
                   onToggleMerge={() =>
@@ -845,6 +861,7 @@ export function AnswerGroupsPage() {
                       questionId={effectiveQuestionId!}
                       groups={groups}
                       canEdit={groupsEditable}
+                      ink={inkVariant}
                       selectable={groupsEditable && a.status === "ungrouped"}
                       selected={looseSelection.has(a.submission_version_id)}
                       onToggleSelect={() =>
@@ -879,6 +896,7 @@ export function AnswerGroupsPage() {
                       questionId={effectiveQuestionId!}
                       groups={groups}
                       canEdit={groupsEditable}
+                      ink={inkVariant}
                       onMove={handleMove}
                     />
                   ))}
@@ -1154,6 +1172,7 @@ function GroupCard({
   questionId,
   answers,
   canEdit,
+  ink,
   busy,
   mergeChecked,
   onToggleMerge,
@@ -1178,6 +1197,7 @@ function GroupCard({
   questionId: number;
   answers: AnswerRecognition[];
   canEdit: boolean;
+  ink: InkVariant;
   busy: boolean;
   mergeChecked: boolean;
   onToggleMerge: () => void;
@@ -1357,6 +1377,7 @@ function GroupCard({
               aid={aid}
               questionId={questionId}
               canEdit={canEdit}
+              ink={ink}
               groups={groups}
               group={group}
               splitChecked={splitSelection.has(m.submission_version_id)}
@@ -1382,6 +1403,7 @@ function MemberRow({
   aid,
   questionId,
   canEdit,
+  ink,
   groups,
   group,
   splitChecked,
@@ -1395,6 +1417,7 @@ function MemberRow({
   aid: number;
   questionId: number;
   canEdit: boolean;
+  ink: InkVariant;
   groups: AnswerGroup[];
   group: AnswerGroup;
   splitChecked: boolean;
@@ -1416,7 +1439,13 @@ function MemberRow({
       )}
       {recognition?.has_crop ? (
         <img
-          src={answerCropUrl(courseId, aid, run.id, member.submission_version_id)}
+          src={answerCropUrl(
+            courseId,
+            aid,
+            run.id,
+            member.submission_version_id,
+            ink,
+          )}
           alt={`Answer crop for ${member.student_name ?? "student"}`}
           className="h-16 w-24 rounded border border-slate-200 object-contain"
           loading="lazy"
@@ -1463,6 +1492,7 @@ function AnswerRow({
   questionId,
   groups,
   canEdit,
+  ink,
   selectable = false,
   selected = false,
   onToggleSelect,
@@ -1475,6 +1505,7 @@ function AnswerRow({
   questionId: number;
   groups: AnswerGroup[];
   canEdit: boolean;
+  ink: InkVariant;
   selectable?: boolean;
   selected?: boolean;
   onToggleSelect?: () => void;
@@ -1496,7 +1527,13 @@ function AnswerRow({
       )}
       {answer.has_crop ? (
         <img
-          src={answerCropUrl(courseId, aid, run.id, answer.submission_version_id)}
+          src={answerCropUrl(
+            courseId,
+            aid,
+            run.id,
+            answer.submission_version_id,
+            ink,
+          )}
           alt={`Answer crop for ${answer.student_name ?? "student"}`}
           className="h-16 w-24 rounded border border-slate-200 object-contain"
           loading="lazy"

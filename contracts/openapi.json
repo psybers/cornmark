@@ -990,7 +990,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-group-runs/{run_id}/answers/{version_id}/crop/": {
             "get": {
                 "operationId": "courses_assignments_answer_group_runs_answers_crop_retrieve",
-                "description": "GET one answer's stored crop PNG (private, course-authorized).\n\nServes the same private-storage evidence the pipeline produced —\nnever identity crops (contract §10). 404 when the answer has no\nstored crop (blank/failed/unsupported outcomes may lack one).",
+                "description": "GET one answer's stored crop PNG (private, course-authorized).\n\nServes the same private-storage evidence the pipeline produced —\nnever identity crops (contract §10). 404 when the answer has no\nstored crop (blank/failed/unsupported outcomes may lack one).\n\n``?ink=enhance`` serves the student-ink enhanced variant stored\nalongside the plain crop when the run produced one; runs processed\nbefore enhanced crops were stored fall back to the plain bytes.",
                 "parameters": [
                     {
                         "in": "path",
@@ -1007,6 +1007,13 @@
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "ink",
+                        "schema": {
+                            "type": "string"
+                        }
                     },
                     {
                         "in": "path",

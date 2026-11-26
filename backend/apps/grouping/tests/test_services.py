@@ -834,6 +834,7 @@ def _stub_pipeline(
     texts: list[str] | None = None,
     recognize_error: bool = False,
     mask_png: bytes | None = None,
+    ink_png: bytes | None = None,
     calls: list[dict[str, Any]] | None = None,
 ) -> None:
     """Replace render/OCR wrappers; ``texts`` feeds answer reads in order."""
@@ -843,7 +844,7 @@ def _stub_pipeline(
             {
                 "kind": str(r.get("kind", "region")),
                 "png": b"PNG",
-                "ink_png": None,
+                "ink_png": ink_png,
                 "mask_png": mask_png,
             }
             for r in kwargs["regions"]
@@ -935,6 +936,38 @@ def test_evaluate_answer_blank_before_recognition(
     assert outcome["status"] == AnswerStatus.BLANK
     assert outcome["detail"] == "no_response_detected"
     assert outcome["crop_object_key"]
+
+
+@pytest.mark.django_db
+def test_evaluate_answer_stores_ink_crop_variant(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    private_root: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The ink-enhanced crop is persisted beside the plain crop so the
+    crop endpoint can serve ``?ink=enhance`` without re-rendering."""
+    from apps.storage import default_store
+
+    version = _answer(assignment, course, connection, "ink1", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    _stub_pipeline(monkeypatch, texts=["0.5"], ink_png=b"INK-PNG")
+    outcome = services._evaluate_answer(run, version)
+    key = outcome["crop_object_key"]
+    assert default_store.open(key).read() == b"PNG"
+    ink_key = services.answer_ink_crop_key(key)
+    assert default_store.open(ink_key).read() == b"INK-PNG"
+    # No enhanced variant → nothing stored at the derived key.
+    version2 = _answer(assignment, course, connection, "ink2", packet=packet)
+    _stub_pipeline(monkeypatch, texts=["0.5"], ink_png=None)
+    outcome2 = services._evaluate_answer(run, version2)
+    assert not default_store.exists(services.answer_ink_crop_key(outcome2["crop_object_key"]))
 
 
 @pytest.mark.django_db

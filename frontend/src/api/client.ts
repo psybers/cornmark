@@ -2381,14 +2381,20 @@ export function listAnswerRecognitions(
   return apiFetch<AnswerRecognitionListResponse>(status ? `${base}?status=${status}` : base);
 }
 
-/** Private answer-crop image URL (session-authorized; never a public link). */
+/** Private answer-crop image URL (session-authorized; never a public link).
+ *
+ * ``ink="enhance"`` requests the student-ink enhanced variant; the
+ * server falls back to the plain crop when a run has no enhanced
+ * variant stored. */
 export function answerCropUrl(
   courseId: string,
   assignmentId: number,
   runId: number,
   versionId: number,
+  ink: InkVariant = "",
 ): string {
-  return `${answerRunBase(courseId, assignmentId, runId)}/answers/${versionId}/crop/`;
+  const base = `${answerRunBase(courseId, assignmentId, runId)}/answers/${versionId}/crop/`;
+  return ink ? `${base}?ink=${ink}` : base;
 }
 
 // --- Group grading (P13-02) -------------------------------------------------

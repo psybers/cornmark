@@ -180,6 +180,10 @@ export interface paths {
          *     Serves the same private-storage evidence the pipeline produced —
          *     never identity crops (contract §10). 404 when the answer has no
          *     stored crop (blank/failed/unsupported outcomes may lack one).
+         *
+         *     ``?ink=enhance`` serves the student-ink enhanced variant stored
+         *     alongside the plain crop when the run produced one; runs processed
+         *     before enhanced crops were stored fall back to the plain bytes.
          */
         get: operations["courses_assignments_answer_group_runs_answers_crop_retrieve"];
         put?: never;
@@ -5737,7 +5741,9 @@ export interface operations {
     };
     courses_assignments_answer_group_runs_answers_crop_retrieve: {
         parameters: {
-            query?: never;
+            query?: {
+                ink?: string;
+            };
             header?: never;
             path: {
                 assignment_id: number;

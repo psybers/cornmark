@@ -2160,3 +2160,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Contract** — `docs/answer-grouping-contract.md` §6/§7 updated (bulk move atomicity + CAS across touched groups).
 - **Verification** — `pytest apps/grouping` → 145 passed (new `test_move_answers_bulk_between_groups`); frontend vitest page suite → 15 passed (new group-header and ungrouped bulk-move tests); tsc/ESLint/ruff/mypy clean; OpenAPI + `schema.d.ts` regenerated, drift check clean.
 - **Deploy note** — API/service change only, no migration; rebuild `web` + workers.
+
+### Enhanced-ink toggle for answer-group crops (main)
+
+- **Scope** — user request: an "enhanced ink" on/off toggle at the top of the Answer groups page so reviewers can view answer crops with student handwriting tinted dark red (same variant exam packet/batch renders already offer).
+- **Backend** — `_evaluate_answer` already computed the `ink_png` variant for blank assessment and MC mark measurement but discarded it; it is now also persisted beside the plain crop under a deterministic derived key (`services.answer_ink_crop_key`, `…/<digest>.ink.png` — no schema change). `AnswerCropView` accepts `?ink=enhance` with the same validation convention as exam renders: serves the stored variant when present, falls back to the plain bytes for runs processed before this change, 400 on unknown values. OpenAPI + `schema.d.ts` regenerated.
+- **Frontend** — `answerCropUrl` gains an `ink` variant param; the `AnswerGroupsPage` toolbar gains an "Enhanced ink on/off" toggle (`aria-pressed`) that switches every group-member and Other-answers crop URL.
+- **Tests** — `test_api.py` +1 (variant served, legacy-run fallback, bogus → 400); `test_services.py` +1 (ink bytes persisted / nothing stored when no variant); page suite +1 (toggle flips crop `src`).
+- **Verification** — `pytest apps/grouping/tests/test_api.py apps/grouping/tests/test_services.py` → 68 passed (PostgreSQL via `DATABASE_URL=postgres://gradely:gradely@localhost:55432/gradely_test`; `.env` `DATABASE_URL` password is stale on this host — pre-existing); ruff check/format + strict mypy clean on `apps/grouping`; frontend `pnpm typecheck`/`lint` clean, vitest page suite → 16 passed; OpenAPI + `schema.d.ts` regenerated (`check-api-drift.sh` passes once committed).
+- **Deploy note** — worker-side storage change: rebuild `web`/`worker`/`heavy-worker`/`beat`. No migration; existing runs keep plain crops only — the toggle falls back to plain until a run is re-analyzed.
