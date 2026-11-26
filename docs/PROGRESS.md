@@ -2311,3 +2311,19 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `GradingMatrixPage.test.tsx` +1: asserts both question progressbars with `aria-valuenow` 50/25 and the "n/N submissions graded" title; `stubApi` gained a `progress` fixture/option.
 - **Verification** — `pnpm vitest run src/pages/GradingMatrixPage.test.tsx` → 9 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Per-student graded-progress bars on the grading matrix (branch `row-progress-bars`)
+
+- **Scope** — user follow-up: each student row also shows how much of that student's work is graded, as a bar under their name.
+- **Frontend** — `GradingMatrixPage.tsx` `MatrixRowView` computes graded cells / leaf-question count from the row's `cells` (no API change) and renders a `role="progressbar"` + `n/N` count under the student name. Rows with no display version (missing, etc.) have no cells and render no bar; excluded rows still show their preserved graded history.
+- **Tests** — `GradingMatrixPage.test.tsx` +1: asserts Amy 50%, Erin 100%, and no bar for the missing row.
+- **Verification** — `pnpm vitest run src/pages/GradingMatrixPage.test.tsx` → 10 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Per-student graded-progress bars on the grading matrix (branch `row-progress-bars`)
+
+- **Scope** — user follow-up: each student row also shows how much of that student's work is graded, as a bar under their name.
+- **Frontend** — `GradingMatrixPage.tsx` `MatrixRowView` computes graded cells / leaf-question count from the row's `cells` (no API change) and renders a `role="progressbar"` + `n/N` count under the student name. Rows with no display version (missing, etc.) have no cells and render no bar; excluded rows still show their preserved graded history.
+- **Tests** — `GradingMatrixPage.test.tsx` +1: asserts Amy 50%, Erin 100%, and no bar for the missing row.
+- **Verification** — `pnpm vitest run src/pages/GradingMatrixPage.test.tsx` → 10 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.

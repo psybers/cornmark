@@ -272,6 +272,28 @@ describe("GradingMatrixPage", () => {
     );
   });
 
+  it("shows a per-student graded-progress bar under each name", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+    // Amy: 1 of 2 questions graded; Erin (excluded, preserved history):
+    // 2 of 2; Missing Mike has no cells, so no bar.
+    const amy = screen.getByRole("progressbar", {
+      name: "Amy First graded progress",
+    });
+    const erin = screen.getByRole("progressbar", {
+      name: "Excluded Erin graded progress",
+    });
+    expect(amy).toHaveAttribute("aria-valuenow", "50");
+    expect(erin).toHaveAttribute("aria-valuenow", "100");
+    expect(amy).toHaveAttribute("title", "1/2 questions graded");
+    expect(
+      screen.queryByRole("progressbar", {
+        name: "Missing Mike graded progress",
+      }),
+    ).not.toBeInTheDocument();
+  });
+
   it("renders preserved history on excluded rows read-only", async () => {
     stubApi();
     const { container } = renderApp();
