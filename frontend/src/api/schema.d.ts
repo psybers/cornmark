@@ -3056,7 +3056,8 @@ export interface components {
         AttemptDebug: {
             readonly request_id: string;
             readonly kind: string;
-            readonly python_version: string;
+            readonly language: string;
+            readonly runtime_version: string;
             readonly recorded_at: string;
             readonly status: string;
             readonly containers: components["schemas"]["AttemptDebugContainer"][];
@@ -3116,6 +3117,7 @@ export interface components {
              * @enum {string}
              */
             readonly state: "draft" | "published";
+            readonly language: string;
             /** Format: date-time */
             readonly open_at: string | null;
             /** Format: date-time */
@@ -3781,6 +3783,7 @@ export interface components {
              * @enum {string}
              */
             readonly state: "draft" | "published";
+            readonly language: string;
             /** Format: date-time */
             readonly open_at: string | null;
             /** Format: date-time */
@@ -4250,6 +4253,7 @@ export interface components {
             required_packages?: string[];
             expected_revision?: number;
             assignment_id: number;
+            language?: string;
         };
         ProjectExportBatch: {
             readonly id: number;
@@ -4309,6 +4313,7 @@ export interface components {
              * @enum {string}
              */
             readonly state: "draft" | "published";
+            readonly language: string;
             /** Format: date-time */
             readonly open_at: string | null;
             /** Format: date-time */
