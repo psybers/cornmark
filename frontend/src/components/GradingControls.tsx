@@ -969,18 +969,8 @@ export function GradingControls({
               <div className="mt-2 rounded border border-sky-300 bg-white p-2">
                 <p className="text-xs font-medium text-slate-700">
                   Apply this grade to all {groupPreview?.member_count ?? gradingGroup.member_count}{" "}
-                  answers?
+                  answers? Members are listed above.
                 </p>
-                <ul className="mt-1 max-h-28 space-y-0.5 overflow-y-auto text-xs text-slate-600">
-                  {(groupPreview?.members ?? gradingGroup.members).map((m) => (
-                    <li key={m.submission_version_id} className="flex justify-between gap-2">
-                      <span className="truncate">{m.student_name}</span>
-                      <span className="shrink-0 tabular-nums text-slate-500">
-                        {m.result ? `was ${m.result.score}` : "ungraded"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
                 <p className="mt-1 text-[11px] text-slate-500">
                   Every member&apos;s result for this question is overwritten with the
                   current inputs, then stays individually editable.

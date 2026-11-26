@@ -502,7 +502,8 @@ test.describe("answer groups workflow", () => {
         new RegExp(`Apply this grade to all ${memberVersionIds.length} answers`),
       ),
     ).toBeVisible();
-    // The preview lists every affected member.
+    // Members are listed once in the panel (the confirm does not
+    // re-list them).
     for (const name of memberNames.slice(0, 2)) {
       await expect(panel.getByText(name).first()).toBeVisible();
     }
