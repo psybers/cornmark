@@ -267,6 +267,7 @@ class JoinInviteInfoView(APIView):
     """
 
     permission_classes = (AllowAny,)
+    throttle_classes = (RegistrationRateThrottle,)
     serializer_class = InviteInfoSerializer
 
     @extend_schema(responses={200: InviteInfoSerializer})
@@ -322,6 +323,9 @@ class JoinRequestCreateView(APIView):
                 email=serializer.validated_data["email"],
                 name=serializer.validated_data["name"],
                 password=serializer.validated_data["password"],
+                # Reusing an existing claim requires proving its password;
+                # a wrong guess gets the same 404 as an unknown token.
+                existing_password=serializer.validated_data["password"],
             )
         join_request = registration_services.request_join(
             registration=registration, course=invite.course, invite=invite

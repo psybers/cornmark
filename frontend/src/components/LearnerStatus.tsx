@@ -128,7 +128,10 @@ export function LearnerStatus() {
               <span className="font-medium">{link.course_name}</span>
               {" — "}
               <span>{LINK_STATUS_LABEL[link.status] ?? link.status}</span>
-              {link.status === "approved" ? (
+              {link.status === "approved" && link.enrollment_state !== "active" ? (
+                " (roster inactive)"
+              ) : null}
+              {link.status === "approved" && link.enrollment_state === "active" ? (
                 <>
                   {" · "}
                   <Link

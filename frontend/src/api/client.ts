@@ -1417,12 +1417,9 @@ export type JoinInviteInfo = components["schemas"]["InviteInfo"];
 export type JoinSubmitResponse =
   paths["/api/v1/invites/{token}/join/"]["post"]["responses"][201]["content"]["application/json"];
 
-/** Invite metadata returned by create/rotate — the raw token appears
- * exactly once, in these responses. */
-export type CourseInviteWithToken = CourseInvite & {
-  token: string;
-  invite_path: string;
-};
+/** Create/rotate response: invite metadata plus the raw token, which the
+ * API returns exactly once because only its hash is stored. */
+export type CourseInviteWithToken = components["schemas"]["CourseInviteToken"];
 
 /**
  * Public self-registration for code projects. The 201 response is uniform

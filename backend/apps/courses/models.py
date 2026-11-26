@@ -9,7 +9,7 @@ LMS adapter in Phase 2.
 import hashlib
 import secrets
 
-from django.db import models
+from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import User
@@ -136,8 +136,12 @@ class CourseInvite(models.Model):
     def rotate(cls, invite: "CourseInvite") -> str:
         """Replace the token, invalidating the old code; returns the new raw token."""
         token = cls.generate_token()
-        invite.token_hash = cls.hash_token(token)
-        invite.save(update_fields=["token_hash"])
+        with transaction.atomic():
+            locked = cls.objects.select_for_update().get(pk=invite.pk)
+            locked.token_hash = cls.hash_token(token)
+            locked.save(update_fields=["token_hash"])
+        # Keep the passed instance consistent for the caller's response.
+        invite.token_hash = locked.token_hash
         return token
 
     @classmethod

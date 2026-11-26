@@ -3,6 +3,31 @@
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
+from django.utils import timezone
+
+
+def backfill_join_requests(apps, schema_editor):
+    """Carry approved registrations' roster links into join requests.
+
+    Runs while ``StudentRegistration.enrollment`` still exists: every
+    approved registration with a linked enrollment becomes an approved
+    ``CourseJoinRequest`` for that enrollment's course, preserving the
+    deciding instructor and decision time so existing learners keep
+    their access across the model split (ADR 0044).
+    """
+    StudentRegistration = apps.get_model("accounts", "StudentRegistration")
+    CourseJoinRequest = apps.get_model("accounts", "CourseJoinRequest")
+    for registration in StudentRegistration.objects.filter(
+        status="approved", enrollment__isnull=False
+    ).select_related("enrollment"):
+        CourseJoinRequest.objects.create(
+            registration=registration,
+            course_id=registration.enrollment.course_id,
+            enrollment_id=registration.enrollment_id,
+            status="approved",
+            decided_by_id=registration.decided_by_id,
+            decided_at=registration.decided_at or timezone.now(),
+        )
 
 
 class Migration(migrations.Migration):
@@ -26,18 +51,6 @@ class Migration(migrations.Migration):
             options={
                 'ordering': ('created_at', 'id'),
             },
-        ),
-        migrations.RemoveConstraint(
-            model_name='studentregistration',
-            name='unique_approved_registration_enrollment',
-        ),
-        migrations.RemoveConstraint(
-            model_name='studentregistration',
-            name='unique_approved_registration_user',
-        ),
-        migrations.RemoveField(
-            model_name='studentregistration',
-            name='enrollment',
         ),
         migrations.AddField(
             model_name='coursejoinrequest',
@@ -63,6 +76,19 @@ class Migration(migrations.Migration):
             model_name='studentregistrationevent',
             name='join_request',
             field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to='accounts.coursejoinrequest'),
+        ),
+        migrations.RunPython(backfill_join_requests, migrations.RunPython.noop),
+        migrations.RemoveConstraint(
+            model_name='studentregistration',
+            name='unique_approved_registration_enrollment',
+        ),
+        migrations.RemoveConstraint(
+            model_name='studentregistration',
+            name='unique_approved_registration_user',
+        ),
+        migrations.RemoveField(
+            model_name='studentregistration',
+            name='enrollment',
         ),
         migrations.AddConstraint(
             model_name='coursejoinrequest',

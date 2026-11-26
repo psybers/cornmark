@@ -9,9 +9,10 @@ only approved join requests can be revoked, and every transition is
 serialized on the relevant row and audited.
 """
 
-from django.contrib.auth.hashers import make_password
+from django.contrib.auth.hashers import check_password, make_password
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.http import Http404
 from django.utils import timezone
 from rest_framework import exceptions
 
@@ -54,7 +55,9 @@ def open_registration_for_user(user: User) -> StudentRegistration | None:
     ).first()
 
 
-def submit_registration(*, email: str, name: str, password: str) -> StudentRegistration:
+def submit_registration(
+    *, email: str, name: str, password: str, existing_password: str | None = None
+) -> StudentRegistration:
     """Record a self-asserted registration. Idempotent per open email.
 
     No ``User`` is created here — the password is stored only as a Django
@@ -63,10 +66,20 @@ def submit_registration(*, email: str, name: str, password: str) -> StudentRegis
     with an open (pending or approved) registration returns the existing
     row; the API response is uniform either way so submissions reveal
     nothing about existing accounts or registrations.
+
+    ``existing_password``, when given (the join endpoint), proves
+    ownership of a pre-existing claim: reusing an open registration
+    without matching its stored hash raises 404, so an anonymous caller
+    cannot attach join requests — or trigger auto-approval — to someone
+    else's registration.
     """
     normalized = normalize_email_address(email)
     existing = _open_registration(normalized)
     if existing is not None:
+        if existing_password is not None and not check_password(
+            existing_password, existing.password_hash
+        ):
+            raise Http404
         return existing
     try:
         with transaction.atomic():
@@ -84,6 +97,10 @@ def submit_registration(*, email: str, name: str, password: str) -> StudentRegis
         # A concurrent submission won the unique-open-email race.
         existing = _open_registration(normalized)
         if existing is not None:
+            if existing_password is not None and not check_password(
+                existing_password, existing.password_hash
+            ):
+                raise Http404 from None
             return existing
         raise
 
@@ -230,10 +247,19 @@ def _resolve_learner_user(registration: StudentRegistration) -> User:
     is_learner_account = StudentRegistration.objects.filter(user=user).exists()
     if user.is_staff or user.is_superuser or not is_learner_account:
         raise ConflictError("An account already exists for this email address.")
-    user.password = registration.password_hash
-    user.first_name = registration.name[:150]
-    user.is_active = True
-    user.save(update_fields=["password", "first_name", "is_active"])
+    # Reusing an existing learner account never rewrites its credentials
+    # or profile: the user may have reset their password or edited their
+    # name since the first approval, and a later course approval must not
+    # roll those changes back to the self-asserted registration values.
+    # ``is_active`` is restored only when the account holds no approved
+    # links — the revoke → re-approve path — so an instructor/admin
+    # deactivation of a still-linked account is not undone here.
+    has_approved_links = CourseJoinRequest.objects.filter(
+        registration__user=user, status=CourseJoinRequest.Status.APPROVED
+    ).exists()
+    if not has_approved_links and not user.is_active:
+        user.is_active = True
+        user.save(update_fields=["is_active"])
     return user
 
 
@@ -253,9 +279,29 @@ def _sync_registration_status(registration: StudentRegistration) -> None:
         new_status = StudentRegistration.Status.PENDING
     else:
         new_status = StudentRegistration.Status.REVOKED
-    if registration.status != new_status:
+    status_changed = registration.status != new_status
+    if status_changed:
         registration.status = new_status
-        registration.save(update_fields=["status"])
+    # Claim-level decided_* tracks the decision behind the current status:
+    # refreshed only when the derived status actually changes (e.g. revoke
+    # → revoked records the revoking instructor), so a revoke that leaves
+    # other courses approved keeps the original approver.
+    update_fields = ["status"] if status_changed else []
+    if status_changed:
+        latest = (
+            CourseJoinRequest.objects.filter(registration=registration, decided_at__isnull=False)
+            .order_by("-decided_at", "-id")
+            .first()
+        )
+        if latest is not None and (
+            registration.decided_by_id != latest.decided_by_id
+            or registration.decided_at != latest.decided_at
+        ):
+            registration.decided_by = latest.decided_by
+            registration.decided_at = latest.decided_at
+            update_fields += ["decided_by", "decided_at"]
+    if update_fields:
+        registration.save(update_fields=update_fields)
 
 
 def approve_join_request(
@@ -326,11 +372,13 @@ def approve_join_request(
                     "decided_at",
                 ]
             )
-            if registration.status != StudentRegistration.Status.APPROVED:
-                registration.status = StudentRegistration.Status.APPROVED
-                registration.decided_by = actor
-                registration.decided_at = timezone.now()
-                registration.save(update_fields=["status", "decided_by", "decided_at"])
+            # Claim-level status/decided_* always reflect this latest
+            # decision — approving a second course updates them even when
+            # the claim was already approved.
+            registration.status = StudentRegistration.Status.APPROVED
+            registration.decided_by = actor
+            registration.decided_at = timezone.now()
+            registration.save(update_fields=["status", "decided_by", "decided_at"])
             _event(
                 registration,
                 StudentRegistrationEvent.Action.APPROVED,

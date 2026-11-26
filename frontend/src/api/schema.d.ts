@@ -3110,6 +3110,26 @@ export interface components {
             approval_mode: "manual" | "auto";
         };
         /**
+         * @description Create/rotate response: invite metadata plus the one-time raw token.
+         *
+         *     ``token``/``invite_path`` appear only here — the stored
+         *     ``token_hash`` can never reconstruct them, so these fields exist
+         *     solely in this response schema.
+         */
+        CourseInviteToken: {
+            active: boolean;
+            /**
+             * @description * `manual` - Manual approval
+             *     * `auto` - Auto-approve on roster match
+             * @enum {string}
+             */
+            approval_mode: "manual" | "auto";
+            /** Format: date-time */
+            created_at: string;
+            invite_path: string;
+            token: string;
+        };
+        /**
          * @description Join request for the instructor approval queue.
          *
          *     Flattens the registration's claimed identity and never exposes
@@ -3638,9 +3658,9 @@ export interface components {
         /**
          * @description Learner-scope view of one course join request (any status).
          *
-         *     Approved links carry the roster enrollment summary; pending and
-         *     rejected requests show the course they target so the learner can see
-         *     where they stand per course.
+         *     Approved links carry the roster enrollment summary; pending,
+         *     rejected, and revoked requests show the course they target so the
+         *     learner can see where they stand per course.
          */
         LearnerCourseLink: {
             readonly id: string;
@@ -16479,7 +16499,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CourseInvite"];
+                    "application/json": components["schemas"]["CourseInviteToken"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
@@ -16756,11 +16776,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
-                "application/json": components["schemas"]["CourseInvite"];
-                "application/x-www-form-urlencoded": components["schemas"]["CourseInvite"];
-                "multipart/form-data": components["schemas"]["CourseInvite"];
+                "application/json": components["schemas"]["CourseInviteToken"];
+                "application/x-www-form-urlencoded": components["schemas"]["CourseInviteToken"];
+                "multipart/form-data": components["schemas"]["CourseInviteToken"];
             };
         };
         responses: {
@@ -16769,7 +16789,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CourseInvite"];
+                    "application/json": components["schemas"]["CourseInviteToken"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */

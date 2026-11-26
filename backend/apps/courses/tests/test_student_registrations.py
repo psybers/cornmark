@@ -397,7 +397,11 @@ def test_approved_learner_can_login_but_only_sees_learner_scope(
 
 @pytest.mark.django_db
 def test_learner_registration_status_shows_own_record_and_course_links(
-    csrf_client: Client, course: Course, enrollment: Enrollment, outsider: User
+    csrf_client: Client,
+    course: Course,
+    other_course: Course,
+    enrollment: Enrollment,
+    outsider: User,
 ) -> None:
     _registration, join_request = _join(_make_invite(course)[1], name="Claimed Student")
     _login(csrf_client, "instructor@example.com")
@@ -408,21 +412,33 @@ def test_learner_registration_status_shows_own_record_and_course_links(
         {"enrollment_id": enrollment.pk},
     )
 
+    # A rejected join request in another course stays visible to the
+    # learner — decided outcomes are not hidden from course_links.
+    _invite_b, token_b = _make_invite(other_course)
     learner = Client(enforce_csrf_checks=True)
     assert _login(learner, "student@example.com", PASSWORD).status_code == 200
+    assert _send(learner, "POST", _join_url(token_b)).status_code == 201
+    rejected = StudentRegistration.objects.get(email="student@example.com").join_requests.get(
+        course=other_course
+    )
+    _login(csrf_client, "outsider@example.com")
+    _send(csrf_client, "POST", _action_url(other_course, rejected, "reject"))
+
     response = learner.get(LEARNER_REGISTRATION_URL)
     assert response.status_code == 200
     body = _json(response)
     assert body["status"] == "approved"
     assert body["email"] == "student@example.com"
     assert body["name"] == "Claimed Student"
+    # Rejection is per-course and does not rewrite the claim-level
+    # decision that produced the surviving approved status.
     assert body["decided_by_email"] == "instructor@example.com"
-    links = body["course_links"]
-    assert len(links) == 1
-    assert links[0]["course_id"] == str(course.pk)
-    assert links[0]["course_name"] == "Biology 101"
-    assert links[0]["status"] == "approved"
-    assert links[0]["student_name"] == "Roster Student"
+    links = {link["course_id"]: link for link in body["course_links"]}
+    assert set(links) == {str(course.pk), str(other_course.pk)}
+    assert links[str(course.pk)]["status"] == "approved"
+    assert links[str(course.pk)]["course_name"] == "Biology 101"
+    assert links[str(course.pk)]["student_name"] == "Roster Student"
+    assert links[str(other_course.pk)]["status"] == "rejected"
     # The self-view never exposes the stored password hash or internals.
     assert "password" not in json.dumps(body)
     assert "user" not in body
@@ -765,6 +781,98 @@ def test_existing_account_joins_second_course_via_invite(
     assert jr_b.status == CourseJoinRequest.Status.PENDING
     # No new registration or account was created for the submitted email.
     assert not StudentRegistration.objects.filter(email="attacker@example.com").exists()
+
+
+@pytest.mark.django_db
+def test_anonymous_join_requires_password_for_existing_registration(
+    csrf_client: Client, course: Course, other_course: Course, enrollment: Enrollment
+) -> None:
+    """An anonymous caller cannot attach join requests to an email that
+    already holds an open registration without proving its password —
+    including on auto-approve invites."""
+    _invite_a, token_a = _make_invite(course)
+    registration, jr_a = _join(token_a)
+    _login(csrf_client, "instructor@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(course, jr_a, "approve"),
+        {"enrollment_id": enrollment.pk},
+    )
+
+    # Approved registration + valid auto invite + victim's email + wrong
+    # password: uniform 404, no join request, no account mutation.
+    _invite_b, token_b = _make_invite(other_course, mode="auto")
+    anon = Client(enforce_csrf_checks=True)
+    response = _send(
+        anon,
+        "POST",
+        _join_url(token_b),
+        {"email": "student@example.com", "name": "X", "password": "wrong-password-1"},
+    )
+    assert response.status_code == 404
+    registration.refresh_from_db()
+    assert registration.join_requests.filter(course=other_course).count() == 0
+
+    # The correct password reuses the claim and creates the join request.
+    response = _send(
+        anon,
+        "POST",
+        _join_url(token_b),
+        {"email": "student@example.com", "name": "X", "password": PASSWORD},
+    )
+    assert response.status_code == 201
+
+
+@pytest.mark.django_db
+def test_second_course_approval_preserves_user_credentials(
+    csrf_client: Client, course: Course, other_course: Course, connection: LmsConnection
+) -> None:
+    """Approving a second course must not roll back a password reset or
+    profile edit made after the first approval."""
+    student_a = Student.objects.create(
+        connection=connection, provider_user_id="stu-a", name="Roster A"
+    )
+    enrollment_a = Enrollment.objects.create(course=course, student=student_a)
+    student_b = Student.objects.create(
+        connection=connection, provider_user_id="stu-b", name="Roster B"
+    )
+    enrollment_b = Enrollment.objects.create(course=other_course, student=student_b)
+
+    _invite_a, token_a = _make_invite(course)
+    _invite_b, token_b = _make_invite(other_course)
+    registration, jr_a = _join(token_a)
+    _registration, jr_b = _join(token_b)
+
+    _login(csrf_client, "instructor@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(course, jr_a, "approve"),
+        {"enrollment_id": enrollment_a.pk},
+    )
+    registration.refresh_from_db()
+    user = registration.user
+    assert user is not None
+
+    # The learner resets their password and edits their name.
+    user.set_password("new-passphrase-2")
+    user.first_name = "Renamed"
+    user.save(update_fields=["password", "first_name"])
+
+    _login(csrf_client, "outsider@example.com")
+    _send(
+        csrf_client,
+        "POST",
+        _action_url(other_course, jr_b, "approve"),
+        {"enrollment_id": enrollment_b.pk},
+    )
+
+    user.refresh_from_db()
+    assert user.check_password("new-passphrase-2")
+    assert user.first_name == "Renamed"
+    relogin = Client(enforce_csrf_checks=True)
+    assert _login(relogin, "student@example.com", "new-passphrase-2").status_code == 200
 
 
 # --- auto-approve invites ------------------------------------------------------

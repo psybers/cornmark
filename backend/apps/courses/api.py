@@ -11,7 +11,7 @@ from datetime import timedelta
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
-from django.db import models
+from django.db import IntegrityError, models
 from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
@@ -532,15 +532,38 @@ class CourseInviteUpdateSerializer(serializers.Serializer[Any]):
     )
 
 
+class CourseInviteTokenSerializer(serializers.Serializer[Any]):
+    """Create/rotate response: invite metadata plus the one-time raw token.
+
+    ``token``/``invite_path`` appear only here — the stored
+    ``token_hash`` can never reconstruct them, so these fields exist
+    solely in this response schema.
+    """
+
+    active = serializers.BooleanField()
+    approval_mode = serializers.ChoiceField(choices=CourseInvite.ApprovalMode.choices)
+    created_at = serializers.DateTimeField()
+    invite_path = serializers.CharField()
+    token = serializers.CharField()
+
+
 def _invite_path(token: str) -> str:
     return f"/join/{token}"
 
 
 def _invite_created_response(invite: CourseInvite, token: str) -> Response:
-    data = CourseInviteSerializer(invite).data
-    data["invite_path"] = _invite_path(token)
-    data["token"] = token
-    return Response(data, status=status.HTTP_201_CREATED)
+    return Response(
+        CourseInviteTokenSerializer(
+            {
+                "active": invite.active,
+                "approval_mode": invite.approval_mode,
+                "created_at": invite.created_at,
+                "invite_path": _invite_path(token),
+                "token": token,
+            }
+        ).data,
+        status=status.HTTP_201_CREATED,
+    )
 
 
 def _invite_response(invite: CourseInvite) -> Response:
@@ -559,17 +582,25 @@ class CourseInviteDetailView(APIView):
             raise Http404 from None
         return _invite_response(invite)
 
-    @extend_schema(request=CourseInviteCreateSerializer, responses={201: CourseInviteSerializer})
+    @extend_schema(
+        request=CourseInviteCreateSerializer, responses={201: CourseInviteTokenSerializer}
+    )
     def post(self, request: Request, course_id: str) -> Response:
         course, _membership = _course_and_instructor(request, course_id)
         if CourseInvite.objects.filter(course=course).exists():
             raise ConflictError("This course already has a join invite; rotate it instead.")
         serializer = CourseInviteCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        invite, token = CourseInvite.create_for_course(
-            course=course,
-            approval_mode=serializer.validated_data["approval_mode"],
-        )
+        try:
+            invite, token = CourseInvite.create_for_course(
+                course=course,
+                approval_mode=serializer.validated_data["approval_mode"],
+            )
+        except IntegrityError:
+            # Lost a create race on the OneToOne — same 409 as the check above.
+            raise ConflictError(
+                "This course already has a join invite; rotate it instead."
+            ) from None
         return _invite_created_response(invite, token)
 
     @extend_schema(request=CourseInviteUpdateSerializer, responses={200: CourseInviteSerializer})
@@ -603,9 +634,9 @@ class CourseInviteRotateView(APIView):
     """Rotate the join code: the old token stops working immediately and
     the new raw token is returned exactly once."""
 
-    serializer_class = CourseInviteSerializer
+    serializer_class = CourseInviteTokenSerializer
 
-    @extend_schema(responses={200: CourseInviteSerializer})
+    @extend_schema(responses={200: CourseInviteTokenSerializer})
     def post(self, request: Request, course_id: str) -> Response:
         course, _membership = _course_and_instructor(request, course_id)
         try:
@@ -613,10 +644,17 @@ class CourseInviteRotateView(APIView):
         except CourseInvite.DoesNotExist:
             raise Http404 from None
         token = CourseInvite.rotate(invite)
-        data = CourseInviteSerializer(invite).data
-        data["invite_path"] = _invite_path(token)
-        data["token"] = token
-        return Response(data)
+        return Response(
+            CourseInviteTokenSerializer(
+                {
+                    "active": invite.active,
+                    "approval_mode": invite.approval_mode,
+                    "created_at": invite.created_at,
+                    "invite_path": _invite_path(token),
+                    "token": token,
+                }
+            ).data
+        )
 
 
 class LearnerEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
@@ -657,9 +695,9 @@ class LearnerEnrollmentListView(ListAPIView[Enrollment]):
 class LearnerCourseLinkSerializer(serializers.ModelSerializer[CourseJoinRequest]):
     """Learner-scope view of one course join request (any status).
 
-    Approved links carry the roster enrollment summary; pending and
-    rejected requests show the course they target so the learner can see
-    where they stand per course.
+    Approved links carry the roster enrollment summary; pending,
+    rejected, and revoked requests show the course they target so the
+    learner can see where they stand per course.
     """
 
     id = serializers.CharField(read_only=True)
@@ -714,15 +752,9 @@ class LearnerRegistrationSerializer(serializers.ModelSerializer[StudentRegistrat
 
     @extend_schema_field(LearnerCourseLinkSerializer(many=True))
     def get_course_links(self, obj: StudentRegistration) -> list[dict[str, Any]]:
-        links = [
-            jr
-            for jr in obj.join_requests.all()
-            if jr.status
-            in (
-                CourseJoinRequest.Status.PENDING,
-                CourseJoinRequest.Status.APPROVED,
-            )
-        ]
+        # Every decided status is included: a learner approved in one
+        # course must still see rejections/revocations in others.
+        links = list(obj.join_requests.all())
         return list(LearnerCourseLinkSerializer(links, many=True).data)
 
     def get_decided_by_email(self, obj: StudentRegistration) -> str | None:

@@ -16865,7 +16865,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/CourseInvite"
+                                    "$ref": "#/components/schemas/CourseInviteToken"
                                 }
                             }
                         },
@@ -17215,20 +17215,21 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/CourseInvite"
+                                "$ref": "#/components/schemas/CourseInviteToken"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/CourseInvite"
+                                "$ref": "#/components/schemas/CourseInviteToken"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/CourseInvite"
+                                "$ref": "#/components/schemas/CourseInviteToken"
                             }
                         }
-                    }
+                    },
+                    "required": true
                 },
                 "security": [
                     {
@@ -17240,7 +17241,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/CourseInvite"
+                                    "$ref": "#/components/schemas/CourseInviteToken"
                                 }
                             }
                         },
@@ -22538,6 +22539,41 @@
                     }
                 }
             },
+            "CourseInviteToken": {
+                "type": "object",
+                "description": "Create/rotate response: invite metadata plus the one-time raw token.\n\n``token``/``invite_path`` appear only here — the stored\n``token_hash`` can never reconstruct them, so these fields exist\nsolely in this response schema.",
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "approval_mode": {
+                        "enum": [
+                            "manual",
+                            "auto"
+                        ],
+                        "type": "string",
+                        "description": "* `manual` - Manual approval\n* `auto` - Auto-approve on roster match",
+                        "x-spec-enum-id": "31a59733f54dddb8"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "invite_path": {
+                        "type": "string"
+                    },
+                    "token": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "active",
+                    "approval_mode",
+                    "created_at",
+                    "invite_path",
+                    "token"
+                ]
+            },
             "CourseJoinRequest": {
                 "type": "object",
                 "description": "Join request for the instructor approval queue.\n\nFlattens the registration's claimed identity and never exposes\n``password_hash`` or internal user linkage beyond the opaque\napproved-enrollment summary.",
@@ -24396,7 +24432,7 @@
             },
             "LearnerCourseLink": {
                 "type": "object",
-                "description": "Learner-scope view of one course join request (any status).\n\nApproved links carry the roster enrollment summary; pending and\nrejected requests show the course they target so the learner can see\nwhere they stand per course.",
+                "description": "Learner-scope view of one course join request (any status).\n\nApproved links carry the roster enrollment summary; pending,\nrejected, and revoked requests show the course they target so the\nlearner can see where they stand per course.",
                 "properties": {
                     "id": {
                         "type": "string",
