@@ -550,6 +550,46 @@ describe("AnswerGroupsPage", () => {
     });
   });
 
+  it("bulk-moves selected non-comparable answers into a group", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    const other = await screen.findByRole("region", { name: "Other answers" });
+    const moveSelect = within(other).getByLabelText(
+      "Move selected non-comparable answers to group",
+    );
+    expect(moveSelect).toBeDisabled();
+
+    await user.click(
+      within(other).getByRole("checkbox", { name: "Select Eli for bulk move" }),
+    );
+    await user.click(
+      within(other).getByRole("checkbox", { name: "Select Fay for bulk move" }),
+    );
+    expect(moveSelect).toBeEnabled();
+    // The non-comparable selection is separate from the create-group one.
+    expect(
+      within(other).getByRole("button", { name: "Create group from 0 selected" }),
+    ).toBeInTheDocument();
+    await user.selectOptions(moveSelect, "101");
+
+    await waitFor(() => {
+      const post = calls.find(
+        (c) => c.method === "POST" && c.url.endsWith("/answers/move/"),
+      );
+      expect(post).toBeDefined();
+      expect(post?.body).toMatchObject({
+        target_group_id: 101,
+        expected_revisions: { "101": 2 },
+      });
+      const vids = (post?.body as { submission_version_ids: number[] })
+        .submission_version_ids;
+      expect(vids.sort()).toEqual([505, 506]);
+    });
+    expect(await screen.findByText("Answers moved.")).toBeInTheDocument();
+  });
+
   it("moves a member to another group via the move endpoint", async () => {
     const calls = stubApi();
     const user = userEvent.setup();
