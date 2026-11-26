@@ -450,6 +450,7 @@ def test_persist_outcome_exactly_once_and_grouping(
     group = AnswerGroup.objects.get(run=run)
     assert group.origin == GroupOrigin.MACHINE
     assert group.machine_key == "math:1/2"
+    assert group.label == "1/2"
     member_versions = set(
         AnswerGroupMember.objects.filter(group=group).values_list(
             "submission_version_id", flat=True
@@ -1353,8 +1354,10 @@ def test_evaluate_answer_mc_groups_by_marked_option(
     assert recs[v_d2.pk].comparison_key == "mc:D"
     assert recs[v_b1.pk].engine == "mark-regions"
     assert recs[v_b1.pk].normalized_text == "B"
-    groups = AnswerGroup.objects.filter(run=run)
-    assert groups.count() == 2
+    groups = {g.machine_key: g for g in AnswerGroup.objects.filter(run=run)}
+    assert len(groups) == 2
+    assert groups["mc:B"].label == "B"
+    assert groups["mc:D"].label == "D"
 
 
 @pytest.mark.django_db
@@ -1481,9 +1484,7 @@ def test_detect_option_regions_uses_template_region(
     """Detection renders the blank template region and returns rects."""
     seen: dict[str, Any] = {}
 
-    def fake_png(
-        rev: TemplateRevision, region: dict[str, Any], *, dpi: float = 150.0
-    ) -> bytes:
+    def fake_png(rev: TemplateRevision, region: dict[str, Any], *, dpi: float = 150.0) -> bytes:
         seen["region"] = region
         return b"REGION-PNG"
 
