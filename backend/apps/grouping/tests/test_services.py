@@ -1481,7 +1481,9 @@ def test_detect_option_regions_uses_template_region(
     """Detection renders the blank template region and returns rects."""
     seen: dict[str, Any] = {}
 
-    def fake_png(rev: TemplateRevision, region: dict[str, Any]) -> bytes:
+    def fake_png(
+        rev: TemplateRevision, region: dict[str, Any], *, dpi: float = 150.0
+    ) -> bytes:
         seen["region"] = region
         return b"REGION-PNG"
 

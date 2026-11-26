@@ -37,7 +37,7 @@ from apps.exams.models import (
     RegionKind,
     TemplateRevision,
 )
-from apps.exams.render import extract_crops
+from apps.exams.render import DEFAULT_DPI, extract_crops
 from apps.grading import services as grading_services
 from apps.grading.models import GradingResult
 from apps.grading.services import active_version
@@ -444,27 +444,34 @@ def _probe_region(rect: list[float]) -> list[float]:
 _TEMPLATE_REGION_VERSION = "answer-region-v1"
 
 
-def _template_region_key(revision: TemplateRevision, region: dict[str, Any]) -> str:
+def _template_region_key(
+    revision: TemplateRevision, region: dict[str, Any], dpi: float
+) -> str:
     material = "|".join(
         [
             _TEMPLATE_REGION_VERSION,
             str(revision.pk),
             revision.sha256,
+            str(dpi),
             json.dumps(region, sort_keys=True, default=str),
         ]
     )
     return f"answer-region/{hashlib.sha256(material.encode()).hexdigest()[:32]}.png"
 
 
-def template_region_png(revision: TemplateRevision, region: dict[str, Any]) -> bytes:
+def template_region_png(
+    revision: TemplateRevision, region: dict[str, Any], *, dpi: float = DEFAULT_DPI
+) -> bytes:
     """Render the marked question region from the blank template PDF.
 
-    Cached per (template revision, region) in private storage — the
+    Cached per (template revision, region, dpi) in private storage — the
     same bytes serve the region editor's preview, option detection,
     and the per-answer mark baseline. Student scans are never involved:
-    this is template content only (contract §10).
+    this is template content only (contract §10). ``dpi`` defaults to
+    the pipeline render DPI; the editor preview requests a higher DPI
+    so tiny option boxes stay crisp when scaled up.
     """
-    key = _template_region_key(revision, region)
+    key = _template_region_key(revision, region, dpi)
     if default_store.exists(key):
         return default_store.open(key).read()
     pdf_bytes = default_store.open(revision.object_key).read()
@@ -474,6 +481,7 @@ def template_region_png(revision: TemplateRevision, region: dict[str, Any]) -> b
         page_index=page,
         regions=[region],
         rotation_degrees=0.0,
+        dpi=dpi,
     )
     if not pairs:
         raise GroupingError("The question region could not be rendered.")
@@ -501,11 +509,14 @@ def question_region_context(
 
 
 def question_region_png(
-    *, assignment: Assignment, question: Question
+    *,
+    assignment: Assignment,
+    question: Question,
+    dpi: float = DEFAULT_DPI,
 ) -> tuple[TemplateRevision, dict[str, Any], bytes]:
     """The question's template region render for the editor/preview."""
     revision, region = question_region_context(assignment=assignment, question=question)
-    return revision, region, template_region_png(revision, region)
+    return revision, region, template_region_png(revision, region, dpi=dpi)
 
 
 def detect_option_regions(*, assignment: Assignment, question: Question) -> list[dict[str, Any]]:
