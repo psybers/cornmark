@@ -273,7 +273,12 @@ def test_connection_sync_discovers_courses_and_fans_out(
     connection: LmsConnection, owner: User, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     adapter = _FakeSyncAdapter(
-        courses=[[ProviderCourse("c1", "Bio 101"), ProviderCourse("c2", "Chem 201")]]
+        courses=[
+            [
+                ProviderCourse("c1", "Bio 101", time_zone="America/Denver"),
+                ProviderCourse("c2", "Chem 201"),
+            ]
+        ]
     )
     _install_adapter(monkeypatch, adapter)
     job = Job.objects.create(
@@ -283,6 +288,8 @@ def test_connection_sync_discovers_courses_and_fans_out(
     sync.sync_connection_metadata(item, job)
     courses = Course.objects.filter(lms_connection=connection)
     assert courses.count() == 2
+    assert courses.get(external_course_id="c1").lms_time_zone == "America/Denver"
+    assert courses.get(external_course_id="c2").lms_time_zone is None
     # Requester became instructor member of each imported course.
     assert (
         CourseMember.objects.filter(
@@ -295,6 +302,18 @@ def test_connection_sync_discovers_courses_and_fans_out(
     sync.sync_connection_metadata(item, job)
     assert Job.objects.filter(kind=sync.KIND_COURSE).count() == 2  # no dupes
     assert Course.objects.filter(lms_connection=connection).count() == 2
+    # A provider timezone change is picked up on re-sync.
+    adapter._courses = [
+        [
+            ProviderCourse("c1", "Bio 101", time_zone="America/Chicago"),
+            ProviderCourse("c2", "Chem 201"),
+        ]
+    ]
+    sync.sync_connection_metadata(item, job)
+    assert (
+        Course.objects.get(external_course_id="c1", lms_connection=connection).lms_time_zone
+        == "America/Chicago"
+    )
     connection.refresh_from_db()
     assert connection.last_synced_at is not None
 

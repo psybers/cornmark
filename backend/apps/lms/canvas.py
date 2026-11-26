@@ -381,6 +381,7 @@ class CanvasAdapter:
                     provider_course_id=str(raw["id"]),
                     name=str(raw.get("name", "")),
                     course_code=raw.get("course_code"),
+                    time_zone=raw.get("time_zone") or None,
                 )
                 for raw in raws
             ],

@@ -38,6 +38,10 @@ class Course(models.Model):
     # another instructor's connection.
     lms_provider = models.CharField(max_length=32, null=True, blank=True)
     lms_institution = models.CharField(max_length=2048, null=True, blank=True)
+    # Provider course timezone (IANA name) cached at sync; Canvas displays
+    # assignment availability dates in this zone, so the UI uses it to
+    # prefill project open/due times.
+    lms_time_zone = models.CharField(max_length=64, null=True, blank=True)
     # Last successful LMS metadata/roster sync; last_sync_error holds
     # sanitized partial-failure detail (empty when clean). Powers the
     # stale/sync-state indicators in cached navigation (P02-03).

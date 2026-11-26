@@ -1,0 +1,113 @@
+/**
+ * Timezone-aware helpers for ``datetime-local`` inputs.
+ *
+ * Canvas displays assignment availability dates in the course timezone,
+ * which may differ from the instructor's browser timezone. These helpers
+ * render/parse wall times in an explicit IANA zone (falling back to the
+ * browser zone when unset or invalid) so prefilled Canvas dates round-trip
+ * to the same instant.
+ */
+
+const wallFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatterFor(timeZone: string | null | undefined): Intl.DateTimeFormat | null {
+  if (!timeZone) return null;
+  let fmt = wallFormatters.get(timeZone);
+  if (!fmt) {
+    try {
+      fmt = new Intl.DateTimeFormat("en-CA", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      });
+    } catch {
+      return null;
+    }
+    wallFormatters.set(timeZone, fmt);
+  }
+  return fmt;
+}
+
+function pad(n: number): string {
+  return String(n).padStart(2, "0");
+}
+
+/** Wall-clock parts of ``date`` in ``timeZone`` (or browser zone if unset). */
+function wallParts(
+  date: Date,
+  timeZone: string | null | undefined,
+): { year: number; month: number; day: number; hour: number; minute: number } {
+  const fmt = formatterFor(timeZone);
+  if (!fmt) {
+    return {
+      year: date.getFullYear(),
+      month: date.getMonth() + 1,
+      day: date.getDate(),
+      hour: date.getHours(),
+      minute: date.getMinutes(),
+    };
+  }
+  const parts: Record<string, number> = {};
+  for (const p of fmt.formatToParts(date)) {
+    if (p.type !== "literal") parts[p.type] = Number(p.value);
+  }
+  return {
+    year: parts.year,
+    month: parts.month,
+    day: parts.day,
+    hour: parts.hour === 24 ? 0 : parts.hour,
+    minute: parts.minute,
+  };
+}
+
+function wallToUtcMs(w: {
+  year: number;
+  month: number;
+  day: number;
+  hour: number;
+  minute: number;
+}): number {
+  return Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute);
+}
+
+/** Format an ISO instant as ``YYYY-MM-DDTHH:mm`` in ``timeZone``. */
+export function formatInTimeZone(iso: string, timeZone?: string | null): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  const w = wallParts(d, timeZone);
+  return `${w.year}-${pad(w.month)}-${pad(w.day)}T${pad(w.hour)}:${pad(w.minute)}`;
+}
+
+/**
+ * Parse a ``datetime-local`` value as wall time in ``timeZone`` and return
+ * an ISO instant. Two-pass offset resolution handles DST boundaries; falls
+ * back to browser-local parsing when the zone is unset/invalid.
+ */
+export function parseInTimeZone(
+  value: string,
+  timeZone?: string | null,
+): string | null {
+  if (!value) return null;
+  if (!formatterFor(timeZone)) {
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  const [datePart, timePart] = value.split("T");
+  const [year, month, day] = datePart.split("-").map(Number);
+  const [hour, minute] = (timePart ?? "0:0").split(":").map(Number);
+  if ([year, month, day, hour, minute].some((n) => !Number.isFinite(n))) return null;
+  const wallUtc = wallToUtcMs({ year, month, day, hour, minute });
+  // First guess treats the wall time as UTC, then measures the zone offset
+  // at that instant; a second pass corrects offsets that differ across a
+  // DST transition near the target wall time.
+  let instant = wallUtc;
+  for (let i = 0; i < 2; i += 1) {
+    const w = wallParts(new Date(instant), timeZone);
+    instant = wallUtc - (wallToUtcMs(w) - instant);
+  }
+  return new Date(instant).toISOString();
+}

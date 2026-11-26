@@ -210,6 +210,7 @@ def _create_course(connection: LmsConnection, provider_course: Any) -> Course:
             external_course_id=provider_course.provider_course_id,
             lms_provider=connection.provider,
             lms_institution=connection.base_url,
+            lms_time_zone=provider_course.time_zone,
         )
     except IntegrityError:
         # Concurrent sync created it first; the unique constraint won.
@@ -266,8 +267,13 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
                 # not alter shared course metadata or make cached data look
                 # fresh (PLAN.md authorization rules).
                 if member_role == CourseMember.Role.INSTRUCTOR:
+                    updates: dict[str, Any] = {}
                     if course.name != provider_course.name:
-                        Course.objects.filter(pk=course.pk).update(name=provider_course.name)
+                        updates["name"] = provider_course.name
+                    if course.lms_time_zone != provider_course.time_zone:
+                        updates["lms_time_zone"] = provider_course.time_zone
+                    if updates:
+                        Course.objects.filter(pk=course.pk).update(**updates)
                     Course.objects.filter(pk=course.pk).update(
                         last_sync_at=timezone.now(), last_sync_error=""
                     )

@@ -9,6 +9,7 @@ import {
   deleteManualCriterion,
   deleteProjectTest,
   getCodeProject,
+  getCourse,
   getProjectVersion,
   listProjectVersions,
   publishCodeProject,
@@ -27,6 +28,7 @@ import {
 import { ManualCriteriaEditor } from "../components/ManualCriteriaEditor";
 import { ProjectTestForm } from "../components/ProjectTestForm";
 import { ErrorState, LoadingState } from "../components/states";
+import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import type { TestPayload } from "../lib/caseForms";
 
@@ -42,18 +44,8 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-function toDateTimeLocal(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function fromDateTimeLocal(value: string): string | null {
-  if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+function toDateTimeLocal(iso: string | null, timeZone?: string | null): string {
+  return iso ? formatInTimeZone(iso, timeZone) : "";
 }
 
 function cooldownSeconds(duration: string | null): string {
@@ -102,13 +94,19 @@ export function CodeProjectPage() {
   const [criteriaError, setCriteriaError] = useState<string | null>(null);
   const [expandedVersion, setExpandedVersion] = useState<number | null>(null);
   const [versionDetail, setVersionDetail] = useState<ProjectVersionDetail | null>(null);
+  const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId || Number.isNaN(pid)) return;
     try {
-      const [p, v] = await Promise.all([getCodeProject(courseId, pid), listProjectVersions(courseId, pid)]);
+      const [p, v, c] = await Promise.all([
+        getCodeProject(courseId, pid),
+        listProjectVersions(courseId, pid),
+        getCourse(courseId),
+      ]);
       setProject(p);
       setVersions(v);
+      setLmsTimeZone(c.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load project."));
@@ -413,6 +411,7 @@ export function CodeProjectPage() {
         project={project}
         busy={busy}
         error={settingsError}
+        timeZone={lmsTimeZone}
         onSave={(payload) =>
           run(() => updateCodeProject(courseId, pid, payload), setSettingsError)
         }
@@ -673,6 +672,7 @@ interface ProjectSettingsFormProps {
   project: CodeProject;
   busy: boolean;
   error: string | null;
+  timeZone: string | null;
   onSave: (payload: {
     open_at: string | null;
     due_at: string | null;
@@ -683,9 +683,9 @@ interface ProjectSettingsFormProps {
   }) => Promise<boolean>;
 }
 
-function ProjectSettingsForm({ project, busy, error, onSave }: ProjectSettingsFormProps) {
-  const [openAt, setOpenAt] = useState(toDateTimeLocal(project.open_at));
-  const [dueAt, setDueAt] = useState(toDateTimeLocal(project.due_at));
+function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: ProjectSettingsFormProps) {
+  const [openAt, setOpenAt] = useState(toDateTimeLocal(project.open_at, timeZone));
+  const [dueAt, setDueAt] = useState(toDateTimeLocal(project.due_at, timeZone));
   const [attemptLimit, setAttemptLimit] = useState(
     project.attempt_limit === null ? "" : String(project.attempt_limit),
   );
@@ -712,8 +712,8 @@ function ProjectSettingsForm({ project, busy, error, onSave }: ProjectSettingsFo
     }
     setLocalError(null);
     const ok = await onSave({
-      open_at: fromDateTimeLocal(openAt),
-      due_at: fromDateTimeLocal(dueAt),
+      open_at: parseInTimeZone(openAt, timeZone),
+      due_at: parseInTimeZone(dueAt, timeZone),
       attempt_limit: limit,
       cooldown: cooldownValue === null ? null : cooldown.trim(),
       required_packages: packages

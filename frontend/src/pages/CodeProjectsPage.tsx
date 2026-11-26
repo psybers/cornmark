@@ -11,6 +11,7 @@ import {
   type CodeProjectListItem,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -26,17 +27,7 @@ function errorDetail(e: unknown, fallback: string): string {
 }
 
 function toDateTimeLocal(iso: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function fromDateTimeLocal(value: string): string | null {
-  if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  return iso ? formatInTimeZone(iso) : "";
 }
 
 export function CodeProjectsPage() {
@@ -47,6 +38,7 @@ export function CodeProjectsPage() {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
+  const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
@@ -62,6 +54,7 @@ export function CodeProjectsPage() {
       setAssignments(a);
       setCourseName(course.name);
       setRole(course.role);
+      setLmsTimeZone(course.lms_time_zone ?? null);
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load code projects."));
@@ -117,6 +110,7 @@ export function CodeProjectsPage() {
           courseId={courseId}
           assignments={assignments}
           linkedAssignmentIds={linkedAssignmentIds}
+          timeZone={lmsTimeZone}
           onCancel={() => setShowCreate(false)}
           onCreated={(project) => {
             setShowCreate(false);
@@ -208,6 +202,7 @@ interface CreateProjectFormProps {
   courseId: string;
   assignments: Assignment[];
   linkedAssignmentIds: Set<number>;
+  timeZone: string | null;
   onCancel: () => void;
   onCreated: (project: { id: number }) => void;
 }
@@ -216,6 +211,7 @@ function CreateProjectForm({
   courseId,
   assignments,
   linkedAssignmentIds,
+  timeZone,
   onCancel,
   onCreated,
 }: CreateProjectFormProps) {
@@ -242,8 +238,8 @@ function CreateProjectForm({
     try {
       const project = await createCodeProject(courseId, {
         assignment_id: Number(assignmentId),
-        open_at: fromDateTimeLocal(openAt),
-        due_at: fromDateTimeLocal(dueAt),
+        open_at: parseInTimeZone(openAt, timeZone),
+        due_at: parseInTimeZone(dueAt, timeZone),
         attempt_limit: limit,
         // DurationField accepts a plain seconds count.
         cooldown: cooldown === null ? null : String(cooldown),
@@ -284,9 +280,10 @@ function CreateProjectForm({
               setAssignmentId(e.target.value);
               const selected = assignments.find((a) => a.id === e.target.value);
               // Prefill the project window from the Canvas assignment's
-              // availability dates; leave fields untouched when unset.
-              if (selected?.unlock_at) setOpenAt(toDateTimeLocal(selected.unlock_at));
-              if (selected?.due_at) setDueAt(toDateTimeLocal(selected.due_at));
+              // availability dates, shown in the course timezone like
+              // Canvas; leave fields untouched when unset.
+              if (selected?.unlock_at) setOpenAt(formatInTimeZone(selected.unlock_at, timeZone));
+              if (selected?.due_at) setDueAt(formatInTimeZone(selected.due_at, timeZone));
             }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
@@ -305,6 +302,7 @@ function CreateProjectForm({
           <p className="mt-1 text-xs text-slate-500">
             Projects link to an existing LMS assignment; Gradely never creates assignments.
             An assignment worth 0 points cannot be published with scored tests.
+            Canvas dates are shown in the course timezone.
           </p>
         </div>
         <div>

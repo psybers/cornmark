@@ -121,11 +121,13 @@ COURSES: tuple[ProviderCourse, ...] = (
         provider_course_id=COURSE_ID,
         name="Biology 101 - Cells and Genetics",
         course_code="BIOL-101",
+        time_zone="America/Chicago",
     ),
     ProviderCourse(
         provider_course_id=COURSE2_ID,
         name="Biology 202 - Molecular Biology",
         course_code="BIOL-202",
+        time_zone="America/Chicago",
     ),
 )
 
