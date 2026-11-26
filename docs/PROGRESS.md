@@ -2351,3 +2351,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `AnswerGroupsPage.tsx`: the Not comparable panel gains a label input + "Create group from N selected" button (distinct aria-label "…non-comparable answers") wired to `createAnswerGroup` via new `otherGroupLabel` state and `handleCreateOtherGroup`; selection/label cleared on success, conflict, and run change like the other edit state. Section copy updated.
 - **Verification** — `pytest apps/grouping` → 154 passed (against a throwaway local postgres; the forwarded dev DB rejected the .env password); `ruff check`/`ruff format --check`/`mypy` clean on touched files; `pnpm vitest run AnswerGroupsPage.test.tsx` → 22 passed; `pnpm typecheck`/`pnpm lint` clean; API drift artifacts regenerated.
 - **Deploy note** — backend + frontend; `docker compose up -d --build` required.
+
+### Grade-this-question link with unfinalized-group warning (branch `answer-groups-grade-link`)
+
+- **Scope** — user request: a top-of-page link on Answer groups that opens the grading workspace for the viewed question, warning first when groups are unfinalized.
+- **Frontend** — `AnswerGroupsPage.tsx`: "Grade this question →" button beside "← Grading matrix". It resolves the target via the advisory `grading/next-ungraded/?question_id=` endpoint and navigates to `/grading/{version}?question={id}`; `exhausted` announces "All submissions are graded for this question." When any loaded group is unfinalized, a `role="dialog"` warning ("N groups are still unfinalized…") offers Cancel or "Grade anyway" before proceeding. `renderApp` in tests now exposes the memory router for location assertions.
+- **Tests** — `AnswerGroupsPage.test.tsx` +4: warning shows and Cancel performs no lookup; "Grade anyway" fetches next-ungraded with `question_id=5` and navigates to `/grading/501?question=5`; all-finalized groups skip the dialog; exhausted target announces instead of navigating. `stubApi` gained a `next-ungraded/` route + `nextUngraded` option.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 26 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.

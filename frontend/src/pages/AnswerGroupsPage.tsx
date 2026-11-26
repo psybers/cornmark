@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -24,6 +24,7 @@ import {
   getAnswerGroupRun,
   getAnswerQuestionConfig,
   getCourse,
+  getNextUngraded,
   getOutline,
   listAnswerGroupRuns,
   listAnswerGroups,
@@ -81,6 +82,7 @@ export function AnswerGroupsPage() {
     assignmentId: string;
   }>();
   const aid = Number(assignmentId);
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [leafQuestions, setLeafQuestions] = useState<
@@ -115,6 +117,8 @@ export function AnswerGroupsPage() {
   const [splitLabels, setSplitLabels] = useState<Record<number, string>>({});
   const [labelDrafts, setLabelDrafts] = useState<Record<number, string>>({});
   const [ink, setInk] = useState<InkVariant>("");
+  const [gradeWarningOpen, setGradeWarningOpen] = useState(false);
+  const [gradingNav, setGradingNav] = useState(false);
   // Shift+click range anchors, scoped like the selections they drive.
   const splitAnchors = useRef(new Map<number, number>());
   const looseAnchor = useRef<number | null>(null);
@@ -556,6 +560,40 @@ export function AnswerGroupsPage() {
     );
   }
 
+  const unfinalizedCount = useMemo(
+    () => (groups ?? []).filter((g) => !g.finalized).length,
+    [groups],
+  );
+
+  async function proceedToGrading() {
+    if (!courseId || !aid || effectiveQuestionId === null) return;
+    setGradingNav(true);
+    setActionError(null);
+    try {
+      const target = await getNextUngraded(courseId, aid, effectiveQuestionId);
+      if (target.exhausted) {
+        announce("All submissions are graded for this question.");
+        return;
+      }
+      navigate(
+        `/courses/${courseId}/assignments/${aid}/grading/${target.version_id}` +
+          `?question=${target.question_id}`,
+      );
+    } catch (e) {
+      setActionError(errorMessage(e, "Could not open the grading workspace."));
+    } finally {
+      setGradingNav(false);
+    }
+  }
+
+  function handleGradeQuestion() {
+    if (unfinalizedCount > 0) {
+      setGradeWarningOpen(true);
+      return;
+    }
+    void proceedToGrading();
+  }
+
   async function handleSaveConfig(form: {
     answer_kind: "short_answer" | "multiple_choice";
     options: string;
@@ -687,12 +725,22 @@ export function AnswerGroupsPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link
-          to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
-          className="text-sm text-sky-700 hover:underline"
-        >
-          ← Grading matrix
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <Link
+            to={`/courses/${courseId}/assignments/${aid}/grading-matrix`}
+            className="text-sm text-sky-700 hover:underline"
+          >
+            ← Grading matrix
+          </Link>
+          <button
+            type="button"
+            disabled={gradingNav || effectiveQuestionId === null}
+            onClick={handleGradeQuestion}
+            className="text-sm text-sky-700 hover:underline disabled:opacity-50"
+          >
+            {gradingNav ? "Opening grading…" : "Grade this question →"}
+          </button>
+        </div>
         <h1 className="mt-1 text-2xl font-bold">Answer groups</h1>
         <p className="mt-1 text-sm text-slate-600">
           Similar-answer review for uploaded exams. Groups are proposals until
@@ -1015,6 +1063,47 @@ export function AnswerGroupsPage() {
             ) : null}
           </section>
         </>
+      ) : null}
+
+      {gradeWarningOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ungraded groups warning"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        >
+          <div className="w-full max-w-sm rounded-lg bg-white p-5 shadow-lg">
+            <h2 className="text-base font-semibold text-slate-900">
+              Some groups are not finalized
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              {unfinalizedCount} group{unfinalizedCount === 1 ? " is" : "s are"}{" "}
+              still unfinalized. The grading workspace presents finalized
+              groups as a unit, so grading now may not reflect your latest
+              grouping.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setGradeWarningOpen(false)}
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={gradingNav}
+                onClick={() => {
+                  setGradeWarningOpen(false);
+                  void proceedToGrading();
+                }}
+                className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                Grade anyway
+              </button>
+            </div>
+          </div>
+        </div>
       ) : null}
     </div>
   );
