@@ -1582,10 +1582,14 @@ function BulkMoveSelect({
   onPick: (targetGroupId: number | null) => void;
 }) {
   return (
-    <label className="flex items-center gap-1 text-xs text-slate-600">
+    <label
+      className={`flex items-center gap-1 text-xs text-slate-600 ${
+        disabled ? "opacity-50" : ""
+      }`}
+    >
       Move selected to
       <select
-        className="rounded border border-slate-300 px-1 py-1 text-xs"
+        className="cursor-pointer rounded border border-slate-300 bg-white px-1 py-1 text-xs disabled:cursor-not-allowed"
         value=""
         disabled={disabled}
         onChange={(e) => {
