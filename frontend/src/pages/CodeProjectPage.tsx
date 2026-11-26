@@ -275,6 +275,9 @@ export function CodeProjectPage() {
     } catch (e) {
       setPublishError(errorDetail(e, "Failed to delete project."));
       setBusy(false);
+      // A submission may have landed since load — refetch so
+      // ``can_delete`` hides the danger zone instead of 409ing again.
+      void load();
     }
   }
 
@@ -631,43 +634,45 @@ export function CodeProjectPage() {
         )}
       </section>
 
-      <section aria-labelledby="danger-heading" className="space-y-2">
-        <h2 id="danger-heading" className="text-lg font-semibold">
-          Danger zone
-        </h2>
-        {confirmingDeleteProject ? (
-          <p className="flex items-center gap-2 text-sm">
-            <span className="text-red-700">
-              Delete this project? Only possible before the first publish; published
-              version history cannot be deleted.
-            </span>
+      {project.can_delete ? (
+        <section aria-labelledby="danger-heading" className="space-y-2">
+          <h2 id="danger-heading" className="text-lg font-semibold">
+            Danger zone
+          </h2>
+          {confirmingDeleteProject ? (
+            <p className="flex items-center gap-2 text-sm">
+              <span className="text-red-700">
+                Delete this project and its published versions? This cannot be
+                undone.
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleDeleteProject()}
+                className="font-medium text-red-700 hover:underline"
+              >
+                Confirm delete
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingDeleteProject(false)}
+                className="text-slate-600 hover:underline"
+              >
+                Cancel
+              </button>
+            </p>
+          ) : (
             <button
               type="button"
               disabled={busy}
-              onClick={() => void handleDeleteProject()}
-              className="font-medium text-red-700 hover:underline"
+              onClick={() => setConfirmingDeleteProject(true)}
+              className="rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
             >
-              Confirm delete
+              Delete project
             </button>
-            <button
-              type="button"
-              onClick={() => setConfirmingDeleteProject(false)}
-              className="text-slate-600 hover:underline"
-            >
-              Cancel
-            </button>
-          </p>
-        ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setConfirmingDeleteProject(true)}
-            className="rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
-          >
-            Delete project
-          </button>
-        )}
-      </section>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

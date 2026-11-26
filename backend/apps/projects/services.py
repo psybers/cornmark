@@ -217,18 +217,17 @@ def update_project(
 
 
 def delete_project(*, project: CodeProject, expected_revision: int | None = None) -> None:
-    """Delete a project that has never been published.
+    """Delete a project that has no submissions.
 
-    Once any ``ProjectVersion`` exists the publish history is audit
-    data (mirroring the immutable-revision rule for grading setup), so
-    deletion is refused; unpublish first if the project must stop
-    accepting submissions.
+    Published ``ProjectVersion`` history does not block deletion — it
+    cascades with the project. Attempts do: they pin versions and
+    test-run evidence, so a project with any submission is refused.
     """
     with transaction.atomic():
         locked = _lock_project(project)
         _check_revision(locked, expected_revision)
-        if locked.versions.exists():
-            raise ConflictError("Published project versions cannot be deleted.")
+        if locked.attempts.exists():
+            raise ConflictError("Projects with submissions cannot be deleted.")
         locked.delete()
 
 

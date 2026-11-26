@@ -16,7 +16,9 @@ from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.projects import languages, services
+from apps.projects.api import project_document
 from apps.projects.models import (
+    CodeAttempt,
     CodeProject,
     ManualCriterion,
     ProjectLanguageConfig,
@@ -389,13 +391,10 @@ def test_republish_appends_version_and_snapshot_stays_immutable(
 def test_unpublish_and_delete_rules(project: CodeProject, owner: User) -> None:
     _publishable(project)
     services.publish_project(project=project, actor=owner)
-    with pytest.raises(ConflictError):
-        services.delete_project(project=project)
-    services.unpublish_project(project=project)
-    project.refresh_from_db()
-    assert project.state == CodeProject.State.DRAFT
-    assert project.active_version is None
-    assert project.versions.count() == 1
+    # Published version history does not block deletion — it cascades.
+    services.delete_project(project=project)
+    assert not CodeProject.objects.filter(pk=project.pk).exists()
+    assert not ProjectVersion.objects.filter(project_id=project.pk).exists()
     # Never-published project deletes cleanly.
     fresh = services.create_project(
         course=project.course,
@@ -408,6 +407,40 @@ def test_unpublish_and_delete_rules(project: CodeProject, owner: User) -> None:
     )
     services.delete_project(project=fresh)
     assert not CodeProject.objects.filter(pk=fresh.pk).exists()
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        CodeAttempt.State.PENDING,
+        CodeAttempt.State.COMPLETED,
+        CodeAttempt.State.FAILED,
+        CodeAttempt.State.CANCELLED,
+    ],
+)
+def test_delete_blocked_by_submissions(project: CodeProject, owner: User, state: str) -> None:
+    """Any attempt — even a refunded/failed/cancelled one — pins the project."""
+    _publishable(project)
+    version = services.publish_project(project=project, actor=owner)
+    connection = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://delete.fake.invalid",
+    )
+    student = Student.objects.create(connection=connection, provider_user_id="s1", name="Learner")
+    enrollment = Enrollment.objects.create(course=project.course, student=student)
+    CodeAttempt.objects.create(
+        project=project,
+        enrollment=enrollment,
+        project_version=version,
+        attempt_number=1,
+        state=state,
+    )
+    project.refresh_from_db()
+    with pytest.raises(ConflictError, match="submissions"):
+        services.delete_project(project=project)
+    # The detail document advertises the block so the UI can hide delete.
+    assert project_document(project)["can_delete"] is False
 
 
 def test_revision_conflict_raises_409(project: CodeProject) -> None:

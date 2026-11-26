@@ -34,6 +34,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     cooldown: null,
     required_packages: [],
     revision: 3,
+    can_delete: true,
     active_version: null,
     tests: [
       {
@@ -295,5 +296,30 @@ describe("CodeProjectPage", () => {
         },
       ],
     });
+  });
+
+  it("shows the delete button only when the project can be deleted", async () => {
+    stubFetch({ project: makeProject({ can_delete: false }) });
+    renderPage();
+    await screen.findByText("unit");
+    expect(screen.queryByRole("button", { name: "Delete project" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Danger zone")).not.toBeInTheDocument();
+  });
+
+  it("shows the delete button and confirms deletion when allowed", async () => {
+    const { requests } = stubFetch();
+    renderPage();
+    await screen.findByText("unit");
+    fireEvent.click(screen.getByRole("button", { name: "Delete project" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm delete" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/courses/1/code-projects/2/" &&
+            r.method === "DELETE",
+        ),
+      ).toBe(true),
+    );
   });
 });
