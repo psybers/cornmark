@@ -31,7 +31,7 @@ import uuid
 import zipfile
 from collections.abc import Sequence
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -681,6 +681,25 @@ def _points_or_none(value: Any) -> Decimal | None:
     return points if points.is_finite() else None
 
 
+def _test_score(points: Decimal | None, status: str, result: dict[str, Any]) -> Decimal:
+    """Score for one test run.
+
+    When the runner reported per-case outcomes, credit is proportional
+    to the number of cases that passed — every reported case (passed,
+    failed, error, skipped) counts in the denominator, so partial
+    credit cannot be inflated by skipped cases. Tests without case
+    detail keep the all-or-nothing rule, and infrastructure ``error``
+    runs never score (they are refunded anyway).
+    """
+    if points is None or status == TestRun.Status.ERROR:
+        return Decimal("0")
+    cases = [c for c in (result.get("cases") or []) if isinstance(c, dict)]
+    if cases:
+        passed = sum(1 for c in cases if c.get("status") == "passed")
+        return (points * passed / len(cases)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return points if status == TestRun.Status.PASSED else Decimal("0")
+
+
 # Stream tails kept inline when a test's full details offload to private
 # storage, so student-visible "output" reveals degrade gracefully.
 _OFFLOAD_STREAM_TAIL_CHARS = 2000
@@ -702,19 +721,22 @@ def _offload_summary(result: dict[str, Any], size: int) -> dict[str, Any]:
     cases = result.get("cases")
     if isinstance(cases, list):
         summary["cases"] = [
-            {k: case[k] for k in ("index", "status", "error_code") if k in case}
+            {k: case[k] for k in ("index", "name", "status", "error_code") if k in case}
             for case in cases
             if isinstance(case, dict)
         ]
-    else:
-        for key in ("stdout", "stderr"):
-            value = result.get(key)
-            if isinstance(value, str):
-                summary[key] = (
-                    value[-_OFFLOAD_STREAM_TAIL_CHARS:]
-                    if len(value) > _OFFLOAD_STREAM_TAIL_CHARS
-                    else value
-                )
+    # Stream tails are emitted whether or not the result carries cases:
+    # unit-test evals now always include ``cases`` AND top-level
+    # stdout/stderr (the "output" reveal), while cli/function results
+    # simply have no top-level streams to tail.
+    for key in ("stdout", "stderr"):
+        value = result.get(key)
+        if isinstance(value, str):
+            summary[key] = (
+                value[-_OFFLOAD_STREAM_TAIL_CHARS:]
+                if len(value) > _OFFLOAD_STREAM_TAIL_CHARS
+                else value
+            )
     return summary
 
 
@@ -773,9 +795,7 @@ def _persist_version_runs(
             raw_status = str(result.get("status") or "")
             status = raw_status if raw_status in TestRun.Status.values else TestRun.Status.ERROR
             points = _points_or_none(spec.get("points"))
-            score = (
-                points if status == TestRun.Status.PASSED and points is not None else Decimal("0")
-            )
+            score = _test_score(points, status, result)
             details, object_key = _bounded_details(locked, test_ref, result)
             TestRun.objects.update_or_create(
                 attempt=locked,

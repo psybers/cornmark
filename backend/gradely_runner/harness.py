@@ -30,6 +30,7 @@ import importlib.util
 import inspect
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -459,6 +460,59 @@ def _emit_worker_error(exc_type: str, message: str) -> None:
     sys.stdout.flush()
 
 
+# pytest ``-rA`` summary outcome tokens → harness case statuses. XPASS
+# counts as a pass, XFAIL/SKIPPED as skipped (reported, not run).
+_PYTEST_CASE_STATUS = {
+    "PASSED": "passed",
+    "XPASS": "passed",
+    "FAILED": "failed",
+    "ERROR": "error",
+    "SKIPPED": "skipped",
+    "XFAIL": "skipped",
+}
+_MAX_UNIT_CASES = 1000
+_SUMMARY_MARKER = "short test summary info"
+_SUMMARY_LINE = re.compile(r"^([A-Z]+)\s+(\S.*?)\s*$")
+
+
+def _pytest_case_name(location: str) -> str:
+    """``../jt/2.py::TestFoo::test_bar`` → ``TestFoo::test_bar``;
+    skip locations ``../jt/2.py:14: reason`` → ``2.py:14``.
+    """
+    if "::" in location:
+        return location.split("::", 1)[1]
+    return location.split(": ", 1)[0].rsplit("/", 1)[-1]
+
+
+def _pytest_summary_cases(stdout: str) -> list[dict[str, str]]:
+    """Parse pytest's ``-rA`` "short test summary info" into per-case
+    ``{name, status}`` entries. The section is the last thing pytest
+    prints, so it survives the tail-bounded stdout capture; anything
+    unparseable is skipped rather than failing the test.
+    """
+    marker_at = stdout.rfind(_SUMMARY_MARKER)
+    if marker_at < 0:
+        return []
+    cases: list[dict[str, str]] = []
+    for line in stdout[marker_at:].splitlines()[1:]:
+        match = _SUMMARY_LINE.match(line.strip())
+        if not match:
+            continue
+        outcome, location = match.groups()
+        status = _PYTEST_CASE_STATUS.get(outcome)
+        if status is None:
+            continue
+        # ``location`` may carry a `` - reason`` suffix and, for skips,
+        # a ``[n]`` count prefix — neither is part of the case name.
+        location = location.partition(" - ")[0].strip()
+        location = re.sub(r"^\[\d+\]\s+", "", location)
+        name = _pytest_case_name(location)
+        cases.append({"name": name[:200], "status": status})
+        if len(cases) >= _MAX_UNIT_CASES:
+            break
+    return cases
+
+
 def _sanitize_test_id(test_id: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in test_id)[:80] or "test"
 
@@ -583,6 +637,10 @@ def _run_unit_test(
             "no:cacheprovider",
             "-q",
             "--tb=short",
+            # ``-rA`` makes pytest print every collected case's outcome
+            # in the trailing summary — parsed into ``cases`` below for
+            # per-case status and proportional scoring.
+            "-rA",
             "-o",
             "addopts=",
         ]
@@ -594,6 +652,7 @@ def _run_unit_test(
             timeout=timeout,
             max_output=max_output,
         )
+        outcome["cases"] = _pytest_summary_cases(outcome["stdout"])
         # Kept on the outcome for the staff trace only; ``run`` copies
         # explicit keys into the result document, so this never leaks.
         outcome["jt_source"] = preamble + source
@@ -788,6 +847,7 @@ def run(spec_path: str) -> dict[str, Any]:
                         "output_exceeded": outcome["output_exceeded"],
                         "spawn_error": outcome["spawn_error"],
                         "truncated": outcome["truncated"],
+                        "cases": outcome.get("cases") or [],
                     }
                 )
             elif kind == "cli":

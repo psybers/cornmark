@@ -686,6 +686,70 @@ def test_handler_failed_test_scores_zero(
     assert run.score == Decimal("0.00")
 
 
+def test_handler_partial_cases_score_proportionally(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Per-case outcomes earn proportional credit even when the test
+    overall failed: 1 passed of 3 reported cases → 7.00 * 1/3 = 2.33.
+    Skipped cases count in the denominator."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+    test = ProjectTest.objects.get(project=project)
+    monkeypatch.setattr(
+        "apps.projects.submissions.RunnerClient.run",
+        lambda self, payload: _ok_response(
+            [
+                {
+                    "id": str(test.id),
+                    "kind": "unit_test",
+                    "status": "failed",
+                    "exit_code": 1,
+                    "cases": [
+                        {"name": "test_a", "status": "passed"},
+                        {"name": "test_b", "status": "failed"},
+                        {"name": "test_c", "status": "skipped"},
+                    ],
+                }
+            ]
+        ),
+    )
+    item, job = _run_attempt(attempt)
+    submissions.run_attempt_item(item, job)
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.COMPLETED
+    run = TestRun.objects.get(attempt=attempt)
+    assert run.status == TestRun.Status.FAILED
+    assert run.score == Decimal("2.33")
+
+
+def test_test_score_edges() -> None:
+    """``_test_score``: error runs never score, caseless tests keep the
+    all-or-nothing rule, and every reported case counts in the
+    denominator."""
+    score = submissions._test_score
+    points = Decimal("10.00")
+    passed = TestRun.Status.PASSED
+    failed = TestRun.Status.FAILED
+    error = TestRun.Status.ERROR
+    cases = [{"status": "passed"}, {"status": "failed"}, {"status": "skipped"}]
+    assert score(points, passed, {"cases": cases}) == Decimal("3.33")
+    assert score(points, error, {"cases": [{"status": "passed"}]}) == Decimal("0")
+    assert score(points, passed, {}) == Decimal("10.00")
+    assert score(points, failed, {}) == Decimal("0")
+    assert score(None, passed, {"cases": cases}) == Decimal("0")
+    # A passing test whose cases are all skipped still scores zero —
+    # nothing actually ran.
+    assert score(
+        points, passed, {"cases": [{"status": "skipped"}, {"status": "skipped"}]}
+    ) == Decimal("0.00")
+
+
 @pytest.mark.parametrize(
     "code,expected",
     [
@@ -874,6 +938,9 @@ def test_handler_persists_multiple_runs_and_bounds_details(
                     "exit_code": 0,
                     "stdout": big,
                     "stderr": "",
+                    # Unit evals always carry per-case outcomes alongside
+                    # the streams — the offload summary must keep both.
+                    "cases": [{"name": "test_a", "status": "passed"}],
                 },
                 {
                     "id": str(cli_test.id),
@@ -899,6 +966,7 @@ def test_handler_persists_multiple_runs_and_bounds_details(
     assert unit_run.details.get("truncated") is True
     assert unit_run.details.get("exit_code") == 0
     assert unit_run.details.get("stdout") == big[-2000:]
+    assert unit_run.details.get("cases") == [{"name": "test_a", "status": "passed"}]
     stored = default_store_read(unit_run.output_object_key)
     assert big.encode() in stored
     cli_run = runs[str(cli_test.id)]

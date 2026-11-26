@@ -1277,6 +1277,21 @@ class RunnerService:
             }
         code = raw.get("exit_code")
         passed = code == 0
+        cases = []
+        for case in raw.get("cases") or []:
+            if not isinstance(case, dict):
+                continue
+            status = str(case.get("status") or "")
+            cases.append(
+                {
+                    "name": _detail_head(str(case.get("name") or ""), DETAIL_VALUE_CHARS),
+                    "status": status
+                    if status in ("passed", "failed", "error", "skipped")
+                    else "error",
+                }
+            )
+            if len(cases) >= 1000:
+                break
         return {
             **base,
             "status": "passed" if passed else "failed",
@@ -1284,6 +1299,7 @@ class RunnerService:
             "stdout": str(raw.get("stdout", "")),
             "stderr": str(raw.get("stderr", "")),
             "truncated": bool(raw.get("truncated")),
+            "cases": cases,
         }
 
     def _eval_cli(
