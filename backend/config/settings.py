@@ -273,7 +273,14 @@ CELERY_BEAT_SCHEDULE = {
     "sweep-undispatched-jobs": {
         "task": "jobs.sweep_dispatch",
         "schedule": 30.0,
-    }
+    },
+    # ADR 0044: recover env builds lost to transport failures (503
+    # busy/build_timeout, runner restarts) so deferred attempts and
+    # regrades are not parked indefinitely.
+    "sweep-env-builds": {
+        "task": "projects.sweep_env_builds",
+        "schedule": 300.0,
+    },
 }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

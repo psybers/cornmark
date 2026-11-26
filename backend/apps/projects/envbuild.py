@@ -263,9 +263,15 @@ def note_image_unavailable(version: ProjectVersion, exc: BaseException) -> None:
     if env.get("status") != "built" or not env.get("image"):
         return
     try:
+        # Keep the recorded freeze: a rebuild that cache-hits (image
+        # still present despite the runner's report) preserves it.
+        reset: dict[str, Any] = {}
+        resolved = env.get("resolved_requirements")
+        if isinstance(resolved, str) and resolved:
+            reset["resolved_requirements"] = resolved
         updated = ProjectVersion.objects.filter(
             pk=version.pk, environment=version.environment
-        ).update(environment={})
+        ).update(environment=reset)
         if updated:
             ensure_env_build(version)
     except Exception:
@@ -288,8 +294,9 @@ def run_env_build_item(item: JobItem, job: Job) -> None:
     hit. Contract-level failures (bad requirements, pip resolution)
     are recorded on the version as ``failed`` — deterministic, so the
     item completes rather than burning job retries. Transport failures
-    propagate so the item fails and a later lazy/publish trigger
-    rebuilds.
+    (including the runner's 503 ``build_timeout``) propagate so the
+    item fails; the periodic ``sweep_env_builds`` beat task re-enqueues
+    the build, and its completion funnels any deferred regrades.
     """
     version = _version_from_key(item.key)
     if version is None:
@@ -318,6 +325,12 @@ def run_env_build_item(item: JobItem, job: Job) -> None:
                 "status": "failed",
                 "error": sanitize_error(ValueError(message))[:_MAX_ERROR_CHARS],
             },
+        )
+        logger.warning(
+            "Env build failed for version %s (%s); attempts and "
+            "deferred regrades stay parked until the instructor republishes",
+            version.pk,
+            message[:200],
         )
         return
 

@@ -258,7 +258,14 @@ class RunnerService:
             finally:
                 self._env_semaphore.release()
         if method == "POST" and path == "/v1/environments/prune":
-            return self._prune_environments(body)
+            if not self._env_semaphore.acquire(blocking=False):
+                return 503, contract.error_response(
+                    "", "busy", "environment build capacity exhausted"
+                )
+            try:
+                return self._prune_environments(body)
+            finally:
+                self._env_semaphore.release()
         if method == "GET" and path.startswith("/v1/runs/") and path.endswith("/debug"):
             request_id = path[len("/v1/runs/") : -len("/debug")]
             record = self._debug_read(request_id)
@@ -623,7 +630,15 @@ class RunnerService:
             # content ID is part of the tag. A sandbox-image rebuild
             # (harness fix, Python bump) yields new tags and forces
             # env rebuilds instead of silently keeping a stale harness.
+            # Fail closed: without a content ID the tag would degrade
+            # to the mutable base name and reintroduce that bug.
             base_id = str(self._docker.inspect_image(base_image).get("Id") or "")
+            if not base_id:
+                return 503, contract.error_response(
+                    request.request_id,
+                    "infrastructure",
+                    f"could not inspect base image {base_image!r}",
+                )
         except SandboxUnavailable as exc:
             return 503, contract.error_response(request.request_id, "sandbox_unavailable", str(exc))
         except DockerError as exc:
@@ -639,7 +654,7 @@ class RunnerService:
             [
                 *req_lines,
                 f"pytest=={cfg.pytest_version}",
-                f"base:{base_id or base_image}",
+                f"base:{base_id}",
             ],
         )
         try:
@@ -664,6 +679,10 @@ class RunnerService:
             (workdir / "requirements.txt").write_text(
                 requirements.requirements_to_text(req_lines), encoding="utf-8"
             )
+            # proxy_env points PIP_CONFIG_FILE here; pip fails on a
+            # missing config file, so keep the empty placeholder the
+            # run path writes.
+            (workdir / "pip.conf").write_text("", encoding="utf-8")
             for f in workdir.iterdir():
                 if f.is_file():
                     f.chmod(0o644)
@@ -697,9 +716,12 @@ class RunnerService:
                 )
             elapsed = time.monotonic() - started
             if err_kind == "timeout":
-                return 200, contract.error_response(
+                # Transient, not deterministic: 503 so the app's env
+                # build item fails retryable and the periodic sweep
+                # rebuilds — a slow PyPI day must not brick the version.
+                return 503, contract.error_response(
                     request.request_id,
-                    "dependency_resolution",
+                    "build_timeout",
                     "environment build exceeded the time limit",
                 )
             if code != 0:

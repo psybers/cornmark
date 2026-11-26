@@ -461,3 +461,170 @@ def test_keep_image_tags_covers_live_versions(
     assert "img-pending" in keep
     assert "img-failed" in keep
     assert "img-old-done" not in keep
+
+
+# --- review-fix coverage: freeze preservation, regrade funnel, sweep ---
+
+
+def test_self_heal_rebuild_preserves_freeze(
+    _stub_env_images: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+) -> None:
+    """image_unavailable reset keeps the freeze; a cache-hit rebuild
+    restores it instead of recording an empty freeze."""
+    _real_env(monkeypatch, _stub_env_images)
+    project = _published_project(course, assignment, owner)
+    version = project.active_version
+    assert version is not None
+    freeze = "pytest==9.2.0\nrequests==2.32.0\n"
+    from apps.projects.models import ProjectVersion
+
+    ProjectVersion.objects.filter(pk=version.pk).update(
+        environment={
+            "status": "built",
+            "image": "img-x",
+            "resolved_requirements": freeze,
+            "built_at": timezone.now().isoformat(),
+        }
+    )
+    version.refresh_from_db()
+
+    envbuild.note_image_unavailable(version, RunnerUnavailable("image_unavailable", "gone"))
+    version.refresh_from_db()
+    # Status/image cleared for rebuild; the freeze survives the reset.
+    assert version.environment.get("status") != "built"
+    assert version.environment["resolved_requirements"] == freeze
+
+    def fake_build(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "image": "img-x",
+            "cached": True,
+            "resolved_requirements": None,
+        }
+
+    monkeypatch.setattr("apps.runner.client.RunnerClient.build_environment", fake_build)
+    item = _env_item(version)
+    envbuild.run_env_build_item(item, item.job)
+    version.refresh_from_db()
+    assert version.environment["status"] == "built"
+    assert version.environment["resolved_requirements"] == freeze
+
+
+def test_successful_build_enqueues_deferred_regrade(
+    _stub_env_images: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    """Publish-time regrades park while the env builds; the build
+    item's success funnels them into a real regrade job (ADR 0044)."""
+    _real_env(monkeypatch, _stub_env_images)
+    user, enrollment = learner
+    project = _published_project(course, assignment, owner)
+    v1 = project.active_version
+    assert v1 is not None
+    _mark_built(v1)
+    attempt = CodeAttempt.objects.create(
+        project=project,
+        enrollment=enrollment,
+        submitted_by=user,
+        project_version=v1,
+        attempt_number=1,
+        state=CodeAttempt.State.COMPLETED,
+        archive_object_key="archives/fake.zip",
+    )
+
+    services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
+    v2 = project.active_version
+    assert v2 is not None and v2.pk != v1.pk
+    # Env unbuilt → the publish-time regrade was deferred, not dropped.
+    assert not Job.objects.filter(kind="projects.regrade").exists()
+
+    def fake_build(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "status": "ok",
+            "image": "gradely-runner-env:py3.13-v2",
+            "resolved_requirements": "pytest==9.2.0\n",
+        }
+
+    monkeypatch.setattr("apps.runner.client.RunnerClient.build_environment", fake_build)
+    item = JobItem.objects.get(job__kind=envbuild.KIND_ENV_BUILD, key=f"envbuild:{v2.pk}")
+    envbuild.run_env_build_item(item, item.job)
+
+    regrade_job = Job.objects.get(course=course, kind="projects.regrade")
+    assert JobItem.objects.filter(
+        job=regrade_job, key=f"regrade:{attempt.pk}:v{v2.version}"
+    ).exists()
+
+
+def test_failed_build_leaves_regrade_deferred(
+    _stub_env_images: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    """A deterministic build failure parks the regrade — it must not
+    enqueue items that would all fail dependency_resolution."""
+    _real_env(monkeypatch, _stub_env_images)
+    user, enrollment = learner
+    project = _published_project(course, assignment, owner)
+    v1 = project.active_version
+    assert v1 is not None
+    _mark_built(v1)
+    CodeAttempt.objects.create(
+        project=project,
+        enrollment=enrollment,
+        submitted_by=user,
+        project_version=v1,
+        attempt_number=1,
+        state=CodeAttempt.State.COMPLETED,
+        archive_object_key="archives/fake.zip",
+    )
+    services.publish_project(project=project, actor=owner)
+    project.refresh_from_db()
+    v2 = project.active_version
+    assert v2 is not None
+
+    def fake_build(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "status": "error",
+            "error": {"code": "dependency_resolution", "message": "pip boom"},
+        }
+
+    monkeypatch.setattr("apps.runner.client.RunnerClient.build_environment", fake_build)
+    item = JobItem.objects.get(job__kind=envbuild.KIND_ENV_BUILD, key=f"envbuild:{v2.pk}")
+    envbuild.run_env_build_item(item, item.job)
+    assert not Job.objects.filter(kind="projects.regrade").exists()
+
+
+def test_sweep_env_builds_enqueues_needy_versions(
+    _stub_env_images: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+) -> None:
+    """The beat sweep recovers versions whose build was lost to a
+    transport failure — no new traffic required."""
+    _real_env(monkeypatch, _stub_env_images)
+    project = _published_project(course, assignment, owner)
+    version = project.active_version
+    assert version is not None
+    JobItem.objects.filter(job__kind=envbuild.KIND_ENV_BUILD).delete()
+    Job.objects.filter(kind=envbuild.KIND_ENV_BUILD).delete()
+
+    from apps.projects.tasks import sweep_env_builds
+
+    assert sweep_env_builds() >= 1
+    assert JobItem.objects.filter(
+        job__kind=envbuild.KIND_ENV_BUILD, key=f"envbuild:{version.pk}"
+    ).exists()

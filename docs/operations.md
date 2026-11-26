@@ -770,12 +770,21 @@ nothing. A version whose build has not finished (or recorded
 `failed`) fails attempts as `dependency_resolution` (refunded,
 staff-retryable); there is no silent per-attempt fallback.
 
-Env builds are capped by `RUNNER_ENV_MAX_CONCURRENT` (default 1)
-independent of the run semaphore — excess builds get `503 busy` and
-are retried by the app's lazy/publish triggers.
+Env builds and prunes are capped by `RUNNER_ENV_MAX_CONCURRENT`
+(default 1) independent of the run semaphore — excess requests get
+`503 busy` and are retried by the app's lazy/publish triggers.
 `GRADELY_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS` (default 1900) is the
 app-side HTTP timeout for build calls and must exceed
 `RUNNER_ENV_BUILD_TIMEOUT_SECONDS`.
+
+Transient build failures never mark a version `failed`: runner 503s
+(`busy`, `build_timeout`, `sandbox_unavailable`, `infrastructure`)
+fail the job item retryable, and the `projects.sweep_env_builds` beat
+task (every 5 minutes) re-enqueues builds for every live version
+still lacking an image — this is also what lands regrades that were
+deferred while the image built. Only contract-level rejections
+(`invalid_requirements`, `dependency_resolution`) record `failed`,
+which parks attempts/regrades until the instructor republishes.
 
 Versions published before this feature shipped have no environment
 record; run `manage.py build_project_environments` once after deploy

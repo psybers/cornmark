@@ -13,6 +13,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from gradely_runner import contract, literals, service
 
 
@@ -35,6 +37,7 @@ class FakeDocker:
         images: set[str] | None = None,
         image_list: list[dict[str, Any]] | None = None,
         pkg_exit: int = 0,
+        pkg_timeout: bool = False,
         exec_exit: int = 0,
         exec_stdout: bytes | None = None,
         pkg_log: bytes = b"",
@@ -44,6 +47,7 @@ class FakeDocker:
         self.images = images
         self.image_list = image_list or []
         self.pkg_exit = pkg_exit
+        self.pkg_timeout = pkg_timeout
         self.exec_exit = exec_exit
         self.exec_stdout: bytes = exec_stdout or b""
         self.pkg_log = pkg_log
@@ -89,6 +93,8 @@ class FakeDocker:
         created = self.created[idx]["config"]["Cmd"]
         joined = " ".join(str(c) for c in created)
         if "pip install" in joined or "venv" in joined:
+            if self.pkg_timeout:
+                raise httpx.TimeoutException("timed out")
             return self.pkg_exit
         return self.exec_exit
 
@@ -812,3 +818,56 @@ def test_run_with_env_image_installs_only_student_reqs() -> None:
     assert "--system-site-packages" in cmd
     assert "pytest==" not in cmd
     assert pkg_cfg["config"]["Image"] == env_image
+
+
+def test_env_build_and_prune_bounded_by_env_semaphore() -> None:
+    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
+    svc = make_service(docker)
+    svc._env_semaphore.acquire()
+    try:
+        status, body = svc.handle("POST", "/v1/environments", body=env_request())
+        assert status == 503
+        assert body["error"]["code"] == "busy"
+        status, body = svc.handle("POST", "/v1/environments/prune", body=b'{"keep": []}')
+        assert status == 503
+        assert body["error"]["code"] == "busy"
+    finally:
+        svc._env_semaphore.release()
+    # Released: both endpoints work again.
+    status, body = svc.handle("POST", "/v1/environments/prune", body=b'{"keep": []}')
+    assert status == 200
+
+
+def test_env_build_timeout_is_retryable_503() -> None:
+    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"}, pkg_timeout=True)
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/environments", body=env_request())
+    # 503 (not a 200 contract error) so the app records a retryable
+    # item failure and the sweep rebuilds — a slow install must not
+    # mark the version deterministically failed.
+    assert status == 503
+    assert body["error"]["code"] == "build_timeout"
+    assert docker.commits == []
+
+
+def test_env_build_fails_closed_without_base_image_id() -> None:
+    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
+    docker.inspect_image = lambda name: {}  # type: ignore[method-assign]
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/environments", body=env_request())
+    assert status == 503
+    assert body["error"]["code"] == "infrastructure"
+    assert docker.created == []
+
+
+def test_run_rejects_foreign_environment_image() -> None:
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, body = svc.handle(
+        "POST",
+        "/v1/runs",
+        body=unit_run_request(requirements="", environment_image="malicious/image:latest"),
+    )
+    assert status == 200
+    assert body["error"]["code"] == "invalid_environment_image"
+    assert docker.created == []

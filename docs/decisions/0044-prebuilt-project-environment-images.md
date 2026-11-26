@@ -60,7 +60,13 @@ or a native build flakes.
   attempts lazily trigger the same build when the field is unset.
 - A missing/failed environment fails the attempt as
   `dependency_resolution` (refunded, staff-retryable) — product
-  decision, no silent per-attempt fallback.
+  decision, no silent per-attempt fallback. Build outcomes split by
+  determinism: contract rejections (`invalid_requirements`,
+  `dependency_resolution`) record `failed` until republish, while
+  transient failures (runner 503 `busy`/`build_timeout`/unreachable)
+  leave the version unbuilt and are recovered by the
+  `projects.sweep_env_builds` beat sweep; regrade enqueues deferred
+  on an unbuilt environment are funneled through build completion.
 - `projects.env_prune` removes `gradely-runner-env:*` images not
   referenced by an active version or a version with in-flight
   attempts.
