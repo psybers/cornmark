@@ -103,6 +103,25 @@ export function LearnerAttemptReview({
     setPendingJump({ path: annotation.file_path, offset: annotation.start_offset });
   }
 
+  // Deselect the chosen annotation on outside mousedown or Escape.
+  useEffect(() => {
+    if (selectedAnnotationId === null) return;
+    function onDown(e: globalThis.MouseEvent) {
+      if (!(e.target as Element).closest?.("[data-annotation-id]")) {
+        setSelectedAnnotationId(null);
+      }
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setSelectedAnnotationId(null);
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [selectedAnnotationId]);
+
   if (error) {
     return <p className="mt-3 text-sm text-red-700">{error}</p>;
   }
@@ -138,6 +157,7 @@ export function LearnerAttemptReview({
                 filePath={currentFile.path}
                 text={currentFile.text}
                 ranges={currentRanges}
+                annotations={currentAnnotations}
                 selectedRange={selectedRange}
                 jumpOffset={
                   pendingJump?.path === currentFile.path ? pendingJump.offset : null
