@@ -191,6 +191,12 @@ export function ProjectTestForm({
             className={`${inputClass} font-mono`}
             placeholder={"def test_add():\n    assert add(1, 2) == 3"}
           />
+          <p className="mt-1 text-xs text-slate-500">
+            Functions your test calls but never defines or imports are
+            auto-discovered in the student's files (same lookup as
+            function tests); ambiguous or missing names fail with
+            NameError.
+          </p>
         </div>
       ) : null}
 
