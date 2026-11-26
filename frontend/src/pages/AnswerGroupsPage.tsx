@@ -43,6 +43,7 @@ import {
   type AnswerStatus,
   type InkVariant,
 } from "../api/client";
+import { InkToggle } from "../components/InkToggle";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -108,7 +109,7 @@ export function AnswerGroupsPage() {
   const [mergeLabel, setMergeLabel] = useState("");
   const [splitLabels, setSplitLabels] = useState<Record<number, string>>({});
   const [labelDrafts, setLabelDrafts] = useState<Record<number, string>>({});
-  const [enhancedInk, setEnhancedInk] = useState(false);
+  const [ink, setInk] = useState<InkVariant>("");
 
   const questionId = Number(searchParams.get("question") ?? "") || null;
   const runId = Number(searchParams.get("run") ?? "") || null;
@@ -578,7 +579,6 @@ export function AnswerGroupsPage() {
   // (proposals are still repartitioning); mirror that here so reviewers
   // never submit an edit guaranteed to conflict.
   const groupsEditable = canEdit && !runActive;
-  const inkVariant: InkVariant = enhancedInk ? "enhance" : "";
 
   if (error && !leafQuestions) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -655,18 +655,7 @@ export function AnswerGroupsPage() {
             Run analysis
           </button>
         ) : null}
-        <button
-          type="button"
-          aria-pressed={enhancedInk}
-          onClick={() => setEnhancedInk((v) => !v)}
-          className={`rounded border px-3 py-1.5 text-sm font-medium ${
-            enhancedInk
-              ? "border-sky-700 bg-sky-50 text-sky-900"
-              : "border-slate-300 text-slate-700 hover:bg-slate-50"
-          }`}
-        >
-          Enhanced ink {enhancedInk ? "on" : "off"}
-        </button>
+        <InkToggle value={ink} onChange={setInk} />
       </div>
 
       {actionError ? (
@@ -766,7 +755,7 @@ export function AnswerGroupsPage() {
                   questionId={effectiveQuestionId!}
                   answers={answers}
                   canEdit={groupsEditable}
-                  ink={inkVariant}
+                  ink={ink}
                   busy={busy}
                   mergeChecked={mergeSelection.has(g.id)}
                   onToggleMerge={() =>
@@ -861,7 +850,7 @@ export function AnswerGroupsPage() {
                       questionId={effectiveQuestionId!}
                       groups={groups}
                       canEdit={groupsEditable}
-                      ink={inkVariant}
+                      ink={ink}
                       selectable={groupsEditable && a.status === "ungrouped"}
                       selected={looseSelection.has(a.submission_version_id)}
                       onToggleSelect={() =>
@@ -896,7 +885,7 @@ export function AnswerGroupsPage() {
                       questionId={effectiveQuestionId!}
                       groups={groups}
                       canEdit={groupsEditable}
-                      ink={inkVariant}
+                      ink={ink}
                       onMove={handleMove}
                     />
                   ))}
