@@ -1078,6 +1078,12 @@ describe("GradingControls", () => {
     expect(gradeCall!.body).not.toHaveProperty("expected_revision");
     // This member's result was refreshed from the apply response.
     expect(screen.getByTestId("save-state")).toHaveAttribute("data-state", "saved");
+    // Every member's row reflects its new result — no stale "ungraded".
+    await waitFor(() =>
+      expect(screen.queryByText("ungraded")).not.toBeInTheDocument(),
+    );
+    const otherRow = screen.getByText("Other Student").closest("li");
+    expect(otherRow).toHaveTextContent("3.00");
   });
 
   it("keeps the confirm open and reports nothing was written on a group 409", async () => {
