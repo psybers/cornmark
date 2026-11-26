@@ -9,6 +9,31 @@ import { describe, expect, it, vi } from "vitest";
 
 import { appRoutes } from "../App";
 
+// react-pdf/pdf.js cannot run in jsdom; mock Document/Page so the
+// packet viewer dialog (opened from an answer crop) renders
+// deterministically.
+vi.mock("react-pdf", async () => {
+  const React = await import("react");
+  return {
+    pdfjs: { GlobalWorkerOptions: { workerSrc: "" } },
+    Document: ({
+      children,
+      onLoadSuccess,
+    }: {
+      children: React.ReactNode;
+      onLoadSuccess?: (doc: { numPages: number }) => void;
+    }) => {
+      React.useEffect(() => {
+        onLoadSuccess?.({ numPages: 4 });
+      }, [onLoadSuccess]);
+      return <div data-testid="pdf-document">{children}</div>;
+    },
+    Page: ({ pageNumber }: { pageNumber: number }) => (
+      <div data-testid="pdf-page">page {pageNumber}</div>
+    ),
+  };
+});
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -372,7 +397,7 @@ describe("AnswerGroupsPage", () => {
     expect(await screen.findByText("No analysis yet")).toBeInTheDocument();
     // The collapsed configuration section is visible and expandable
     // without any run having been created.
-    const summary = screen.getByText("Answer configuration");
+    const summary = await screen.findByText("Answer configuration");
     expect(summary).toBeInTheDocument();
     expect(summary.closest("details")).not.toHaveAttribute("open");
   });
@@ -645,6 +670,89 @@ describe("AnswerGroupsPage", () => {
     // Stale results stay visible — groups and evidence still render.
     expect(
       await screen.findByRole("article", { name: "Group Hand grouped" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the packet PDF on the answer's page with its region framed", async () => {
+    const zoomed = {
+      ...ANSWERS,
+      results: ANSWERS.results.map((a) =>
+        a.submission_version_id === 501
+          ? {
+              ...a,
+              packet_id: 55,
+              page: 1,
+              region: { kind: "question", page: 1, rect: [0.1, 0.2, 0.3, 0.4] },
+            }
+          : a.submission_version_id === 502
+            ? {
+                ...a,
+                // Pinned location but an out-of-bounds rect → no zoom.
+                packet_id: 55,
+                page: 0,
+                region: { kind: "question", page: 0, rect: [0.9, 0.9, 0.5, 0.5] },
+              }
+            : a,
+      ),
+    };
+    stubApi({ answers: zoomed });
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    // Crops without a usable pinned page/region stay plain images.
+    expect(
+      screen.queryByRole("button", { name: "View full submission PDF for Bo" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "View full submission PDF for Ada" }),
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "PDF viewer — Submission — Ada",
+    });
+    // Packet page index 1 → viewer page 2, region outlined, rotate disabled.
+    expect(await within(dialog).findByText("page 2")).toBeInTheDocument();
+    expect(within(dialog).getByTestId("pdf-highlight")).toHaveStyle({
+      left: "10%",
+      top: "20%",
+      width: "30%",
+      height: "40%",
+    });
+    expect(
+      within(dialog).getByRole("button", { name: "Rotate 90 degrees" }),
+    ).toBeDisabled();
+    expect(
+      within(dialog).getByRole("button", { name: "Zoom in" }),
+    ).toBeEnabled();
+  });
+
+  it("keeps crops non-zoomable on stale runs", async () => {
+    const zoomed = {
+      ...ANSWERS,
+      results: ANSWERS.results.map((a) =>
+        a.submission_version_id === 501
+          ? {
+              ...a,
+              packet_id: 55,
+              page: 1,
+              region: { kind: "question", page: 1, rect: [0.1, 0.2, 0.3, 0.4] },
+            }
+          : a,
+      ),
+    };
+    stubApi({ answers: zoomed, stale: true });
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    // A stale run's pinned page/region may no longer match the packet
+    // layout, so the crop stays a plain image.
+    expect(
+      screen.queryByRole("button", { name: "View full submission PDF for Ada" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Answer crop for Ada" }),
     ).toBeInTheDocument();
   });
 

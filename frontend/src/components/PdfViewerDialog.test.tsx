@@ -114,6 +114,33 @@ describe("PdfViewerDialog", () => {
     expect(screen.getByRole("button", { name: "Rotate 90 degrees" })).toBeEnabled();
   });
 
+  it("outlines the highlight rect on its page only and can disable rotate", async () => {
+    const user = userEvent.setup();
+    renderViewer({
+      initialPage: 2,
+      highlight: { page: 2, rect: [0.1, 0.2, 0.3, 0.4] },
+      allowRotate: false,
+    });
+    await screen.findByText("page 2");
+
+    expect(screen.getByTestId("pdf-highlight")).toHaveStyle({
+      left: "10%",
+      top: "20%",
+      width: "30%",
+      height: "40%",
+    });
+    expect(
+      screen.getByRole("button", { name: "Rotate 90 degrees" }),
+    ).toBeDisabled();
+    // Zoom controls stay usable.
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+
+    // Navigating away hides the outline.
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await screen.findByText("page 3");
+    expect(screen.queryByTestId("pdf-highlight")).not.toBeInTheDocument();
+  });
+
   it("closes on Escape, the close button, and backdrop click — but not on viewer clicks", async () => {
     const user = userEvent.setup();
     const { onClose, unmount } = renderViewer();
