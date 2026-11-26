@@ -16,9 +16,18 @@ import {
 export function AnnotationMarkdown({ text }: { text: string }) {
   return (
     <div className="annotation-body">
-      <ReactMarkdown components={{ pre: MarkdownPre }}>{text}</ReactMarkdown>
+      <ReactMarkdown components={{ pre: MarkdownPre, a: MarkdownLink }}>
+        {text}
+      </ReactMarkdown>
     </div>
   );
+}
+
+/** Anchor override: annotation links always open in a new tab. */
+function MarkdownLink(props: ComponentProps<"a"> & { node?: unknown }) {
+  const rest = { ...props };
+  delete rest.node;
+  return <a {...rest} target="_blank" rel="noopener noreferrer" />;
 }
 
 /** Highlighted fenced code block; falls back to plain text while loading or unsupported. */
