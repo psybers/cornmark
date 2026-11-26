@@ -275,6 +275,9 @@ export function CodeProjectPage() {
     } catch (e) {
       setPublishError(errorDetail(e, "Failed to delete project."));
       setBusy(false);
+      // A submission may have landed since load — refetch so
+      // ``can_delete`` hides the danger zone instead of 409ing again.
+      void load();
     }
   }
 
