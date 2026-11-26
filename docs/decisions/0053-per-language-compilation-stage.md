@@ -102,7 +102,14 @@ and no `compile_error` — nothing about compilation is visible.
 - Compiler output is truncated to the same bound as other failure
   details (~2 KB tail for learners, ~1.5 KB inside the runner
   message); extremely verbose diagnostics lose their head, matching
-  existing dependency-resolution behavior.
+  existing dependency-resolution behavior. Learner-visible detail is
+  the stderr tail, so language adapters should emit diagnostics on
+  stderr (the ``compile_argv`` contract says so).
+- ``/work/build`` artifacts are capped by
+  ``RUNNER_COMPILE_MAX_OUTPUT_BYTES`` (default 2 GiB), mirroring the
+  run-environment size sanity so compiler output cannot fill the
+  runner host disk; the compile tmpfs is exec-capable for toolchain
+  helpers, matching the package stage.
 - `prepare` requests never compile (they build environments, not
   evaluate submissions).
 - Migration `projects.0011` adds the `compile_error` choice; OpenAPI

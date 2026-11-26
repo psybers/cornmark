@@ -153,6 +153,10 @@ class RunnerConfig:
     # has none). Compile failures refund the attempt — see contract code
     # ``compile_error``.
     compile_timeout_seconds: int = 300
+    # Post-compile bound on /work/build artifacts — mirrors the run
+    # environment size sanity so a hostile submission cannot fill the
+    # runner host disk through compiler output.
+    compile_output_max_bytes: int = 2 * 1024 * 1024 * 1024
     max_test_timeout_seconds: int = 600
     max_output_bytes: int = 65536
     max_archive_bytes: int = 8 * 1024 * 1024
@@ -218,6 +222,7 @@ class RunnerConfig:
             env_prune_grace_seconds=i("RUNNER_ENV_PRUNE_GRACE_SECONDS", 3600),
             max_run_seconds=i("RUNNER_MAX_RUN_SECONDS", 1800),
             compile_timeout_seconds=i("RUNNER_COMPILE_TIMEOUT_SECONDS", 300),
+            compile_output_max_bytes=i("RUNNER_COMPILE_MAX_OUTPUT_BYTES", 2 * 1024 * 1024 * 1024),
             max_test_timeout_seconds=i("RUNNER_MAX_TEST_TIMEOUT_SECONDS", 600),
             max_output_bytes=i("RUNNER_MAX_OUTPUT_BYTES", 65536),
             max_archive_bytes=i("RUNNER_MAX_ARCHIVE_BYTES", 8 * 1024 * 1024),
@@ -540,13 +545,23 @@ class RunnerService:
                 if outcome[0] is not None:
                     code, message = outcome[0]
                     return 200, contract.error_response(request.request_id, code, message)
-            compile_argv = (
-                lang.compile_argv(src_dir="/work/src", build_dir="/work/build")
-                if request.kind == "evaluate"
-                else None
-            )
-            if compile_argv is not None:
-                compile_error = self._run_compile_stage(
+            try:
+                compile_argv = (
+                    lang.compile_argv(src_dir="/work/src", build_dir="/work/build")
+                    if request.kind == "evaluate"
+                    else None
+                )
+            except Exception as exc:
+                # A language hook bug is runner infrastructure, not a
+                # student failure.
+                return 503, contract.error_response(
+                    request.request_id,
+                    "infrastructure",
+                    f"compile stage configuration failed: {exc}",
+                )
+            compile_seconds = 0.0
+            if compile_argv:
+                compile_error, compile_seconds = self._run_compile_stage(
                     lang=lang,
                     image=image,
                     workdir=workdir,
@@ -555,6 +570,7 @@ class RunnerService:
                     containers=containers,
                     argv=compile_argv,
                 )
+                record["compile_seconds"] = round(compile_seconds, 3)
                 if compile_error is not None:
                     return 200, contract.error_response(
                         request.request_id, "compile_error", compile_error
@@ -604,15 +620,18 @@ class RunnerService:
                     },
                 }
             tests_out = self._evaluate(request, harness_result.get("tests") or [])
+            timing: dict[str, Any] = {
+                "package_seconds": round(package_seconds, 3),
+                "execution_seconds": round(execution_seconds, 3),
+            }
+            if compile_seconds:
+                timing["compile_seconds"] = round(compile_seconds, 3)
             return 200, {
                 "request_id": request.request_id,
                 "status": "ok",
                 "resolved_requirements": resolved,
                 "tests": tests_out,
-                "timing": {
-                    "package_seconds": round(package_seconds, 3),
-                    "execution_seconds": round(execution_seconds, 3),
-                },
+                "timing": timing,
             }
         except DockerError as exc:
             return 503, contract.error_response(
@@ -1145,14 +1164,16 @@ class RunnerService:
         record: dict[str, Any],
         containers: list[str],
         argv: list[str],
-    ) -> str | None:
+    ) -> tuple[str | None, float]:
         """Run the language's compilation stage once per evaluate run.
 
-        Returns ``None`` on success (exit 0); otherwise a bounded
-        human-readable failure message for the ``compile_error``
-        contract response — the caller refunds the attempt and surfaces
-        the compiler output to staff and the learner.
+        Returns ``(None, elapsed)`` on success (exit 0); otherwise
+        ``(message, elapsed)`` where message is the bounded
+        human-readable failure for the ``compile_error`` contract
+        response — the caller refunds the attempt and surfaces the
+        compiler output to staff and the learner.
         """
+        started = time.monotonic()
         cfg = self.config
         build_host = workdir / "build"
         build_host.mkdir(exist_ok=True)
@@ -1170,7 +1191,7 @@ class RunnerService:
             cmd=argv,
             env=list(lang.exec_env()),
             binds=binds,
-            tmpfs={"/tmp": f"rw,size={cfg.tmpfs_size}"},
+            tmpfs={"/tmp": f"rw,exec,size={cfg.tmpfs_size}"},
             network="none",
             timeout=float(cfg.compile_timeout_seconds),
             containers=containers,
@@ -1178,13 +1199,19 @@ class RunnerService:
             debug_stage="compile",
             debug_containers=record["containers"],
         )
+        elapsed = time.monotonic() - started
         detail = log_tail[-1500:].strip()
         suffix = f": {detail}" if detail else ""
         if err_kind == "timeout":
-            return f"compilation timed out{suffix}"
+            return f"compilation timed out{suffix}", elapsed
         if code != 0:
-            return f"compilation failed (exit {code}){suffix}"
-        return None
+            return f"compilation failed (exit {code}){suffix}", elapsed
+        # Post-compile size sanity, mirroring the run-environment bound:
+        # compiler output must not fill the runner host disk.
+        total = sum(f.stat().st_size for f in build_host.rglob("*") if f.is_file())
+        if total > cfg.compile_output_max_bytes:
+            return "compilation output exceeds size limit", elapsed
+        return None, elapsed
 
     def _run_exec_stage(
         self,

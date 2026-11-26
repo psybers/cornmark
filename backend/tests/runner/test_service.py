@@ -1099,3 +1099,34 @@ def test_python_runs_have_no_compile_stage() -> None:
     exec_cfg = _find_container(docker, "gradely_runner.harness")
     assert exec_cfg is not None
     assert not any(b.endswith(":/work/build:ro") for b in exec_cfg["config"]["HostConfig"]["Binds"])
+
+
+def test_compile_stage_runs_after_package_install() -> None:
+    """Package install precedes compilation so the compile stage sees the
+    run environment bind; compilation precedes test execution."""
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, body = svc.handle(
+        "POST",
+        "/v1/runs",
+        body=run_request(language="compilepy", requirements="requests==2.0"),
+    )
+    assert status == 200, body
+    pkg_cfg = _find_container(docker, "venv")
+    compile_cfg = _find_container(docker, "fake-compile")
+    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    assert pkg_cfg is not None and compile_cfg is not None and exec_cfg is not None
+    order = [docker.created.index(c) for c in (pkg_cfg, compile_cfg, exec_cfg)]
+    assert order == sorted(order)
+
+
+def test_prepare_requests_skip_compile_stage() -> None:
+    """``prepare`` builds environments, not evaluations — no compile."""
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    payload = json.loads(run_request(kind="prepare", language="compilepy"))
+    payload.pop("tests")
+    status, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    assert status == 200, body
+    assert body["status"] == "ok"
+    assert _find_container(docker, "fake-compile") is None

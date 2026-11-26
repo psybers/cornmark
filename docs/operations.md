@@ -653,7 +653,9 @@ nothing; there is no fallback runtime.
    image. Languages whose submissions must compile before running
    declare `LanguageRuntime.compile_argv`; the runner then runs a
    bounded compile stage (`RUNNER_COMPILE_TIMEOUT_SECONDS`, default
-   300s) after package install and before tests, mounts artifacts at
+   300s; `/work/build` artifacts capped by
+   `RUNNER_COMPILE_MAX_OUTPUT_BYTES`, default 2 GiB) after package
+   install and before tests, mounts artifacts at
    `/work/build`, and reports failures as the `compile_error` contract
    code — refunded (never consumes the attempt limit) but not
    staff-retryable since recompilation is deterministic (ADR 0053).
