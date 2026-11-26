@@ -6,6 +6,8 @@ from rest_framework.permissions import IsAuthenticated
 
 from apps.accounts.api import (
     CsrfTokenView,
+    JoinInviteInfoView,
+    JoinRequestCreateView,
     LoginView,
     LogoutView,
     MeView,
@@ -31,6 +33,16 @@ urlpatterns = [
         "registrations/",
         StudentRegistrationCreateView.as_view(),
         name="student-registration-create",
+    ),
+    path(
+        "invites/<str:token>/",
+        JoinInviteInfoView.as_view(),
+        name="join-invite-info",
+    ),
+    path(
+        "invites/<str:token>/join/",
+        JoinRequestCreateView.as_view(),
+        name="join-request-create",
     ),
     *course_urlpatterns,
     *assignment_urlpatterns,

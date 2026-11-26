@@ -1,20 +1,28 @@
-"""Student-registration domain rules (M5, ADR 0038).
+"""Student-registration and course-join domain rules (M5, ADR 0038).
 
-All registration lifecycle mutations go through these services so the
-public endpoint, the instructor approval API, and any future callers
-share the same invariants: at most one open registration per email, only
-pending registrations can be approved/rejected, only approved
-registrations can be revoked, and every transition is serialized on the
-registration row and audited.
+All registration/join lifecycle mutations go through these services so the
+public endpoint, the instructor approval API, invite auto-approval, and
+any future callers share the same invariants: at most one open
+registration per email, at most one open join request per
+registration+course, only pending join requests can be approved/rejected,
+only approved join requests can be revoked, and every transition is
+serialized on the relevant row and audited.
 """
 
 from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.managers import normalize_email_address
-from apps.accounts.models import StudentRegistration, StudentRegistrationEvent, User
+from apps.accounts.models import (
+    CourseJoinRequest,
+    StudentRegistration,
+    StudentRegistrationEvent,
+    User,
+)
+from apps.courses.models import Course, CourseInvite
 from apps.lms.models import Enrollment
 from config.exceptions import ConflictError
 
@@ -30,15 +38,31 @@ def _open_registration(email: str) -> StudentRegistration | None:
     ).first()
 
 
+def open_registration_for_user(user: User) -> StudentRegistration | None:
+    """Return the signed-in user's open registration claim, if any.
+
+    The session email is authenticated, so binding a join request to this
+    registration is safe — unlike the self-asserted email on the public
+    endpoint.
+    """
+    return StudentRegistration.objects.filter(
+        email=normalize_email_address(user.email),
+        status__in=(
+            StudentRegistration.Status.PENDING,
+            StudentRegistration.Status.APPROVED,
+        ),
+    ).first()
+
+
 def submit_registration(*, email: str, name: str, password: str) -> StudentRegistration:
     """Record a self-asserted registration. Idempotent per open email.
 
     No ``User`` is created here — the password is stored only as a Django
     hash on the registration, so nothing can authenticate until an
-    instructor approves. A second submission for an email with an open
-    (pending or approved) registration returns the existing row; the API
-    response is uniform either way so submissions reveal nothing about
-    existing accounts or registrations.
+    instructor approves a course join. A second submission for an email
+    with an open (pending or approved) registration returns the existing
+    row; the API response is uniform either way so submissions reveal
+    nothing about existing accounts or registrations.
     """
     normalized = normalize_email_address(email)
     existing = _open_registration(normalized)
@@ -64,57 +88,147 @@ def submit_registration(*, email: str, name: str, password: str) -> StudentRegis
         raise
 
 
+def _open_join_request(
+    registration: StudentRegistration, course: Course
+) -> CourseJoinRequest | None:
+    """Return the pending/approved join request for a registration+course."""
+    return CourseJoinRequest.objects.filter(
+        registration=registration,
+        course=course,
+        status__in=(
+            CourseJoinRequest.Status.PENDING,
+            CourseJoinRequest.Status.APPROVED,
+        ),
+    ).first()
+
+
+def _auto_match_enrollment(course: Course, email: str) -> Enrollment | None:
+    """Find the single active roster enrollment matching a claimed email.
+
+    Auto-approve invites (ADR 0038 amendment) link only on an unambiguous
+    roster match: exactly one active enrollment in the course whose
+    ``student.login_id`` or ``student.sis_user_id`` equals the normalized
+    claimed email. Zero or multiple matches return ``None`` and the join
+    request stays pending for manual instructor review.
+    """
+    matches = (
+        Enrollment.objects.filter(course=course, state=Enrollment.State.ACTIVE)
+        .filter(Q(student__login_id__iexact=email) | Q(student__sis_user_id__iexact=email))
+        .distinct()
+    )
+    if matches.count() != 1:
+        return None
+    return matches.first()
+
+
+def request_join(
+    *, registration: StudentRegistration, course: Course, invite: CourseInvite | None
+) -> CourseJoinRequest:
+    """Create (or return the existing open) join request for a course.
+
+    Idempotent per registration+course: an existing pending or approved
+    request is returned unchanged so repeat submissions never duplicate
+    or re-decide. When the presenting invite uses ``auto`` approval mode,
+    an unambiguous roster match approves the request immediately; anything
+    else stays pending for the course's instructor queue.
+    """
+    existing = _open_join_request(registration, course)
+    if existing is not None:
+        return existing
+    try:
+        with transaction.atomic():
+            join_request = CourseJoinRequest.objects.create(
+                registration=registration,
+                course=course,
+            )
+            StudentRegistrationEvent.objects.create(
+                registration=registration,
+                join_request=join_request,
+                action=StudentRegistrationEvent.Action.SUBMITTED,
+            )
+    except IntegrityError:
+        # A concurrent submission won the unique-open-request race.
+        existing = _open_join_request(registration, course)
+        if existing is not None:
+            return existing
+        raise
+    if invite is not None and invite.approval_mode == CourseInvite.ApprovalMode.AUTO:
+        enrollment = _auto_match_enrollment(course, registration.email)
+        if enrollment is not None:
+            try:
+                join_request = approve_join_request(
+                    join_request=join_request,
+                    enrollment=enrollment,
+                    actor=None,
+                    auto=True,
+                )
+            except (ConflictError, exceptions.APIException, IntegrityError):
+                # Auto-approval is best-effort: any invariant failure
+                # (duplicate link, concurrent decision, stale enrollment)
+                # leaves the request pending for manual review rather
+                # than failing the public join submission.
+                join_request.refresh_from_db()
+    return join_request
+
+
 def _locked_registration(registration: StudentRegistration) -> StudentRegistration:
     return StudentRegistration.objects.select_for_update().get(pk=registration.pk)
 
 
-def _decide(
+def _locked_join_request(join_request: CourseJoinRequest) -> CourseJoinRequest:
+    return CourseJoinRequest.objects.select_for_update().get(pk=join_request.pk)
+
+
+def _event(
     registration: StudentRegistration,
-    *,
-    status: str,
-    actor: User,
     action: str,
+    *,
+    actor: User | None,
+    join_request: CourseJoinRequest | None = None,
     enrollment: Enrollment | None = None,
+    detail: str = "",
 ) -> None:
-    registration.status = status
-    registration.decided_by = actor
-    registration.decided_at = timezone.now()
-    registration.save(update_fields=["status", "decided_by", "decided_at", "user", "enrollment"])
     StudentRegistrationEvent.objects.create(
         registration=registration,
+        join_request=join_request,
         action=action,
         actor=actor,
         enrollment=enrollment,
+        detail=detail[:255],
     )
 
 
 def _resolve_learner_user(registration: StudentRegistration) -> User:
     """Return the login account an approval binds to the registration.
 
-    A new ``User`` is created with the registration's stored password
-    hash. If a user row already exists for the claimed email it is only
-    reusable when it was itself created by a revoked registration (same
-    claimed identity re-registering); staff/superuser accounts and
-    unrelated users always conflict — approval never attaches a
-    registration to a pre-existing account.
+    The registration's own ``user`` link wins (a second course approval
+    reuses the same account — multi-course reuse, ADR 0038 amendment). A
+    new ``User`` is created with the registration's stored password hash
+    when none exists. An existing user row for the claimed email is only
+    reusable when it belongs to the learner-registration system (it backs
+    some ``StudentRegistration``, e.g. a revoked claim re-registering);
+    staff/superuser accounts and unrelated users always conflict —
+    approval never attaches a registration to a pre-existing account.
     """
-    user: User | None = User.objects.filter(email=registration.email).first()
-    if user is None:
-        user = User(
-            email=registration.email,
-            first_name=registration.name[:150],
-            is_active=True,
-        )
-        # The hash was produced by make_password at submission; assigning
-        # it directly avoids re-hashing (which would change the value).
-        user.password = registration.password_hash
-        user.save()
-        return user
+    user: User | None = None
+    if registration.user_id is not None:
+        user = User.objects.select_for_update().get(pk=registration.user_id)
+    else:
+        user = User.objects.select_for_update().filter(email=registration.email).first()
+        if user is None:
+            user = User(
+                email=registration.email,
+                first_name=registration.name[:150],
+                is_active=True,
+            )
+            # The hash was produced by make_password at submission;
+            # assigning it directly avoids re-hashing.
+            user.password = registration.password_hash
+            user.save()
+            return user
 
-    was_revoked_learner = StudentRegistration.objects.filter(
-        user=user, status=StudentRegistration.Status.REVOKED
-    ).exists()
-    if user.is_staff or user.is_superuser or not was_revoked_learner:
+    is_learner_account = StudentRegistration.objects.filter(user=user).exists()
+    if user.is_staff or user.is_superuser or not is_learner_account:
         raise ConflictError("An account already exists for this email address.")
     user.password = registration.password_hash
     user.first_name = registration.name[:150]
@@ -123,85 +237,169 @@ def _resolve_learner_user(registration: StudentRegistration) -> User:
     return user
 
 
-def approve_registration(
-    *, registration: StudentRegistration, enrollment: Enrollment, actor: User
-) -> StudentRegistration:
-    """Approve a pending registration and link it to a roster enrollment.
+def _sync_registration_status(registration: StudentRegistration) -> None:
+    """Re-derive claim-level status from its course join requests.
 
-    The enrollment must be active; the caller is responsible for having
-    verified the actor is an instructor of the enrollment's course. All
-    state checks and writes serialize on the registration row and the
-    enrollment row (a concurrent roster-sync state change cannot slip
-    between the check and the commit), and the partial unique
-    constraints on ``enrollment``/``user`` make concurrent approvals of
-    different registrations to the same target fail closed.
+    ``approved`` while any join is approved; ``pending`` when approved
+    links are gone but requests remain open; ``revoked`` when nothing
+    approved or pending remains after having been approved.
+    """
+    statuses = set(
+        CourseJoinRequest.objects.filter(registration=registration).values_list("status", flat=True)
+    )
+    if CourseJoinRequest.Status.APPROVED in statuses:
+        new_status = StudentRegistration.Status.APPROVED
+    elif CourseJoinRequest.Status.PENDING in statuses:
+        new_status = StudentRegistration.Status.PENDING
+    else:
+        new_status = StudentRegistration.Status.REVOKED
+    if registration.status != new_status:
+        registration.status = new_status
+        registration.save(update_fields=["status"])
+
+
+def approve_join_request(
+    *,
+    join_request: CourseJoinRequest,
+    enrollment: Enrollment,
+    actor: User | None,
+    auto: bool = False,
+) -> CourseJoinRequest:
+    """Approve a pending join request and link it to a roster enrollment.
+
+    ``actor`` is the deciding instructor, or ``None`` for an auto-approve
+    invite's roster match (``auto=True``, recorded on the request and the
+    audit event). The enrollment must belong to the join's course and be
+    active; the caller is responsible for having verified the actor is an
+    instructor of that course. All state checks and writes serialize on
+    the join request, registration, and enrollment rows, and the partial
+    unique constraints make concurrent approvals of different requests to
+    the same target fail closed.
     """
     try:
         with transaction.atomic():
-            locked = _locked_registration(registration)
-            if locked.status != StudentRegistration.Status.PENDING:
-                raise ConflictError("This registration is no longer pending.")
+            locked = _locked_join_request(join_request)
+            if locked.status != CourseJoinRequest.Status.PENDING:
+                raise ConflictError("This join request is no longer pending.")
             # Lock the enrollment row so its state cannot change between
             # this check and the commit (ADR 0038 approval/enrollment race).
             try:
                 enrollment = Enrollment.objects.select_for_update().get(pk=enrollment.pk)
             except Enrollment.DoesNotExist as exc:
                 raise ConflictError("The selected enrollment is no longer available.") from exc
+            if enrollment.course_id != locked.course_id:
+                raise exceptions.ValidationError(
+                    {"enrollment_id": "The selected enrollment is not in this course."}
+                )
             if enrollment.state != Enrollment.State.ACTIVE:
                 raise exceptions.ValidationError(
                     {"enrollment_id": "The selected enrollment is not active."}
                 )
-            locked.user = _resolve_learner_user(locked)
+            registration = _locked_registration(locked.registration)
+            # One approved course link per claimed email: a second
+            # registration row for the same email (e.g. after revoke →
+            # re-register) must not double-link the same course.
+            duplicate = (
+                CourseJoinRequest.objects.filter(
+                    course=locked.course,
+                    status=CourseJoinRequest.Status.APPROVED,
+                    registration__email=registration.email,
+                )
+                .exclude(pk=locked.pk)
+                .exists()
+            )
+            if duplicate:
+                raise ConflictError("This email already holds an approved link in this course.")
+            registration.user = _resolve_learner_user(registration)
+            registration.save(update_fields=["user"])
             locked.enrollment = enrollment
-            _decide(
-                locked,
-                status=StudentRegistration.Status.APPROVED,
+            locked.status = CourseJoinRequest.Status.APPROVED
+            locked.auto_approved = auto
+            locked.decided_by = actor
+            locked.decided_at = timezone.now()
+            locked.save(
+                update_fields=[
+                    "enrollment",
+                    "status",
+                    "auto_approved",
+                    "decided_by",
+                    "decided_at",
+                ]
+            )
+            if registration.status != StudentRegistration.Status.APPROVED:
+                registration.status = StudentRegistration.Status.APPROVED
+                registration.decided_by = actor
+                registration.decided_at = timezone.now()
+                registration.save(update_fields=["status", "decided_by", "decided_at"])
+            _event(
+                registration,
+                StudentRegistrationEvent.Action.APPROVED,
                 actor=actor,
-                action=StudentRegistrationEvent.Action.APPROVED,
+                join_request=locked,
                 enrollment=enrollment,
+                detail="auto-approved via roster match" if auto else "",
             )
             return locked
     except IntegrityError as exc:
-        # Lost a race on the approved-enrollment/user unique indexes.
-        raise ConflictError("This registration conflicts with an existing approved link.") from exc
+        # Lost a race on the approved-enrollment unique index.
+        raise ConflictError("This join request conflicts with an existing approved link.") from exc
 
 
-def reject_registration(*, registration: StudentRegistration, actor: User) -> StudentRegistration:
-    """Reject a pending registration. Rejection is terminal for the row;
-    the registrant may submit a fresh registration."""
+def reject_join_request(*, join_request: CourseJoinRequest, actor: User) -> CourseJoinRequest:
+    """Reject a pending join request. Rejection is terminal for the row;
+    the registrant may submit a fresh join request for the same course."""
     with transaction.atomic():
-        locked = _locked_registration(registration)
-        if locked.status != StudentRegistration.Status.PENDING:
-            raise ConflictError("This registration is no longer pending.")
-        _decide(
-            locked,
-            status=StudentRegistration.Status.REJECTED,
+        locked = _locked_join_request(join_request)
+        if locked.status != CourseJoinRequest.Status.PENDING:
+            raise ConflictError("This join request is no longer pending.")
+        locked.status = CourseJoinRequest.Status.REJECTED
+        locked.decided_by = actor
+        locked.decided_at = timezone.now()
+        locked.save(update_fields=["status", "decided_by", "decided_at"])
+        _event(
+            locked.registration,
+            StudentRegistrationEvent.Action.REJECTED,
             actor=actor,
-            action=StudentRegistrationEvent.Action.REJECTED,
+            join_request=locked,
         )
         return locked
 
 
-def revoke_registration(*, registration: StudentRegistration, actor: User) -> StudentRegistration:
-    """Revoke an approved registration, disabling its login account.
+def revoke_join_request(*, join_request: CourseJoinRequest, actor: User) -> CourseJoinRequest:
+    """Revoke an approved join request.
 
-    ``is_active=False`` takes effect on subsequent requests: Django's
-    session auth resolves inactive users as anonymous. The user/enrollment
-    links are kept for audit; learner-scope querysets filter on
-    ``status=approved`` so access ends immediately.
+    The login is deactivated only when no approved join requests remain
+    for the user across all of their registrations — revoking one course
+    never cuts access to another. ``is_active=False`` takes effect on
+    subsequent requests: Django's session auth resolves inactive users as
+    anonymous. Links are kept for audit; learner-scope querysets filter on
+    join-request ``status=approved`` so access ends immediately.
     """
     with transaction.atomic():
-        locked = _locked_registration(registration)
-        if locked.status != StudentRegistration.Status.APPROVED:
-            raise ConflictError("Only an approved registration can be revoked.")
-        _decide(
-            locked,
-            status=StudentRegistration.Status.REVOKED,
+        locked = _locked_join_request(join_request)
+        if locked.status != CourseJoinRequest.Status.APPROVED:
+            raise ConflictError("Only an approved join request can be revoked.")
+        locked.status = CourseJoinRequest.Status.REVOKED
+        locked.decided_by = actor
+        locked.decided_at = timezone.now()
+        locked.save(update_fields=["status", "decided_by", "decided_at"])
+        registration = _locked_registration(locked.registration)
+        _event(
+            registration,
+            StudentRegistrationEvent.Action.REVOKED,
             actor=actor,
-            action=StudentRegistrationEvent.Action.REVOKED,
+            join_request=locked,
+            enrollment=locked.enrollment,
         )
-        if locked.user_id is not None:
-            user = User.objects.select_for_update().get(pk=locked.user_id)
-            user.is_active = False
-            user.save(update_fields=["is_active"])
+        _sync_registration_status(registration)
+        user_id = registration.user_id
+        if user_id is not None:
+            has_approved_links = CourseJoinRequest.objects.filter(
+                registration__user_id=user_id,
+                status=CourseJoinRequest.Status.APPROVED,
+            ).exists()
+            if not has_approved_links:
+                user = User.objects.select_for_update().get(pk=user_id)
+                user.is_active = False
+                user.save(update_fields=["is_active"])
         return locked

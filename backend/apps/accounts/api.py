@@ -11,6 +11,7 @@ from typing import Any, ClassVar, cast
 
 from django.contrib.auth import authenticate, login, logout, password_validation
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import Http404
 from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -25,8 +26,8 @@ from rest_framework.views import APIView
 
 from apps.accounts import services as registration_services
 from apps.accounts.managers import normalize_email_address
-from apps.accounts.models import StudentRegistration, User
-from apps.courses.models import CourseMember
+from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
+from apps.courses.models import CourseInvite, CourseMember
 
 
 class LoginSerializer(serializers.Serializer[Any]):
@@ -58,8 +59,8 @@ class CurrentUserSerializer(serializers.ModelSerializer[User]):
             return False
         if CourseMember.objects.filter(user=obj).exists():
             return False
-        return StudentRegistration.objects.filter(
-            user=obj, status=StudentRegistration.Status.APPROVED
+        return CourseJoinRequest.objects.filter(
+            registration__user=obj, status=CourseJoinRequest.Status.APPROVED
         ).exists()
 
 
@@ -237,5 +238,95 @@ class StudentRegistrationCreateView(APIView):
         )
         return Response(
             {"status": StudentRegistration.Status.PENDING},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class InviteInfoSerializer(serializers.Serializer[Any]):
+    """Public, minimal description of an active join invite.
+
+    Only reachable with a valid token — the token itself is the
+    capability, so the course name and approval mode are safe to show.
+    """
+
+    course_name = serializers.CharField()
+    approval_mode = serializers.CharField()
+
+
+class JoinSubmitSerializer(serializers.Serializer[Any]):
+    """Uniform acceptance body for a join submission."""
+
+    status = serializers.CharField()
+
+
+class JoinInviteInfoView(APIView):
+    """Describe the course an invite token belongs to (public landing).
+
+    Invalid, disabled, or unknown tokens all return the same 404 — the
+    endpoint never reveals whether a code existed.
+    """
+
+    permission_classes = (AllowAny,)
+    serializer_class = InviteInfoSerializer
+
+    @extend_schema(responses={200: InviteInfoSerializer})
+    def get(self, request: Request, token: str) -> Response:
+        invite = CourseInvite.lookup(token)
+        if invite is None:
+            raise Http404
+        return Response(
+            {
+                "course_name": invite.course.name,
+                "approval_mode": invite.approval_mode,
+            }
+        )
+
+
+class JoinRequestCreateView(APIView):
+    """Submit a course join request against an invite token.
+
+    Authenticated callers join with their session identity — their open
+    registration claim is resolved from the authenticated email, so no
+    credentials are re-submitted. Anonymous callers provide
+    email/name/password, which flows through the same uniform,
+    anti-enumeration registration path as ``POST /registrations/`` before
+    the join request is recorded. The response reports only this
+    request's own status (``pending`` or ``approved``); it never reveals
+    whether the email maps to an existing account elsewhere.
+    """
+
+    permission_classes = (AllowAny,)
+    throttle_classes = (RegistrationRateThrottle,)
+    serializer_class = JoinSubmitSerializer
+
+    @extend_schema(
+        request=StudentRegistrationCreateSerializer,
+        responses={201: JoinSubmitSerializer},
+    )
+    def post(self, request: Request, token: str) -> Response:
+        # See LoginView: DRF does not enforce CSRF on unauthenticated
+        # APIViews, so the check must be explicit.
+        SessionAuthentication().enforce_csrf(request)
+        invite = CourseInvite.lookup(token)
+        if invite is None:
+            raise Http404
+        user = request.user
+        if user is not None and user.is_authenticated:
+            registration = registration_services.open_registration_for_user(user)
+            if registration is None:
+                raise Http404
+        else:
+            serializer = StudentRegistrationCreateSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            registration = registration_services.submit_registration(
+                email=serializer.validated_data["email"],
+                name=serializer.validated_data["name"],
+                password=serializer.validated_data["password"],
+            )
+        join_request = registration_services.request_join(
+            registration=registration, course=invite.course, invite=invite
+        )
+        return Response(
+            {"status": join_request.status},
             status=status.HTTP_201_CREATED,
         )

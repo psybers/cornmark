@@ -2121,6 +2121,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/invite/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read/create/update the course's single join invite (instructor only). */
+        get: operations["courses_invite_retrieve"];
+        put?: never;
+        /** @description Read/create/update the course's single join invite (instructor only). */
+        post: operations["courses_invite_create"];
+        /** @description Read/create/update the course's single join invite (instructor only). */
+        delete: operations["courses_invite_destroy"];
+        options?: never;
+        head?: never;
+        /** @description Read/create/update the course's single join invite (instructor only). */
+        patch: operations["courses_invite_partial_update"];
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/invite/rotate/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Rotate the join code: the old token stops working immediately and
+         *     the new raw token is returned exactly once.
+         */
+        post: operations["courses_invite_rotate_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/jobs/": {
         parameters: {
             query?: never;
@@ -2215,13 +2255,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description List the pending queue plus registrations linked to this course.
+         * @description List join requests aimed at this course — pending plus decided.
          *
-         *     Pending registrations are course-agnostic — the roster link is chosen
-         *     at approval — so every course instructor sees the same pending queue.
-         *     Decided registrations surface only on the course they were linked to
-         *     (rejected rows belong to no course and stay in the audit trail).
-         *     Instructors only; TAs get 403, non-members 404.
+         *     Join requests are course-scoped by construction (each names its
+         *     course), so instructors only ever see requests submitted against
+         *     their course's invite or claim. Instructors only; TAs get 403,
+         *     non-members 404.
          */
         get: operations["courses_registrations_list"];
         put?: never;
@@ -2242,7 +2281,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Approve a pending registration, linking it to an enrollment in this
+         * @description Approve a pending join request, linking it to an enrollment in this
          *     course. The instructor must pick the roster enrollment explicitly —
          *     the claimed email/name is never used to infer the link (ADR 0038).
          */
@@ -2262,7 +2301,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Reject a pending registration (terminal for that row). */
+        /** @description Reject a pending join request (terminal for that row). */
         post: operations["courses_registrations_reject_create"];
         delete?: never;
         options?: never;
@@ -2280,10 +2319,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Revoke an approval, disabling the learner's login immediately.
+         * @description Revoke an approval, ending this course's learner access.
          *
-         *     Only reachable for registrations approved into *this* course — other
-         *     courses' registrations 404 like any out-of-scope record.
+         *     Only reachable for join requests approved into *this* course — other
+         *     courses' requests 404 like any out-of-scope record, and revoking one
+         *     course never deactivates a login still approved elsewhere.
          */
         post: operations["courses_registrations_revoke_create"];
         delete?: never;
@@ -2345,6 +2385,56 @@ export interface paths {
         get: operations["health_retrieve"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{token}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Describe the course an invite token belongs to (public landing).
+         *
+         *     Invalid, disabled, or unknown tokens all return the same 404 — the
+         *     endpoint never reveals whether a code existed.
+         */
+        get: operations["invites_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{token}/join/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Submit a course join request against an invite token.
+         *
+         *     Authenticated callers join with their session identity — their open
+         *     registration claim is resolved from the authenticated email, so no
+         *     credentials are re-submitted. Anonymous callers provide
+         *     email/name/password, which flows through the same uniform,
+         *     anti-enumeration registration path as ``POST /registrations/`` before
+         *     the join request is recorded. The response reports only this
+         *     request's own status (``pending`` or ``approved``); it never reveals
+         *     whether the email maps to an existing account elsewhere.
+         */
+        post: operations["invites_join_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2486,15 +2576,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description Return the caller's own student registration, or 404.
+         * @description Return the caller's own student registration plus course links.
          *
-         *     Pending registrations have no ``User`` (the account is created only at
-         *     approval), so a reachable registration here is approved in practice —
-         *     revoked rows deactivate the login and rejected rows never get one. If
-         *     a user ever accumulates multiple registration rows (revoke →
-         *     re-register → re-approve), the approved row wins; otherwise the most
-         *     recent row is returned. Users with no registration (staff, unrelated
-         *     accounts) get the same 404 as any out-of-scope record.
+         *     A reachable registration here belongs to a login account, which only
+         *     exists after at least one course approval — revoked rows deactivate
+         *     the login and rejected rows never get one. If a user ever accumulates
+         *     multiple registration rows (revoke → re-register → re-approve), the
+         *     approved row wins; otherwise the most recent row is returned. Users
+         *     with no registration (staff, unrelated accounts) get the same 404 as
+         *     any out-of-scope record.
          */
         get: operations["learner_registration_retrieve"];
         put?: never;
@@ -2878,7 +2968,7 @@ export interface components {
             readonly created_at: string;
         };
         /** @description Instructor-chosen roster enrollment for an approval. */
-        ApproveRegistration: {
+        ApproveJoinRequest: {
             enrollment_id: number;
         };
         /** @description Cached LMS assignment metadata for the assignment table (P02-03). */
@@ -2994,6 +3084,58 @@ export interface components {
             /** Format: date-time */
             readonly last_roster_sync_at: string | null;
             readonly sync_stale: boolean;
+        };
+        /**
+         * @description Invite metadata for instructors. The raw token is never serialized —
+         *     it is returned exactly once by the create/rotate responses.
+         */
+        CourseInvite: {
+            active?: boolean;
+            /**
+             * @description * `manual` - Manual approval
+             *     * `auto` - Auto-approve on roster match
+             * @enum {string}
+             */
+            approval_mode?: "manual" | "auto";
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        CourseInviteCreate: {
+            /**
+             * @description * `manual` - Manual approval
+             *     * `auto` - Auto-approve on roster match
+             * @default manual
+             * @enum {string}
+             */
+            approval_mode: "manual" | "auto";
+        };
+        /**
+         * @description Join request for the instructor approval queue.
+         *
+         *     Flattens the registration's claimed identity and never exposes
+         *     ``password_hash`` or internal user linkage beyond the opaque
+         *     approved-enrollment summary.
+         */
+        CourseJoinRequest: {
+            readonly id: string;
+            readonly email: string;
+            readonly name: string;
+            /**
+             * @description * `pending` - Pending
+             *     * `approved` - Approved
+             *     * `rejected` - Rejected
+             *     * `revoked` - Revoked
+             * @default pending
+             * @enum {string}
+             */
+            readonly status: "pending" | "approved" | "rejected" | "revoked";
+            readonly auto_approved: boolean;
+            readonly enrollment: components["schemas"]["JoinRequestEnrollment"];
+            readonly decided_by_email: string | null;
+            /** Format: date-time */
+            readonly decided_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
         };
         CourseMember: {
             readonly id: string;
@@ -3379,6 +3521,16 @@ export interface components {
             active_result_count: number;
             requires_acknowledgement: boolean;
         };
+        /**
+         * @description Public, minimal description of an active join invite.
+         *
+         *     Only reachable with a valid token — the token itself is the
+         *     capability, so the course name and approval mode are safe to show.
+         */
+        InviteInfo: {
+            course_name: string;
+            approval_mode: string;
+        };
         Job: {
             readonly id: string;
             readonly kind: string;
@@ -3443,6 +3595,21 @@ export interface components {
             readonly attempts: number;
             readonly error: string;
         };
+        /** @description Roster link shown to instructors deciding a join request. */
+        JoinRequestEnrollment: {
+            readonly id: string;
+            readonly student_name: string;
+            /**
+             * @description * `active` - Active
+             *     * `inactive` - Inactive
+             * @enum {string}
+             */
+            readonly state: "active" | "inactive";
+        };
+        /** @description Uniform acceptance body for a join submission. */
+        JoinSubmit: {
+            status: string;
+        };
         /** @description Student-visible attempt status — never test outcomes pre-release. */
         LearnerAttempt: {
             readonly id: number;
@@ -3467,6 +3634,34 @@ export interface components {
             readonly submitted_at: string;
             /** Format: date-time */
             readonly finished_at: string | null;
+        };
+        /**
+         * @description Learner-scope view of one course join request (any status).
+         *
+         *     Approved links carry the roster enrollment summary; pending and
+         *     rejected requests show the course they target so the learner can see
+         *     where they stand per course.
+         */
+        LearnerCourseLink: {
+            readonly id: string;
+            readonly course_id: string;
+            readonly course_name: string;
+            /**
+             * @description * `pending` - Pending
+             *     * `approved` - Approved
+             *     * `rejected` - Rejected
+             *     * `revoked` - Revoked
+             * @enum {string}
+             */
+            readonly status: "pending" | "approved" | "rejected" | "revoked";
+            readonly auto_approved: boolean;
+            readonly enrollment_id: string;
+            readonly student_name: string;
+            readonly enrollment_state: string;
+            /** Format: date-time */
+            readonly decided_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
         };
         /** @description Minimal learner-scope view of the caller's approved enrollments. */
         LearnerEnrollment: {
@@ -3506,7 +3701,7 @@ export interface components {
         /**
          * @description The caller's own registration record for status display (ADR 0038).
          *
-         *     Exposes only self-asserted fields and the opaque enrollment summary —
+         *     Exposes only self-asserted fields and the per-course join links —
          *     never ``password_hash`` or staff-side decision internals beyond the
          *     deciding instructor's email.
          */
@@ -3528,25 +3723,12 @@ export interface components {
              * @enum {string}
              */
             readonly status: "pending" | "approved" | "rejected" | "revoked";
-            readonly enrollment: components["schemas"]["LearnerRegistrationEnrollment"];
+            readonly course_links: components["schemas"]["LearnerCourseLink"][];
             readonly decided_by_email: string | null;
             /** Format: date-time */
             readonly decided_at: string | null;
             /** Format: date-time */
             readonly created_at: string;
-        };
-        /** @description Learner-scope view of the registration's linked roster enrollment. */
-        LearnerRegistrationEnrollment: {
-            readonly id: string;
-            readonly course_id: string;
-            readonly course_name: string;
-            readonly student_name: string;
-            /**
-             * @description * `active` - Active
-             *     * `inactive` - Inactive
-             * @enum {string}
-             */
-            readonly state: "active" | "inactive";
         };
         LmsConnection: {
             readonly id: string;
@@ -3729,6 +3911,21 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["Assignment"][];
         };
+        PaginatedCourseJoinRequestList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["CourseJoinRequest"][];
+        };
         PaginatedCourseList: {
             /** @example 123 */
             count: number;
@@ -3834,21 +4031,6 @@ export interface components {
             previous?: string | null;
             results: components["schemas"]["RosterEnrollment"][];
         };
-        PaginatedStudentRegistrationList: {
-            /** @example 123 */
-            count: number;
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?page=4
-             */
-            next?: string | null;
-            /**
-             * Format: uri
-             * @example http://api.example.org/accounts/?page=2
-             */
-            previous?: string | null;
-            results: components["schemas"]["StudentRegistration"][];
-        };
         PatchedAnnotationUpdate: {
             body?: string;
             start_offset?: number;
@@ -3864,6 +4046,15 @@ export interface components {
         PatchedConnectionUpdate: {
             base_url?: string;
             token?: string;
+        };
+        PatchedCourseInviteUpdate: {
+            active?: boolean;
+            /**
+             * @description * `manual` - Manual approval
+             *     * `auto` - Auto-approve on roster match
+             * @enum {string}
+             */
+            approval_mode?: "manual" | "auto";
         };
         PatchedCriterionUpdate: {
             name?: string;
@@ -4106,17 +4297,6 @@ export interface components {
             readonly student_name: string;
             readonly attempt: number;
             readonly graded_question_ids: number[];
-        };
-        /** @description Roster link shown to instructors deciding a registration. */
-        RegistrationEnrollment: {
-            readonly id: string;
-            readonly student_name: string;
-            /**
-             * @description * `active` - Active
-             *     * `inactive` - Inactive
-             * @enum {string}
-             */
-            readonly state: "active" | "inactive";
         };
         /** @description Uniform acceptance body — identical for new and duplicate emails. */
         RegistrationSubmit: {
@@ -4560,37 +4740,6 @@ export interface components {
             readonly max_points: string;
             readonly score: string | null;
             readonly comment: string;
-        };
-        /**
-         * @description Registration record for the instructor approval queue.
-         *
-         *     Never exposes ``password_hash`` or internal user linkage beyond the
-         *     opaque approved-enrollment summary.
-         */
-        StudentRegistration: {
-            readonly id: string;
-            /**
-             * Email address
-             * Format: email
-             */
-            readonly email: string;
-            /** Claimed name */
-            readonly name: string;
-            /**
-             * @description * `pending` - Pending
-             *     * `approved` - Approved
-             *     * `rejected` - Rejected
-             *     * `revoked` - Revoked
-             * @default pending
-             * @enum {string}
-             */
-            readonly status: "pending" | "approved" | "rejected" | "revoked";
-            readonly enrollment: components["schemas"]["RegistrationEnrollment"];
-            readonly decided_by_email: string | null;
-            /** Format: date-time */
-            readonly decided_at: string | null;
-            /** Format: date-time */
-            readonly created_at: string;
         };
         /**
          * @description Self-asserted registration fields (M5, ADR 0038).
@@ -16242,6 +16391,461 @@ export interface operations {
             };
         };
     };
+    courses_invite_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseInvite"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_invite_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CourseInviteCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["CourseInviteCreate"];
+                "multipart/form-data": components["schemas"]["CourseInviteCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseInvite"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_invite_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_invite_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCourseInviteUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedCourseInviteUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedCourseInviteUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseInvite"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_invite_rotate_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CourseInvite"];
+                "application/x-www-form-urlencoded": components["schemas"]["CourseInvite"];
+                "multipart/form-data": components["schemas"]["CourseInvite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseInvite"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     courses_jobs_list: {
         parameters: {
             query?: {
@@ -16951,7 +17555,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginatedStudentRegistrationList"];
+                    "application/json": components["schemas"]["PaginatedCourseJoinRequestList"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
@@ -17013,9 +17617,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApproveRegistration"];
-                "application/x-www-form-urlencoded": components["schemas"]["ApproveRegistration"];
-                "multipart/form-data": components["schemas"]["ApproveRegistration"];
+                "application/json": components["schemas"]["ApproveJoinRequest"];
+                "application/x-www-form-urlencoded": components["schemas"]["ApproveJoinRequest"];
+                "multipart/form-data": components["schemas"]["ApproveJoinRequest"];
             };
         };
         responses: {
@@ -17024,7 +17628,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudentRegistration"];
+                    "application/json": components["schemas"]["CourseJoinRequest"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
@@ -17118,7 +17722,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudentRegistration"];
+                    "application/json": components["schemas"]["CourseJoinRequest"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
@@ -17212,7 +17816,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StudentRegistration"];
+                    "application/json": components["schemas"]["CourseJoinRequest"];
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
@@ -17461,6 +18065,171 @@ export interface operations {
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    invites_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteInfo"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    invites_join_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentRegistrationCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["StudentRegistrationCreate"];
+                "multipart/form-data": components["schemas"]["StudentRegistrationCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinSubmit"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -19,6 +19,7 @@ import { AppShell } from "./components/AppShell";
 import { CourseDetailPage } from "./pages/CourseDetailPage";
 import { RosterPage } from "./pages/RosterPage";
 import { HomePage } from "./pages/HomePage";
+import { JoinCoursePage } from "./pages/JoinCoursePage";
 import { LoginPage } from "./pages/LoginPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -85,6 +86,8 @@ export const appRoutes = (
     <Route path="settings" element={<SettingsPage />} />
     <Route path="login" element={<LoginPage />} />
     <Route path="register" element={<RegisterPage />} />
+    <Route path="join" element={<JoinCoursePage />} />
+    <Route path="join/:token" element={<JoinCoursePage />} />
     <Route path="*" element={<NotFoundPage />} />
   </Route>
 );

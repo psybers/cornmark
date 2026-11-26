@@ -16,7 +16,7 @@ from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import exceptions, serializers, status
 from rest_framework.generics import ListAPIView
 from rest_framework.request import Request
@@ -24,9 +24,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts import services as registration_services
-from apps.accounts.models import StudentRegistration, User
+from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.courses import services
-from apps.courses.models import Course, CourseMember
+from apps.courses.models import Course, CourseInvite, CourseMember
 from apps.exams.models import (
     BatchStatus,
     ExamPacket,
@@ -36,6 +36,7 @@ from apps.exams.models import (
 )
 from apps.grading.models import GradingResult
 from apps.lms.models import Assignment, Enrollment
+from config.exceptions import ConflictError
 
 
 class CourseSerializer(serializers.ModelSerializer[Course]):
@@ -340,11 +341,11 @@ def _resolve_member(
     return membership, member
 
 
-# --- student registrations (M5, ADR 0038) ---------------------------------
+# --- course join requests + invites (M5, ADR 0038) --------------------------
 
 
-class RegistrationEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
-    """Roster link shown to instructors deciding a registration."""
+class JoinRequestEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
+    """Roster link shown to instructors deciding a join request."""
 
     id = serializers.CharField(read_only=True)
     student_name = serializers.CharField(source="student.name", read_only=True)
@@ -355,24 +356,28 @@ class RegistrationEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
         read_only_fields: ClassVar[list[str]] = fields
 
 
-class StudentRegistrationSerializer(serializers.ModelSerializer[StudentRegistration]):
-    """Registration record for the instructor approval queue.
+class CourseJoinRequestSerializer(serializers.ModelSerializer[CourseJoinRequest]):
+    """Join request for the instructor approval queue.
 
-    Never exposes ``password_hash`` or internal user linkage beyond the
-    opaque approved-enrollment summary.
+    Flattens the registration's claimed identity and never exposes
+    ``password_hash`` or internal user linkage beyond the opaque
+    approved-enrollment summary.
     """
 
     id = serializers.CharField(read_only=True)
-    enrollment = RegistrationEnrollmentSerializer(read_only=True)
+    email = serializers.CharField(source="registration.email", read_only=True)
+    name = serializers.CharField(source="registration.name", read_only=True)
+    enrollment = JoinRequestEnrollmentSerializer(read_only=True)
     decided_by_email = serializers.SerializerMethodField()
 
     class Meta:
-        model = StudentRegistration
+        model = CourseJoinRequest
         fields: ClassVar[list[str]] = [
             "id",
             "email",
             "name",
             "status",
+            "auto_approved",
             "enrollment",
             "decided_by_email",
             "decided_at",
@@ -380,79 +385,76 @@ class StudentRegistrationSerializer(serializers.ModelSerializer[StudentRegistrat
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
-    def get_decided_by_email(self, obj: StudentRegistration) -> str | None:
+    def get_decided_by_email(self, obj: CourseJoinRequest) -> str | None:
         decider = obj.decided_by
         return decider.email if decider is not None else None
 
 
-class ApproveRegistrationSerializer(serializers.Serializer[Any]):
+class ApproveJoinRequestSerializer(serializers.Serializer[Any]):
     """Instructor-chosen roster enrollment for an approval."""
 
     enrollment_id = serializers.IntegerField()
 
 
-def _registration_or_404(registration_id: str) -> StudentRegistration:
+def _join_request_or_404(course: Course, join_request_id: str) -> CourseJoinRequest:
     try:
-        pk = int(registration_id)
+        pk = int(join_request_id)
     except ValueError:
         raise Http404 from None
-    return get_object_or_404(StudentRegistration, pk=pk)
+    return get_object_or_404(CourseJoinRequest, pk=pk, course=course)
 
 
-def _registration_response(registration: StudentRegistration) -> Response:
-    registration = StudentRegistration.objects.select_related(
-        "enrollment__student", "decided_by"
-    ).get(pk=registration.pk)
-    return Response(StudentRegistrationSerializer(registration).data)
+def _join_request_response(join_request: CourseJoinRequest) -> Response:
+    join_request = CourseJoinRequest.objects.select_related(
+        "registration", "enrollment__student", "decided_by"
+    ).get(pk=join_request.pk)
+    return Response(CourseJoinRequestSerializer(join_request).data)
 
 
-class CourseRegistrationListView(ListAPIView[StudentRegistration]):
-    """List the pending queue plus registrations linked to this course.
+class CourseRegistrationListView(ListAPIView[CourseJoinRequest]):
+    """List join requests aimed at this course — pending plus decided.
 
-    Pending registrations are course-agnostic — the roster link is chosen
-    at approval — so every course instructor sees the same pending queue.
-    Decided registrations surface only on the course they were linked to
-    (rejected rows belong to no course and stay in the audit trail).
-    Instructors only; TAs get 403, non-members 404.
+    Join requests are course-scoped by construction (each names its
+    course), so instructors only ever see requests submitted against
+    their course's invite or claim. Instructors only; TAs get 403,
+    non-members 404.
     """
 
-    serializer_class = StudentRegistrationSerializer
+    serializer_class = CourseJoinRequestSerializer
 
     def initial(self, request: Request, *args: Any, **kwargs: Any) -> None:
         super().initial(request, *args, **kwargs)
         self.course, _membership = _course_and_instructor(request, str(kwargs["course_id"]))
 
-    def get_queryset(self) -> QuerySet[StudentRegistration]:
+    def get_queryset(self) -> QuerySet[CourseJoinRequest]:
         qs = (
-            StudentRegistration.objects.select_related("enrollment__student", "decided_by")
-            .filter(
-                Q(status=StudentRegistration.Status.PENDING) | Q(enrollment__course=self.course)
-            )
+            CourseJoinRequest.objects.filter(course=self.course)
+            .select_related("registration", "enrollment__student", "decided_by")
             .order_by("created_at", "id")
         )
         status_filter = (self.request.query_params.get("status") or "").strip()
         if status_filter:
-            if status_filter not in StudentRegistration.Status.values:
-                raise exceptions.ValidationError({"status": "Unknown registration status."})
+            if status_filter not in CourseJoinRequest.Status.values:
+                raise exceptions.ValidationError({"status": "Unknown join request status."})
             qs = qs.filter(status=status_filter)
         q = (self.request.query_params.get("q") or "").strip()
         if q:
-            qs = qs.filter(Q(email__icontains=q) | Q(name__icontains=q))
+            qs = qs.filter(Q(registration__email__icontains=q) | Q(registration__name__icontains=q))
         return qs
 
 
 class CourseRegistrationApproveView(APIView):
-    """Approve a pending registration, linking it to an enrollment in this
+    """Approve a pending join request, linking it to an enrollment in this
     course. The instructor must pick the roster enrollment explicitly —
     the claimed email/name is never used to infer the link (ADR 0038)."""
 
     @extend_schema(
-        request=ApproveRegistrationSerializer, responses={200: StudentRegistrationSerializer}
+        request=ApproveJoinRequestSerializer, responses={200: CourseJoinRequestSerializer}
     )
     def post(self, request: Request, course_id: str, registration_id: str) -> Response:
         course, _membership = _course_and_instructor(request, course_id)
-        registration = _registration_or_404(registration_id)
-        serializer = ApproveRegistrationSerializer(data=request.data)
+        join_request = _join_request_or_404(course, registration_id)
+        serializer = ApproveJoinRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         enrollment = Enrollment.objects.filter(
             pk=serializer.validated_data["enrollment_id"], course=course
@@ -461,49 +463,160 @@ class CourseRegistrationApproveView(APIView):
             raise exceptions.ValidationError(
                 {"enrollment_id": "Unknown enrollment for this course."}
             )
-        registration = registration_services.approve_registration(
-            registration=registration,
+        join_request = registration_services.approve_join_request(
+            join_request=join_request,
             enrollment=enrollment,
             actor=cast(User, request.user),
         )
-        return _registration_response(registration)
+        return _join_request_response(join_request)
 
 
 class CourseRegistrationRejectView(APIView):
-    """Reject a pending registration (terminal for that row)."""
+    """Reject a pending join request (terminal for that row)."""
 
-    @extend_schema(request=None, responses={200: StudentRegistrationSerializer})
+    @extend_schema(request=None, responses={200: CourseJoinRequestSerializer})
     def post(self, request: Request, course_id: str, registration_id: str) -> Response:
-        _course, _membership = _course_and_instructor(request, course_id)
-        registration = _registration_or_404(registration_id)
-        registration = registration_services.reject_registration(
-            registration=registration, actor=cast(User, request.user)
+        course, _membership = _course_and_instructor(request, course_id)
+        join_request = _join_request_or_404(course, registration_id)
+        join_request = registration_services.reject_join_request(
+            join_request=join_request, actor=cast(User, request.user)
         )
-        return _registration_response(registration)
+        return _join_request_response(join_request)
 
 
 class CourseRegistrationRevokeView(APIView):
-    """Revoke an approval, disabling the learner's login immediately.
+    """Revoke an approval, ending this course's learner access.
 
-    Only reachable for registrations approved into *this* course — other
-    courses' registrations 404 like any out-of-scope record.
+    Only reachable for join requests approved into *this* course — other
+    courses' requests 404 like any out-of-scope record, and revoking one
+    course never deactivates a login still approved elsewhere.
     """
 
-    @extend_schema(request=None, responses={200: StudentRegistrationSerializer})
+    @extend_schema(request=None, responses={200: CourseJoinRequestSerializer})
     def post(self, request: Request, course_id: str, registration_id: str) -> Response:
         course, _membership = _course_and_instructor(request, course_id)
-        registration = _registration_or_404(registration_id)
-        enrollment = registration.enrollment
-        if (
-            registration.status != StudentRegistration.Status.APPROVED
-            or enrollment is None
-            or enrollment.course_id != course.pk
-        ):
+        join_request = _join_request_or_404(course, registration_id)
+        if join_request.status != CourseJoinRequest.Status.APPROVED:
             raise Http404
-        registration = registration_services.revoke_registration(
-            registration=registration, actor=cast(User, request.user)
+        join_request = registration_services.revoke_join_request(
+            join_request=join_request, actor=cast(User, request.user)
         )
-        return _registration_response(registration)
+        return _join_request_response(join_request)
+
+
+# --- course join invites ----------------------------------------------------
+
+
+class CourseInviteSerializer(serializers.ModelSerializer[CourseInvite]):
+    """Invite metadata for instructors. The raw token is never serialized —
+    it is returned exactly once by the create/rotate responses."""
+
+    class Meta:
+        model = CourseInvite
+        fields: ClassVar[list[str]] = ["active", "approval_mode", "created_at"]
+        read_only_fields: ClassVar[list[str]] = ["created_at"]
+
+
+class CourseInviteCreateSerializer(serializers.Serializer[Any]):
+    approval_mode = serializers.ChoiceField(
+        choices=CourseInvite.ApprovalMode.choices,
+        required=False,
+        default=CourseInvite.ApprovalMode.MANUAL,
+    )
+
+
+class CourseInviteUpdateSerializer(serializers.Serializer[Any]):
+    active = serializers.BooleanField(required=False)
+    approval_mode = serializers.ChoiceField(
+        choices=CourseInvite.ApprovalMode.choices, required=False
+    )
+
+
+def _invite_path(token: str) -> str:
+    return f"/join/{token}"
+
+
+def _invite_created_response(invite: CourseInvite, token: str) -> Response:
+    data = CourseInviteSerializer(invite).data
+    data["invite_path"] = _invite_path(token)
+    data["token"] = token
+    return Response(data, status=status.HTTP_201_CREATED)
+
+
+def _invite_response(invite: CourseInvite) -> Response:
+    return Response(CourseInviteSerializer(invite).data)
+
+
+class CourseInviteDetailView(APIView):
+    """Read/create/update the course's single join invite (instructor only)."""
+
+    @extend_schema(responses={200: CourseInviteSerializer})
+    def get(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_instructor(request, course_id)
+        try:
+            invite = course.invite
+        except CourseInvite.DoesNotExist:
+            raise Http404 from None
+        return _invite_response(invite)
+
+    @extend_schema(request=CourseInviteCreateSerializer, responses={201: CourseInviteSerializer})
+    def post(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_instructor(request, course_id)
+        if CourseInvite.objects.filter(course=course).exists():
+            raise ConflictError("This course already has a join invite; rotate it instead.")
+        serializer = CourseInviteCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        invite, token = CourseInvite.create_for_course(
+            course=course,
+            approval_mode=serializer.validated_data["approval_mode"],
+        )
+        return _invite_created_response(invite, token)
+
+    @extend_schema(request=CourseInviteUpdateSerializer, responses={200: CourseInviteSerializer})
+    def patch(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_instructor(request, course_id)
+        try:
+            invite = course.invite
+        except CourseInvite.DoesNotExist:
+            raise Http404 from None
+        serializer = CourseInviteUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        update_fields: list[str] = []
+        if "active" in serializer.validated_data:
+            invite.active = serializer.validated_data["active"]
+            update_fields.append("active")
+        if "approval_mode" in serializer.validated_data:
+            invite.approval_mode = serializer.validated_data["approval_mode"]
+            update_fields.append("approval_mode")
+        if update_fields:
+            invite.save(update_fields=update_fields)
+        return _invite_response(invite)
+
+    @extend_schema(request=None, responses={204: None})
+    def delete(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_instructor(request, course_id)
+        CourseInvite.objects.filter(course=course).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class CourseInviteRotateView(APIView):
+    """Rotate the join code: the old token stops working immediately and
+    the new raw token is returned exactly once."""
+
+    serializer_class = CourseInviteSerializer
+
+    @extend_schema(responses={200: CourseInviteSerializer})
+    def post(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_instructor(request, course_id)
+        try:
+            invite = course.invite
+        except CourseInvite.DoesNotExist:
+            raise Http404 from None
+        token = CourseInvite.rotate(invite)
+        data = CourseInviteSerializer(invite).data
+        data["invite_path"] = _invite_path(token)
+        data["token"] = token
+        return Response(data)
 
 
 class LearnerEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
@@ -541,22 +654,34 @@ class LearnerEnrollmentListView(ListAPIView[Enrollment]):
         return services.learner_enrollments_for_user(cast(User, self.request.user))
 
 
-class LearnerRegistrationEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
-    """Learner-scope view of the registration's linked roster enrollment."""
+class LearnerCourseLinkSerializer(serializers.ModelSerializer[CourseJoinRequest]):
+    """Learner-scope view of one course join request (any status).
+
+    Approved links carry the roster enrollment summary; pending and
+    rejected requests show the course they target so the learner can see
+    where they stand per course.
+    """
 
     id = serializers.CharField(read_only=True)
     course_id = serializers.CharField(read_only=True)
     course_name = serializers.CharField(source="course.name", read_only=True)
-    student_name = serializers.CharField(source="student.name", read_only=True)
+    enrollment_id = serializers.CharField(read_only=True)
+    student_name = serializers.CharField(source="enrollment.student.name", read_only=True)
+    enrollment_state = serializers.CharField(source="enrollment.state", read_only=True)
 
     class Meta:
-        model = Enrollment
+        model = CourseJoinRequest
         fields: ClassVar[list[str]] = [
             "id",
             "course_id",
             "course_name",
+            "status",
+            "auto_approved",
+            "enrollment_id",
             "student_name",
-            "state",
+            "enrollment_state",
+            "decided_at",
+            "created_at",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
@@ -564,13 +689,13 @@ class LearnerRegistrationEnrollmentSerializer(serializers.ModelSerializer[Enroll
 class LearnerRegistrationSerializer(serializers.ModelSerializer[StudentRegistration]):
     """The caller's own registration record for status display (ADR 0038).
 
-    Exposes only self-asserted fields and the opaque enrollment summary —
+    Exposes only self-asserted fields and the per-course join links —
     never ``password_hash`` or staff-side decision internals beyond the
     deciding instructor's email.
     """
 
     id = serializers.CharField(read_only=True)
-    enrollment = LearnerRegistrationEnrollmentSerializer(read_only=True)
+    course_links = serializers.SerializerMethodField()
     decided_by_email = serializers.SerializerMethodField()
 
     class Meta:
@@ -580,12 +705,25 @@ class LearnerRegistrationSerializer(serializers.ModelSerializer[StudentRegistrat
             "email",
             "name",
             "status",
-            "enrollment",
+            "course_links",
             "decided_by_email",
             "decided_at",
             "created_at",
         ]
         read_only_fields: ClassVar[list[str]] = fields
+
+    @extend_schema_field(LearnerCourseLinkSerializer(many=True))
+    def get_course_links(self, obj: StudentRegistration) -> list[dict[str, Any]]:
+        links = [
+            jr
+            for jr in obj.join_requests.all()
+            if jr.status
+            in (
+                CourseJoinRequest.Status.PENDING,
+                CourseJoinRequest.Status.APPROVED,
+            )
+        ]
+        return list(LearnerCourseLinkSerializer(links, many=True).data)
 
     def get_decided_by_email(self, obj: StudentRegistration) -> str | None:
         decider = obj.decided_by
@@ -593,25 +731,24 @@ class LearnerRegistrationSerializer(serializers.ModelSerializer[StudentRegistrat
 
 
 class LearnerRegistrationView(APIView):
-    """Return the caller's own student registration, or 404.
+    """Return the caller's own student registration plus course links.
 
-    Pending registrations have no ``User`` (the account is created only at
-    approval), so a reachable registration here is approved in practice —
-    revoked rows deactivate the login and rejected rows never get one. If
-    a user ever accumulates multiple registration rows (revoke →
-    re-register → re-approve), the approved row wins; otherwise the most
-    recent row is returned. Users with no registration (staff, unrelated
-    accounts) get the same 404 as any out-of-scope record.
+    A reachable registration here belongs to a login account, which only
+    exists after at least one course approval — revoked rows deactivate
+    the login and rejected rows never get one. If a user ever accumulates
+    multiple registration rows (revoke → re-register → re-approve), the
+    approved row wins; otherwise the most recent row is returned. Users
+    with no registration (staff, unrelated accounts) get the same 404 as
+    any out-of-scope record.
     """
 
     serializer_class = LearnerRegistrationSerializer
 
     def get(self, request: Request) -> Response:
         user = cast(User, request.user)
-        qs = StudentRegistration.objects.filter(user=user).select_related(
-            "enrollment__course",
-            "enrollment__student",
-            "decided_by",
+        qs = StudentRegistration.objects.filter(user=user).prefetch_related(
+            "join_requests__course",
+            "join_requests__enrollment__student",
         )
         registration = (
             qs.filter(status=StudentRegistration.Status.APPROVED).first()

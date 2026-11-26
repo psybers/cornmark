@@ -9,7 +9,12 @@ from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts import services
-from apps.accounts.models import StudentRegistration, StudentRegistrationEvent, User
+from apps.accounts.models import (
+    CourseJoinRequest,
+    StudentRegistration,
+    StudentRegistrationEvent,
+    User,
+)
 from apps.courses.models import CourseMember
 
 
@@ -17,7 +22,7 @@ class CourseRoleFilter(admin.SimpleListFilter):
     """Filter users by the role they hold in any course.
 
     Instructor/TA come from ``CourseMember`` rows; "student" means an
-    approved ``StudentRegistration`` linked a login account (roster
+    approved ``CourseJoinRequest`` linked a login account (roster
     ``Student`` records are not users).
     """
 
@@ -43,7 +48,7 @@ class CourseRoleFilter(admin.SimpleListFilter):
             return queryset.filter(course_memberships__role=value).distinct()
         if value == "student":
             return queryset.filter(
-                student_registration__status=StudentRegistration.Status.APPROVED
+                student_registration__join_requests__status=CourseJoinRequest.Status.APPROVED
             ).distinct()
         return queryset
 
@@ -111,65 +116,23 @@ class _RegistrationEventsInline(admin.TabularInline):  # type: ignore[type-arg]
     model = StudentRegistrationEvent
     extra = 0
     can_delete = False
-    fields = ("action", "actor", "enrollment", "detail", "created_at")
+    fields = ("action", "actor", "join_request", "enrollment", "detail", "created_at")
     readonly_fields = fields
 
     def has_add_permission(self, request: HttpRequest, obj: object = None) -> bool:
         return False
 
 
-class StudentRegistrationForm(forms.ModelForm):  # type: ignore[type-arg]
-    """Registration edit form with status-transition validation.
-
-    ``initial["status"]`` carries the stored status, so ``clean`` can
-    reject impossible transitions before ``save_model`` runs — approved
-    rows may only move to ``revoked`` (never back to pending/rejected,
-    which would orphan the linked account), and approval requires an
-    enrollment. ``save_model`` re-checks as a backstop.
-    """
-
-    class Meta:
-        model = StudentRegistration
-        exclude = ("password_hash",)
-
-    def clean(self) -> dict[str, object]:
-        cleaned = super().clean() or {}
-        new_status = cleaned.get("status")
-        old_status = self.initial.get("status")
-        if not self.instance.pk or new_status == old_status:
-            return cleaned
-        S = StudentRegistration.Status
-        if old_status == S.APPROVED and new_status in (S.PENDING, S.REJECTED):
-            self.add_error(
-                "status",
-                _(
-                    "Approved registrations must be revoked; they cannot be "
-                    "reopened or rejected directly."
-                ),
-            )
-        if new_status == S.APPROVED:
-            registration = cast(StudentRegistration, self.instance)
-            enrollment = cleaned.get("enrollment") or registration.enrollment
-            if enrollment is None:
-                self.add_error(
-                    "enrollment",
-                    _("An enrollment is required to approve a registration."),
-                )
-        return cleaned
-
-
 @admin.register(StudentRegistration)
 class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
-    """Superadmin-editable registrations (full edit incl. status).
+    """Superadmin view of identity claims (full edit of claimed fields).
 
-    Lifecycle transitions that have a service path (pending→approved,
-    pending→rejected, approved→revoked) go through
-    ``apps.accounts.services`` so user creation, enrollment linking,
-    ``decided_*`` fields, and audit events stay intact. Other status
-    changes are applied directly and recorded as ``edited`` events.
-    ``password_hash`` is never rendered; password resets go through the
-    users admin (``UserAdmin``), which covers approved registrations via
-    the linked ``User``.
+    ``status`` is derived from the per-course ``CourseJoinRequest`` rows
+    and is read-only here — approve/reject/revoke transitions live on the
+    join-request admin so each decision stays bound to a course and a
+    roster enrollment. ``password_hash`` is never rendered; password
+    resets go through the users admin (``UserAdmin``), which covers
+    approved claims via the linked ``User``.
     """
 
     def _superuser_only(self, request: HttpRequest) -> bool:
@@ -192,38 +155,176 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         # Rows are retained for audit; rejected/revoked may re-register.
         return False
 
-    form = StudentRegistrationForm
-    list_display = ("email", "name", "status", "user", "enrollment", "created_at", "decided_at")
+    list_display = ("email", "name", "status", "user", "created_at", "decided_at")
     list_filter = ("status",)
     search_fields = ("email", "name", "user__email")
-    raw_id_fields = ("enrollment",)
-    readonly_fields = ("user", "decided_by", "decided_at", "created_at")
+    readonly_fields = (
+        "status",
+        "user",
+        "decided_by",
+        "decided_at",
+        "created_at",
+    )
     exclude = ("password_hash",)
     inlines = (_RegistrationEventsInline,)
     fieldsets = (
         (None, {"fields": ("email", "name", "status")}),
-        (_("Approval"), {"fields": ("enrollment", "user", "decided_by", "decided_at")}),
+        (_("Decision"), {"fields": ("user", "decided_by", "decided_at")}),
         (_("Important dates"), {"fields": ("created_at",)}),
     )
 
-    _Status = StudentRegistration.Status
+    def save_model(
+        self,
+        request: HttpRequest,
+        obj: StudentRegistration,
+        form: forms.ModelForm,  # type: ignore[type-arg]
+        change: bool,
+    ) -> None:
+        super().save_model(request, obj, form, change)
+        actor = request.user
+        assert isinstance(actor, User)
+        if obj.user_id and ("email" in form.changed_data or "name" in form.changed_data):
+            user = User.objects.get(pk=obj.user_id)
+            user.email = obj.email
+            user.first_name = obj.name[:150]
+            user.save(update_fields=["email", "first_name"])
+        if form.changed_data:
+            StudentRegistrationEvent.objects.create(
+                registration=obj,
+                action=StudentRegistrationEvent.Action.EDITED,
+                actor=actor,
+                detail="fields: " + ", ".join(sorted(form.changed_data))[:255],
+            )
+
+
+class JoinRequestForm(forms.ModelForm):  # type: ignore[type-arg]
+    """Join-request edit form with status-transition validation.
+
+    ``initial["status"]`` carries the stored status, so ``clean`` can
+    reject impossible transitions before ``save_model`` runs — approved
+    rows may only move to ``revoked`` or back to ``pending`` (reopen),
+    and approval requires an enrollment in the request's course.
+    """
+
+    class Meta:
+        model = CourseJoinRequest
+        fields = ("status", "enrollment", "auto_approved")
+
+    def clean(self) -> dict[str, object]:
+        cleaned = super().clean() or {}
+        new_status = cleaned.get("status")
+        old_status = self.initial.get("status")
+        if not self.instance.pk or new_status == old_status:
+            return cleaned
+        S = CourseJoinRequest.Status
+        if old_status == S.APPROVED and new_status == S.REJECTED:
+            self.add_error(
+                "status",
+                _("Approved join requests must be revoked; they cannot be rejected directly."),
+            )
+        if old_status == S.APPROVED and new_status == S.PENDING:
+            self.add_error(
+                "status",
+                _("Approved join requests must be revoked before reopening."),
+            )
+        if new_status == S.APPROVED:
+            join_request = cast(CourseJoinRequest, self.instance)
+            enrollment = cleaned.get("enrollment") or join_request.enrollment
+            if enrollment is None:
+                self.add_error(
+                    "enrollment",
+                    _("An enrollment is required to approve a join request."),
+                )
+            elif enrollment.course_id != join_request.course_id:
+                self.add_error(
+                    "enrollment",
+                    _("The enrollment must belong to the join request's course."),
+                )
+            elif enrollment.state != "active":
+                self.add_error(
+                    "enrollment",
+                    _("The enrollment is not active."),
+                )
+        return cleaned
+
+
+@admin.register(CourseJoinRequest)
+class CourseJoinRequestAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
+    """Superadmin-editable join requests (full edit incl. status).
+
+    Lifecycle transitions that have a service path (pending→approved,
+    pending→rejected, approved→revoked) go through
+    ``apps.accounts.services`` so user creation/reuse, enrollment
+    linking, ``decided_*`` fields, and audit events stay intact. Other
+    status changes are applied directly and recorded as ``edited``
+    events on the parent registration.
+    """
+
+    def _superuser_only(self, request: HttpRequest) -> bool:
+        return bool(request.user.is_superuser)
+
+    def has_module_permission(self, request: HttpRequest) -> bool:
+        return self._superuser_only(request)
+
+    def has_view_permission(self, request: HttpRequest, obj: object = None) -> bool:
+        return self._superuser_only(request)
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        # Join requests are created via the invite/join endpoints only.
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: object = None) -> bool:
+        return self._superuser_only(request)
+
+    def has_delete_permission(self, request: HttpRequest, obj: object = None) -> bool:
+        # Rows are retained for audit.
+        return False
+
+    form = JoinRequestForm
+    list_display = (
+        "registration",
+        "course",
+        "status",
+        "auto_approved",
+        "enrollment",
+        "created_at",
+        "decided_at",
+    )
+    list_filter = ("status", "auto_approved")
+    search_fields = ("registration__email", "registration__name", "course__name")
+    raw_id_fields = ("enrollment",)
+    readonly_fields = (
+        "registration",
+        "course",
+        "decided_by",
+        "decided_at",
+        "created_at",
+    )
+    fieldsets = (
+        (None, {"fields": ("registration", "course", "status", "auto_approved")}),
+        (_("Approval"), {"fields": ("enrollment", "decided_by", "decided_at")}),
+        (_("Important dates"), {"fields": ("created_at",)}),
+    )
+
+    _Status = CourseJoinRequest.Status
     _EventAction = StudentRegistrationEvent.Action
 
     def get_readonly_fields(
-        self, request: HttpRequest, obj: StudentRegistration | None = None
+        self, request: HttpRequest, obj: CourseJoinRequest | None = None
     ) -> tuple[str, ...]:
         fields = tuple(super().get_readonly_fields(request, obj))
-        # The roster link is fixed once approved; changing it would bypass
-        # the approval unique-constraint checks and audit trail.
+        # The roster link and auto flag are fixed once approved; changing
+        # them would bypass the service-layer checks and audit trail.
         if obj is not None and obj.status == self._Status.APPROVED:
-            fields += ("enrollment",)
+            fields += ("enrollment", "auto_approved")
         return fields
 
-    # -- status transitions --------------------------------------------
+    # -- audit helpers -----------------------------------------------------
 
-    def _record_edit(self, registration: StudentRegistration, actor: User, detail: str) -> None:
+    def _record_edit(self, join_request: CourseJoinRequest, actor: User, detail: str) -> None:
         StudentRegistrationEvent.objects.create(
-            registration=registration,
+            registration=join_request.registration,
+            join_request=join_request,
             action=self._EventAction.EDITED,
             actor=actor,
             detail=detail[:255],
@@ -231,7 +332,7 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
     def _manual_transition(
         self,
-        obj: StudentRegistration,
+        obj: CourseJoinRequest,
         old_status: str,
         new_status: str,
         actor: User,
@@ -242,7 +343,7 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
     def _apply_status_transition(
         self,
-        obj: StudentRegistration,
+        obj: CourseJoinRequest,
         old_status: str,
         new_status: str,
         actor: User,
@@ -251,38 +352,37 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
         if new_status == S.APPROVED:
             if not obj.enrollment_id:
                 raise ValidationError(
-                    {"enrollment": _("An enrollment is required to approve a registration.")}
+                    {"enrollment": _("An enrollment is required to approve a join request.")}
                 )
             if old_status != S.PENDING:
-                # Re-open first so approve_registration's pending check
-                # and the revoked-learner user-reuse path apply.
+                # Re-open first so approve_join_request's pending check
+                # and the learner-user reuse path apply.
                 obj.status = S.PENDING
                 obj.decided_by = None
                 obj.decided_at = None
                 obj.save(update_fields=["status", "decided_by", "decided_at"])
             enrollment = obj.enrollment
             assert enrollment is not None  # guarded by enrollment_id check above
-            services.approve_registration(registration=obj, enrollment=enrollment, actor=actor)
+            services.approve_join_request(join_request=obj, enrollment=enrollment, actor=actor)
             return
         if new_status == S.REJECTED:
             if old_status == S.PENDING:
-                services.reject_registration(registration=obj, actor=actor)
+                services.reject_join_request(join_request=obj, actor=actor)
                 return
             if old_status == S.APPROVED:
-                raise ValidationError(_("Approved registrations must be revoked, not rejected."))
+                raise ValidationError(_("Approved join requests must be revoked, not rejected."))
             self._manual_transition(obj, old_status, new_status, actor)
             return
         if new_status == S.REVOKED:
             if old_status == S.APPROVED:
-                services.revoke_registration(registration=obj, actor=actor)
+                services.revoke_join_request(join_request=obj, actor=actor)
                 return
             self._manual_transition(obj, old_status, new_status, actor)
             return
         if new_status == S.PENDING:
-            # Reopen a rejected/revoked registration; the user/enrollment
-            # links stay for audit and approval re-validates them.
+            # Reopen a rejected/revoked request.
             if old_status == S.APPROVED:
-                raise ValidationError(_("Approved registrations must be revoked before reopening."))
+                raise ValidationError(_("Approved join requests must be revoked before reopening."))
             obj.status = S.PENDING
             obj.decided_by = None
             obj.decided_at = None
@@ -294,17 +394,17 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     def save_model(
         self,
         request: HttpRequest,
-        obj: StudentRegistration,
-        form: StudentRegistrationForm,
+        obj: CourseJoinRequest,
+        form: JoinRequestForm,
         change: bool,
     ) -> None:
         old_status: str | None = None
         new_status = obj.status
         if change:
-            old_status = StudentRegistration.objects.values_list("status", flat=True).get(pk=obj.pk)
+            old_status = CourseJoinRequest.objects.values_list("status", flat=True).get(pk=obj.pk)
             if new_status == self._Status.APPROVED and not obj.enrollment_id:
                 raise ValidationError(
-                    {"enrollment": _("An enrollment is required to approve a registration.")}
+                    {"enrollment": _("An enrollment is required to approve a join request.")}
                 )
         status_changed = change and new_status != old_status
         field_changes = [f for f in form.changed_data if f != "status"]
@@ -321,12 +421,6 @@ class StudentRegistrationAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
             self._apply_status_transition(obj, old_status, new_status, actor)
         if field_changes:
             self._record_edit(obj, actor, "fields: " + ", ".join(sorted(field_changes)))
-        # Keep the linked login account consistent with identity edits.
-        if obj.user_id and ("email" in field_changes or "name" in field_changes):
-            user = User.objects.get(pk=obj.user_id)
-            user.email = obj.email
-            user.first_name = obj.name[:150]
-            user.save(update_fields=["email", "first_name"])
 
 
 @admin.register(StudentRegistrationEvent)
@@ -352,7 +446,7 @@ class StudentRegistrationEventAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
     def has_delete_permission(self, request: HttpRequest, obj: object = None) -> bool:
         return False
 
-    list_display = ("registration", "action", "actor", "detail", "created_at")
+    list_display = ("registration", "join_request", "action", "actor", "detail", "created_at")
     list_filter = ("action",)
     search_fields = ("registration__email", "detail")
-    raw_id_fields = ("registration", "actor", "enrollment")
+    raw_id_fields = ("registration", "join_request", "actor", "enrollment")

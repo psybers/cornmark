@@ -24,7 +24,8 @@ from django.test import Client
 from django.utils import timezone
 from rest_framework import exceptions
 
-from apps.accounts.models import StudentRegistration, User
+from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
+from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.jobs import services as job_services
 from apps.jobs import tasks as job_tasks
@@ -91,14 +92,7 @@ def learner(db: None, course: Course) -> tuple[User, Enrollment]:
     )
     enrollment = Enrollment.objects.create(course=course, student=student)
     user = User.objects.create_user(email="learner@example.com", password="pw")
-    StudentRegistration.objects.create(
-        email="learner@example.com",
-        name="Learner",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=user,
-        enrollment=enrollment,
-    )
+    approved_learner_link(user=user, enrollment=enrollment, name="Learner")
     return user, enrollment
 
 
@@ -822,7 +816,9 @@ def test_handler_cancels_when_learner_link_revoked(
     user, _e = learner
     project = _published_project(course, assignment, owner)
     attempt = _submit_pending(private_root, project, user)
-    StudentRegistration.objects.filter(user=user).update(status=StudentRegistration.Status.REVOKED)
+    CourseJoinRequest.objects.filter(registration__user=user).update(
+        status=CourseJoinRequest.Status.REVOKED
+    )
     calls: list[Any] = []
     monkeypatch.setattr(
         "apps.projects.submissions.RunnerClient.run",

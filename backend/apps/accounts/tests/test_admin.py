@@ -13,7 +13,13 @@ from django.test import Client
 from django.urls import reverse
 
 from apps.accounts import services
-from apps.accounts.models import StudentRegistration, StudentRegistrationEvent, User
+from apps.accounts.models import (
+    CourseJoinRequest,
+    StudentRegistration,
+    StudentRegistrationEvent,
+    User,
+)
+from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Enrollment, LmsConnection, Student
 
@@ -124,8 +130,12 @@ def connection(db: None, admin_user: User) -> LmsConnection:
 
 
 @pytest.fixture
-def enrollment(db: None, connection: LmsConnection) -> Enrollment:
-    course = Course.objects.create(name="Admin Test Course")
+def course(db: None) -> Course:
+    return Course.objects.create(name="Admin Test Course")
+
+
+@pytest.fixture
+def enrollment(db: None, course: Course, connection: LmsConnection) -> Enrollment:
     student = Student.objects.create(
         connection=connection, provider_user_id="stu-admin", name="Roster Student"
     )
@@ -139,6 +149,10 @@ def registration(db: None) -> StudentRegistration:
     )
 
 
+def _join_request(registration: StudentRegistration, course: Course) -> CourseJoinRequest:
+    return CourseJoinRequest.objects.create(registration=registration, course=course)
+
+
 def _change_url(registration: StudentRegistration) -> str:
     return reverse("admin:accounts_studentregistration_change", args=[registration.pk])
 
@@ -147,8 +161,6 @@ def _change_data(registration: StudentRegistration, **overrides: object) -> dict
     data: dict[str, object] = {
         "email": registration.email,
         "name": registration.name,
-        "status": registration.status,
-        "enrollment": registration.enrollment_id or "",
         # Read-only inline events formset management fields.
         "events-TOTAL_FORMS": "0",
         "events-INITIAL_FORMS": "0",
@@ -159,12 +171,18 @@ def _change_data(registration: StudentRegistration, **overrides: object) -> dict
     return data
 
 
-def _approved_registration(
-    registration: StudentRegistration, enrollment: Enrollment, admin_user: User
-) -> StudentRegistration:
-    return services.approve_registration(
-        registration=registration, enrollment=enrollment, actor=admin_user
-    )
+def _jr_change_url(join_request: CourseJoinRequest) -> str:
+    return reverse("admin:accounts_coursejoinrequest_change", args=[join_request.pk])
+
+
+def _jr_change_data(join_request: CourseJoinRequest, **overrides: object) -> dict[str, object]:
+    data: dict[str, object] = {
+        "status": join_request.status,
+        "enrollment": join_request.enrollment_id or "",
+        "auto_approved": "on" if join_request.auto_approved else "",
+    }
+    data.update(overrides)
+    return data
 
 
 @pytest.mark.django_db
@@ -199,62 +217,96 @@ def test_superuser_can_edit_registration_fields(
     assert "email" in event.detail and "name" in event.detail
 
 
+# --- Join request admin (superadmin lifecycle transitions) ---
+
+
+@pytest.mark.django_db
+def test_staff_cannot_access_join_request_admin(
+    staff_user: User, registration: StudentRegistration, course: Course
+) -> None:
+    join_request = _join_request(registration, course)
+    client = _client_for(staff_user)
+    assert client.get(reverse("admin:accounts_coursejoinrequest_changelist")).status_code == 403
+    assert client.get(_jr_change_url(join_request)).status_code == 403
+    response = client.post(
+        _jr_change_url(join_request),
+        _jr_change_data(
+            join_request,
+            status=CourseJoinRequest.Status.REJECTED,
+        ),
+    )
+    assert response.status_code == 403
+    join_request.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+
+
 @pytest.mark.django_db
 def test_admin_approve_pending_creates_user_and_audits(
     admin_user: User,
     registration: StudentRegistration,
+    course: Course,
     enrollment: Enrollment,
 ) -> None:
+    join_request = _join_request(registration, course)
     client = _client_for(admin_user)
     response = client.post(
-        _change_url(registration),
-        _change_data(
-            registration,
-            status=StudentRegistration.Status.APPROVED,
+        _jr_change_url(join_request),
+        _jr_change_data(
+            join_request,
+            status=CourseJoinRequest.Status.APPROVED,
             enrollment=str(enrollment.pk),
         ),
     )
     assert response.status_code == 302
+    join_request.refresh_from_db()
     registration.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
+    assert join_request.enrollment == enrollment
+    assert join_request.decided_by == admin_user
+    assert join_request.decided_at is not None
     assert registration.status == StudentRegistration.Status.APPROVED
-    assert registration.enrollment == enrollment
-    assert registration.decided_by == admin_user
-    assert registration.decided_at is not None
     assert registration.user is not None
     # The account uses the password the registrant submitted.
     assert check_password(REG_PASSWORD, registration.user.password)
     assert registration.user.first_name == "Reg Student"
     event = registration.events.get(action=StudentRegistrationEvent.Action.APPROVED)
     assert event.actor == admin_user
+    assert event.join_request_id == join_request.pk
 
 
 @pytest.mark.django_db
 def test_admin_approve_requires_enrollment(
-    admin_user: User, registration: StudentRegistration
+    admin_user: User, registration: StudentRegistration, course: Course
 ) -> None:
+    join_request = _join_request(registration, course)
     client = _client_for(admin_user)
     response = client.post(
-        _change_url(registration),
-        _change_data(registration, status=StudentRegistration.Status.APPROVED),
+        _jr_change_url(join_request),
+        _jr_change_data(join_request, status=CourseJoinRequest.Status.APPROVED),
     )
     assert response.status_code == 200  # form error re-render
-    registration.refresh_from_db()
-    assert registration.status == StudentRegistration.Status.PENDING
-    assert registration.user_id is None
+    join_request.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+    assert join_request.enrollment_id is None
 
 
 @pytest.mark.django_db
-def test_admin_reject_pending(admin_user: User, registration: StudentRegistration) -> None:
+def test_admin_reject_pending(
+    admin_user: User, registration: StudentRegistration, course: Course
+) -> None:
+    join_request = _join_request(registration, course)
     client = _client_for(admin_user)
     response = client.post(
-        _change_url(registration),
-        _change_data(registration, status=StudentRegistration.Status.REJECTED),
+        _jr_change_url(join_request),
+        _jr_change_data(join_request, status=CourseJoinRequest.Status.REJECTED),
     )
     assert response.status_code == 302
-    registration.refresh_from_db()
-    assert registration.status == StudentRegistration.Status.REJECTED
+    join_request.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.REJECTED
     assert registration.events.filter(
-        action=StudentRegistrationEvent.Action.REJECTED, actor=admin_user
+        action=StudentRegistrationEvent.Action.REJECTED,
+        actor=admin_user,
+        join_request=join_request,
     ).exists()
 
 
@@ -262,60 +314,72 @@ def test_admin_reject_pending(admin_user: User, registration: StudentRegistratio
 def test_admin_revoke_approved_deactivates_user(
     admin_user: User,
     registration: StudentRegistration,
+    course: Course,
     enrollment: Enrollment,
 ) -> None:
-    _approved_registration(registration, enrollment, admin_user)
+    join_request = _join_request(registration, course)
+    services.approve_join_request(
+        join_request=join_request, enrollment=enrollment, actor=admin_user
+    )
+    join_request.refresh_from_db()
     registration.refresh_from_db()
     user = registration.user
     assert user is not None and user.is_active
 
     client = _client_for(admin_user)
     response = client.post(
-        _change_url(registration),
-        _change_data(registration, status=StudentRegistration.Status.REVOKED),
+        _jr_change_url(join_request),
+        _jr_change_data(join_request, status=CourseJoinRequest.Status.REVOKED),
     )
     assert response.status_code == 302
-    registration.refresh_from_db()
-    assert registration.status == StudentRegistration.Status.REVOKED
+    join_request.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.REVOKED
     user.refresh_from_db()
     assert not user.is_active
 
 
 @pytest.mark.django_db
-def test_admin_cannot_reopen_approved_registration(
+def test_admin_cannot_reopen_approved_join_request(
     admin_user: User,
     registration: StudentRegistration,
+    course: Course,
     enrollment: Enrollment,
 ) -> None:
-    _approved_registration(registration, enrollment, admin_user)
-    registration.refresh_from_db()
+    join_request = _join_request(registration, course)
+    services.approve_join_request(
+        join_request=join_request, enrollment=enrollment, actor=admin_user
+    )
+    join_request.refresh_from_db()
     client = _client_for(admin_user)
     response = client.post(
-        _change_url(registration),
-        _change_data(registration, status=StudentRegistration.Status.PENDING),
+        _jr_change_url(join_request),
+        _jr_change_data(join_request, status=CourseJoinRequest.Status.PENDING),
     )
     assert response.status_code == 200  # form error re-render
-    registration.refresh_from_db()
-    assert registration.status == StudentRegistration.Status.APPROVED
+    join_request.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
 
 
 @pytest.mark.django_db
-def test_admin_reopen_rejected_registration(
-    admin_user: User, registration: StudentRegistration
+def test_admin_reopen_rejected_join_request(
+    admin_user: User, registration: StudentRegistration, course: Course
 ) -> None:
-    services.reject_registration(registration=registration, actor=admin_user)
-    registration.refresh_from_db()
+    join_request = _join_request(registration, course)
+    services.reject_join_request(join_request=join_request, actor=admin_user)
+    join_request.refresh_from_db()
     client = _client_for(admin_user)
     response = client.post(
-        _change_url(registration),
-        _change_data(registration, status=StudentRegistration.Status.PENDING),
+        _jr_change_url(join_request),
+        _jr_change_data(join_request, status=CourseJoinRequest.Status.PENDING),
     )
     assert response.status_code == 302
-    registration.refresh_from_db()
-    assert registration.status == StudentRegistration.Status.PENDING
-    assert registration.decided_at is None
+    join_request.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.PENDING
+    assert join_request.decided_at is None
     assert registration.events.filter(
-        action=StudentRegistrationEvent.Action.EDITED, actor=admin_user
+        action=StudentRegistrationEvent.Action.EDITED,
+        actor=admin_user,
+        join_request=join_request,
     ).exists()
 
 
@@ -361,13 +425,11 @@ def test_user_admin_filter_ta(admin_user: User, db: None) -> None:
 @pytest.mark.django_db
 def test_user_admin_filter_student(
     admin_user: User,
-    registration: StudentRegistration,
     enrollment: Enrollment,
+    db: None,
 ) -> None:
-    _approved_registration(registration, enrollment, admin_user)
-    registration.refresh_from_db()
-    student_user = registration.user
-    assert student_user is not None
+    student_user = User.objects.create_user(email="student@example.com", password="pw")
+    approved_learner_link(user=student_user, enrollment=enrollment)
     _course_member(
         Course.objects.create(name="Role Filter Course"),
         "instructor@example.com",

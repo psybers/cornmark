@@ -27,8 +27,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
 
-from apps.accounts.models import StudentRegistration, User
-from apps.courses.models import Course, CourseMember
+from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
+from apps.accounts.testutils import approved_learner_link
+from apps.courses.models import Course, CourseInvite, CourseMember
 from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import _run_job_body
 from apps.lms.adapter import ProviderPage, ProviderSubmission
@@ -186,14 +187,7 @@ def _approved_learner(
     )
     enrollment = Enrollment.objects.create(course=course, student=student)
     user = User.objects.create_user(email=email, password=PASSWORD)
-    StudentRegistration.objects.create(
-        email=email,
-        name="Learner",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=user,
-        enrollment=enrollment,
-    )
+    approved_learner_link(user=user, enrollment=enrollment, name="Learner")
     return user, enrollment
 
 
@@ -303,20 +297,22 @@ def test_student_journey_registration_to_feedback(
     durable job executes (runner stubbed — see module docstring), staff
     grade/release, and the student reads post-release feedback — with
     every pre-release surface proven closed."""
-    # 1. Self-registration: pending, no login possible yet.
+    # 1. Join via the course invite: registration + pending join request,
+    # no login possible yet.
+    _invite, token = CourseInvite.create_for_course(course=course, approval_mode="manual")
     anon = Client(enforce_csrf_checks=True)
-    token = _csrf(anon)
     resp = anon.post(
-        REGISTER_URL,
+        f"/api/v1/invites/{token}/join/",
         data=json.dumps(
             {"email": "new.student@example.com", "name": "New Student", "password": PASSWORD}
         ),
         content_type="application/json",
-        HTTP_X_CSRFTOKEN=token,
+        HTTP_X_CSRFTOKEN=_csrf(anon),
     )
     assert resp.status_code == 201
     assert resp.json() == {"status": "pending"}
     registration = StudentRegistration.objects.get(email="new.student@example.com")
+    join_request = CourseJoinRequest.objects.get(registration=registration, course=course)
     assert registration.user_id is None
 
     # The pending registrant cannot authenticate.
@@ -332,18 +328,20 @@ def test_student_journey_registration_to_feedback(
     staff = _authed_client(instructor)
     listing = staff.get(f"/api/v1/courses/{course.pk}/registrations/")
     assert listing.status_code == 200
-    row = next(r for r in listing.json()["results"] if r["id"] == str(registration.pk))
+    row = next(r for r in listing.json()["results"] if r["id"] == str(join_request.pk))
     assert row["status"] == "pending"
     approved = _json_call(
         staff,
         "post",
-        f"/api/v1/courses/{course.pk}/registrations/{registration.pk}/approve/",
+        f"/api/v1/courses/{course.pk}/registrations/{join_request.pk}/approve/",
         {"enrollment_id": roster.pk},
     )
     assert approved.status_code in (200, 201), approved.content
+    join_request.refresh_from_db()
     registration.refresh_from_db()
+    assert join_request.status == CourseJoinRequest.Status.APPROVED
+    assert join_request.enrollment_id == roster.pk
     assert registration.status == StudentRegistration.Status.APPROVED
-    assert registration.enrollment_id == roster.pk
     student_user = registration.user
     assert student_user is not None
 
@@ -725,14 +723,7 @@ def test_partial_export_failure_then_retry_completes(
     )
     enrollment2 = Enrollment.objects.create(course=course, student=student2)
     user2 = User.objects.create_user(email="learner2@example.com", password=PASSWORD)
-    StudentRegistration.objects.create(
-        email="learner2@example.com",
-        name="Learner Two",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=user2,
-        enrollment=enrollment2,
-    )
+    approved_learner_link(user=user2, enrollment=enrollment2, name="Learner Two")
 
     project = _service_project(course, assignment, instructor)
     attempt1 = _submit_and_complete(project, user1, monkeypatch)

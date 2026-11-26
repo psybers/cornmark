@@ -40,6 +40,7 @@ const PENDING = {
   email: "student@example.com",
   name: "Claimed Student",
   status: "pending",
+  auto_approved: false,
   enrollment: null,
   decided_by_email: null,
   decided_at: null,
@@ -51,6 +52,7 @@ const APPROVED = {
   email: "approved@example.com",
   name: "Approved Student",
   status: "approved",
+  auto_approved: false,
   enrollment: {
     id: "11",
     student_name: "Ada Lovelace",
@@ -141,7 +143,7 @@ afterEach(() => {
 });
 
 describe("StudentRegistrationQueue", () => {
-  it("lists pending registrations with claimed name, email, and submitted time", async () => {
+  it("lists pending join requests with claimed name, email, and submitted time", async () => {
     stubFetch();
     renderQueue();
 
@@ -204,14 +206,14 @@ describe("StudentRegistrationQueue", () => {
     );
   });
 
-  it("requires a second click to reject a pending registration", async () => {
+  it("requires a second click to reject a pending join request", async () => {
     const user = userEvent.setup();
     const { posts } = stubFetch();
     renderQueue();
 
     await user.click(await screen.findByRole("button", { name: "Reject" }));
     expect(posts).toHaveLength(0);
-    expect(screen.getByText("Reject this registration?")).toBeInTheDocument();
+    expect(screen.getByText("Reject this join request?")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Confirm reject" }));
     await waitFor(() =>
@@ -221,7 +223,7 @@ describe("StudentRegistrationQueue", () => {
     );
   });
 
-  it("shows decided registrations and revokes an approved link after confirmation", async () => {
+  it("shows decided join requests and revokes an approved link after confirmation", async () => {
     const user = userEvent.setup();
     const { posts } = stubFetch({ registrations: [APPROVED, REVOKED] });
     renderQueue();
@@ -271,10 +273,10 @@ describe("StudentRegistrationQueue", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
-  it("shows an empty state when there are no registrations", async () => {
+  it("shows an empty state when there are no join requests", async () => {
     stubFetch({ registrations: [] });
     renderQueue();
 
-    expect(await screen.findByText("No student registrations")).toBeInTheDocument();
+    expect(await screen.findByText("No join requests")).toBeInTheDocument();
   });
 });

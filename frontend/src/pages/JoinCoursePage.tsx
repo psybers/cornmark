@@ -1,0 +1,352 @@
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useNavigate, useParams } from "react-router";
+
+import {
+  ApiError,
+  getJoinInviteInfo,
+  getMe,
+  joinCourseViaInvite,
+  type JoinInviteInfo,
+} from "../api/client";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorDetail(err: unknown): string {
+  if (err instanceof ApiError) {
+    const fieldErrors = err.fieldErrors
+      ? Object.entries(err.fieldErrors)
+          .map(([field, messages]) => `${field}: ${messages.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${err.message} (${fieldErrors})` : err.message;
+  }
+  return "The request failed. Please try again.";
+}
+
+type LoadState =
+  | { kind: "loading" }
+  | { kind: "missing" }
+  | { kind: "ready"; invite: JoinInviteInfo; authenticated: boolean };
+
+/**
+ * Public course join-code landing (ADR 0038 amendment). ``/join`` collects
+ * an invite code; ``/join/:token`` resolves it and either registers a new
+ * student account + join request (anonymous) or attaches a join request
+ * to the signed-in learner's existing claim (authenticated).
+ */
+export function JoinCoursePage() {
+  const { token } = useParams<{ token?: string }>();
+  const navigate = useNavigate();
+  usePageTitle(token ? "Join course" : "Enter invite code");
+
+  const [code, setCode] = useState("");
+  const [state, setState] = useState<LoadState>({ kind: "loading" });
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState<"pending" | "approved" | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    Promise.all([
+      getJoinInviteInfo(token).catch((e: unknown) => {
+        if (e instanceof ApiError && e.status === 404) return null;
+        throw e;
+      }),
+      getMe().then(
+        () => true,
+        (e: unknown) => {
+          if (e instanceof ApiError && e.status === 401) return false;
+          throw e;
+        },
+      ),
+    ])
+      .then(([invite, authenticated]) => {
+        if (cancelled) return;
+        setState(
+          invite
+            ? { kind: "ready", invite, authenticated }
+            : { kind: "missing" },
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setState({ kind: "missing" });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  function onCodeSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = code.trim();
+    if (!trimmed) return;
+    // Accept a bare code or a full/pasted join URL.
+    const match = trimmed.match(/\/join\/([^/?#]+)/);
+    const resolved = match ? decodeURIComponent(match[1]) : trimmed;
+    navigate(`/join/${encodeURIComponent(resolved)}`);
+  }
+
+  async function submitJoin(body?: {
+    email: string;
+    name: string;
+    password: string;
+  }) {
+    if (!token) return;
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await joinCourseViaInvite(token, body);
+      setResult(res.status === "approved" ? "approved" : "pending");
+    } catch (e) {
+      setError(errorDetail(e));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function onRegisterSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    if (password !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    void submitJoin({ email, name, password });
+  }
+
+  // --- /join: invite-code entry -------------------------------------------
+  if (!token) {
+    return (
+      <div className="mx-auto max-w-sm">
+        <h1 className="text-2xl font-bold">Enter an invite code</h1>
+        <p className="mt-2 text-sm text-slate-600">
+          Course instructors share a join link or code with their students.
+          Paste the code or the full link you received.
+        </p>
+        <form onSubmit={onCodeSubmit} className="mt-6 space-y-4">
+          <div>
+            <label
+              htmlFor="invite-code"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Invite code or link
+            </label>
+            <input
+              id="invite-code"
+              name="invite-code"
+              type="text"
+              required
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 font-mono text-sm"
+              placeholder="Paste code or https://…/join/…"
+            />
+          </div>
+          <button
+            type="submit"
+            className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
+          >
+            Continue
+          </button>
+        </form>
+        <p className="mt-4 text-sm text-slate-600">
+          No code?{" "}
+          <Link to="/register" className="text-sky-700 hover:underline">
+            Create an account
+          </Link>{" "}
+          first, then enter a code later.
+        </p>
+      </div>
+    );
+  }
+
+  // --- /join/:token ---------------------------------------------------------
+  if (state.kind === "loading") {
+    return <p className="text-sm text-slate-600">Loading invite…</p>;
+  }
+  if (state.kind === "missing" || result) {
+    return (
+      <div className="mx-auto max-w-md">
+        <h1 className="text-2xl font-bold">
+          {result ? "Join request received" : "Invite unavailable"}
+        </h1>
+        {result === "pending" ? (
+          <p
+            role="status"
+            className="mt-4 rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900"
+          >
+            Your request to join was submitted and is waiting for the course
+            instructor&apos;s approval.
+          </p>
+        ) : result === "approved" ? (
+          <p
+            role="status"
+            className="mt-4 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900"
+          >
+            You&apos;re approved — your account can now use this course&apos;s
+            code projects.
+          </p>
+        ) : (
+          <p className="mt-4 text-sm text-slate-600">
+            This invite code is invalid, disabled, or no longer active. Check
+            the link with your instructor.
+          </p>
+        )}
+        <p className="mt-4 text-sm text-slate-600">
+          {state.kind === "ready" && state.authenticated ? (
+            <Link to="/" className="text-sky-700 hover:underline">
+              Back to courses
+            </Link>
+          ) : (
+            <>
+              Already have an account?{" "}
+              <Link to="/login" className="text-sky-700 hover:underline">
+                Log in
+              </Link>{" "}
+              to check your status.
+            </>
+          )}
+        </p>
+      </div>
+    );
+  }
+
+  const { invite, authenticated } = state;
+
+  return (
+    <div className="mx-auto max-w-md">
+      <h1 className="text-2xl font-bold">Join {invite.course_name}</h1>
+      <p className="mt-2 text-sm text-slate-600">
+        {invite.approval_mode === "auto"
+          ? "This course auto-approves join requests when your email matches the roster; otherwise an instructor reviews it."
+          : "An instructor reviews each join request before access is granted."}
+      </p>
+
+      {error ? (
+        <p role="alert" className="mt-4 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
+          {error}
+        </p>
+      ) : null}
+
+      {authenticated ? (
+        <div className="mt-6 space-y-4">
+          <p className="text-sm text-slate-600">
+            You&apos;re signed in — requesting to join uses your existing
+            account.
+          </p>
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={() => void submitJoin()}
+            className="w-full rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-60"
+          >
+            {submitting ? "Submitting…" : "Request to join"}
+          </button>
+        </div>
+      ) : (
+        <form onSubmit={onRegisterSubmit} className="mt-6 space-y-4">
+          <div>
+            <label
+              htmlFor="join-email"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Email address
+            </label>
+            <input
+              id="join-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="join-name"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Name
+            </label>
+            <input
+              id="join-name"
+              name="name"
+              type="text"
+              autoComplete="name"
+              required
+              maxLength={255}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              The name your instructor will verify against the course roster.
+            </p>
+          </div>
+          <div>
+            <label
+              htmlFor="join-password"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Password
+            </label>
+            <input
+              id="join-password"
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="join-confirm"
+              className="block text-sm font-medium text-slate-700"
+            >
+              Confirm password
+            </label>
+            <input
+              id="join-confirm"
+              name="confirm-password"
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="w-full rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-60"
+          >
+            {submitting ? "Submitting…" : "Create account & request to join"}
+          </button>
+          <p className="text-sm text-slate-600">
+            Already have an account?{" "}
+            <Link
+              to={`/login?from=${encodeURIComponent(`/join/${token}`)}`}
+              className="text-sky-700 hover:underline"
+            >
+              Log in
+            </Link>{" "}
+            first, then open this invite again.
+          </p>
+        </form>
+      )}
+    </div>
+  );
+}

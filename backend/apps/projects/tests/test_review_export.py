@@ -19,7 +19,8 @@ import pytest
 from django.test import Client
 from django.utils import timezone
 
-from apps.accounts.models import StudentRegistration, User
+from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.jobs.models import Job, JobItem
 from apps.jobs.tasks import _run_job_body
@@ -110,14 +111,7 @@ def learner(db: None, course: Course) -> tuple[User, Enrollment]:
     )
     enrollment = Enrollment.objects.create(course=course, student=student)
     user = User.objects.create_user(email="learner@example.com", password="pw")
-    StudentRegistration.objects.create(
-        email="learner@example.com",
-        name="Learner",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=user,
-        enrollment=enrollment,
-    )
+    approved_learner_link(user=user, enrollment=enrollment, name="Learner")
     return user, enrollment
 
 
@@ -133,14 +127,7 @@ def learner2(db: None, course: Course) -> tuple[User, Enrollment]:
     )
     enrollment = Enrollment.objects.create(course=course, student=student)
     user = User.objects.create_user(email="learner2@example.com", password="pw")
-    StudentRegistration.objects.create(
-        email="learner2@example.com",
-        name="Learner Two",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=user,
-        enrollment=enrollment,
-    )
+    approved_learner_link(user=user, enrollment=enrollment, name="Learner Two")
     return user, enrollment
 
 

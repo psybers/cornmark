@@ -6,6 +6,9 @@ External LMS identity and the designated sync connection arrive with the
 LMS adapter in Phase 2.
 """
 
+import hashlib
+import secrets
+
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -82,6 +85,74 @@ class CourseMember(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.email} ({self.role}) in {self.course.name}"
+
+
+class CourseInvite(models.Model):
+    """Reusable join code for a course's code-project student onboarding.
+
+    One invite per course (``OneToOne``). The raw token is never stored —
+    only its SHA-256 hash — so a database read cannot mint join URLs; the
+    token is returned to instructors exactly once, at creation or
+    rotation. ``active=False`` disables the code without deleting it, and
+    ``approval_mode`` selects whether presenting the code queues a manual
+    instructor decision or attempts the roster auto-match (ADR 0038
+    amendment: auto-approve requires exactly one active roster enrollment
+    whose ``login_id``/``sis_user_id`` equals the claimed email, otherwise
+    the request falls back to the manual queue).
+    """
+
+    class ApprovalMode(models.TextChoices):
+        MANUAL = "manual", _("Manual approval")
+        AUTO = "auto", _("Auto-approve on roster match")
+
+    course = models.OneToOneField(Course, on_delete=models.CASCADE, related_name="invite")
+    token_hash = models.CharField(max_length=64, unique=True)
+    active = models.BooleanField(default=True)
+    approval_mode = models.CharField(
+        max_length=20, choices=ApprovalMode.choices, default=ApprovalMode.MANUAL
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @staticmethod
+    def hash_token(token: str) -> str:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def generate_token() -> str:
+        return secrets.token_urlsafe(32)
+
+    @classmethod
+    def create_for_course(cls, *, course: Course, approval_mode: str) -> "tuple[CourseInvite, str]":
+        """Create the course's invite and return ``(invite, raw_token)``."""
+        token = cls.generate_token()
+        invite = cls.objects.create(
+            course=course,
+            token_hash=cls.hash_token(token),
+            approval_mode=approval_mode,
+        )
+        return invite, token
+
+    @classmethod
+    def rotate(cls, invite: "CourseInvite") -> str:
+        """Replace the token, invalidating the old code; returns the new raw token."""
+        token = cls.generate_token()
+        invite.token_hash = cls.hash_token(token)
+        invite.save(update_fields=["token_hash"])
+        return token
+
+    @classmethod
+    def lookup(cls, token: str) -> "CourseInvite | None":
+        """Resolve a presented token to an active invite, else ``None``."""
+        if not token:
+            return None
+        return (
+            cls.objects.select_related("course")
+            .filter(token_hash=cls.hash_token(token), active=True)
+            .first()
+        )
+
+    def __str__(self) -> str:
+        return f"invite for {self.course.name} ({'active' if self.active else 'disabled'})"
 
 
 class CourseMemberRemoval(models.Model):
