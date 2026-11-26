@@ -18,7 +18,21 @@ If documents conflict, PLAN.md governs product intent. Surface material contradi
 - Use documented defaults for routine implementation choices. For an unresolved consequential decision, ask before implementing dependent behavior; continue independent authorized tasks. Record significant architecture choices as numbered ADRs following [docs/decisions/README.md](docs/decisions/README.md) and its template. Include context/problem, actual options considered, decision, rationale, consequences/tradeoffs, status, and affected gates. Do not invent historical evaluations or mark unresolved proposals accepted. Update the index and affected documentation; preserve old decisions with supersession links. An ADR cannot override PLAN.md or authorize its own scope change.
 - Implement a coherent slice: migrations/domain services, API contract, generated client types, UI, and meaningful tests as applicable. Do not add future-phase features, unrelated refactors, or unapproved infrastructure.
 - Keep mocks explicit. A UI placeholder, screenshot, or passing mock does not complete a persistence/integration acceptance gate.
-- Preserve unrelated user changes. Do not reset work, delete unrelated data, expose secrets, or run production seed/reset operations. Commit only when requested or authorized; keep commits small and phase-scoped. When a request contains several distinct tasks, make a separate logical commit per task (or per coherent slice) rather than one combined commit. For small changes, commit and push directly. For larger changes, run the relevant tests locally first to catch issues, then push a branch and open a PR; have a subagent review the PR, fix any necessary changes it finds, wait for CI to complete, then merge the PR.
+- Preserve unrelated user changes. Do not reset work, delete unrelated data, expose secrets, or run production seed/reset operations. Commit only when requested or authorized; keep commits small and phase-scoped. When a request contains several distinct tasks, make a separate logical commit per task (or per coherent slice) rather than one combined commit.
+
+## Worktree workflow
+
+Always do repository work in a dedicated git worktree, never directly in the primary checkout. This keeps sessions isolated from each other and from uncommitted user changes.
+
+- Start with `git fetch origin`, then `git worktree add /tmp/gradely-<slug> -b <branch> origin/main`, choosing a short unique `<slug>` for the task. Do all work inside that worktree only — never edit files in the primary checkout or in any other worktree.
+- Treat the primary checkout as shared and read-only. Never stash, reset, commit, or otherwise disturb changes you did not make there.
+- A worktree does not share ignored local state. Copy `.env` (or set the documented env vars) and run `cd backend && uv sync` / `cd frontend && pnpm install` inside the worktree before running commands; never commit `.env` or other secrets.
+- Worktrees share the same configured services (PostgreSQL, RabbitMQ, and the Docker Compose stack via `.env`). Tests use their own test database, but be careful with shared dev state: do not run `reset_demo`, destructive migrations, or stack-wide restarts.
+- Always update tests and documentation as part of the change — `docs/PROGRESS.md`, and DEVELOPMENT.md/TESTING.md/PLAN.md or an ADR when behavior or decisions change. Do not leave docs stale.
+- Land the work as follows:
+  - Small changes: run the relevant checks, then commit and push directly.
+  - Larger changes: run the relevant tests locally first to catch issues, push the branch, and open a PR; have a subagent review the PR, fix any necessary changes it finds, wait for CI to complete, then merge the PR.
+- After the work is merged or pushed, clean up: `git worktree remove /tmp/gradely-<slug>` and delete the local task branch. Then, if the change affects the running app, rebuild/redeploy as needed — e.g. `docker compose up -d --build`, `docker compose exec web python manage.py migrate`, and `cd frontend && pnpm build` when built frontend assets are served by the stack. Do not run destructive cleanup such as `docker compose down -v`.
 
 ## Architecture guardrails
 
