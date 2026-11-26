@@ -114,11 +114,26 @@ def _snapshot(version: ProjectVersion) -> dict[str, Any]:
     return version.snapshot if isinstance(version.snapshot, dict) else {}
 
 
-def _python_version(version: ProjectVersion) -> str:
-    from django.conf import settings
+def _language_and_runtime(version: ProjectVersion) -> tuple[str, str]:
+    """``(language, runtime_version)`` for a version's env build/run.
 
-    environment = _snapshot(version).get("environment") or {}
-    return str(environment.get("python_version") or settings.CODE_PROJECT_PYTHON_VERSION)
+    New snapshots carry ``language`` at top level and ``runtime_version``
+    under ``environment``; versions published before the language field
+    existed fall back to ``python`` and the legacy ``python_version``
+    environment key, then the registered adapter's operator default.
+    """
+    from apps.projects import languages
+
+    snapshot = _snapshot(version)
+    environment = snapshot.get("environment") or {}
+    language = str(snapshot.get("language") or environment.get("language") or "python")
+    lang = languages.get_language(language)
+    runtime_version = str(
+        environment.get("runtime_version")
+        or environment.get("python_version")  # pre-language snapshots
+        or lang.runtime_version()
+    )
+    return language, runtime_version
 
 
 def _requirements_text(version: ProjectVersion) -> str:
@@ -301,9 +316,11 @@ def run_env_build_item(item: JobItem, job: Job) -> None:
         return
     if not _needs_build(version):
         return
+    language, runtime_version = _language_and_runtime(version)
     payload = {
         "request_id": f"envbuild-j{job.pk}-v{version.pk}",
-        "python_version": _python_version(version),
+        "language": language,
+        "runtime_version": runtime_version,
         "requirements": _requirements_text(version),
     }
     # Env builds may run for RUNNER_ENV_BUILD_TIMEOUT_SECONDS; the
@@ -348,7 +365,8 @@ def run_env_build_item(item: JobItem, job: Job) -> None:
         {
             "status": "built",
             "image": image,
-            "python_version": payload["python_version"],
+            "language": payload["language"],
+            "runtime_version": payload["runtime_version"],
             "resolved_requirements": resolved[:_MAX_RESOLVED_CHARS],
             "built_at": timezone.now().isoformat(),
         },

@@ -1,15 +1,15 @@
 """Submission intake and durable execution (P16-02, PLAN.md §3/§6 Phase 16).
 
 Intake validates the untrusted upload *before* any database write:
-single ``.py`` files are wrapped into a canonical ZIP, ZIPs go through
-the same member/path/link/bomb rules the runner enforces
+single source files (per the project's language adapter —
+``apps.projects.languages``) are wrapped into a canonical ZIP, ZIPs go
+through the same member/path/link/bomb rules the runner enforces
 (``gradely_runner.archive``), wrapper directory prefixes shared by
-every member are stripped (``_normalize_archive``), and
-``requirements.txt`` goes through the
-package-fetch policy validator (``gradely_runner.requirements``) plus the
-instructor-mandate conflict check. Only validated canonical bytes reach
-private storage; the ``CodeAttempt`` row then pins the active
-``ProjectVersion`` and records the client idempotency key.
+every member are stripped by the language's ``normalize_archive``, and
+the language's dependency manifest goes through its package-fetch policy
+validator plus the instructor-mandate conflict check. Only validated
+canonical bytes reach private storage; the ``CodeAttempt`` row then pins
+the active ``ProjectVersion`` and records the client idempotency key.
 
 Eligibility (approved learner enrollment link, published/open/due
 state, attempt limit + cooldown) is enforced atomically under the
@@ -23,13 +23,11 @@ the runner. Runner error codes map onto the attempt failure taxonomy —
 attempts.
 """
 
-import ast
 import base64
 import hashlib
 import io
 import json
 import logging
-import re
 import uuid
 import zipfile
 from collections.abc import Sequence
@@ -38,7 +36,6 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from pathlib import PurePosixPath
 from typing import Any
 
-from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Max, Q, QuerySet
 from django.http import Http404
@@ -51,7 +48,8 @@ from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.jobs.services import sanitize_text
 from apps.lms.models import Enrollment
-from apps.projects import envbuild
+from apps.projects import envbuild, languages
+from apps.projects.languages import ProjectLanguage
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
@@ -77,9 +75,6 @@ _ITEM_KEY_PREFIX = "attempt:"
 MAX_INLINE_DETAILS_BYTES = 32 * 1024
 MAX_FAILURE_DETAIL_CHARS = 2000
 MAX_RESOLVED_REQUIREMENTS_CHARS = 256 * 1024
-
-_REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
-_NORMALIZE_SEP = re.compile(r"[-_.]+")
 
 
 class AttemptRunFailed(Exception):
@@ -138,11 +133,11 @@ def _safe_basename(filename: str) -> str:
     return PurePosixPath(filename.replace("\\", "/")).name.strip()
 
 
-def _wrap_single_file(filename: str, data: bytes) -> bytes:
-    """Wrap one ``.py`` file into the canonical ZIP the runner consumes."""
+def _wrap_single_file(lang: ProjectLanguage, filename: str, data: bytes) -> bytes:
+    """Wrap one source file into the canonical ZIP the runner consumes."""
     name = _safe_basename(filename)
-    if not name.lower().endswith(".py") or name in ("", ".", ".."):
-        raise exceptions.ValidationError({"file": "Upload a Python (.py) file or ZIP."})
+    if not lang.is_source_filename(name) or name in ("", ".", ".."):
+        raise exceptions.ValidationError({"file": lang.upload_error()})
     if len(data) > runner_archive.MAX_FILE_BYTES:
         raise exceptions.ValidationError(
             {"file": f"File exceeds the {runner_archive.MAX_FILE_BYTES}-byte limit."}
@@ -156,7 +151,9 @@ def _wrap_single_file(filename: str, data: bytes) -> bytes:
     return buffer.getvalue()
 
 
-def _zip_member_text(archive_bytes: bytes, member_name: str) -> str | None:
+def _zip_member_text(
+    archive_bytes: bytes, member_name: str, *, field_label: str = "requirements"
+) -> str | None:
     """Return a top-level text member of a validated ZIP, or None."""
     try:
         with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
@@ -173,98 +170,11 @@ def _zip_member_text(archive_bytes: bytes, member_name: str) -> str | None:
         return raw.decode("utf-8")
     except UnicodeDecodeError:
         raise exceptions.ValidationError(
-            {"requirements": "requirements.txt must be UTF-8 text."}
+            {field_label: f"{member_name} must be UTF-8 text."}
         ) from None
 
 
-def _import_roots(source: bytes) -> set[str]:
-    """Absolute top-level module names imported by a Python source."""
-    try:
-        tree = ast.parse(source)
-    except (SyntaxError, ValueError):
-        return set()
-    roots: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            roots.update(alias.name.partition(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-            roots.add(node.module.partition(".")[0])
-    return roots
-
-
-def _normalize_archive(archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
-    """Strip unnecessary wrapper directories from a validated ZIP.
-
-    Archives made by "compress this folder" tools nest every member
-    under a leading directory chain (``foo/bar/blah/...``). When all
-    file members share that chain, the wrapper levels are noise and are
-    dropped — except that the first component which may be a Python
-    module the code relies on stays at the archive root: a directory
-    containing ``__init__.py`` or a name bound by an absolute import in
-    any submitted ``.py`` file. ``foo/bar/blah/`` therefore becomes
-    ``blah/...`` when ``blah`` is a package/imported module, or its
-    contents move to the top level when it is not. Returns the original
-    bytes whenever no stripping applies so already-canonical archives
-    keep their checksum.
-    """
-    dir_parts = [PurePosixPath(info.filename).parts[:-1] for info in files]
-    if not dir_parts:
-        return archive_bytes
-    common = dir_parts[0]
-    for parts in dir_parts[1:]:
-        depth = 0
-        while depth < len(common) and depth < len(parts) and common[depth] == parts[depth]:
-            depth += 1
-        common = common[:depth]
-        if not common:
-            return archive_bytes
-    if not common:
-        return archive_bytes
-
-    member_names = {info.filename for info in files}
-    roots: set[str] = set()
-    try:
-        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
-            for info in files:
-                if info.filename.lower().endswith(".py"):
-                    roots |= _import_roots(zf.read(info))
-    except (zipfile.BadZipFile, OSError, RuntimeError):
-        return archive_bytes
-
-    strip = len(common)
-    for depth in range(1, len(common) + 1):
-        init_member = "/".join((*common[:depth], "__init__.py"))
-        if init_member in member_names or common[depth - 1] in roots:
-            strip = depth - 1
-            break
-    if strip == 0:
-        return archive_bytes
-
-    buffer = io.BytesIO()
-    with (
-        zipfile.ZipFile(io.BytesIO(archive_bytes)) as src,
-        zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as dst,
-    ):
-        for info in files:
-            rel = PurePosixPath(info.filename).parts[strip:]
-            if not rel:
-                continue
-            # Fixed timestamp keeps the canonical archive deterministic.
-            new_info = zipfile.ZipInfo("/".join(rel), date_time=(1980, 1, 1, 0, 0, 0))
-            new_info.compress_type = zipfile.ZIP_DEFLATED
-            dst.writestr(new_info, src.read(info))
-    return buffer.getvalue()
-
-
-def _requirement_name(line: str) -> str:
-    """Extract the normalized PEP 503 project name from a requirement line."""
-    match = _REQUIREMENT_NAME.match(line)
-    if match is None:
-        return ""
-    return _NORMALIZE_SEP.sub("-", match.group(1)).lower()
-
-
-def _instructor_requirement_names(project: CodeProject) -> set[str]:
+def _instructor_requirement_names(lang: ProjectLanguage, project: CodeProject) -> set[str]:
     """Normalized names of the instructor-mandated packages.
 
     Staff-entered ``required_packages`` are re-validated here so a bad
@@ -272,28 +182,30 @@ def _instructor_requirement_names(project: CodeProject) -> set[str]:
     configuration problem surfaced to the submitter as a conflict.
     """
     try:
-        lines = runner_requirements.validate_requirements(
+        lines = lang.validate_dependencies(
             "\n".join(str(p) for p in (project.required_packages or []))
         )
     except runner_requirements.RequirementsError as exc:
         raise ConflictError("This project's package requirements are misconfigured.") from exc
-    return {name for line in lines if (name := _requirement_name(line))}
+    return {name for line in lines if (name := lang.dependency_key(line))}
 
 
-def _validate_student_requirements(text: str | None, instructor_names: set[str]) -> str:
+def _validate_student_requirements(
+    lang: ProjectLanguage, text: str | None, instructor_names: set[str]
+) -> str:
     """Policy-validate student requirements; return normalized text.
 
     Student requirements may only *add* packages: naming a project the
     instructor already mandates is rejected up front because the merged
-    file could silently conflict at resolve time — an explicit
-    ``dependency_resolution``-class rejection, not a pip surprise.
+    manifest could silently conflict at resolve time — an explicit
+    ``dependency_resolution``-class rejection, not a resolver surprise.
     """
     try:
-        lines = runner_requirements.validate_requirements(text)
+        lines = lang.validate_dependencies(text)
     except runner_requirements.RequirementsError as exc:
         raise exceptions.ValidationError({"requirements": str(exc)}) from None
     conflicts = sorted(
-        name for line in lines if (name := _requirement_name(line)) in instructor_names
+        name for line in lines if (name := lang.dependency_key(line)) in instructor_names
     )
     if conflicts:
         raise exceptions.ValidationError(
@@ -304,7 +216,7 @@ def _validate_student_requirements(text: str | None, instructor_names: set[str])
                 )
             }
         )
-    return runner_requirements.requirements_to_text(lines)
+    return lang.render_dependencies(lines)
 
 
 def prepare_submission(
@@ -318,31 +230,40 @@ def prepare_submission(
     """Validate an upload into canonical archive bytes + requirement text.
 
     ``requirements_text`` is the explicit form field; ``zip_requirements``
-    is the archive's top-level ``requirements.txt`` member, used only when
-    no explicit requirements were supplied. Raises ``ValidationError``
-    (422) on any policy violation — nothing is persisted for rejected
-    uploads.
+    is the archive's top-level dependency-manifest member (named by the
+    project's language adapter), used only when no explicit requirements
+    were supplied. Raises ``ValidationError`` (422) on any policy
+    violation — nothing is persisted for rejected uploads.
     """
+    lang = languages.get_language(project.language)
     name = _safe_basename(filename)
     lowered = name.lower()
-    if lowered.endswith(".py"):
-        archive_bytes = _wrap_single_file(name, data)
+    if lang.is_source_filename(name):
+        archive_bytes = _wrap_single_file(lang, name, data)
         embedded_requirements = None
     elif lowered.endswith(".zip"):
         try:
-            members = runner_archive.validate_archive(data)
+            members = runner_archive.validate_archive(
+                data,
+                is_source_member=lang.is_source_member,
+                language_label=lang.source_label,
+            )
         except runner_archive.ArchiveError as exc:
             raise exceptions.ValidationError({"file": str(exc)}) from None
-        archive_bytes = _normalize_archive(data, members)
-        embedded_requirements = _zip_member_text(archive_bytes, "requirements.txt")
+        archive_bytes = lang.normalize_archive(data, members)
+        embedded_requirements = _zip_member_text(
+            archive_bytes,
+            lang.requirements_member_name(),
+            field_label="requirements",
+        )
     else:
-        raise exceptions.ValidationError({"file": "Upload a Python (.py) file or ZIP."})
+        raise exceptions.ValidationError({"file": lang.upload_error()})
 
     student_requirements = (
         requirements_text if requirements_text is not None else (embedded_requirements)
     )
     normalized = _validate_student_requirements(
-        student_requirements, _instructor_requirement_names(project)
+        lang, student_requirements, _instructor_requirement_names(lang, project)
     )
     return PreparedSubmission(
         archive_bytes=archive_bytes,
@@ -728,6 +649,16 @@ def _build_run_payload(
     version = version or attempt.project_version
     snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
     environment = snapshot.get("environment") or {}
+    # The pinned snapshot names the language; versions published before
+    # the language field existed (or drafts) fall back to the project
+    # row, then the registry default — always ``python`` today.
+    language = str(snapshot.get("language") or attempt.project.language or "python")
+    lang = languages.get_language(language)
+    runtime_version = str(
+        environment.get("runtime_version")
+        or environment.get("python_version")  # pre-language snapshots
+        or lang.runtime_version()
+    )
     try:
         archive_bytes = default_store.open(attempt.archive_object_key).read()
     except (OSError, UnsafeObjectKeyError) as exc:
@@ -745,9 +676,8 @@ def _build_run_payload(
     return runner_services.build_run_request(
         request_id=f"attempt-{attempt.pk}",
         kind="evaluate",
-        python_version=str(
-            environment.get("python_version") or settings.CODE_PROJECT_PYTHON_VERSION
-        ),
+        language=language,
+        runtime_version=runtime_version,
         archive_b64=base64.b64encode(archive_bytes).decode("ascii"),
         requirements_text=requirements_text,
         snapshot=snapshot,

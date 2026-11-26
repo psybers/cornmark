@@ -135,6 +135,7 @@ class ProjectListItemSerializer(serializers.Serializer[dict[str, Any]]):
     assignment_name = serializers.CharField(read_only=True)
     points_possible = serializers.CharField(read_only=True)
     state = serializers.ChoiceField(choices=CodeProject.State.choices, read_only=True)
+    language = serializers.CharField(read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
@@ -160,6 +161,7 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     external_assignment_id = serializers.CharField(read_only=True)
     points_possible = serializers.CharField(read_only=True)
     state = serializers.ChoiceField(choices=CodeProject.State.choices, read_only=True)
+    language = serializers.CharField(read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
@@ -199,6 +201,9 @@ class _ProjectFieldsMixin(serializers.Serializer[dict[str, Any]]):
 
 class ProjectCreateSerializer(_ProjectFieldsMixin):
     assignment_id = serializers.IntegerField()
+    # Optional; validated against the language registry in the service.
+    # Language is fixed at creation — published versions pin the runtime.
+    language = serializers.CharField(max_length=32, required=False, allow_blank=True)
 
 
 class ProjectUpdateSerializer(_ProjectFieldsMixin):
@@ -314,6 +319,7 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "external_assignment_id": project.assignment.external_assignment_id,
         "points_possible": totals["points_possible"],
         "state": project.state,
+        "language": project.language,
         "open_at": project.open_at,
         "due_at": project.due_at,
         "attempt_limit": project.attempt_limit,
@@ -335,6 +341,7 @@ def _project_list_item(project: CodeProject) -> dict[str, Any]:
         "assignment_name": doc["assignment_name"],
         "points_possible": doc["points_possible"],
         "state": doc["state"],
+        "language": doc["language"],
         "open_at": doc["open_at"],
         "due_at": doc["due_at"],
         "attempt_limit": doc["attempt_limit"],
@@ -374,6 +381,7 @@ class ProjectListCreateView(APIView):
         project = services.create_project(
             course=course,
             assignment=assignment,
+            language=data.get("language") or None,
             open_at=data.get("open_at"),
             due_at=data.get("due_at"),
             attempt_limit=data.get("attempt_limit"),

@@ -1,0 +1,230 @@
+"""Programming-language abstraction for code projects (authoring/intake).
+
+A :class:`ProjectLanguage` captures everything about a language that the
+Django side needs: which uploaded filenames count as source, how a
+single-file upload is wrapped, how wrapper-directory normalization
+treats package roots, the dependency-manifest member name and policy,
+package-name normalization for instructor-conflict checks, target
+function-name rules, and the runtime version recorded into published
+snapshots.
+
+Execution-side concerns (sandbox images, install scripts, the in-sandbox
+harness) live in ``gradely_runner.languages`` — the runner service's own
+registry — so each side owns its layer while sharing the low-level
+primitives in ``gradely_runner`` (``archive``, ``requirements``).
+
+Only ``python`` is registered today; adding a language means adding one
+adapter here plus one ``gradely_runner.languages`` runtime and a
+``CodeProject.language`` value — no schema or API-shape change beyond
+the language identifier itself.
+"""
+
+import ast
+import io
+import re
+import zipfile
+from pathlib import PurePosixPath
+from typing import Protocol, runtime_checkable
+
+from django.conf import settings
+from rest_framework import exceptions
+
+from gradely_runner import requirements as runner_requirements
+
+DEFAULT_LANGUAGE = "python"
+
+
+@runtime_checkable
+class ProjectLanguage(Protocol):
+    """Authoring/intake capabilities of one programming language."""
+
+    #: Registry key stored on ``CodeProject.language`` (e.g. ``"python"``).
+    name: str
+    #: Human-facing label for UI copy (e.g. ``"Python"``).
+    label: str
+    #: Archive error fragment naming acceptable source (e.g. ``"Python (.py)"``).
+    source_label: str
+
+    def runtime_version(self) -> str:
+        """Operator-pinned runtime version recorded into snapshots."""
+        ...
+
+    def is_source_filename(self, filename: str) -> bool:
+        """True when a bare upload filename is a single source file."""
+        ...
+
+    def is_source_member(self, filename: str) -> bool:
+        """True when a ZIP member counts as language source."""
+        ...
+
+    def upload_error(self) -> str:
+        """Message for uploads that are neither source nor ZIP."""
+        ...
+
+    def requirements_member_name(self) -> str:
+        """Top-level manifest member read from submitted ZIPs."""
+        ...
+
+    def normalize_archive(self, archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
+        """Return canonical archive bytes (may strip wrapper dirs)."""
+        ...
+
+    def validate_dependencies(self, text: str | None) -> list[str]:
+        """Policy-validate dependency text; return normalized lines.
+
+        Raises ``runner_requirements.RequirementsError`` on violation.
+        """
+        ...
+
+    def render_dependencies(self, lines: list[str]) -> str:
+        """Render validated lines back to manifest text."""
+        ...
+
+    def dependency_key(self, line: str) -> str:
+        """Normalized package identity for instructor-conflict checks."""
+        ...
+
+    def is_valid_target_function(self, name: str) -> bool:
+        """True when ``name`` is a valid function-test target."""
+        ...
+
+
+class PythonProjectLanguage:
+    """CPython: ``.py`` sources, ``requirements.txt`` (PEP 508/pip)."""
+
+    name = "python"
+    label = "Python"
+    source_label = "Python (.py)"
+
+    def runtime_version(self) -> str:
+        return str(settings.CODE_PROJECT_PYTHON_VERSION)
+
+    def is_source_filename(self, filename: str) -> bool:
+        return filename.lower().endswith(".py")
+
+    def is_source_member(self, filename: str) -> bool:
+        return filename.lower().endswith(".py")
+
+    def upload_error(self) -> str:
+        return "Upload a Python (.py) file or ZIP."
+
+    def requirements_member_name(self) -> str:
+        return "requirements.txt"
+
+    def validate_dependencies(self, text: str | None) -> list[str]:
+        return runner_requirements.validate_requirements(text)
+
+    def render_dependencies(self, lines: list[str]) -> str:
+        return runner_requirements.requirements_to_text(lines)
+
+    _REQUIREMENT_NAME = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
+    _NORMALIZE_SEP = re.compile(r"[-_.]+")
+
+    def dependency_key(self, line: str) -> str:
+        """PEP 503-normalized project name from a requirement line."""
+        match = self._REQUIREMENT_NAME.match(line)
+        if match is None:
+            return ""
+        return self._NORMALIZE_SEP.sub("-", match.group(1)).lower()
+
+    def is_valid_target_function(self, name: str) -> bool:
+        return bool(name.strip()) and name.strip().isidentifier()
+
+    # -- archive canonicalization (moved from submissions.py) ------------
+
+    def _import_roots(self, source: bytes) -> set[str]:
+        """Absolute top-level module names imported by a Python source."""
+        try:
+            tree = ast.parse(source)
+        except (SyntaxError, ValueError):
+            return set()
+        roots: set[str] = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                roots.update(alias.name.partition(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                roots.add(node.module.partition(".")[0])
+        return roots
+
+    def normalize_archive(self, archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
+        """Strip unnecessary wrapper directories from a validated ZIP.
+
+        Archives made by "compress this folder" tools nest every member
+        under a leading directory chain (``foo/bar/blah/...``). When all
+        file members share that chain, the wrapper levels are noise and
+        are dropped — except that the first component which may be a
+        Python module the code relies on stays at the archive root: a
+        directory containing ``__init__.py`` or a name bound by an
+        absolute import in any submitted ``.py`` file. ``foo/bar/blah/``
+        therefore becomes ``blah/...`` when ``blah`` is a package/imported
+        module, or its contents move to the top level when it is not.
+        Returns the original bytes whenever no stripping applies so
+        already-canonical archives keep their checksum.
+        """
+        dir_parts = [PurePosixPath(info.filename).parts[:-1] for info in files]
+        if not dir_parts:
+            return archive_bytes
+        common = dir_parts[0]
+        for parts in dir_parts[1:]:
+            depth = 0
+            while depth < len(common) and depth < len(parts) and common[depth] == parts[depth]:
+                depth += 1
+            common = common[:depth]
+            if not common:
+                return archive_bytes
+        if not common:
+            return archive_bytes
+
+        member_names = {info.filename for info in files}
+        roots: set[str] = set()
+        try:
+            with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
+                for info in files:
+                    if info.filename.lower().endswith(".py"):
+                        roots |= self._import_roots(zf.read(info))
+        except (zipfile.BadZipFile, OSError, RuntimeError):
+            return archive_bytes
+
+        strip = len(common)
+        for depth in range(1, len(common) + 1):
+            init_member = "/".join((*common[:depth], "__init__.py"))
+            if init_member in member_names or common[depth - 1] in roots:
+                strip = depth - 1
+                break
+        if strip == 0:
+            return archive_bytes
+
+        buffer = io.BytesIO()
+        with (
+            zipfile.ZipFile(io.BytesIO(archive_bytes)) as src,
+            zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as dst,
+        ):
+            for info in files:
+                rel = PurePosixPath(info.filename).parts[strip:]
+                if not rel:
+                    continue
+                # Fixed timestamp keeps the canonical archive deterministic.
+                new_info = zipfile.ZipInfo("/".join(rel), date_time=(1980, 1, 1, 0, 0, 0))
+                new_info.compress_type = zipfile.ZIP_DEFLATED
+                dst.writestr(new_info, src.read(info))
+        return buffer.getvalue()
+
+
+_REGISTRY: dict[str, ProjectLanguage] = {PythonProjectLanguage.name: PythonProjectLanguage()}
+
+
+def get_language(name: str | None) -> ProjectLanguage:
+    """Return the registered language for ``name`` (``None`` → default).
+
+    Raises ``ValidationError`` for unregistered names so API callers get
+    a 422 rather than a 500.
+    """
+    key = name or DEFAULT_LANGUAGE
+    try:
+        return _REGISTRY[key]
+    except KeyError:
+        raise exceptions.ValidationError({"language": f"Unsupported language {key!r}."}) from None
+
+
+def language_names() -> list[str]:
+    return sorted(_REGISTRY)

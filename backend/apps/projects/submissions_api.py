@@ -32,7 +32,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.jobs.models import Job
-from apps.projects import submissions
+from apps.projects import languages, submissions
 from apps.projects.api import _project
 from apps.projects.models import (
     CodeAttempt,
@@ -115,6 +115,7 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     assignment_name = serializers.CharField(read_only=True)
     state = serializers.ChoiceField(choices=CodeProject.State.choices, read_only=True)
+    language = serializers.CharField(read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
@@ -200,7 +201,8 @@ class AttemptDebugSerializer(serializers.Serializer[dict[str, Any]]):
 
     request_id = serializers.CharField(read_only=True)
     kind = serializers.CharField(read_only=True)
-    python_version = serializers.CharField(read_only=True)
+    language = serializers.CharField(read_only=True)
+    runtime_version = serializers.CharField(read_only=True)
     recorded_at = serializers.CharField(read_only=True)
     status = serializers.CharField(read_only=True)
     containers = AttemptDebugContainerSerializer(many=True, read_only=True)
@@ -310,6 +312,7 @@ def _learner_project_dict(
         "id": project.id,
         "assignment_name": project.assignment.name,
         "state": project.state,
+        "language": project.language,
         "open_at": project.open_at,
         "due_at": project.due_at,
         "attempt_limit": project.attempt_limit,
@@ -406,7 +409,10 @@ class LearnerSubmissionListCreateView(APIView):
         _course, project = _learner_project(request, course_id, project_id)
         upload = request.FILES.get("file")
         if upload is None:
-            raise exceptions.ValidationError({"file": "A .py file or ZIP is required."})
+            lang = languages.get_language(project.language)
+            raise exceptions.ValidationError(
+                {"file": f"A {lang.source_label} file or ZIP is required."}
+            )
         data = _read_upload_bounded(upload, "file")
         requirements_text = _requirements_input(request)
         filename = getattr(upload, "name", "") or "submission"
