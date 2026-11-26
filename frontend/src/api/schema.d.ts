@@ -3056,8 +3056,8 @@ export interface components {
         AttemptDebug: {
             readonly request_id: string;
             readonly kind: string;
-            readonly language: string;
-            readonly runtime_version: string;
+            readonly language: string | null;
+            readonly runtime_version: string | null;
             readonly recorded_at: string;
             readonly status: string;
             readonly containers: components["schemas"]["AttemptDebugContainer"][];

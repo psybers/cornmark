@@ -117,23 +117,15 @@ def _snapshot(version: ProjectVersion) -> dict[str, Any]:
 def _language_and_runtime(version: ProjectVersion) -> tuple[str, str]:
     """``(language, runtime_version)`` for a version's env build/run.
 
-    New snapshots carry ``language`` at top level and ``runtime_version``
-    under ``environment``; versions published before the language field
-    existed fall back to ``python`` and the legacy ``python_version``
-    environment key, then the registered adapter's operator default.
+    Delegates to the shared snapshot resolver; the project's current
+    language is the fallback for snapshots published before the
+    language field existed.
     """
     from apps.projects import languages
 
-    snapshot = _snapshot(version)
-    environment = snapshot.get("environment") or {}
-    language = str(snapshot.get("language") or environment.get("language") or "python")
-    lang = languages.get_language(language)
-    runtime_version = str(
-        environment.get("runtime_version")
-        or environment.get("python_version")  # pre-language snapshots
-        or lang.runtime_version()
+    return languages.snapshot_language_runtime(
+        _snapshot(version), project_language=version.project.language
     )
-    return language, runtime_version
 
 
 def _requirements_text(version: ProjectVersion) -> str:

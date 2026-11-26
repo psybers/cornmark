@@ -196,6 +196,39 @@ def test_env_build_item_success_records_image_and_enqueues_prune(
     assert Job.objects.filter(course=course, kind=envbuild.KIND_ENV_PRUNE).exists()
 
 
+def test_env_build_item_legacy_snapshot_falls_back_to_python_version(
+    _stub_env_images: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+) -> None:
+    """Versions published before ``language`` existed resolve ``python``
+    plus the legacy ``python_version`` environment key."""
+    _real_env(monkeypatch, _stub_env_images)
+    project = _published_project(course, assignment, owner)
+    version = project.active_version
+    assert version is not None
+    snapshot = dict(version.snapshot)
+    snapshot.pop("language", None)
+    snapshot["environment"] = {"python_version": "3.9.21"}
+    from apps.projects.models import ProjectVersion
+
+    ProjectVersion.objects.filter(pk=version.pk).update(snapshot=snapshot)
+    version.refresh_from_db()
+
+    calls: list[dict[str, Any]] = []
+
+    def fake_build(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        calls.append(payload)
+        return {"status": "ok", "image": "img", "resolved_requirements": ""}
+
+    monkeypatch.setattr("apps.runner.client.RunnerClient.build_environment", fake_build)
+    envbuild.run_env_build_item(_env_item(version), _env_item(version).job)
+    assert calls[0]["language"] == "python"
+    assert calls[0]["runtime_version"] == "3.9.21"
+
+
 def test_env_build_item_runner_error_marks_failed(
     _stub_env_images: dict[str, Any],
     monkeypatch: pytest.MonkeyPatch,

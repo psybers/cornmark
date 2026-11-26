@@ -28,6 +28,11 @@ export interface LanguageUi {
   entrypointGuard: string | null;
   /** Hint under the matcher-expression input. */
   matcherHint: string;
+  /**
+   * Name of the language's unit-test runner shown in test-form labels
+   * (e.g. `"pytest"`).
+   */
+  unitTestRunner: string;
 }
 
 const PYTHON: LanguageUi = {
@@ -39,6 +44,7 @@ const PYTHON: LanguageUi = {
   entrypointGuard: "if __name__ == '__main__':",
   matcherHint:
     "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "pytest",
 };
 
 const REGISTRY: Record<string, LanguageUi> = {

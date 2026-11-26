@@ -121,7 +121,7 @@ export function ProjectTestForm({
             onChange={(e) => changeKind(e.target.value as TestKind)}
             className={inputClass}
           >
-            <option value="unit_test">Unit test (pytest source)</option>
+            <option value="unit_test">Unit test ({lang.unitTestRunner} source)</option>
             <option value="cli">CLI (argv/stdin → stdout/exit)</option>
             <option value="function">Function (typed args → result)</option>
           </select>
@@ -184,7 +184,7 @@ export function ProjectTestForm({
       {form.kind === "unit_test" ? (
         <div>
           <label htmlFor="pt-source" className={labelClass}>
-            Unit-test source (pytest module)
+            Unit-test source ({lang.unitTestRunner} module)
           </label>
           <textarea
             id="pt-source"

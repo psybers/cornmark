@@ -24,7 +24,7 @@ import io
 import re
 import zipfile
 from pathlib import PurePosixPath
-from typing import Protocol, runtime_checkable
+from typing import Any, Protocol, runtime_checkable
 
 from django.conf import settings
 from rest_framework import exceptions
@@ -213,11 +213,39 @@ class PythonProjectLanguage:
 _REGISTRY: dict[str, ProjectLanguage] = {PythonProjectLanguage.name: PythonProjectLanguage()}
 
 
+def snapshot_language_runtime(
+    snapshot: dict[str, Any], *, project_language: str | None = None
+) -> tuple[str, str]:
+    """Resolve ``(language, runtime_version)`` pinned by a version snapshot.
+
+    Snapshots published after the language field existed carry top-level
+    ``language`` and ``environment.runtime_version``; older ones fall
+    back to the project's current language, the legacy
+    ``environment.python_version`` key, then the adapter's operator
+    default. Single source of truth for run payloads and env builds.
+    """
+    environment = snapshot.get("environment")
+    environment = environment if isinstance(environment, dict) else {}
+    language = str(
+        snapshot.get("language")
+        or project_language
+        or environment.get("language")
+        or DEFAULT_LANGUAGE
+    )
+    lang = get_language(language)
+    runtime_version = str(
+        environment.get("runtime_version")
+        or environment.get("python_version")  # pre-language snapshots
+        or lang.runtime_version()
+    )
+    return language, runtime_version
+
+
 def get_language(name: str | None) -> ProjectLanguage:
     """Return the registered language for ``name`` (``None`` → default).
 
     Raises ``ValidationError`` for unregistered names so API callers get
-    a 422 rather than a 500.
+    a validation error rather than a 500.
     """
     key = name or DEFAULT_LANGUAGE
     try:

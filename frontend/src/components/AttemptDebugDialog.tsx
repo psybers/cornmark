@@ -204,13 +204,18 @@ function OutcomeOutput({ outcome }: { outcome: HarnessOutcome }) {
   );
 }
 
-function callLabel(test: HarnessTest, outcome: HarnessOutcome): string | null {
+function callLabel(
+  test: HarnessTest,
+  outcome: HarnessOutcome,
+  language: string,
+): string | null {
   if (test.target_function) {
     return `${test.target_function}(${(outcome.arguments ?? []).join(", ")})`;
   }
   if (test.entrypoint) {
     const argv = (outcome.args ?? []).join(" ");
-    return `python ${test.entrypoint}${argv ? ` ${argv}` : ""}`;
+    const runner = language ? `${language} ` : "";
+    return `${runner}${test.entrypoint}${argv ? ` ${argv}` : ""}`;
   }
   return null;
 }
@@ -219,13 +224,15 @@ function HarnessCaseView({
   index,
   outcome,
   test,
+  language,
 }: {
   index: number;
   outcome: HarnessOutcome;
   test: HarnessTest;
+  language: string;
 }) {
   const worker = outcome.worker;
-  const label = callLabel(test, outcome);
+  const label = callLabel(test, outcome, language);
   return (
     <li className="rounded border border-slate-200 px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
@@ -259,7 +266,7 @@ function HarnessCaseView({
   );
 }
 
-function HarnessTestView({ test }: { test: HarnessTest }) {
+function HarnessTestView({ test, language }: { test: HarnessTest; language: string }) {
   const location = test.file ?? test.entrypoint;
   return (
     <li className="rounded border border-slate-200">
@@ -277,7 +284,7 @@ function HarnessTestView({ test }: { test: HarnessTest }) {
       {test.cases && test.cases.length > 0 ? (
         <ul className="space-y-2 border-t border-slate-100 px-3 py-2">
           {test.cases.map((outcome, index) => (
-            <HarnessCaseView key={index} index={index} outcome={outcome} test={test} />
+            <HarnessCaseView key={index} index={index} outcome={outcome} test={test} language={language} />
           ))}
         </ul>
       ) : test.cases ? null : (
@@ -296,7 +303,7 @@ function HarnessTestView({ test }: { test: HarnessTest }) {
   );
 }
 
-function HarnessReport({ doc }: { doc: HarnessDoc }) {
+function HarnessReport({ doc, language }: { doc: HarnessDoc; language: string }) {
   const tests = doc.tests ?? [];
   if (tests.length === 0) {
     return <p className="text-xs text-slate-500">Harness report contains no tests.</p>;
@@ -308,14 +315,20 @@ function HarnessReport({ doc }: { doc: HarnessDoc }) {
       </p>
       <ul className="space-y-2">
         {tests.map((test, index) => (
-          <HarnessTestView key={`${test.id ?? "?"}-${index}`} test={test} />
+          <HarnessTestView key={`${test.id ?? "?"}-${index}`} test={test} language={language} />
         ))}
       </ul>
     </div>
   );
 }
 
-function ContainerSection({ container }: { container: AttemptDebugContainer }) {
+function ContainerSection({
+  container,
+  language,
+}: {
+  container: AttemptDebugContainer;
+  language: string;
+}) {
   const inspect = inspectOf(container);
   const stdoutDoc =
     container.stage === "exec" ? parseHarnessDoc(container.stdout) : null;
@@ -344,7 +357,7 @@ function ContainerSection({ container }: { container: AttemptDebugContainer }) {
         </summary>
         <div className="mt-2 space-y-2">
           {stdoutDoc ? (
-            <HarnessReport doc={stdoutDoc} />
+            <HarnessReport doc={stdoutDoc} language={language} />
           ) : (
             <LogBlock label="stdout" text={container.stdout} />
           )}
@@ -513,7 +526,7 @@ export function AttemptDebugDialog({
               <div>
                 <dt className="text-xs text-slate-500">language</dt>
                 <dd>
-                  {debug.language}
+                  {debug.language ?? "—"}
                   {debug.runtime_version ? ` ${debug.runtime_version}` : ""}
                 </dd>
               </div>
@@ -573,6 +586,7 @@ export function AttemptDebugDialog({
                   <ContainerSection
                     key={`${container.stage}-${container.name}-${index}`}
                     container={container}
+                    language={debug.language ?? ""}
                   />
                 ))}
               </ul>

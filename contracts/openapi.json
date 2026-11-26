@@ -22386,11 +22386,13 @@
                     },
                     "language": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "runtime_version": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "recorded_at": {
                         "type": "string",
