@@ -25,7 +25,6 @@ Isolation posture (fail closed, never degraded):
   the sanitized spec is deleted by the harness before student code runs.
 """
 
-import hashlib
 import ipaddress
 import json
 import os
@@ -43,8 +42,9 @@ from typing import Any
 
 import httpx
 
-from gradely_runner import archive, contract, debug, literals, matchers, requirements
+from gradely_runner import archive, contract, debug, languages, literals, matchers
 from gradely_runner.dockerapi import DockerClient, DockerError
+from gradely_runner.languages.base import LanguageRuntime
 from gradely_runner.proxy import PackageProxy, proxy_env
 
 SANDBOX_USER = "65534:65534"
@@ -404,7 +404,8 @@ class RunnerService:
         record: dict[str, Any] = {
             "request_id": request.request_id,
             "kind": request.kind,
-            "python_version": request.python_version,
+            "language": request.language,
+            "runtime_version": request.runtime_version,
             "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "containers": [],
         }
@@ -439,12 +440,14 @@ class RunnerService:
         self, request: contract.RunRequest, record: dict[str, Any]
     ) -> tuple[int, dict[str, Any]]:
         cfg = self.config
+        # The contract already resolved ``language`` to a registered
+        # runtime; re-resolve here for the execution hooks. Named ``lang``
+        # to stay distinct from the container ``runtime`` below.
+        lang = languages.get_language(request.language)
         # ADR 0044: a prebuilt environment image replaces the base
         # sandbox image; ``requirements`` then carries only the
         # student's additions (project packages are already installed).
-        image = request.environment_image or cfg.image_template.format(
-            version=request.python_version
-        )
+        image = request.environment_image or lang.sandbox_image(cfg, request.runtime_version)
         if request.environment_image is not None and not image.startswith(
             f"{cfg.env_image_prefix}:"
         ):
@@ -476,17 +479,22 @@ class RunnerService:
         try:
             os.chmod(workdir, 0o777)
             try:
-                archive.extract_archive(request.archive, workdir / "src")
+                archive.extract_archive(
+                    request.archive,
+                    workdir / "src",
+                    is_source_member=lang.is_source_member,
+                    language_label=lang.source_label,
+                )
             except archive.ArchiveError as exc:
                 return 200, contract.error_response(request.request_id, "invalid_source", str(exc))
             try:
-                req_lines = requirements.validate_requirements(request.requirements)
-            except requirements.RequirementsError as exc:
+                req_lines = lang.validate_requirements(request.requirements)
+            except ValueError as exc:
                 return 200, contract.error_response(
                     request.request_id, "invalid_requirements", str(exc)
                 )
-            (workdir / "requirements.txt").write_text(
-                requirements.requirements_to_text(req_lines), encoding="utf-8"
+            (workdir / lang.requirements_filename()).write_text(
+                lang.requirements_text(req_lines), encoding="utf-8"
             )
             (workdir / "pip.conf").write_text("", encoding="utf-8")
             for f in workdir.iterdir():
@@ -497,23 +505,29 @@ class RunnerService:
                 os.chmod(p, 0o755 if p.is_dir() else 0o644)
 
             has_unit = any(t.kind == "unit_test" for t in request.tests)
-            # With a prebuilt env image the mandated packages and pytest
-            # are already installed, so only student-added requirements
-            # can require the package stage.
-            needs_packages = bool(req_lines) or (has_unit and request.environment_image is None)
+            # With a prebuilt env image the mandated packages and the
+            # language's test runner are already installed, so only
+            # student-added requirements (or a missing env image's
+            # test-runner pin) can require the package stage.
+            system_site = request.environment_image is not None
+            test_runner_req = lang.test_runner_requirement(cfg) if has_unit else None
+            extra_requirements = (
+                [test_runner_req] if test_runner_req is not None and not system_site else []
+            )
+            needs_packages = bool(req_lines) or bool(extra_requirements)
             package_seconds = 0.0
             execution_seconds = 0.0
             harness_result: dict[str, Any] | None = None
             harness_error: tuple[str, str] | None = None
             if needs_packages:
                 outcome = self._run_package_stage(
+                    lang=lang,
                     image=image,
                     workdir=workdir,
-                    req_lines=req_lines,
-                    has_unit=has_unit,
+                    system_site=system_site,
+                    extra_requirements=extra_requirements,
                     runtime=runtime,
                     record=record,
-                    system_site=request.environment_image is not None,
                 )
                 package_seconds = outcome[1]
                 record["package_seconds"] = round(package_seconds, 3)
@@ -521,11 +535,12 @@ class RunnerService:
                     code, message = outcome[0]
                     return 200, contract.error_response(request.request_id, code, message)
             if request.kind in ("evaluate", "prepare"):
-                spec = self._sandbox_spec(request, workdir)
+                spec = self._sandbox_spec(request, workdir, lang)
                 (workdir / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
                 os.chmod(workdir / "spec.json", 0o644)
                 started = time.monotonic()
                 harness_result, harness_error, _logs = self._run_exec_stage(
+                    lang=lang,
                     image=image,
                     workdir=workdir,
                     containers=containers,
@@ -647,11 +662,6 @@ class RunnerService:
 
     # -- prebuilt environment images (ADR 0044) -------------------------
 
-    def _env_image_tag(self, python_version: str, req_lines: list[str]) -> str:
-        canonical = "\n".join(req_lines)
-        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
-        return f"{self.config.env_image_prefix}:py{python_version}-{digest}"
-
     def _env_image_ref(self, tag: str) -> tuple[str, str]:
         """Split a ``repo:tag`` env image reference for ``docker commit``."""
         repo, _, tag_name = tag.rpartition(":")
@@ -669,13 +679,14 @@ class RunnerService:
         resulting layer — see ADR 0044 for the accepted tradeoff.
         """
         cfg = self.config
+        lang = languages.get_language(request.language)
         try:
-            req_lines = requirements.validate_requirements(request.requirements)
-        except requirements.RequirementsError as exc:
+            req_lines = lang.validate_requirements(request.requirements)
+        except ValueError as exc:
             return 200, contract.error_response(
                 request.request_id, "invalid_requirements", str(exc)
             )
-        base_image = cfg.image_template.format(version=request.python_version)
+        base_image = lang.sandbox_image(cfg, request.runtime_version)
         try:
             runtime = self._resolve_runtime()
             if not self._docker.image_exists(base_image):
@@ -704,18 +715,10 @@ class RunnerService:
             return 503, contract.error_response(
                 request.request_id, "infrastructure", f"docker error: {exc}"
             )
-        # pytest is part of every environment — the per-attempt package
-        # stage installs the same pin, and env-image runs skip that stage
-        # entirely. Including the pin in the tag keeps the cache key
-        # honest across RUNNER_PYTEST_VERSION changes.
-        tag = self._env_image_tag(
-            request.python_version,
-            [
-                *req_lines,
-                f"pytest=={cfg.pytest_version}",
-                f"base:{base_id}",
-            ],
-        )
+        # The language runtime decides which extra pins (e.g. the pytest
+        # pin for Python) join the requirement lines inside the content
+        # hash, and supplies the install/freeze script itself.
+        tag = lang.environment_image_tag(cfg, request.runtime_version, req_lines, base_id)
         try:
             if self._docker.image_exists(tag):
                 return 200, {
@@ -735,8 +738,8 @@ class RunnerService:
         started = time.monotonic()
         try:
             os.chmod(workdir, 0o777)
-            (workdir / "requirements.txt").write_text(
-                requirements.requirements_to_text(req_lines), encoding="utf-8"
+            (workdir / lang.requirements_filename()).write_text(
+                lang.requirements_text(req_lines), encoding="utf-8"
             )
             # proxy_env points PIP_CONFIG_FILE here; pip fails on a
             # missing config file, so keep the empty placeholder the
@@ -754,13 +757,7 @@ class RunnerService:
                 code, err_kind, log_tail = self._timed_container(
                     image=base_image,
                     name=f"gradely-envbuild-{uuid.uuid4().hex[:12]}",
-                    cmd=[
-                        "sh",
-                        "-c",
-                        "pip install --no-cache-dir -r /work/requirements.txt"
-                        f' && pip install --no-cache-dir "pytest=={cfg.pytest_version}"'
-                        " && pip freeze > /work/freeze.txt",
-                    ],
+                    cmd=["sh", "-c", lang.environment_build_script(cfg, req_lines)],
                     env=env,
                     binds=[f"{workdir}:/work"],
                     tmpfs={"/tmp": f"rw,exec,size={cfg.package_tmpfs_size}"},
@@ -792,7 +789,7 @@ class RunnerService:
                     "dependency_resolution",
                     f"environment build failed (exit {code}): {detail}",
                 )
-            freeze_path = workdir / "freeze.txt"
+            freeze_path = workdir / lang.freeze_filename()
             resolved = (
                 freeze_path.read_text(encoding="utf-8", errors="replace")[:262144]
                 if freeze_path.is_file()
@@ -925,35 +922,30 @@ class RunnerService:
     def _run_package_stage(
         self,
         *,
+        lang: LanguageRuntime,
         image: str,
         workdir: Path,
-        req_lines: list[str],
-        has_unit: bool,
+        system_site: bool,
+        extra_requirements: list[str],
         runtime: str,
         record: dict[str, Any],
-        system_site: bool = False,
     ) -> tuple[tuple[str, str] | None, float]:
         """Install requirements inside gVisor on the internal network.
 
         Returns ((error_code, message), elapsed) — error tuple is None on
-        success. The venv lands in ``workdir/venv`` on the shared
-        per-request mount. ``system_site`` (ADR 0044 env images) creates
-        the venv with ``--system-site-packages`` so the image's
-        preinstalled project packages stay visible to pip's resolver
-        and the harness; pytest is not reinstalled because the env
-        image already provides the same pin in system site-packages.
+        success. The language runtime owns the install script (venv,
+        manifest install, test-runner pins); ``system_site`` (ADR 0044
+        env images) layers student additions on the image's preinstalled
+        project packages so the harness sees both.
         """
         cfg = self.config
-        venv_flag = " --system-site-packages" if system_site else ""
-        install_cmd = (
-            f"python -m venv{venv_flag} /work/venv && "
-            "/work/venv/bin/pip install --no-cache-dir -r /work/requirements.txt"
-        )
-        if has_unit and not system_site:
-            install_cmd += (
-                f' && /work/venv/bin/pip install --no-cache-dir "pytest=={cfg.pytest_version}"'
-            )
-        cmd = ["sh", "-c", install_cmd]
+        cmd = [
+            "sh",
+            "-c",
+            lang.package_install_script(
+                cfg, system_site=system_site, extra_requirements=extra_requirements
+            ),
+        ]
         pkg_env = proxy_env(
             cfg.proxy_port, cfg.package_index_url, proxy_host=self._package_proxy_host()
         )
@@ -1001,16 +993,19 @@ class RunnerService:
                 "dependency_resolution",
                 f"package installation failed (exit {code}): {detail}",
             ), elapsed
-        # Post-install size sanity: the venv must stay within a bound so a
-        # hostile build cannot fill the runner host disk unboundedly.
-        venv = workdir / "venv"
-        if venv.is_dir():
-            total = sum(p.stat().st_size for p in venv.rglob("*") if p.is_file())
-            if total > 2 * 1024 * 1024 * 1024:
-                return (
-                    "dependency_resolution",
-                    "installed environment exceeds size limit",
-                ), elapsed
+        # Post-install size sanity: the run environment must stay within
+        # a bound so a hostile build cannot fill the runner host disk
+        # unboundedly. The language runtime reports where it lives.
+        env_bind = lang.run_env_bind(workdir)
+        if env_bind is not None:
+            venv = Path(env_bind[0])
+            if venv.is_dir():
+                total = sum(p.stat().st_size for p in venv.rglob("*") if p.is_file())
+                if total > 2 * 1024 * 1024 * 1024:
+                    return (
+                        "dependency_resolution",
+                        "installed environment exceeds size limit",
+                    ), elapsed
         return None, elapsed
 
     def _timed_container(
@@ -1116,6 +1111,7 @@ class RunnerService:
     def _run_exec_stage(
         self,
         *,
+        lang: LanguageRuntime,
         image: str,
         workdir: Path,
         containers: list[str],
@@ -1123,26 +1119,22 @@ class RunnerService:
         record: dict[str, Any],
     ) -> tuple[dict[str, Any] | None, tuple[str, str] | None, str]:
         cfg = self.config
-        venv = workdir / "venv"
         binds = [
             f"{workdir / 'src'}:/work/src:ro",
             f"{workdir / 'spec.json'}:/work/spec.json:ro",
         ]
-        if (venv / "bin" / "python").exists():
-            binds.append(f"{venv}:/work/venv:ro")
+        env_bind = lang.run_env_bind(workdir)
+        if env_bind is not None:
+            binds.append(f"{env_bind[0]}:{env_bind[1]}")
         tmpfs = {
             "/tmp": f"rw,size={cfg.tmpfs_size}",
             "/work/jt": f"rw,size={cfg.jt_tmpfs_size}",
         }
-        env = [
-            "PYTHONDONTWRITEBYTECODE=1",
-            "PYTHONUNBUFFERED=1",
-            "PYTHONPATH=/opt/gradely",
-        ]
+        env = list(lang.exec_env())
         code, err_kind, log_tail = self._timed_container(
             image=image,
             name=f"gradely-exec-{uuid.uuid4().hex[:12]}",
-            cmd=["python", "-m", "gradely_runner.harness", "/work/spec.json"],
+            cmd=lang.exec_argv(),
             env=env,
             binds=binds,
             tmpfs=tmpfs,
@@ -1178,7 +1170,9 @@ class RunnerService:
 
     # -- spec + evaluation ----------------------------------------------
 
-    def _sandbox_spec(self, request: contract.RunRequest, workdir: Path) -> dict[str, Any]:
+    def _sandbox_spec(
+        self, request: contract.RunRequest, workdir: Path, lang: LanguageRuntime
+    ) -> dict[str, Any]:
         """Build the sanitized spec the sandbox may see.
 
         Expected outputs and matcher expressions are stripped here —
@@ -1187,9 +1181,7 @@ class RunnerService:
         travel over stdin pipes inside the sandbox, and the spec file is
         deleted by the harness before student code executes.
         """
-        venv_python = (
-            "/work/venv/bin/python" if (workdir / "venv" / "bin" / "python").exists() else None
-        )
+        interpreter = lang.run_env_interpreter(workdir)
         tests = []
         for t in request.tests:
             timeout = min(t.timeout_seconds, self.config.max_test_timeout_seconds)
@@ -1222,7 +1214,8 @@ class RunnerService:
         return {
             "src_dir": "/work/src",
             "work_dir": "/work",
-            "venv_python": venv_python,
+            "language": lang.name,
+            "interpreter": interpreter,
             "entrypoint": request.entrypoint,
             "max_output_bytes": self.config.max_output_bytes,
             "tests": tests,
