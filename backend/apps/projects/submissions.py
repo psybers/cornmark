@@ -3,7 +3,9 @@
 Intake validates the untrusted upload *before* any database write:
 single ``.py`` files are wrapped into a canonical ZIP, ZIPs go through
 the same member/path/link/bomb rules the runner enforces
-(``gradely_runner.archive``), and ``requirements.txt`` goes through the
+(``gradely_runner.archive``), wrapper directory prefixes shared by
+every member are stripped (``_normalize_archive``), and
+``requirements.txt`` goes through the
 package-fetch policy validator (``gradely_runner.requirements``) plus the
 instructor-mandate conflict check. Only validated canonical bytes reach
 private storage; the ``CodeAttempt`` row then pins the active
@@ -21,6 +23,7 @@ the runner. Runner error codes map onto the attempt failure taxonomy —
 attempts.
 """
 
+import ast
 import base64
 import hashlib
 import io
@@ -174,6 +177,85 @@ def _zip_member_text(archive_bytes: bytes, member_name: str) -> str | None:
         ) from None
 
 
+def _import_roots(source: bytes) -> set[str]:
+    """Absolute top-level module names imported by a Python source."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return set()
+    roots: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots.update(alias.name.partition(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            roots.add(node.module.partition(".")[0])
+    return roots
+
+
+def _normalize_archive(archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
+    """Strip unnecessary wrapper directories from a validated ZIP.
+
+    Archives made by "compress this folder" tools nest every member
+    under a leading directory chain (``foo/bar/blah/...``). When all
+    file members share that chain, the wrapper levels are noise and are
+    dropped — except that the first component which may be a Python
+    module the code relies on stays at the archive root: a directory
+    containing ``__init__.py`` or a name bound by an absolute import in
+    any submitted ``.py`` file. ``foo/bar/blah/`` therefore becomes
+    ``blah/...`` when ``blah`` is a package/imported module, or its
+    contents move to the top level when it is not. Returns the original
+    bytes whenever no stripping applies so already-canonical archives
+    keep their checksum.
+    """
+    dir_parts = [PurePosixPath(info.filename).parts[:-1] for info in files]
+    if not dir_parts:
+        return archive_bytes
+    common = dir_parts[0]
+    for parts in dir_parts[1:]:
+        depth = 0
+        while depth < len(common) and depth < len(parts) and common[depth] == parts[depth]:
+            depth += 1
+        common = common[:depth]
+        if not common:
+            return archive_bytes
+    if not common:
+        return archive_bytes
+
+    member_names = {info.filename for info in files}
+    roots: set[str] = set()
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
+            for info in files:
+                if info.filename.lower().endswith(".py"):
+                    roots |= _import_roots(zf.read(info))
+    except (zipfile.BadZipFile, OSError, RuntimeError):
+        return archive_bytes
+
+    strip = len(common)
+    for depth in range(1, len(common) + 1):
+        init_member = "/".join((*common[:depth], "__init__.py"))
+        if init_member in member_names or common[depth - 1] in roots:
+            strip = depth - 1
+            break
+    if strip == 0:
+        return archive_bytes
+
+    buffer = io.BytesIO()
+    with (
+        zipfile.ZipFile(io.BytesIO(archive_bytes)) as src,
+        zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as dst,
+    ):
+        for info in files:
+            rel = PurePosixPath(info.filename).parts[strip:]
+            if not rel:
+                continue
+            # Fixed timestamp keeps the canonical archive deterministic.
+            new_info = zipfile.ZipInfo("/".join(rel), date_time=(1980, 1, 1, 0, 0, 0))
+            new_info.compress_type = zipfile.ZIP_DEFLATED
+            dst.writestr(new_info, src.read(info))
+    return buffer.getvalue()
+
+
 def _requirement_name(line: str) -> str:
     """Extract the normalized PEP 503 project name from a requirement line."""
     match = _REQUIREMENT_NAME.match(line)
@@ -248,11 +330,11 @@ def prepare_submission(
         embedded_requirements = None
     elif lowered.endswith(".zip"):
         try:
-            runner_archive.validate_archive(data)
+            members = runner_archive.validate_archive(data)
         except runner_archive.ArchiveError as exc:
             raise exceptions.ValidationError({"file": str(exc)}) from None
-        archive_bytes = data
-        embedded_requirements = _zip_member_text(data, "requirements.txt")
+        archive_bytes = _normalize_archive(data, members)
+        embedded_requirements = _zip_member_text(archive_bytes, "requirements.txt")
     else:
         raise exceptions.ValidationError({"file": "Upload a Python (.py) file or ZIP."})
 

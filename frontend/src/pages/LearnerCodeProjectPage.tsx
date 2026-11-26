@@ -17,6 +17,7 @@ import {
 } from "../api/client";
 import { FilePicker } from "../components/FilePicker";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { buildSubmissionArchive } from "../lib/submissionArchive";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -345,7 +346,7 @@ export function LearnerCodeProjectPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [requirements, setRequirements] = useState("");
 
   const load = useCallback(async () => {
@@ -408,17 +409,18 @@ export function LearnerCodeProjectPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!courseId || !Number.isInteger(pid) || !file || submitting) return;
+    if (!courseId || !Number.isInteger(pid) || files.length === 0 || submitting) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
+      const archive = await buildSubmissionArchive(files);
       const attempt = await submitLearnerAttempt(
         courseId,
         pid,
-        file,
+        archive,
         requirements || undefined,
       );
-      setFile(null);
+      setFiles([]);
       setRequirements("");
       setSelectedAttempt(attempt.id);
       loadAttemptDetails(attempt.id);
@@ -486,20 +488,25 @@ export function LearnerCodeProjectPage() {
             Submit your work
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            Upload a zip archive of your project source. Results appear below after
-            grading completes and your instructor releases them.
+            Upload your project files or a zip archive. Multiple files are bundled
+            automatically. Results appear below after grading completes and your
+            instructor releases them.
           </p>
           <form onSubmit={(e) => void handleSubmit(e)} className="mt-4 space-y-3">
             <div>
-              <span className="block text-sm font-medium">
-                Source archive (.zip)
-              </span>
+              <span className="block text-sm font-medium">Source files</span>
               <FilePicker
-                accept=".zip,application/zip"
-                ariaLabel="Source archive (.zip)"
-                label="Choose zip archive"
-                fileName={file?.name}
-                onChange={setFile}
+                multiple
+                ariaLabel="Source files or zip archive"
+                label="Choose files or zip archive"
+                fileName={
+                  files.length === 1
+                    ? files[0].name
+                    : files.length > 1
+                      ? `${files.length} files selected`
+                      : null
+                }
+                onChange={setFiles}
                 className="mt-1"
               />
             </div>
@@ -523,7 +530,7 @@ export function LearnerCodeProjectPage() {
             ) : null}
             <button
               type="submit"
-              disabled={!file || submitting || onCooldown}
+              disabled={files.length === 0 || submitting || onCooldown}
               className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
             >
               {submitting ? "Submitting…" : "Submit"}
@@ -539,7 +546,7 @@ export function LearnerCodeProjectPage() {
         {attempts.length === 0 ? (
           <EmptyState
             title="No submissions yet"
-            description="Submit your source archive above to get started."
+            description="Submit your source files above to get started."
           />
         ) : (
           <ul className="space-y-3">

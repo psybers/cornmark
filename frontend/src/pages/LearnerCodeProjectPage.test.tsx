@@ -1,3 +1,4 @@
+import { unzipSync } from "fflate";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -246,7 +247,7 @@ describe("LearnerCodeProjectPage", () => {
     });
     renderPage();
     expect(await screen.findByText(/On cooldown/)).toBeInTheDocument();
-    const fileInput = screen.getByLabelText("Source archive (.zip)");
+    const fileInput = screen.getByLabelText("Source files or zip archive");
     const file = new File(["zip"], "p.zip", { type: "application/zip" });
     await userEvent.upload(fileInput, file);
     expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
@@ -257,7 +258,7 @@ describe("LearnerCodeProjectPage", () => {
     renderPage();
     expect(await screen.findByText("No submissions yet")).toBeInTheDocument();
 
-    const fileInput = screen.getByLabelText("Source archive (.zip)");
+    const fileInput = screen.getByLabelText("Source files or zip archive");
     const file = new File(["zip-bytes"], "project.zip", { type: "application/zip" });
     await userEvent.upload(fileInput, file);
     await userEvent.type(
@@ -277,5 +278,34 @@ describe("LearnerCodeProjectPage", () => {
       expect(form.get("file")).toBeInstanceOf(File);
       expect(form.get("requirements")).toBe("requests>=2");
     });
+  });
+
+  it("bundles multiple selected files into a zip archive", async () => {
+    const requests = stubFetch({ attempts: [] });
+    renderPage();
+    expect(await screen.findByText("No submissions yet")).toBeInTheDocument();
+
+    const fileInput = screen.getByLabelText("Source files or zip archive");
+    await userEvent.upload(fileInput, [
+      new File(["print(1)\n"], "main.py"),
+      new File(["X = 1\n"], "util.py"),
+    ]);
+    fireEvent.submit(fileInput.closest("form")!);
+
+    await waitFor(() => {
+      const post = requests.find(
+        (r) => r.url.endsWith("/submissions/") && r.method === "POST",
+      );
+      expect(post).toBeDefined();
+      const form = post?.body as FormData;
+      const uploaded = form.get("file") as File;
+      expect(uploaded.name).toBe("submission.zip");
+    });
+    const post = requests.find(
+      (r) => r.url.endsWith("/submissions/") && r.method === "POST",
+    );
+    const uploaded = (post?.body as FormData).get("file") as File;
+    const entries = unzipSync(new Uint8Array(await uploaded.arrayBuffer()));
+    expect(Object.keys(entries).sort()).toEqual(["main.py", "util.py"]);
   });
 });

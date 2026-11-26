@@ -260,6 +260,110 @@ def test_prepare_rejects_unsupported_extension(
             _prepare(project, name, b"x")
 
 
+def _zip_names(data: bytes) -> list[str]:
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        return zf.namelist()
+
+
+def test_prepare_zip_strips_common_wrapper_dirs(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes(
+        {
+            "foo/bar/blah/main.py": b"print(1)\n",
+            "foo/bar/blah/util.py": b"X = 1\n",
+            "foo/bar/blah/README.md": b"hi\n",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert _zip_names(prepared.archive_bytes) == ["main.py", "util.py", "README.md"]
+
+
+def test_prepare_zip_keeps_imported_module_dir(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    # ``blah`` is a package (has __init__.py) imported by main.py; only
+    # the foo/bar wrapper is stripped.
+    data = _zip_bytes(
+        {
+            "foo/bar/blah/__init__.py": b"",
+            "foo/bar/blah/main.py": b"import blah\n",
+            "foo/bar/blah/helper.py": b"Y = 2\n",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert _zip_names(prepared.archive_bytes) == [
+        "blah/__init__.py",
+        "blah/main.py",
+        "blah/helper.py",
+    ]
+
+
+def test_prepare_zip_keeps_namespace_module_imported_by_name(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes(
+        {
+            "wrap/pkg/mod.py": b"from pkg import util\n",
+            "wrap/pkg/util.py": b"Z = 3\n",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert _zip_names(prepared.archive_bytes) == ["pkg/mod.py", "pkg/util.py"]
+
+
+def test_prepare_zip_keeps_outermost_imported_package(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    # ``import outer.inner`` needs ``outer`` at the archive root, so no
+    # stripping happens at all.
+    data = _zip_bytes(
+        {
+            "outer/inner/main.py": b"import outer.inner\n",
+            "outer/inner/util.py": b"W = 4\n",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert prepared.archive_bytes == data
+
+
+def test_prepare_zip_no_strip_when_top_level_files_mixed(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes({"main.py": b"x=1\n", "docs/guide.txt": b"hi\n"})
+    prepared = _prepare(project, "proj.zip", data)
+    assert prepared.archive_bytes == data
+
+
+def test_prepare_zip_wrapper_requirements_becomes_top_level(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes(
+        {
+            "proj/requirements.txt": b"requests>=2.0\n",
+            "proj/main.py": b"import requests\n",
+        }
+    )
+    prepared = _prepare(project, "proj.zip", data)
+    assert _zip_names(prepared.archive_bytes) == ["requirements.txt", "main.py"]
+    assert "requests>=2.0" in prepared.requirements_text
+
+
+def test_prepare_zip_flat_archive_bytes_unchanged(
+    private_root: Path, course: Course, assignment: Assignment, owner: User, learner: Any
+) -> None:
+    project = _published_project(course, assignment, owner)
+    data = _zip_bytes({"main.py": b"x=1\n", "pkg/util.py": b"y=2\n"})
+    prepared = _prepare(project, "proj.zip", data)
+    assert prepared.archive_bytes == data
+
+
 @pytest.mark.parametrize(
     "req",
     [
