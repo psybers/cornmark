@@ -990,12 +990,20 @@ def _suggested_group_label(machine_key: str) -> str:
 
     ``mc:``/``text:``/``math:`` keys carry the comparable value after the
     scheme prefix, so the suggestion is that value (truncated to the
-    label column). ``sha256:`` digest keys have no recoverable text and
-    stay blank rather than showing a meaningless hash.
+    label column). ``math:`` values are exact ``num/den`` rationals —
+    integers serialize with denominator 1 and display as the bare
+    numerator (``math:2/1`` suggests ``2``). ``sha256:`` digest keys
+    have no recoverable text and stay blank rather than showing a
+    meaningless hash.
     """
     for prefix in ("mc:", "text:", "math:"):
         if machine_key.startswith(prefix):
-            return machine_key[len(prefix) :][:200]
+            value = machine_key[len(prefix) :]
+            if prefix == "math:":
+                numerator, sep, denominator = value.partition("/")
+                if sep and denominator == "1" and numerator.lstrip("-").isdigit():
+                    return numerator[:200]
+            return value[:200]
     return ""
 
 
