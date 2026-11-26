@@ -1196,7 +1196,7 @@ function GroupCard({
                 onClick={onSplit}
                 className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-50"
               >
-                Split {splitSelection.size > 0 ? `${splitSelection.size} selected` : "selected"}
+                Split {splitSelection.size > 0 ? `${splitSelection.size} selected` : "selected"}{" "}
                 into new group
               </button>
             </span>
