@@ -345,20 +345,6 @@ function CreateProjectForm({
           </p>
         </div>
         <div>
-          <label htmlFor="cp-attempt-limit" className="block text-sm font-medium">
-            Attempt limit
-          </label>
-          <input
-            id="cp-attempt-limit"
-            type="number"
-            min={1}
-            value={attemptLimit}
-            onChange={(e) => setAttemptLimit(e.target.value)}
-            placeholder="Unlimited"
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          />
-        </div>
-        <div>
           <label htmlFor="cp-open-at" className="block text-sm font-medium">
             Opens at (optional)
           </label>
@@ -379,6 +365,20 @@ function CreateProjectForm({
             type="datetime-local"
             value={dueAt}
             onChange={(e) => setDueAt(e.target.value)}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          />
+        </div>
+        <div>
+          <label htmlFor="cp-attempt-limit" className="block text-sm font-medium">
+            Attempt limit
+          </label>
+          <input
+            id="cp-attempt-limit"
+            type="number"
+            min={1}
+            value={attemptLimit}
+            onChange={(e) => setAttemptLimit(e.target.value)}
+            placeholder="Unlimited"
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
         </div>
