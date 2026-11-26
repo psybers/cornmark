@@ -1130,6 +1130,54 @@ def test_evaluate_answer_older_pipeline_pin_keeps_plain_recognition(
 
 
 @pytest.mark.django_db
+def test_evaluate_answer_stated_answer_keys_on_post_equals(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """grouping-v4 keys "work = answer" reads on the stated result."""
+    version = _answer(assignment, course, connection, "sa1", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    _stub_pipeline(monkeypatch, texts=["1/2+1/2 = 1"], mask_png=b"MASK")
+    outcome = services._evaluate_answer(run, version)
+    assert outcome["status"] == AnswerStatus.UNGROUPED
+    assert outcome["comparison_key"] == "math:1/1"
+    assert outcome["normalized_text"] == "1"
+    assert outcome["raw_text"] == "1/2+1/2 = 1"
+
+
+@pytest.mark.django_db
+def test_evaluate_answer_stated_answer_gated_to_v4(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Runs pinned to grouping-v3 keep whole-text keys for "=" reads."""
+    version = _answer(assignment, course, connection, "sa2", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    run.pins = {**run.pins, "processing_version": "grouping-v3"}
+    run.save(update_fields=["pins"])
+    _stub_pipeline(monkeypatch, texts=["1/2+1/2 = 1"], mask_png=b"MASK")
+    outcome = services._evaluate_answer(run, version)
+    assert outcome["status"] == AnswerStatus.UNGROUPED
+    assert outcome["comparison_key"] == "text:1/2+1/2 = 1"
+    assert outcome["normalized_text"] == "1/2+1/2 = 1"
+    assert outcome["raw_text"] == "1/2+1/2 = 1"
+
+
+@pytest.mark.django_db
 def test_evaluate_answer_empty_masked_line_retries_plain_crop(
     assignment: Assignment,
     question: Question,

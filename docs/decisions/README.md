@@ -73,6 +73,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0053](0053-per-language-compilation-stage.md) | Optional per-language compilation stage in the runner | Accepted |
 | [0054](0054-shorter-job-item-claim-lease.md) | Shorter job-item claim lease for faster worker-loss recovery | Accepted |
 | [0055](0055-superuser-managed-code-language-availability.md) | Superuser-managed code-language availability | Accepted |
+| [0056](0056-stated-answer-key-for-worked-short-answers.md) | Key short-answer groups on the stated post-"=" result | Accepted |
 
 ## Pending decisions
 
