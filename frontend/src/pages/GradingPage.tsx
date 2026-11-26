@@ -266,12 +266,23 @@ export function GradingPage() {
     };
   }, [refreshProgress]);
 
+  const workspaceFiles = workspace?.files;
+  const workspaceQuestionRegions = workspace?.question_regions;
+
   // When question changes: restore that question's saved view.
   useEffect(() => {
-    if (!courseId || !aid || !vid || questionId === null || workspace === null) return;
+    if (
+      !courseId ||
+      !aid ||
+      !vid ||
+      questionId === null ||
+      workspaceFiles === undefined ||
+      workspaceQuestionRegions === undefined
+    )
+      return;
     let cancelled = false;
 
-    const firstFile = workspace.files.find((f) => f.status === "imported") ?? null;
+    const firstFile = workspaceFiles.find((f) => f.status === "imported") ?? null;
     // Defaults before the saved-view fetch resolves.
     void Promise.resolve().then(() => {
       if (cancelled) return;
@@ -302,7 +313,7 @@ export function GradingPage() {
         if (e instanceof ApiError && e.status === 404) {
           // No saved view: frame the question's marked template region
           // when the packet layout provides one (uploaded scans only).
-          const region = workspace.question_regions?.[String(questionId)]?.[0];
+          const region = workspaceQuestionRegions[String(questionId)]?.[0];
           if (region) {
             const targetPage = region.page + 1; // template pages are 0-based
             pendingFrameRef.current = {
@@ -320,7 +331,14 @@ export function GradingPage() {
     return () => {
       cancelled = true;
     };
-  }, [courseId, aid, vid, questionId, workspace]);
+  }, [
+    courseId,
+    aid,
+    vid,
+    questionId,
+    workspaceFiles,
+    workspaceQuestionRegions,
+  ]);
 
   // Per-user rotation preference for the selected file. A failed load is
   // surfaced and Rotate stays disabled so a blind rotate cannot silently

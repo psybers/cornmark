@@ -2271,3 +2271,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `stubApi` now reflects applied group results in subsequent `grading-groups/` responses; existing assertions (no stale "ungraded", other member shows new score) still pass.
 - **Verification** — `pnpm vitest run src/components/GradingControls.test.tsx` → 32 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle. Users with a tab opened before a deploy keep the old bundle until reload — hashed assets mean a fresh page load always gets the current build.
+
+### Stable PDF view during grading autosaves (branch `fix/rubric-pane-refresh`)
+
+- **Scope** — user report: toggling a rubric item made the grading page appear to refresh, including the PDF pane.
+- **Cause/fix** — `GradingControls.onSaved` updates `GradingPage.workspace.results` for the per-question status strip. The saved-view restore effect depended on the whole `workspace` object, so that result-only update reset the PDF page/zoom state and refetched viewer state. The effect now depends only on `workspace.files` and `workspace.question_regions`, the inputs it actually uses; result/status updates no longer touch the PDF pane.
+- **Tests** — `GradingPage.test.tsx` +1 regression: move to PDF page 2, toggle a rubric item, wait for autosave, and assert the page/viewer-state fetch count stay unchanged.
+- **Verification** — `pnpm vitest run src/pages/GradingPage.test.tsx` → 39 passed; `pnpm test` → 336 passed (41 files); `pnpm lint`/`pnpm typecheck`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
