@@ -169,6 +169,9 @@ function stubApi(
   // After a save returns 409, the conflict-resolution fetch should see
   // the *newer* server doc, distinct from the initially loaded one.
   let conflicted = false;
+  // After a successful group apply, grading-groups/ reflects the
+  // written member results — the panel refetches it post-apply.
+  let appliedGroupResults: { submission_version_id: number }[] | null = null;
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -244,7 +247,28 @@ function stubApi(
       return Promise.resolve(jsonResponse(opts.history ?? HISTORY));
     }
     if (url.startsWith(`${base}/answer-questions/2/grading-groups/`)) {
-      return Promise.resolve(jsonResponse(opts.gradingGroups ?? { results: [] }));
+      const payload = (opts.gradingGroups ?? { results: [] }) as {
+        results?: {
+          members?: { submission_version_id: number; result: unknown }[];
+        }[];
+      };
+      if (appliedGroupResults !== null && payload.results !== undefined) {
+        const byVersion = new Map(
+          appliedGroupResults.map((r) => [r.submission_version_id, r]),
+        );
+        return Promise.resolve(
+          jsonResponse({
+            results: payload.results.map((g) => ({
+              ...g,
+              members: (g.members ?? []).map((m) => ({
+                ...m,
+                result: byVersion.get(m.submission_version_id) ?? m.result,
+              })),
+            })),
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse(payload));
     }
     if (url.endsWith("/grade-preview/") && method === "GET") {
       if (opts.groupPreviewStatus) {
@@ -268,9 +292,11 @@ function stubApi(
           ),
         );
       }
-      return Promise.resolve(
-        jsonResponse(opts.groupGrade?.body ?? GROUP_GRADE_RESPONSE),
-      );
+      const gradeResponse = (opts.groupGrade?.body ?? GROUP_GRADE_RESPONSE) as {
+        results?: { submission_version_id: number }[];
+      };
+      appliedGroupResults = gradeResponse.results ?? null;
+      return Promise.resolve(jsonResponse(gradeResponse));
     }
     if (url.startsWith(`${base}/grading/results/`) && method === "PATCH") {
       calls.push({ method, url, body });

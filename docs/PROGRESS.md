@@ -2263,3 +2263,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `GradingControls.test.tsx` group-apply test now asserts "ungraded" disappears and the other member's row shows the new score after apply.
 - **Verification** — `pnpm vitest run src/components/GradingControls.test.tsx` → 32 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Group-grade apply refetches the member list from the server (branch `fix/group-grade-refetch`)
+
+- **Scope** — user report: after "Apply to group", some member rows still showed "ungraded" until a manual page refresh, even though the apply wrote every member's result.
+- **Frontend** — `GradingControls.tsx` `applyGradeToGroup` now refetches `grading-groups/` after a successful apply and replaces `gradingGroup` with the server payload, in addition to the immediate response-based row update. The member list is always reconciled to server truth rather than relying solely on the apply response shape. `questionId` added to the callback deps (lint).
+- **Tests** — `stubApi` now reflects applied group results in subsequent `grading-groups/` responses; existing assertions (no stale "ungraded", other member shows new score) still pass.
+- **Verification** — `pnpm vitest run src/components/GradingControls.test.tsx` → 32 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle. Users with a tab opened before a deploy keep the old bundle until reload — hashed assets mean a fresh page load always gets the current build.
