@@ -292,15 +292,14 @@ function TemplateEditor({
   const gestureRef = useRef<Gesture | null>(null);
   const [draftRect, setDraftRect] = useState<Rect | null>(null);
   const [zoom, setZoom] = useState(1);
-  // The page image's rendered size at zoom 1, measured from the
+  // Each page image's rendered size at zoom 1, measured from the
   // natural pixel size capped at the scroll container's content width
-  // (what `max-w-full` produces). Keyed by image URL so a page change
-  // never applies stale dimensions to the next page's image.
-  const [baseSize, setBaseSize] = useState<{
-    key: string;
-    w: number;
-    h: number;
-  } | null>(null);
+  // (what `max-w-full` produces). Keyed by image URL so revisiting a
+  // page restores its size instantly and a page change never applies
+  // stale dimensions to a different page's image.
+  const [baseSizes, setBaseSizes] = useState<
+    Record<string, { w: number; h: number }>
+  >({});
   // Image-space anchor (fraction + client point) for the next zoom
   // commit, so the content under the cursor/viewport centre stays put.
   const zoomAnchorRef = useRef<{
@@ -345,18 +344,22 @@ function TemplateEditor({
       sc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     if (!(avail > 0)) return;
     const w = Math.min(img.naturalWidth, avail);
-    setBaseSize({
-      key: imageUrl,
-      w,
-      h: (w * img.naturalHeight) / img.naturalWidth,
-    });
+    setBaseSizes((prev) => ({
+      ...prev,
+      [imageUrl]: {
+        w,
+        h: (w * img.naturalHeight) / img.naturalWidth,
+      },
+    }));
   }, [imageUrl]);
 
   useEffect(() => {
     const sc = scrollRef.current;
     if (!sc || typeof ResizeObserver === "undefined") return;
+    // Border-box: scrollbar appearance must not retrigger measurement
+    // (it would shrink the fit width and can oscillate at the edge).
     const ro = new ResizeObserver(measureBase);
-    ro.observe(sc);
+    ro.observe(sc, { box: "border-box" });
     return () => ro.disconnect();
   }, [measureBase]);
 
@@ -559,6 +562,8 @@ function TemplateEditor({
     }
   }
 
+  const baseSize = baseSizes[imageUrl];
+
   return (
     <div className="space-y-4">
       <p className="text-sm text-slate-600">
@@ -658,7 +663,7 @@ function TemplateEditor({
         <div
           className="relative"
           style={
-            baseSize?.key === imageUrl
+            baseSize
               ? { width: baseSize.w * zoom, height: baseSize.h * zoom }
               : undefined
           }
@@ -675,7 +680,7 @@ function TemplateEditor({
               canEdit ? "block cursor-crosshair select-none" : "block"
             }
             style={
-              baseSize?.key === imageUrl
+              baseSize
                 ? { width: "100%", height: "100%" }
                 : { maxWidth: "100%" }
             }
