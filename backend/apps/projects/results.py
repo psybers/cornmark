@@ -420,15 +420,19 @@ def _student_test_dict(
             doc["source"] = str(spec.get("source") or "")
         # Per-case pytest outcomes are structural metadata like the
         # cli/function case index/status — always shown for visible
-        # tests so students see which cases passed/failed.
+        # tests so students see which cases passed/failed. Case names
+        # derive from the instructor's test source, so they are only
+        # emitted when "source" is revealed (ADR 0046).
         cases = []
-        for case in details.get("cases") or []:
+        for index, case in enumerate(details.get("cases") or []):
             if not isinstance(case, dict):
                 continue
             case_entry: dict[str, Any] = {
-                "name": case.get("name"),
+                "index": index,
                 "status": case.get("status"),
             }
+            if "source" in revealed and case.get("name"):
+                case_entry["name"] = case["name"]
             if case.get("error_code"):
                 case_entry["error_code"] = case["error_code"]
             cases.append(case_entry)

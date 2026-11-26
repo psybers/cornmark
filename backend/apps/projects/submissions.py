@@ -725,15 +725,18 @@ def _offload_summary(result: dict[str, Any], size: int) -> dict[str, Any]:
             for case in cases
             if isinstance(case, dict)
         ]
-    else:
-        for key in ("stdout", "stderr"):
-            value = result.get(key)
-            if isinstance(value, str):
-                summary[key] = (
-                    value[-_OFFLOAD_STREAM_TAIL_CHARS:]
-                    if len(value) > _OFFLOAD_STREAM_TAIL_CHARS
-                    else value
-                )
+    # Stream tails are emitted whether or not the result carries cases:
+    # unit-test evals now always include ``cases`` AND top-level
+    # stdout/stderr (the "output" reveal), while cli/function results
+    # simply have no top-level streams to tail.
+    for key in ("stdout", "stderr"):
+        value = result.get(key)
+        if isinstance(value, str):
+            summary[key] = (
+                value[-_OFFLOAD_STREAM_TAIL_CHARS:]
+                if len(value) > _OFFLOAD_STREAM_TAIL_CHARS
+                else value
+            )
     return summary
 
 

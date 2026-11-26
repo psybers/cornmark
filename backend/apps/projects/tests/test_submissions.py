@@ -938,6 +938,9 @@ def test_handler_persists_multiple_runs_and_bounds_details(
                     "exit_code": 0,
                     "stdout": big,
                     "stderr": "",
+                    # Unit evals always carry per-case outcomes alongside
+                    # the streams — the offload summary must keep both.
+                    "cases": [{"name": "test_a", "status": "passed"}],
                 },
                 {
                     "id": str(cli_test.id),
@@ -963,6 +966,7 @@ def test_handler_persists_multiple_runs_and_bounds_details(
     assert unit_run.details.get("truncated") is True
     assert unit_run.details.get("exit_code") == 0
     assert unit_run.details.get("stdout") == big[-2000:]
+    assert unit_run.details.get("cases") == [{"name": "test_a", "status": "passed"}]
     stored = default_store_read(unit_run.output_object_key)
     assert big.encode() in stored
     cli_run = runs[str(cli_test.id)]

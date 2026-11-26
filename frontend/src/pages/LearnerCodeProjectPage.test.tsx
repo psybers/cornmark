@@ -59,8 +59,8 @@ const RESULTS = {
       stderr: "",
       truncated: false,
       cases: [
-        { name: "test_ok", status: "passed" },
-        { name: "test_bad", status: "failed" },
+        { index: 0, name: "test_ok", status: "passed" },
+        { index: 1, name: "test_bad", status: "failed" },
       ],
     },
   ],
@@ -179,8 +179,8 @@ describe("LearnerCodeProjectPage", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: /unit suite/ }),
     );
-    expect(await screen.findByText(/test_ok/)).toBeInTheDocument();
-    expect(screen.getByText(/test_bad/)).toBeInTheDocument();
+    expect(await screen.findByText(/Case 1 · test_ok · passed/)).toBeInTheDocument();
+    expect(screen.getByText(/Case 2 · test_bad · failed/)).toBeInTheDocument();
   });
 
   it("keeps results collapsed and shows failure copy for failed attempts", async () => {
