@@ -323,6 +323,26 @@ def test_extract_crops_ink_enhances_blank_template() -> None:
     assert crops[0]["ink_png"] != crops[0]["png"]
 
 
+def test_extract_crops_mask_enhances_blank_template() -> None:
+    """Blank template pages waive the alignment-confidence gate for the
+    mask too (ADR 0049 precedent): no print exists to contaminate, and
+    ink_core's tighter blank-template coverage cap still applies."""
+    blank = Image.new("RGB", (W, H), (255, 255, 255))
+    template_pdf = _image_pdf(blank)
+    scan_pdf = _image_pdf(_handwriting(blank, count=80))
+    regions: list[dict[str, Any]] = [{"kind": "probe", "page": 0, "rect": [0.05, 0.05, 0.9, 0.9]}]
+    crops = extract_crops(
+        scan_pdf,
+        page_index=0,
+        regions=regions,
+        align_pdf=template_pdf,
+        align_page=0,
+        with_mask=True,
+    )
+    assert len(crops) == 1
+    assert crops[0]["mask_png"] is not None
+
+
 def test_extract_crops_with_mask_returns_masked_variant(template: Image.Image) -> None:
     scan_img = _handwriting(template)
     template_pdf = _image_pdf(template)

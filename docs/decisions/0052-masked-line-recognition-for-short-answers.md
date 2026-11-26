@@ -62,10 +62,12 @@ causes:
 
 `extract_crops` gains `with_mask=True`, returning a `mask_png` variant
 per crop: `ink_core.masked_ink_image` output (student ink over white,
-same trust gates as `enhance_ink`) cropped to the region and trimmed
-to its dark-pixel bounding box (+4 px pad; blank crops stay
-full-size). The sandboxed OCR op gains `mode="line"`
-(`use_det=False, use_cls=False`) alongside `"full"`.
+same trust gates as `enhance_ink` — including the ADR-0049 blank-
+template confidence waiver, safe here because no print exists to
+contaminate and the tighter blank-template coverage cap still applies)
+cropped to the region and trimmed to its dark-pixel bounding box
+(+4 px pad; blank crops stay full-size). The sandboxed OCR op gains
+`mode="line"` (`use_det=False, use_cls=False`) alongside `"full"`.
 
 `apps.grouping.services._evaluate_answer` uses `mask_png` +
 `mode="line"` only when `answer_kind == short_answer`, the run's pinned
