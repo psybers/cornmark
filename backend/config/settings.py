@@ -381,6 +381,18 @@ EXAM_RENDER_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_RENDER_TIMEOUT_SECONDS", 60
 EXAM_OCR_MAX_MEMORY_BYTES = _env_int("GRADELY_EXAM_OCR_MAX_MEMORY_BYTES", 1536 * 1024 * 1024)
 EXAM_OCR_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_OCR_TIMEOUT_SECONDS", 120)
 
+# Answer-grouping mark analysis bounds (ADR 0050): option-box detection
+# on the blank template region and per-option mark measurement on
+# student crops run in a resource-limited subprocess
+# (apps/grouping/marks_sandbox) with the same dual enforcement as the
+# render/OCR sandboxes — the parent polls RSS and enforces
+# GROUPING_MARKS_TIMEOUT_SECONDS wall-clock. numpy/PIL only; no model
+# inference, so the bounds are tighter than OCR's.
+GROUPING_MARKS_MAX_MEMORY_BYTES = _env_int(
+    "GRADELY_GROUPING_MARKS_MAX_MEMORY_BYTES", 1024 * 1024 * 1024
+)
+GROUPING_MARKS_TIMEOUT_SECONDS = _env_int("GRADELY_GROUPING_MARKS_TIMEOUT_SECONDS", 60)
+
 # Code projects (M5, Phase 15+): operator-set bounds recorded into each
 # published ProjectVersion's environment snapshot and enforced by the
 # authoring/execution phases that follow.

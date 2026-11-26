@@ -263,6 +263,11 @@ def resolve_choice_set(
 _MAX_KEY_LENGTH = 500
 
 
+def bounded_key(key: str) -> str:
+    """Public form of the storage bound for caller-built comparison keys."""
+    return _bounded_key(key)
+
+
 def _bounded_key(key: str) -> str:
     if len(key) <= _MAX_KEY_LENGTH:
         return key
