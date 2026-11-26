@@ -2295,3 +2295,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — new `ExamTemplatePage.test.tsx` (4 tests): button zoom with 100% floor, 400% cap, Ctrl+wheel pinch zoom, plain wheel leaves zoom unchanged.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest run src/pages/ExamTemplatePage.test.tsx` → 4 passed; full `pnpm test` → 338 passed, 1 unrelated flaky failure in `GradingPage.test.tsx` ("opens shortcut help with ?") which passes in isolation.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Exam template zoom resets on page change (branch `template-zoom-reset`)
+
+- **Scope** — user request: switching to another template page returns zoom to 100%.
+- **Frontend** — `ExamTemplatePage.tsx` page `<select>` now also clears any pending zoom anchor and resets `zoom` to 1 on change.
+- **Tests** — `ExamTemplatePage.test.tsx` +1: zooming to 125% then switching pages shows 100% and re-disables zoom-out.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest run src/pages/ExamTemplatePage.test.tsx` → 5 passed.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
