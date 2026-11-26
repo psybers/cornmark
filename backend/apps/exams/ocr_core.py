@@ -42,9 +42,13 @@ def engine_version() -> str:
         return "unknown"
 
 
-def _recognize_one(png_bytes: bytes) -> dict[str, Any]:
+def _recognize_one(png_bytes: bytes, *, line_only: bool = False) -> dict[str, Any]:
     img = Image.open(io.BytesIO(png_bytes)).convert("RGB")
-    result = _get_engine()(img)
+    # line_only skips detection and orientation classification and feeds
+    # the whole crop to the recognizer: the detector fails on tiny
+    # sparse handwriting — the Phase 11 benchmark showed masked+rec-only
+    # roughly triples short-answer coverage (benchmarks/answer-grouping).
+    result = _get_engine()(img, use_det=False, use_cls=False) if line_only else _get_engine()(img)
     txts = getattr(result, "txts", None) or ()
     scores = getattr(result, "scores", None) or ()
     lines: list[dict[str, Any]] = []
@@ -65,15 +69,26 @@ def _recognize_one(png_bytes: bytes) -> dict[str, Any]:
     return {"text": text, "confidence": confidence, "lines": lines}
 
 
-def recognize(images_b64: list[str]) -> list[dict[str, Any]]:
-    """Run OCR on each PNG; per-image failures become error entries."""
+RECOGNIZE_MODES = ("full", "line")
+
+
+def recognize(images_b64: list[str], mode: str = "full") -> list[dict[str, Any]]:
+    """Run OCR on each PNG; per-image failures become error entries.
+
+    ``mode="line"`` skips detection/classification and recognizes each
+    image as a single text line — for short-answer crops where the
+    detector is the failure point.
+    """
+    if mode not in RECOGNIZE_MODES:
+        raise OcrCoreError(f"Unknown recognize mode: {mode!r}")
     if len(images_b64) > MAX_CROPS_PER_REQUEST:
         raise OcrCoreError(f"Too many crops in one OCR request (max {MAX_CROPS_PER_REQUEST}).")
+    line_only = mode == "line"
     results: list[dict[str, Any]] = []
     for b64 in images_b64:
         try:
             png_bytes = base64.b64decode(b64)
-            results.append(_recognize_one(png_bytes))
+            results.append(_recognize_one(png_bytes, line_only=line_only))
         except Exception as exc:
             # Per-crop failure is data, not a crash: the read records the
             # error and the packet's other crops still produce evidence.
@@ -144,7 +159,8 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
         images = request.get("images_b64")
         if not isinstance(images, list) or not all(isinstance(i, str) for i in images):
             raise OcrCoreError("Missing images_b64 list.")
-        return {"results": recognize(images)}
+        mode = request.get("mode", "full")
+        return {"results": recognize(images, mode if isinstance(mode, str) else "full")}
     if op == "assess":
         images = request.get("images_b64")
         if not isinstance(images, list) or not all(isinstance(i, str) for i in images):

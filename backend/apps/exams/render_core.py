@@ -9,6 +9,7 @@ import base64
 import io
 from typing import Any
 
+import numpy as np
 import pypdfium2 as pdfium
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
@@ -185,6 +186,33 @@ def render_page_png(
     return _png_b64(img)
 
 
+# Masked answer crops are trimmed to the ink bounding box so the
+# recognizer sees a tight single-line image; the luma cutoff matches
+# the benchmark's ink threshold and the pad keeps stroke edges.
+_MASK_INK_LUMA = 200
+_MASK_TRIM_PAD = 4
+
+
+def _trim_to_ink(img: Image.Image) -> Image.Image:
+    """Crop ``img`` to its dark-pixel bounding box plus a small margin.
+
+    Returns ``img`` unchanged when it contains no ink (blank answers
+    stay full-size; blankness is judged separately by coverage).
+    """
+    gray = np.asarray(img.convert("L"))
+    ys, xs = np.nonzero(gray < _MASK_INK_LUMA)
+    if ys.size == 0:
+        return img
+    h, w = gray.shape
+    box = (
+        max(0, int(xs.min()) - _MASK_TRIM_PAD),
+        max(0, int(ys.min()) - _MASK_TRIM_PAD),
+        min(w, int(xs.max()) + _MASK_TRIM_PAD + 1),
+        min(h, int(ys.max()) + _MASK_TRIM_PAD + 1),
+    )
+    return img.crop(box)
+
+
 def extract_crops(
     pdf_bytes: bytes,
     *,
@@ -205,7 +233,8 @@ def extract_crops(
     e.g. no template reference or failed sanity checks). With
     ``with_mask`` each entry also carries ``mask_png_b64`` — the
     student-ink-only variant (scan pixels on the ink mask, white
-    elsewhere) for recognizer input that must exclude printed content.
+    elsewhere, trimmed to the ink bounding box) for recognizer input
+    that must exclude printed content.
     """
     targets = [r for r in regions if int(r.get("page", -1)) == page_index]
     if not targets:
@@ -252,7 +281,9 @@ def extract_crops(
         if with_ink:
             entry["ink_png_b64"] = _png_b64(enhanced.crop(box)) if enhanced is not None else None
         if with_mask:
-            entry["mask_png_b64"] = _png_b64(masked.crop(box)) if masked is not None else None
+            entry["mask_png_b64"] = (
+                _png_b64(_trim_to_ink(masked.crop(box))) if masked is not None else None
+            )
         crops.append(entry)
     return crops
 
