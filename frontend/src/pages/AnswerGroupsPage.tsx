@@ -678,7 +678,7 @@ export function AnswerGroupsPage() {
       {run !== null && groups !== null && answers !== null ? (
         <>
           {mergeSelection.size >= 2 ? (
-            <div className="flex flex-wrap items-center gap-2 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+            <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-sm shadow-md">
               <span>{mergeSelection.size} groups selected to merge.</span>
               <input
                 type="text"
