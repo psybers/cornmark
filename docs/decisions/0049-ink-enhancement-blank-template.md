@@ -9,7 +9,8 @@
   rescue inside the printed-exclusion band).
 - Affected phases: 3, 7+, 11 (same surfaces as ADR 0042).
 - Supersedes: None (refines the alignment-confidence gate detail of
-  ADR 0042; its fail-closed posture is unchanged).
+  ADR 0042; its fail-closed posture is preserved through a tighter
+  blank-template coverage cap).
 - Superseded by: None.
 
 ## Context and problem
@@ -61,9 +62,13 @@ feature unusable on exactly the pages where enhancement is safest.
 skips enhancement only when
 `estimate.confidence < align_core.MIN_CONFIDENCE` **and** the template
 page is not blank; a blank template proceeds to `ink_core.enhance_ink`
-with the same downstream sanity guards. `INK_PIPELINE_VERSION` is
-bumped to `ink-enhance-v3` so previously cached enhanced renders
-auto-invalidate.
+with the same downstream sanity guards — plus a tighter coverage cap:
+`_BLANK_TEMPLATE_MAX_INK_FRACTION` (0.08) replaces `_MAX_INK_FRACTION`
+(0.30) whenever the template is effectively blank, so a mis-paired
+scan page carrying dense foreign print (e.g. after an instructor
+`reorder_packet_pages`/`reorder_batch_pages` correction) fails closed
+instead of tinting that print red. `INK_PIPELINE_VERSION` is bumped to
+`ink-enhance-v3` so previously cached enhanced renders auto-invalidate.
 
 ## Rationale
 
@@ -82,6 +87,14 @@ headroom in both directions.
 - Blank and near-blank template pages now produce `ink_png` variants
   and enhanced page/PDF renders where student ink exists; pages with
   any real print still require the ADR-0041 confidence floor.
+- Residual exposure, accepted: the blank-template path assumes the
+  scan page actually corresponds to the template page (enforced
+  structurally by packet `page_map`/batch order, which only
+  instructors can permute). A mis-paired scan carrying *sparse* print
+  (below the 0.08 coverage cap — e.g. a cover page) can still be
+  tinted; dense print is refused. This is strictly better than the
+  status quo ante (no enhancement at all on blank pages) and the
+  mis-pairing itself is an instructor-audited data error.
 - The threshold is deliberately conservative: sparse-but-real print
   (a footer rule, page number) stays above it and keeps the alignment
   requirement, so a noisy "blank-ish" scan cannot bypass the guard by
@@ -90,5 +103,6 @@ headroom in both directions.
   jobs (`exams.ink_warm`, `exams.page_warm`) re-render lazily on next
   access; no migration or data rewrite is required.
 - Verification: `apps/exams/tests/test_ink.py` covers the predicate,
-  blank-template crop extraction, and blank-template page render;
-  outcomes recorded in `docs/PROGRESS.md`.
+  blank-template crop extraction and page render, the preserved
+  non-blank confidence gate, and refusal of foreign print on the
+  blank-template path; outcomes recorded in `docs/PROGRESS.md`.
