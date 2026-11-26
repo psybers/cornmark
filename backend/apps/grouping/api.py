@@ -285,7 +285,7 @@ class _ExpectedRevisionsField(serializers.DictField):
 
 
 class AnswerGroupCreateSerializer(serializers.Serializer[dict[str, Any]]):
-    """Create a manual group from ungrouped answers (contract §6)."""
+    """Create a manual group from answers not already grouped (§6)."""
 
     label = serializers.CharField(  # type: ignore[assignment]
         max_length=200, required=False, allow_blank=True, default=""

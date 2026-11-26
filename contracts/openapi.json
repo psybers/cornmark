@@ -21869,7 +21869,7 @@
             },
             "AnswerGroupCreate": {
                 "type": "object",
-                "description": "Create a manual group from ungrouped answers (contract §6).",
+                "description": "Create a manual group from answers not already grouped (§6).",
                 "properties": {
                     "label": {
                         "type": "string",

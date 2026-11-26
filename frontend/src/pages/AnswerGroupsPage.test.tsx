@@ -590,6 +590,49 @@ describe("AnswerGroupsPage", () => {
     expect(await screen.findByText("Answers moved.")).toBeInTheDocument();
   });
 
+  it("creates a manual group from selected non-comparable answers", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    const other = await screen.findByRole("region", { name: "Other answers" });
+    const createButton = within(other).getByRole("button", {
+      name: "Create group from 0 selected non-comparable answers",
+    });
+    expect(createButton).toBeDisabled();
+
+    await user.click(
+      within(other).getByRole("checkbox", { name: "Select Eli for bulk move" }),
+    );
+    await user.click(
+      within(other).getByRole("checkbox", { name: "Select Fay for bulk move" }),
+    );
+    await user.type(
+      within(other).getByLabelText("New group label for selected answers"),
+      "Unreadable pair",
+    );
+    await user.click(
+      within(other).getByRole("button", {
+        name: "Create group from 2 selected non-comparable answers",
+      }),
+    );
+
+    await waitFor(() => {
+      const post = calls.find(
+        (c) =>
+          c.method === "POST" &&
+          c.url ===
+            "/api/v1/courses/c1/assignments/7/answer-group-runs/9/groups/",
+      );
+      expect(post).toBeDefined();
+      expect(post?.body).toMatchObject({ label: "Unreadable pair" });
+      const vids = (post?.body as { submission_version_ids: number[] })
+        .submission_version_ids;
+      expect(vids.sort()).toEqual([505, 506]);
+    });
+    expect(await screen.findByText("Manual group created.")).toBeInTheDocument();
+  });
+
   it("moves a member to another group via the move endpoint", async () => {
     const calls = stubApi();
     const user = userEvent.setup();
