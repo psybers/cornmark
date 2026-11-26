@@ -290,6 +290,40 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.getByText("The submission deadline has passed.")).toBeInTheDocument();
   });
 
+  it("keeps submitted attempts visible after the deadline passes", async () => {
+    stubFetch({
+      project: {
+        ...PROJECT,
+        due_at: "2000-01-01T00:00:00Z",
+      },
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("button", { name: /Attempt 1/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Submit your work" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("hides the submit area when the deadline passes while the page is open", async () => {
+    stubFetch({
+      project: {
+        ...PROJECT,
+        due_at: new Date(Date.now() + 500).toISOString(),
+      },
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Submit your work" }),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("heading", { name: "Submit your work" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
   it("submits a source archive and refreshes the attempt list", async () => {
     const requests = stubFetch({ attempts: [] });
     renderPage();

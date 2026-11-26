@@ -2121,6 +2121,6 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 
 - **Scope** — user directive: once a code project's `due_at` has passed, students should not see the "Submit your work" area.
 - **Frontend** — `LearnerCodeProjectPage` now treats `due_at` as closed once the current time is past it, hiding the submission section while preserving the attempts/results views. The existing clock tick gained a deadline timer so an already-open page removes the panel at the deadline without reload; the empty-attempts copy switches to "The submission deadline has passed." Backend enforcement is unchanged — `check_eligibility` already rejects submissions after `due_at` with 409.
-- **Tests** — `LearnerCodeProjectPage.test.tsx` +2: a future deadline keeps the submit area visible; a past deadline hides the heading/file picker and shows the deadline notice.
-- **Verification** — `cd frontend && pnpm test LearnerCodeProjectPage` → 11 passed; `pnpm lint`/`pnpm typecheck` clean; `pnpm test` → 314 passed (40 files). An earlier parallel full-suite run had one transient unrelated `AnswerGroupsPage` failure that passed standalone and on rerun.
+- **Tests** — `LearnerCodeProjectPage.test.tsx` +4: a future deadline keeps the submit area visible; a past deadline hides the heading/file picker and shows the deadline notice; submitted attempts remain visible after the deadline; an already-open page removes the submit area when the deadline passes.
+- **Verification** — `cd frontend && pnpm test LearnerCodeProjectPage` → 13 passed; `pnpm lint`/`pnpm typecheck` clean; `pnpm test` → 316 passed (40 files). An earlier parallel full-suite run had one transient unrelated `AnswerGroupsPage` failure that passed standalone and on rerun.
 - **Next task** — none.
