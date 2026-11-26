@@ -172,9 +172,10 @@ def extract_crops(
     returns an ``ink_png`` student-ink enhanced variant per crop
     (``None`` when enhancement is unavailable). ``with_mask``
     additionally returns a ``mask_png`` student-ink-only variant —
-    scan pixels on the ink mask over white — for recognizer input that
-    must exclude printed template content. Returns ``{kind, png,
-    ink_png, mask_png}`` dicts in region order.
+    scan pixels on the ink mask over white, trimmed to the ink
+    bounding box — for recognizer input that must exclude printed
+    template content. Returns ``{kind, png, ink_png, mask_png}`` dicts
+    in region order.
     """
     if not regions:
         return []
