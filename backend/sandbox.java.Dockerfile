@@ -19,6 +19,9 @@
 # Build (operator prerequisite, see docs/operations.md):
 #   docker build -f backend/sandbox.java.Dockerfile \
 #     -t gradely-runner-sandbox:java25 .
+# Note: no MAVEN_OPTS here — the runner's resolve scripts set
+# -Dmaven.repo.local=/work/m2 themselves; a baked value would redirect
+# this build-time fetch into the bind-mounted /work scratch dir.
 # JAVA_VERSION must match GRADELY_CODE_PROJECT_JAVA_VERSION. JUNIT_VERSION
 # is the baked test-framework pin (ADR 0056); bumping it requires a
 # sandbox image rebuild since env-image tags hash the base image ID.
@@ -37,8 +40,7 @@ RUN apt-get update \
     && tar xzf /tmp/maven.tgz -C /opt \
     && mv "/opt/apache-maven-${MAVEN_VERSION}" /opt/maven \
     && rm /tmp/maven.tgz
-ENV PATH="/opt/maven/bin:${PATH}" \
-    MAVEN_OPTS="-Dmaven.repo.local=/work/m2"
+ENV PATH="/opt/maven/bin:${PATH}"
 
 # JUnit Platform Console Standalone — self-contained jar used both to
 # compile/run unit_test kinds and (via its classpath presence) to give
