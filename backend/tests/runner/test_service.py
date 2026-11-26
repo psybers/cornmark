@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from gradely_runner import contract, languages, literals, service
+from gradely_runner.languages.python import PythonRuntime
 
 
 def make_zip(files: dict[str, str]) -> bytes:
@@ -1022,7 +1023,7 @@ def test_run_rejects_foreign_environment_image() -> None:
 # --- compilation stage (per-language compile_argv) ---
 
 
-class _CompilePythonRuntime(languages.get_language("python").__class__):
+class _CompilePythonRuntime(PythonRuntime):
     """Python-shaped runtime that declares a compilation stage."""
 
     name = "compilepy"
