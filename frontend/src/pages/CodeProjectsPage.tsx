@@ -286,9 +286,11 @@ function CreateProjectForm({
             <option value="">Select an assignment…</option>
             {assignments.map((a) => {
               const linked = linkedAssignmentIds.has(Number(a.id));
+              const exam = a.has_template;
+              const reason = linked ? "already a project" : exam ? "already an exam" : null;
               return (
-                <option key={a.id} value={a.id} disabled={linked}>
-                  {a.name} ({a.points_possible} pts){linked ? " — already a project" : ""}
+                <option key={a.id} value={a.id} disabled={reason !== null}>
+                  {a.name} ({a.points_possible} pts){reason ? ` — ${reason}` : ""}
                 </option>
               );
             })}
