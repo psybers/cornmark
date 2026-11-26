@@ -35,5 +35,7 @@ COPY backend/gradely_runner ./gradely_runner
 ENV PYTHONPATH=/opt/gradely \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-# Mount points used by the runner's bind/tmpfs layout.
-RUN mkdir -p /work/jt
+# Mount points used by the runner's bind/tmpfs layout. The tmpfs mount
+# inherits this directory's mode, so it must be world-writable scratch
+# (1777, like /tmp) — the sandbox user is unprivileged.
+RUN mkdir -p /work/jt && chmod 1777 /work/jt

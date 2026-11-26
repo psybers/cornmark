@@ -102,6 +102,32 @@ def test_end_to_end_evaluate_under_runsc() -> None:
     assert response["tests"][0]["status"] == "passed", response
 
 
+def test_unit_test_under_runsc() -> None:
+    """Regression: unit tests write generated pytest files into the
+    ``/work/jt`` tmpfs, which inherits the image mountpoint's mode —
+    the unprivileged sandbox user must be able to write there."""
+    svc = _service()
+    payload = {
+        "request_id": "live-unit-1",
+        "kind": "evaluate",
+        "python_version": "3.13",
+        "archive_b64": _zip({"sol.py": "def add(a, b):\n    return a + b\n"}),
+        "requirements": "",
+        "tests": [
+            {
+                "id": "u1",
+                "kind": "unit_test",
+                "source": "from sol import add\n\ndef test_add():\n    assert add(2, 3) == 5\n",
+                "timeout_seconds": 30,
+            }
+        ],
+    }
+    status, response = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    assert status == 200
+    assert response["status"] == "ok", response
+    assert response["tests"][0]["status"] == "passed", response
+
+
 def test_network_isolated_inside_runsc() -> None:
     """Student code cannot reach the network from the execution container."""
     svc = _service()
