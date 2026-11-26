@@ -239,6 +239,31 @@ def test_shifted_print_still_refused() -> None:
     assert ink_core.enhance_ink(shifted, template) is None
 
 
+def test_masked_ink_image_isolates_student_marks(template: Image.Image, scan: Image.Image) -> None:
+    """Masked variant keeps scan ink pixels and whites out everything else."""
+    masked = ink_core.masked_ink_image(scan, template)
+    assert masked is not None
+    assert masked.size == scan.size
+    mask = ink_core.ink_mask(scan, template)
+    assert mask is not None
+    arr = np.asarray(masked)
+    # Outside the ink mask the image is pure white — no print, no paper.
+    assert (arr[~mask] == 255).all()
+    # Masked pixels keep the scan's dark stroke colors.
+    assert arr[mask].mean() < 200
+
+
+def test_masked_ink_image_refused_when_untrusted(template: Image.Image) -> None:
+    """Same trust gates as ink_mask: unrelated/dark pages return None."""
+    other = _printed_page(seed=99)
+    draw = ImageDraw.Draw(other)
+    draw.rectangle([0, 0, W, 200], fill=(0, 0, 0))
+    draw.rectangle([0, 300, W // 2, 700], fill=(0, 0, 0))
+    draw.rectangle([W // 2, 500, W, H], fill=(0, 0, 0))
+    assert ink_core.masked_ink_image(other, template) is None
+    assert ink_core.masked_ink_image(template, template) is None
+
+
 # --- render sandbox plumbing ----------------------------------------------
 
 
@@ -296,6 +321,38 @@ def test_extract_crops_ink_enhances_blank_template() -> None:
     assert len(crops) == 1
     assert crops[0]["ink_png"] is not None
     assert crops[0]["ink_png"] != crops[0]["png"]
+
+
+def test_extract_crops_with_mask_returns_masked_variant(template: Image.Image) -> None:
+    scan_img = _handwriting(template)
+    template_pdf = _image_pdf(template)
+    scan_pdf = _image_pdf(scan_img)
+    regions: list[dict[str, Any]] = [{"kind": "probe", "page": 0, "rect": [0.05, 0.05, 0.9, 0.9]}]
+    crops = extract_crops(
+        scan_pdf,
+        page_index=0,
+        regions=regions,
+        align_pdf=template_pdf,
+        align_page=0,
+        with_mask=True,
+    )
+    assert len(crops) == 1
+    assert crops[0]["mask_png"] is not None
+    masked = np.asarray(Image.open(io.BytesIO(crops[0]["mask_png"])).convert("RGB"))
+    # Student-ink-only crop: mostly white with sparse dark marks.
+    assert (masked == 255).all(axis=2).mean() > 0.8
+    assert (masked < 200).any()
+    # Without with_mask the dict carries no masked variant.
+    plain = extract_crops(scan_pdf, page_index=0, regions=regions)
+    assert plain[0]["mask_png"] is None
+
+
+def test_extract_crops_mask_requires_template(template: Image.Image) -> None:
+    """No align_pdf → no template reference → mask_png stays None."""
+    scan_pdf = _image_pdf(_handwriting(template))
+    regions: list[dict[str, Any]] = [{"kind": "probe", "page": 0, "rect": [0.05, 0.05, 0.9, 0.9]}]
+    crops = extract_crops(scan_pdf, page_index=0, regions=regions, with_mask=True)
+    assert crops[0]["mask_png"] is None
 
 
 def test_render_page_png_ink_enhance(template: Image.Image) -> None:
