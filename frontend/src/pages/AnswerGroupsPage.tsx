@@ -9,7 +9,7 @@
  * input for explicit resolution (contract §6/§7).
  */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 
 import {
@@ -46,6 +46,7 @@ import {
 import { InkToggle } from "../components/InkToggle";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { applyRangeToggle } from "../lib/rangeSelection";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -110,6 +111,9 @@ export function AnswerGroupsPage() {
   const [splitLabels, setSplitLabels] = useState<Record<number, string>>({});
   const [labelDrafts, setLabelDrafts] = useState<Record<number, string>>({});
   const [ink, setInk] = useState<InkVariant>("");
+  // Shift+click range anchors, scoped like the selections they drive.
+  const splitAnchors = useRef(new Map<number, number>());
+  const looseAnchor = useRef<number | null>(null);
 
   const questionId = Number(searchParams.get("question") ?? "") || null;
   const runId = Number(searchParams.get("run") ?? "") || null;
@@ -245,6 +249,13 @@ export function AnswerGroupsPage() {
     setActionError(null);
   }
 
+  // Range anchors reference member ordering of the viewed run — drop
+  // them whenever the viewed run changes, alongside the selections.
+  useEffect(() => {
+    splitAnchors.current.clear();
+    looseAnchor.current = null;
+  }, [viewedRunId]);
+
   /** Run a mutation; on 409 refresh data but keep local input.
    * Returns true only when the mutation succeeded so callers clear
    * drafts/selections exclusively on success (contract §7). */
@@ -368,6 +379,7 @@ export function AnswerGroupsPage() {
     ).then((ok) => {
       if (!ok) return;
       setLooseSelection(new Set());
+      looseAnchor.current = null;
       setNewGroupLabel("");
     });
   }
@@ -417,6 +429,7 @@ export function AnswerGroupsPage() {
         delete next[group.id];
         return next;
       });
+      splitAnchors.current.delete(group.id);
       setSplitLabels((s) => {
         const next = { ...s };
         delete next[group.id];
@@ -464,6 +477,7 @@ export function AnswerGroupsPage() {
       if (!ok) return;
       setSplitSelections((s) => ({ ...s, [group.id]: new Set() }));
       setSplitLabels((s) => ({ ...s, [group.id]: "" }));
+      splitAnchors.current.delete(group.id);
     });
   }
 
@@ -489,8 +503,10 @@ export function AnswerGroupsPage() {
       if (sourceGroupId !== null) {
         setSplitSelections((s) => ({ ...s, [sourceGroupId]: new Set() }));
         setSplitLabels((s) => ({ ...s, [sourceGroupId]: "" }));
+        splitAnchors.current.delete(sourceGroupId);
       }
       setLooseSelection(new Set());
+      looseAnchor.current = null;
     });
   }
 
@@ -579,6 +595,37 @@ export function AnswerGroupsPage() {
   // (proposals are still repartitioning); mirror that here so reviewers
   // never submit an edit guaranteed to conflict.
   const groupsEditable = canEdit && !runActive;
+
+  function toggleSplitSelection(group: AnswerGroup, vid: number, shiftKey: boolean) {
+    const orderedIds = group.members.map((m) => m.submission_version_id);
+    const res = applyRangeToggle(
+      orderedIds,
+      splitSelections[group.id] ?? new Set<number>(),
+      splitAnchors.current.get(group.id) ?? null,
+      vid,
+      shiftKey,
+    );
+    if (res.anchor === null) splitAnchors.current.delete(group.id);
+    else splitAnchors.current.set(group.id, res.anchor);
+    setSplitSelections((s) => ({ ...s, [group.id]: res.next }));
+  }
+
+  function toggleLooseSelection(vid: number, shiftKey: boolean) {
+    // Range domain matches the clickable domain: only ungrouped rows
+    // render a selection checkbox.
+    const orderedIds = looseAnswers
+      .filter((a) => groupsEditable && a.status === "ungrouped")
+      .map((a) => a.submission_version_id);
+    const res = applyRangeToggle(
+      orderedIds,
+      looseSelection,
+      looseAnchor.current,
+      vid,
+      shiftKey,
+    );
+    looseAnchor.current = res.anchor;
+    setLooseSelection(res.next);
+  }
 
   if (error && !leafQuestions) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -767,13 +814,8 @@ export function AnswerGroupsPage() {
                     })
                   }
                   splitSelection={splitSelections[g.id] ?? new Set()}
-                  onToggleSplitMember={(vid) =>
-                    setSplitSelections((s) => {
-                      const cur = new Set(s[g.id] ?? []);
-                      if (cur.has(vid)) cur.delete(vid);
-                      else cur.add(vid);
-                      return { ...s, [g.id]: cur };
-                    })
+                  onToggleSplitMember={(vid, shift) =>
+                    toggleSplitSelection(g, vid, shift)
                   }
                   splitLabel={splitLabels[g.id] ?? ""}
                   onSplitLabel={(v) => setSplitLabels((s) => ({ ...s, [g.id]: v }))}
@@ -801,7 +843,7 @@ export function AnswerGroupsPage() {
             <p className="text-sm text-slate-600">
               Ungrouped and non-comparable answers stay visible here. Select
               ungrouped answers to create a manual group; any answer can be
-              moved into a group manually.
+              moved into a group manually. Shift+click selects a range.
             </p>
 
             {looseAnswers.length > 0 ? (
@@ -853,14 +895,8 @@ export function AnswerGroupsPage() {
                       ink={ink}
                       selectable={groupsEditable && a.status === "ungrouped"}
                       selected={looseSelection.has(a.submission_version_id)}
-                      onToggleSelect={() =>
-                        setLooseSelection((s) => {
-                          const next = new Set(s);
-                          const vid = a.submission_version_id;
-                          if (next.has(vid)) next.delete(vid);
-                          else next.add(vid);
-                          return next;
-                        })
+                      onToggleSelect={(shift) =>
+                        toggleLooseSelection(a.submission_version_id, shift)
                       }
                       onMove={handleMove}
                     />
@@ -1191,7 +1227,7 @@ function GroupCard({
   mergeChecked: boolean;
   onToggleMerge: () => void;
   splitSelection: Set<number>;
-  onToggleSplitMember: (vid: number) => void;
+  onToggleSplitMember: (vid: number, shiftKey: boolean) => void;
   splitLabel: string;
   onSplitLabel: (v: string) => void;
   onSplit: () => void;
@@ -1371,7 +1407,9 @@ function GroupCard({
               group={group}
               splitChecked={splitSelection.has(m.submission_version_id)}
               onToggleSplit={
-                group.members.length > 1 ? () => onToggleSplitMember(m.submission_version_id) : undefined
+                group.members.length > 1
+                  ? (shift) => onToggleSplitMember(m.submission_version_id, shift)
+                  : undefined
               }
               onMove={onMove}
             />
@@ -1410,17 +1448,16 @@ function MemberRow({
   groups: AnswerGroup[];
   group: AnswerGroup;
   splitChecked: boolean;
-  onToggleSplit?: () => void;
+  onToggleSplit?: (shiftKey: boolean) => void;
   onMove: (versionId: number, targetGroupId: number | null) => void;
 }) {
   return (
     <li className="flex flex-wrap items-start gap-3 py-2">
       {onToggleSplit ? (
-        <input
-          type="checkbox"
+        <RangeCheckbox
           checked={splitChecked}
-          onChange={onToggleSplit}
-          aria-label={`Select ${member.student_name ?? "answer"}`}
+          onToggle={onToggleSplit}
+          label={`Select ${member.student_name ?? "answer"}`}
           className="mt-1 h-4 w-4"
         />
       ) : (
@@ -1497,18 +1534,17 @@ function AnswerRow({
   ink: InkVariant;
   selectable?: boolean;
   selected?: boolean;
-  onToggleSelect?: () => void;
+  onToggleSelect?: (shiftKey: boolean) => void;
   onMove?: (versionId: number, targetGroupId: number | null) => void;
 }) {
   const badge = STATUS_BADGES[answer.status];
   return (
     <li className="flex flex-wrap items-start gap-3 py-2">
       {selectable && onToggleSelect ? (
-        <input
-          type="checkbox"
+        <RangeCheckbox
           checked={selected}
-          onChange={onToggleSelect}
-          aria-label={`Select ${answer.student_name ?? "answer"} for new group`}
+          onToggle={onToggleSelect}
+          label={`Select ${answer.student_name ?? "answer"} for new group`}
           className="mt-1 h-4 w-4"
         />
       ) : (
@@ -1639,6 +1675,34 @@ function BulkMoveSelect({
           ))}
       </select>
     </label>
+  );
+}
+
+/** Checkbox that reports the Shift modifier on click so callers can
+ * apply shift+click range toggling (see lib/rangeSelection). The toggle
+ * runs in onClick — the only handler that carries `shiftKey` — while
+ * onChange stays a controlled-input no-op. */
+function RangeCheckbox({
+  checked,
+  onToggle,
+  label,
+  className,
+}: {
+  checked: boolean;
+  onToggle: (shiftKey: boolean) => void;
+  label: string;
+  className: string;
+}) {
+  return (
+    <input
+      type="checkbox"
+      checked={checked}
+      onChange={() => undefined}
+      onClick={(e) => onToggle(e.shiftKey)}
+      aria-label={label}
+      title="Shift+click selects a range"
+      className={className}
+    />
   );
 }
 

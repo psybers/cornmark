@@ -184,6 +184,12 @@ Staleness rules:
 - Manual groups are first-class: a reviewer can group entirely by hand
   with zero machine suggestions, and machine-proposed groups remain
   editable proposals until a human finalizes them.
+- Answer-selection checkboxes — split-member selection inside a group
+  and ungrouped-answer selection under "Other answers" — support
+  shift+click range toggling: a plain click toggles one answer and
+  anchors the range; shift+click applies the clicked answer's toggled
+  state to every answer between the anchor and the click, so a selected
+  range is deselected by repeating the gesture on a selected answer.
 - A finalized group is the unit the grading workspace presents; see §9.
 
 ## 8. Per-question recognizer/answer-type selection
