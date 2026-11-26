@@ -409,8 +409,17 @@ def test_unpublish_and_delete_rules(project: CodeProject, owner: User) -> None:
     assert not CodeProject.objects.filter(pk=fresh.pk).exists()
 
 
-def test_delete_blocked_by_submissions(project: CodeProject, owner: User) -> None:
-    """Any attempt — even a refunded/failed one — pins the project."""
+@pytest.mark.parametrize(
+    "state",
+    [
+        CodeAttempt.State.PENDING,
+        CodeAttempt.State.COMPLETED,
+        CodeAttempt.State.FAILED,
+        CodeAttempt.State.CANCELLED,
+    ],
+)
+def test_delete_blocked_by_submissions(project: CodeProject, owner: User, state: str) -> None:
+    """Any attempt — even a refunded/failed/cancelled one — pins the project."""
     _publishable(project)
     version = services.publish_project(project=project, actor=owner)
     connection = LmsConnection.objects.create(
@@ -425,7 +434,7 @@ def test_delete_blocked_by_submissions(project: CodeProject, owner: User) -> Non
         enrollment=enrollment,
         project_version=version,
         attempt_number=1,
-        state=CodeAttempt.State.COMPLETED,
+        state=state,
     )
     project.refresh_from_db()
     with pytest.raises(ConflictError, match="submissions"):
