@@ -21,7 +21,7 @@ from pypdf import PdfReader
 
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
-from apps.exams import ink_core, services
+from apps.exams import align_core, ink_core, render_core, services
 from apps.exams.models import ExamPacket, ExamTemplate
 from apps.exams.render import (
     RenderError,
@@ -154,6 +154,29 @@ def test_dark_inverted_scan_refused(template: Image.Image) -> None:
     assert ink_core.enhance_ink(dark, template) is None
 
 
+def test_enhance_blank_template_refuses_foreign_print() -> None:
+    """A mis-paired printed scan page must not be tinted on a blank template.
+
+    With no printed reference the exclusion mask is empty, so the
+    blank-template coverage cap is the only guard against tinting
+    foreign print (e.g. after an instructor page reorder).
+    """
+    blank = Image.new("RGB", (W, H), (255, 255, 255))
+    foreign_print = _printed_page(seed=99)
+    assert ink_core.enhance_ink(foreign_print, blank) is None
+    # Plausible student ink on the same blank template still enhances.
+    assert ink_core.enhance_ink(_handwriting(blank, count=80), blank) is not None
+
+
+def test_template_is_blank() -> None:
+    assert ink_core.template_is_blank(Image.new("RGB", (W, H), (255, 255, 255)))
+    assert not ink_core.template_is_blank(_printed_page())
+
+    footer = Image.new("RGB", (W, H), (255, 255, 255))
+    ImageDraw.Draw(footer).line([(100, 850), (600, 850)], fill=(0, 0, 0), width=1)
+    assert not ink_core.template_is_blank(footer)
+
+
 def _bubble_page() -> tuple[Image.Image, Image.Image]:
     """Template with printed bubble rings; scan fills one bubble solid.
 
@@ -254,6 +277,27 @@ def test_extract_crops_ink_requires_template(template: Image.Image) -> None:
     assert crops[0]["ink_png"] is None
 
 
+def test_extract_crops_ink_enhances_blank_template() -> None:
+    """Blank template pages have no print to align against, but student
+    ink is still safe to tint because there is no printed content to
+    protect."""
+    blank = Image.new("RGB", (W, H), (255, 255, 255))
+    template_pdf = _image_pdf(blank)
+    scan_pdf = _image_pdf(_handwriting(blank, count=80))
+    regions: list[dict[str, Any]] = [{"kind": "probe", "page": 0, "rect": [0.05, 0.05, 0.9, 0.9]}]
+    crops = extract_crops(
+        scan_pdf,
+        page_index=0,
+        regions=regions,
+        align_pdf=template_pdf,
+        align_page=0,
+        with_ink=True,
+    )
+    assert len(crops) == 1
+    assert crops[0]["ink_png"] is not None
+    assert crops[0]["ink_png"] != crops[0]["png"]
+
+
 def test_render_page_png_ink_enhance(template: Image.Image) -> None:
     template_pdf = _image_pdf(template)
     scan_pdf = _image_pdf(_handwriting(template))
@@ -265,6 +309,33 @@ def test_render_page_png_ink_enhance(template: Image.Image) -> None:
     fallback = render_page_png(scan_pdf, 0, ink="enhance")
     plain_noalign = render_page_png(scan_pdf, 0)
     assert fallback == plain_noalign
+
+
+def test_render_page_png_ink_enhance_blank_template() -> None:
+    blank = Image.new("RGB", (W, H), (255, 255, 255))
+    template_pdf = _image_pdf(blank)
+    scan_pdf = _image_pdf(_handwriting(blank, count=80))
+    plain = render_page_png(scan_pdf, 0, align_pdf=template_pdf, align_page=0)
+    enhanced = render_page_png(scan_pdf, 0, align_pdf=template_pdf, align_page=0, ink="enhance")
+    assert enhanced != plain
+    img = np.asarray(Image.open(io.BytesIO(enhanced)).convert("RGB")).astype(int)
+    reddish = (img[:, :, 0] > img[:, :, 1] + 40) & (img[:, :, 0] > 80)
+    assert reddish.mean() > 0.0005
+
+
+def test_enhance_ink_confidence_gate() -> None:
+    """Low-confidence estimates still gate printed templates only."""
+    estimate = align_core.AlignmentEstimate(
+        applied=False, angle_degrees=0.0, tx=0.0, ty=0.0, confidence=0.0
+    )
+    template = _printed_page()
+    assert render_core._enhance_ink(_handwriting(template), template, estimate) is None
+
+    blank = Image.new("RGB", (W, H), (255, 255, 255))
+    assert render_core._enhance_ink(_handwriting(blank, count=80), blank, estimate) is not None
+    # Foreign print on the blank-template path is refused by the
+    # tighter blank-template coverage cap inside ``ink_core``.
+    assert render_core._enhance_ink(_printed_page(seed=99), blank, estimate) is None
 
 
 def test_render_enhanced_pdf(template: Image.Image) -> None:
