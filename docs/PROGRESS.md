@@ -2287,3 +2287,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — new `ExamTemplatePage.test.tsx` (4 tests): button zoom with 100% floor, 400% cap, Ctrl+wheel pinch zoom, plain wheel leaves zoom unchanged.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest run src/pages/ExamTemplatePage.test.tsx` → 4 passed; full `pnpm test` → 338 passed, 1 unrelated flaky failure in `GradingPage.test.tsx` ("opens shortcut help with ?") which passes in isolation.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+### Code-project deletion allowed after publish until first submission (branch `devin/project-delete`)
+
+- **Scope** — user request: published code projects with no submissions should be deletable (version history cascades), and the UI should hide delete entirely when the server would refuse, instead of warn-then-fail.
+- **Backend** — `services.delete_project` now refuses only when `project.attempts.exists()` (attempts pin versions/test-run evidence via PROTECT FKs); `ProjectVersion` rows cascade with the project. `project_document` gains `can_delete` (`not attempts.exists()`), exposed on `CodeProjectSerializer`; OpenAPI + `schema.d.ts` regenerated.
+- **Frontend** — `CodeProjectPage` hides the whole Danger-zone section when `can_delete` is false; confirm copy updated (published versions are deleted too).
+- **Verification** — `test_unpublish_and_delete_rules` rewritten (published project + versions delete cleanly) + new `test_delete_blocked_by_submissions` (attempt → ConflictError, `can_delete: false`); `pytest apps/projects tests/test_api_contract.py` → 261 passed; ruff/mypy clean; frontend tsc/ESLint clean, `CodeProjectPage.test.tsx` 7 passed incl. new hide/show cases.
+- **Deploy note** — no migration; rebuild `web`/`worker` images. (Supersedes the historical "delete refused once any version exists" notes at the P15-01/P15-02 entries above — PLAN.md specifies no deletion rule.)

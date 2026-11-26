@@ -178,6 +178,7 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
     required_packages = serializers.ListField(child=serializers.CharField(), read_only=True)
     revision = serializers.IntegerField(read_only=True)
+    can_delete = serializers.BooleanField(read_only=True)
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
     tests = ProjectTestSerializer(many=True, read_only=True)
     manual_criteria = ManualCriterionSerializer(many=True, read_only=True)
@@ -336,6 +337,7 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "cooldown": project.cooldown,
         "required_packages": project.required_packages,
         "revision": project.revision,
+        "can_delete": not project.attempts.exists(),
         "active_version": _version_ref(project.active_version),
         "tests": [_test_dict(t) for t in project.tests.all()],
         "manual_criteria": [_criterion_dict(c) for c in project.manual_criteria.all()],

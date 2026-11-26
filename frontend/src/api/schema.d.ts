@@ -3162,6 +3162,7 @@ export interface components {
             readonly cooldown: string | null;
             readonly required_packages: string[];
             readonly revision: number;
+            readonly can_delete: boolean;
             readonly active_version: components["schemas"]["ProjectVersionRef"] | null;
             readonly tests: components["schemas"]["ProjectTest"][];
             readonly manual_criteria: components["schemas"]["ManualCriterion"][];
