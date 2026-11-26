@@ -200,6 +200,18 @@ const ANSWERS = {
   ],
 };
 
+const NEXT_UNGRADED = {
+  exhausted: false,
+  version_id: 501,
+  submission_id: 601,
+  student_name: "Ada",
+  attempt: 1,
+  question_id: 5,
+  question_title: "Question 1",
+  position: 1,
+  total: 4,
+};
+
 interface StubOptions {
   course?: Record<string, unknown>;
   runStatus?: string;
@@ -209,6 +221,7 @@ interface StubOptions {
   createStatus?: number;
   emptyRuns?: boolean;
   answers?: unknown;
+  nextUngraded?: unknown;
 }
 
 function stubApi(opts: StubOptions = {}) {
@@ -324,6 +337,9 @@ function stubApi(opts: StubOptions = {}) {
       if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/answers/move/") {
         return Promise.resolve(jsonResponse(groups));
       }
+      if (url.startsWith("/api/v1/courses/c1/assignments/7/grading/next-ungraded/")) {
+        return Promise.resolve(jsonResponse(opts.nextUngraded ?? NEXT_UNGRADED));
+      }
       if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/cancel/") {
         return Promise.resolve(jsonResponse({ ...runDetail, status: "cancelled" }));
       }
@@ -340,7 +356,8 @@ function renderApp(entry = "/courses/c1/assignments/7/answer-groups?question=5")
   const router = createMemoryRouter(createRoutesFromElements(appRoutes), {
     initialEntries: [entry],
   });
-  return render(<RouterProvider router={router} />);
+  const view = render(<RouterProvider router={router} />);
+  return { ...view, router };
 }
 
 describe("AnswerGroupsPage", () => {
@@ -973,6 +990,110 @@ describe("AnswerGroupsPage", () => {
     ).toBeChecked();
     expect(
       screen.getByRole("button", { name: /Create group from 2 selected/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("warns before grading while groups are unfinalized; cancel stays put", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    await user.click(
+      screen.getByRole("button", { name: "Grade this question →" }),
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Ungraded groups warning",
+    });
+    expect(
+      within(dialog).getByText(/1 group is still unfinalized/),
+    ).toBeInTheDocument();
+    expect(
+      calls.find((c) => c.url.includes("grading/next-ungraded/")),
+    ).toBeUndefined();
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      calls.find((c) => c.url.includes("grading/next-ungraded/")),
+    ).toBeUndefined();
+  });
+
+  it("grade anyway opens the next ungraded submission for the question", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    const { router } = renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    await user.click(
+      screen.getByRole("button", { name: "Grade this question →" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Ungraded groups warning",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Grade anyway" }));
+
+    await waitFor(() => {
+      const call = calls.find((c) =>
+        c.url.startsWith(
+          "/api/v1/courses/c1/assignments/7/grading/next-ungraded/",
+        ),
+      );
+      expect(call).toBeDefined();
+      expect(call?.url).toContain("question_id=5");
+    });
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        "/courses/c1/assignments/7/grading/501",
+      );
+      expect(router.state.location.search).toBe("?question=5");
+    });
+  });
+
+  it("goes straight to grading when every group is finalized", async () => {
+    const calls = stubApi({
+      groups: {
+        results: [
+          { ...GROUPS.results[1], finalized: true },
+        ],
+      },
+    });
+    const user = userEvent.setup();
+    const { router } = renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    await user.click(
+      screen.getByRole("button", { name: "Grade this question →" }),
+    );
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(
+        "/courses/c1/assignments/7/grading/501",
+      );
+    });
+    expect(
+      calls.find((c) => c.url.includes("grading/next-ungraded/")),
+    ).toBeDefined();
+  });
+
+  it("announces when every submission is already graded", async () => {
+    stubApi({ nextUngraded: { exhausted: true, total: 4 } });
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    await user.click(
+      screen.getByRole("button", { name: "Grade this question →" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Ungraded groups warning",
+    });
+    await user.click(within(dialog).getByRole("button", { name: "Grade anyway" }));
+
+    expect(
+      await screen.findByText("All submissions are graded for this question."),
     ).toBeInTheDocument();
   });
 });
