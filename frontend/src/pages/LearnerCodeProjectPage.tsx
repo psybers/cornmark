@@ -432,7 +432,7 @@ export function LearnerCodeProjectPage() {
             </div>
             <div>
               <label htmlFor="project-requirements" className="block text-sm font-medium">
-                Requirements notes (optional)
+                Additional Python packages (optional)
               </label>
               <textarea
                 id="project-requirements"
@@ -440,7 +440,7 @@ export function LearnerCodeProjectPage() {
                 onChange={(e) => setRequirements(e.target.value)}
                 rows={3}
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-                placeholder="Extra packages or instructions for your code…"
+                placeholder="List packages, one per line, in pip requirements.txt format"
               />
             </div>
             {submitError ? (
