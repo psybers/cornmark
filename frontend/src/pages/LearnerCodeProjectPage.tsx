@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router";
 
 import {
   ApiError,
-  getLearnerAttemptFiles,
   getLearnerAttemptResults,
   listLearnerAttemptAnnotations,
   listLearnerAttempts,
@@ -11,12 +10,11 @@ import {
   submitLearnerAttempt,
   type LearnerAttempt,
   type LearnerProject,
-  type SourceFilesDocument,
   type StudentAnnotation,
   type StudentAttemptResults,
 } from "../api/client";
+import { LearnerAttemptReview } from "../components/LearnerAttemptReview";
 import { FilePicker } from "../components/FilePicker";
-import { FileTree } from "../components/FileTree";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -238,85 +236,6 @@ function AttemptResults({
           </table>
         </div>
       ) : null}
-    </div>
-  );
-}
-
-function AttemptAnnotations({
-  annotations,
-}: {
-  annotations: StudentAnnotation[];
-}) {
-  if (annotations.length === 0) return null;
-  return (
-    <div className="mt-4">
-      <h3 className="text-sm font-semibold">Instructor annotations</h3>
-      <ul className="mt-2 space-y-2">
-        {annotations.map((a) => (
-          <li key={a.id} className="rounded border border-slate-200 bg-white p-3 text-sm">
-            <p className="font-mono text-xs text-slate-500">{a.file_path}</p>
-            <p className="mt-0.5">{a.body}</p>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function AttemptFiles({
-  courseId,
-  projectId,
-  attemptId,
-}: {
-  courseId: string;
-  projectId: number;
-  attemptId: number;
-}) {
-  const [files, setFiles] = useState<SourceFilesDocument | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getLearnerAttemptFiles(courseId, projectId, attemptId)
-      .then((doc) => {
-        if (!cancelled) setFiles(doc);
-      })
-      .catch((e) => {
-        if (!cancelled) setError(errorDetail(e, "Failed to load source files."));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [courseId, projectId, attemptId]);
-
-  if (error) {
-    return <p className="mt-3 text-sm text-red-700">{error}</p>;
-  }
-  if (!files) {
-    return <LoadingState label="Loading source files…" />;
-  }
-  if (files.files.length === 0) {
-    return <p className="mt-3 text-sm text-slate-500">No source files available.</p>;
-  }
-  return (
-    <div className="mt-4">
-      <h3 className="text-sm font-semibold">Submitted source</h3>
-      <FileTree
-        className="mt-2"
-        items={files.files.map((f) => ({
-          path: f.path,
-          selected: open === f.path,
-          label: `${f.size} bytes${f.text === null ? "" : " · text"}`,
-          children:
-            open === f.path && f.text !== null ? (
-              <pre className="max-h-96 overflow-auto rounded border border-slate-100 bg-slate-50 p-3 text-xs leading-5">
-                {f.text}
-              </pre>
-            ) : null,
-        }))}
-        onSelect={(path) => setOpen((cur) => (cur === path ? null : path))}
-      />
     </div>
   );
 }
@@ -593,18 +512,14 @@ export function LearnerCodeProjectPage() {
                       <>
                         <AttemptResults results={results.data} />
                         {results.data.released ? (
-                          <>
-                            <AttemptAnnotations
-                              annotations={
-                                annotations?.attemptId === a.id ? annotations.items : []
-                              }
-                            />
-                            <AttemptFiles
-                              courseId={courseId!}
-                              projectId={pid}
-                              attemptId={a.id}
-                            />
-                          </>
+                          <LearnerAttemptReview
+                            courseId={courseId!}
+                            projectId={pid}
+                            attemptId={a.id}
+                            annotations={
+                              annotations?.attemptId === a.id ? annotations.items : []
+                            }
+                          />
                         ) : null}
                       </>
                     ) : loadingAttempt === a.id ? (

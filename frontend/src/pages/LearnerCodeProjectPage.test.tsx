@@ -320,14 +320,35 @@ describe("LearnerCodeProjectPage", () => {
         ],
       },
     });
-    renderPage();
+    const { container } = renderPage();
     await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
     // Directory row + basenames; full path stays in the title attribute.
     expect(await screen.findByText("pkg/")).toBeInTheDocument();
     const utilButton = screen.getByRole("button", { name: /util\.py/ });
     expect(utilButton).toHaveAttribute("title", "pkg/util.py");
-    // Expanding a nested file shows its contents inline.
+    // Selecting a file shows its contents in the highlighted source viewer.
     await userEvent.click(utilButton);
-    expect(await screen.findByText(/def helper/)).toBeInTheDocument();
+    await waitFor(() => {
+      const viewer = container.querySelector(".source-viewer");
+      expect(viewer?.textContent).toContain("def helper");
+    });
+  });
+
+  it("shows released source with marks and a clickable annotation list", async () => {
+    stubFetch();
+    const { container } = renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    // Annotation list renders with location + markdown body.
+    const card = await screen.findByText(/Nice start\./);
+    expect(card).toBeInTheDocument();
+    expect(screen.getByText(/solution\.py · line 1, chars 1–3/)).toBeInTheDocument();
+    // Clicking the annotation selects its file and marks the range.
+    await userEvent.click(card.closest("li") as HTMLElement);
+    await waitFor(() => {
+      const marks = container.querySelectorAll(".source-viewer mark");
+      expect(marks.length).toBeGreaterThan(0);
+      expect(marks[0].textContent).toBe("def");
+    });
+    expect(card.closest("li")?.className).toContain("ring-violet-400");
   });
 });

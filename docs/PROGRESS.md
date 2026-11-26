@@ -2045,3 +2045,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `formatDateTimeInTimeZone` added to `lib/timezone.ts` (locale date-time pinned to an IANA zone, browser-local fallback). `LearnerCodeProjectsPage` open/due labels, `LearnerCodeProjectPage` due/cooldown/submitted-at labels, and the staff `CodeProjectsPage` Open/Due column all render in the course timezone.
 - **Verification** — `apps/projects/tests/test_submissions.py` → 88 passed; frontend vitest → 28 passed in touched files; `tsc --noEmit`/ESLint/ruff clean. (`test_envbuild.py` passes with default `GRADELY_CODE_PROJECT_PYTHON_VERSION`; local `.env` pins 3.11.18 which that test does not expect — pre-existing env mismatch, unrelated.)
 - **Deploy note** — API-only + frontend; rebuild `web`. No new migration.
+
+### Learner released-attempt source/annotation review (main)
+
+- **Scope** — user directive: after release, the student view should show files and instructor annotations like the instructor's attempt viewer.
+- **Frontend** — new `src/components/AnnotatedSourceView.tsx`: read-only syntax-highlighted source (Prism via `highlightFile`) with per-line spans, `<mark>` ranges for annotation spans, violet selected range, and `data-line` scroll-to-offset — same rendering approach as the staff `SourceFileView`, minus selection/editing. Exports `offsetToLineCol`/`describeCharRange`. New `src/components/LearnerAttemptReview.tsx`: loads attempt files, shows the `FileTree` + viewer grid (mirroring the staff "Source & annotations" layout), binary-file notice, and a clickable annotation list (`AnnotationMarkdown` bodies, `file · line/char` locations); clicking an annotation selects its file, marks its range, and scrolls to it.
+- **Frontend** — `LearnerCodeProjectPage` replaces the flat `AttemptAnnotations`/`AttemptFiles` expand-in-place UI with `LearnerAttemptReview` inside the released-results block.
+- **Verification** — `LearnerCodeProjectPage.test.tsx` → 9 passed (updated tree test for viewer rendering; new test asserts annotation list, marks, selection ring); `tsc --noEmit`/ESLint clean.
+- **Deploy note** — frontend-only; rebuild `web`.
