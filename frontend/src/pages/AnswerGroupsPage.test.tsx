@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -183,6 +183,7 @@ interface StubOptions {
   patchStatus?: number;
   createStatus?: number;
   emptyRuns?: boolean;
+  answers?: unknown;
 }
 
 function stubApi(opts: StubOptions = {}) {
@@ -205,10 +206,18 @@ function stubApi(opts: StubOptions = {}) {
     deletedGroupId === null
       ? groups
       : { results: groupResults().filter((g) => g.id !== deletedGroupId) };
+  const baseAnswers = (opts.answers ?? ANSWERS) as {
+    results: {
+      submission_version_id: number;
+      status: string;
+      group_id: number | null;
+      group_position: number | null;
+    }[];
+  };
   const currentAnswers = () => {
-    if (deletedMemberIds.size === 0) return ANSWERS;
+    if (deletedMemberIds.size === 0) return baseAnswers;
     return {
-      results: ANSWERS.results.map((a) =>
+      results: baseAnswers.results.map((a) =>
         deletedMemberIds.has(a.submission_version_id)
           ? { ...a, status: "ungrouped", group_id: null, group_position: null }
           : a,
@@ -678,5 +687,101 @@ describe("AnswerGroupsPage", () => {
     expect(mergeBox).toHaveFocus();
     await user.keyboard(" ");
     expect(mergeBox).toBeChecked();
+  });
+
+  it("shift+click selects and deselects a member range within a group", async () => {
+    stubApi({
+      groups: {
+        results: [
+          {
+            id: 201,
+            origin: "manual",
+            machine_key: "",
+            label: "Range",
+            position: 0,
+            finalized: false,
+            revision: 1,
+            members: [601, 602, 603, 604, 605, 606].map((v, i) =>
+              member(300 + i, v, `S${i + 1}`),
+            ),
+            created_at: "2026-01-01T00:00:00Z",
+            updated_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+      },
+    });
+    renderApp();
+
+    const card = await screen.findByRole("article", { name: "Group Range" });
+    const box = (n: number) =>
+      within(card).getByRole("checkbox", {
+        name: `Select S${n}`,
+      });
+
+    // Click S1, shift+click S6 → the whole 1-6 range is selected.
+    await userEvent.setup().click(box(1));
+    fireEvent.click(box(6), { shiftKey: true });
+    for (let i = 1; i <= 6; i += 1) expect(box(i)).toBeChecked();
+
+    // Click S5 (deselects it, anchors there), shift+click S3 → the
+    // 3-5 range is deselected, leaving 1, 2, and 6.
+    const user = userEvent.setup();
+    await user.click(box(5));
+    fireEvent.click(box(3), { shiftKey: true });
+    expect(box(1)).toBeChecked();
+    expect(box(2)).toBeChecked();
+    expect(box(3)).not.toBeChecked();
+    expect(box(4)).not.toBeChecked();
+    expect(box(5)).not.toBeChecked();
+    expect(box(6)).toBeChecked();
+    expect(
+      within(card).getByRole("button", { name: /Split 3 selected/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("shift+click selects a range of ungrouped answers for a new group", async () => {
+    stubApi({
+      answers: {
+        results: [504, 505, 506, 507].map((v, i) =>
+          recognition(i + 10, v, `U${i + 1}`, "ungrouped"),
+        ),
+      },
+    });
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select U1 for new group" }),
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select U4 for new group" }), {
+      shiftKey: true,
+    });
+    expect(
+      screen.getByRole("button", { name: /Create group from 4 selected/ }),
+    ).toBeInTheDocument();
+
+    // Deselect the middle: click U3, shift+click U2.
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select U3 for new group" }),
+    );
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select U2 for new group" }), {
+      shiftKey: true,
+    });
+    expect(
+      screen.getByRole("checkbox", { name: "Select U1 for new group" }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Select U2 for new group" }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Select U3 for new group" }),
+    ).not.toBeChecked();
+    expect(
+      screen.getByRole("checkbox", { name: "Select U4 for new group" }),
+    ).toBeChecked();
+    expect(
+      screen.getByRole("button", { name: /Create group from 2 selected/ }),
+    ).toBeInTheDocument();
   });
 });
