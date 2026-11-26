@@ -86,6 +86,18 @@ def test_detect_empty_region() -> None:
     assert marks_core.detect_option_regions(Image.new("RGB", (W, H), (255, 255, 255))) == []
 
 
+def test_detect_thin_circle_outline_not_fragmented() -> None:
+    """1px circle outlines step diagonally — corner-touch connectivity
+    must keep them one component or radio bubbles go undetected."""
+    img = Image.new("RGB", (200, 200), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    d.ellipse([60, 60, 84, 84], outline=(0, 0, 0), width=1)
+    rects = marks_core.detect_option_regions(img)
+    assert len(rects) == 1
+    x, y, _w, _h = rects[0]
+    assert abs(x - 0.3) < 0.02 and abs(y - 0.3) < 0.02
+
+
 def test_measure_marks_single_selection() -> None:
     tpl = _template()
     stu = _mark_x(tpl, col=2, row=0)
