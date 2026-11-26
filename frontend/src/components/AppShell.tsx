@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 
+import logoUrl from "../assets/logo.svg";
 import { AccountMenu } from "./AccountMenu";
 import { useOnlineStatus } from "../lib/useOnlineStatus";
 
@@ -52,7 +53,12 @@ export function AppShell() {
       </a>
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3">
-          <NavLink to="/" end className="text-lg font-semibold text-slate-900 hover:text-slate-600">
+          <NavLink
+            to="/"
+            end
+            className="flex items-center gap-2 text-lg font-semibold text-slate-900 hover:text-slate-600"
+          >
+            <img src={logoUrl} alt="" className="h-8 w-auto" />
             Gradely
           </NavLink>
           <div className="ml-auto">
