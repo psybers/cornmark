@@ -1489,7 +1489,7 @@ function AnswerCrop({
     <img
       src={answerCropUrl(courseId, aid, runId, versionId, ink)}
       alt={`Answer crop for ${name}`}
-      className="h-16 w-24 rounded border border-slate-200 object-contain"
+      className="h-16 w-24 rounded border border-slate-200 object-contain transition group-hover:border-sky-400 group-hover:shadow-md group-focus-visible:border-sky-400"
       loading="lazy"
     />
   );
@@ -1500,12 +1500,35 @@ function AnswerCrop({
     <>
       <button
         type="button"
-        onClick={() => setViewerOpen(true)}
+        onClick={(e) => {
+          setViewerOpen(true);
+          // Drop focus so the focus-visible zoom overlay doesn't linger
+          // after the dialog closes.
+          e.currentTarget.blur();
+        }}
         aria-label={`View full submission PDF for ${name}`}
         title="View the full submission page"
-        className="block cursor-zoom-in rounded hover:ring-2 hover:ring-sky-400 focus-visible:outline-2 focus-visible:outline-sky-600"
+        className="group relative block cursor-zoom-in rounded focus-visible:outline-2 focus-visible:outline-sky-600"
       >
         {img}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center rounded bg-slate-900/0 opacity-0 transition group-hover:bg-slate-900/20 group-hover:opacity-100 group-focus-visible:bg-slate-900/20 group-focus-visible:opacity-100"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            className="h-6 w-6 text-white drop-shadow"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m21 21-4.3-4.3" />
+            <path d="M11 8v6M8 11h6" />
+          </svg>
+        </span>
       </button>
       {viewerOpen ? (
         <PdfViewerDialog
