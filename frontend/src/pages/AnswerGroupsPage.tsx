@@ -20,6 +20,7 @@ import {
   createAnswerGroup,
   deleteAnswerGroup,
   detectAnswerOptionRegions,
+  examPacketFileUrl,
   getAnswerGroupRun,
   getAnswerQuestionConfig,
   getCourse,
@@ -45,6 +46,7 @@ import {
 } from "../api/client";
 import { InkToggle } from "../components/InkToggle";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
+import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { applyRangeToggle } from "../lib/rangeSelection";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -1420,6 +1422,98 @@ function GroupCard({
   );
 }
 
+// --- Answer crop ----------------------------------------------------------------
+
+/** Normalized ``[x, y, w, h]`` inside the recognition's ``region`` blob,
+ * or null when the stored region cannot frame a page rectangle. */
+function answerRegionRect(region: unknown): [number, number, number, number] | null {
+  if (typeof region !== "object" || region === null) return null;
+  const rect = (region as { rect?: unknown }).rect;
+  if (!Array.isArray(rect) || rect.length !== 4) return null;
+  if (!rect.every((v) => typeof v === "number" && Number.isFinite(v))) return null;
+  const [x, y, w, h] = rect as [number, number, number, number];
+  if (x < 0 || y < 0 || w <= 0 || h <= 0 || x + w > 1 || y + h > 1) return null;
+  return [x, y, w, h];
+}
+
+/**
+ * One answer's stored crop. When the recognition pins a packet page and
+ * question region, the crop becomes a zoom affordance: clicking opens
+ * the full-screen packet PDF on that page with the answer region
+ * outlined (rotation stays fixed so the frame stays accurate).
+ */
+function AnswerCrop({
+  courseId,
+  aid,
+  runId,
+  versionId,
+  hasCrop,
+  page,
+  region,
+  packetId,
+  studentName,
+  ink,
+}: {
+  courseId: string;
+  aid: number;
+  runId: number;
+  versionId: number;
+  hasCrop: boolean;
+  page: number | null;
+  region: unknown;
+  packetId: number | null;
+  studentName: string | null;
+  ink: InkVariant;
+}) {
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const name = studentName ?? "student";
+  if (!hasCrop) {
+    return (
+      <span className="flex h-16 w-24 items-center justify-center rounded border border-dashed border-slate-300 text-xs text-slate-400">
+        no crop
+      </span>
+    );
+  }
+  // ``page`` is the 0-based packet page index; the dialog wants 1-based.
+  const rect = answerRegionRect(region);
+  const zoomPage =
+    packetId !== null && page !== null && rect !== null ? page + 1 : null;
+  const img = (
+    <img
+      src={answerCropUrl(courseId, aid, runId, versionId, ink)}
+      alt={`Answer crop for ${name}`}
+      className="h-16 w-24 rounded border border-slate-200 object-contain"
+      loading="lazy"
+    />
+  );
+  if (zoomPage === null || packetId === null || rect === null) {
+    return img;
+  }
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setViewerOpen(true)}
+        aria-label={`View full submission PDF for ${name}`}
+        title="View the full submission page"
+        className="block cursor-zoom-in rounded hover:ring-2 hover:ring-sky-400 focus-visible:outline-2 focus-visible:outline-sky-600"
+      >
+        {img}
+      </button>
+      {viewerOpen ? (
+        <PdfViewerDialog
+          url={examPacketFileUrl(courseId, aid, packetId, ink)}
+          initialPage={zoomPage}
+          label={`Submission — ${name}`}
+          highlight={{ page: zoomPage, rect }}
+          allowRotate={false}
+          onClose={() => setViewerOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
 // --- Answer row -----------------------------------------------------------------
 
 function MemberRow({
@@ -1463,24 +1557,18 @@ function MemberRow({
       ) : (
         <span className="mt-1 inline-block h-4 w-4" aria-hidden="true" />
       )}
-      {recognition?.has_crop ? (
-        <img
-          src={answerCropUrl(
-            courseId,
-            aid,
-            run.id,
-            member.submission_version_id,
-            ink,
-          )}
-          alt={`Answer crop for ${member.student_name ?? "student"}`}
-          className="h-16 w-24 rounded border border-slate-200 object-contain"
-          loading="lazy"
-        />
-      ) : (
-        <span className="flex h-16 w-24 items-center justify-center rounded border border-dashed border-slate-300 text-xs text-slate-400">
-          no crop
-        </span>
-      )}
+      <AnswerCrop
+        courseId={courseId}
+        aid={aid}
+        runId={run.id}
+        versionId={member.submission_version_id}
+        hasCrop={recognition?.has_crop ?? false}
+        page={recognition?.page ?? null}
+        region={recognition?.region}
+        packetId={recognition?.packet_id ?? null}
+        studentName={member.student_name}
+        ink={ink}
+      />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{member.student_name ?? "Unknown student"}</span>
@@ -1550,24 +1638,18 @@ function AnswerRow({
       ) : (
         <span className="mt-1 inline-block h-4 w-4" aria-hidden="true" />
       )}
-      {answer.has_crop ? (
-        <img
-          src={answerCropUrl(
-            courseId,
-            aid,
-            run.id,
-            answer.submission_version_id,
-            ink,
-          )}
-          alt={`Answer crop for ${answer.student_name ?? "student"}`}
-          className="h-16 w-24 rounded border border-slate-200 object-contain"
-          loading="lazy"
-        />
-      ) : (
-        <span className="flex h-16 w-24 items-center justify-center rounded border border-dashed border-slate-300 text-xs text-slate-400">
-          no crop
-        </span>
-      )}
+      <AnswerCrop
+        courseId={courseId}
+        aid={aid}
+        runId={run.id}
+        versionId={answer.submission_version_id}
+        hasCrop={answer.has_crop}
+        page={answer.page}
+        region={answer.region}
+        packetId={answer.packet_id}
+        studentName={answer.student_name}
+        ink={ink}
+      />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{answer.student_name ?? "Unknown student"}</span>

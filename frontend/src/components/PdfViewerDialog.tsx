@@ -18,7 +18,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
-import { MAX_ZOOM, MIN_ZOOM } from "./PdfPane";
+import { MAX_ZOOM, MIN_ZOOM, rotateRegionRect } from "./PdfPane";
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
@@ -38,6 +38,17 @@ export interface PdfViewerDialogProps {
   pageCount?: number;
   /** Accessible name for the dialog, e.g. "Packet 3". */
   label?: string;
+  /**
+   * Optional normalized page-space rectangle (``[x, y, w, h]`` in
+   * unrotated page coordinates, 0..1) outlined while ``page`` matches
+   * ``highlight.page`` — used to frame a specific answer region.
+   */
+  highlight?: {
+    page: number;
+    rect: readonly [number, number, number, number];
+  };
+  /** Render the Rotate control disabled (default: enabled). */
+  allowRotate?: boolean;
   onClose: () => void;
 }
 
@@ -46,6 +57,8 @@ export function PdfViewerDialog({
   initialPage = 1,
   pageCount,
   label,
+  highlight,
+  allowRotate = true,
   onClose,
 }: PdfViewerDialogProps) {
   const [page, setPage] = useState(Math.max(1, initialPage));
@@ -135,6 +148,12 @@ export function PdfViewerDialog({
   const canPrev = page > 1;
   const totalPages = numPages ?? pageCount ?? null;
   const canNext = totalPages === null ? false : page < totalPages;
+  // Region rects are stored in unrotated page space; map into the
+  // rotated render space the same way PdfPane does for its outlines.
+  const highlightRect =
+    highlight && highlight.page === page
+      ? rotateRegionRect(highlight.rect, rotation)
+      : null;
 
   return (
     <div
@@ -211,8 +230,9 @@ export function PdfViewerDialog({
           <button
             type="button"
             aria-label="Rotate 90 degrees"
+            disabled={!allowRotate}
             onClick={rotate}
-            className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-600"
+            className="rounded px-2 py-1 text-slate-700 hover:bg-slate-100 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
           >
             Rotate
           </button>
@@ -242,6 +262,7 @@ export function PdfViewerDialog({
                 </div>
               }
             >
+            <div className="relative inline-block align-top">
               <Page
                 pageNumber={page}
                 scale={zoom}
@@ -259,6 +280,19 @@ export function PdfViewerDialog({
                   </div>
                 }
               />
+              {highlightRect ? (
+                <div
+                  data-testid="pdf-highlight"
+                  className="pointer-events-none absolute border-2 border-sky-500 bg-sky-400/10"
+                  style={{
+                    left: `${highlightRect[0] * 100}%`,
+                    top: `${highlightRect[1] * 100}%`,
+                    width: `${highlightRect[2] * 100}%`,
+                    height: `${highlightRect[3] * 100}%`,
+                  }}
+                />
+              ) : null}
+            </div>
             </Document>
           </div>
         </div>
