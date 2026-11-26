@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import CommandError, call_command
 from django.db import connection
 from django.http import Http404
 from django.test import Client
@@ -1354,6 +1355,98 @@ def test_retry_rejects_non_retryable_attempts(
     assert attempt.state == state
     # No new job was dispatched for the rejected retry.
     assert Job.objects.filter(dedup_key=f"{KIND_ATTEMPT_RUN}:{attempt.pk}").count() == 1
+
+
+def _terminal_attempt(private_root: Path, project: CodeProject, user: Any) -> CodeAttempt:
+    """A submitted attempt flipped to a terminal state with its job done,
+    like a finished (or failed) run the operator wants re-executed."""
+    attempt = _submit_pending(private_root, project, user)
+    CodeAttempt.objects.filter(pk=attempt.pk).update(
+        state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
+    )
+    Job.objects.filter(pk=attempt.job_id).update(status=Job.Status.SUCCEEDED)
+    attempt.refresh_from_db()
+    return attempt
+
+
+def test_rerun_attempt_command_requeues_completed_attempt(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    """The command force re-runs attempts the staff retry endpoint
+    rejects: completed → pending on the SAME row, fresh attempt_run
+    job, and consumes_attempt preserved (a re-run neither refunds nor
+    re-charges the learner's attempt by default)."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner, attempt_limit=1)
+    attempt = _terminal_attempt(private_root, project, user)
+    old_job_id = attempt.job_id
+
+    call_command("rerun_attempt", str(attempt.pk))
+
+    attempt.refresh_from_db()
+    assert attempt.pk is not None
+    assert attempt.state == CodeAttempt.State.PENDING
+    assert attempt.failure_kind is None
+    assert attempt.consumes_attempt is True
+    assert attempt.job_id is not None and attempt.job_id != old_job_id
+    job = Job.objects.get(pk=attempt.job_id)
+    assert job.kind == KIND_ATTEMPT_RUN
+    assert job.dedup_key == f"{KIND_ATTEMPT_RUN}:{attempt.pk}"
+    assert CodeAttempt.objects.filter(project=project).count() == 1
+
+
+def test_rerun_attempt_command_refund_flag_clears_consumes(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _terminal_attempt(private_root, project, user)
+
+    call_command("rerun_attempt", str(attempt.pk), "--refund")
+
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.PENDING
+    assert attempt.consumes_attempt is False
+
+
+def test_rerun_attempt_command_rejects_pending_attempt(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+    assert attempt.state == CodeAttempt.State.PENDING
+
+    with pytest.raises(CommandError, match="pending"):
+        call_command("rerun_attempt", str(attempt.pk))
+
+
+def test_rerun_attempt_command_rejects_missing_archive(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _terminal_attempt(private_root, project, user)
+    CodeAttempt.objects.filter(pk=attempt.pk).update(archive_object_key="")
+
+    with pytest.raises(CommandError, match="archive"):
+        call_command("rerun_attempt", str(attempt.pk))
 
 
 def test_retry_dependency_resolution_failure_requeues(
