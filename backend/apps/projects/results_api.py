@@ -3,10 +3,12 @@
 Staff (instructor + TA, the M5 broadening) get full run details,
 per-criterion manual scores with revision-checked upserts, audit
 history, source annotations, and the course-wide release control.
-Learners get post-release, visibility-filtered results and annotations
-on their own attempts only — every learner surface re-checks
-``ProjectRelease`` server-side and returns 404 before release so no
-grade, outcome, output, or feedback leaks (PLAN.md §3/§5).
+Learners get visibility-filtered per-test results on their own
+attempts — available pre-release with automated outcomes only, and
+post-release with manual scores, combined totals, and annotations.
+Manual scores, annotations, and source files re-check
+``ProjectRelease`` server-side and return 404 before release so no
+manual grade or feedback leaks (PLAN.md §3/§5, ADR 0046).
 """
 
 import json
@@ -120,9 +122,11 @@ class StudentTestResultSerializer(serializers.Serializer[dict[str, Any]]):
     name = serializers.CharField(read_only=True)
     score = serializers.CharField(read_only=True)
     passed = serializers.BooleanField(read_only=True)
-    kind = serializers.CharField(read_only=True)
+    # Every key is always emitted; unrevealed/hidden detail fields carry
+    # null or empty placeholders (see results._STUDENT_DETAIL_DEFAULTS).
+    kind = serializers.CharField(read_only=True, allow_null=True)
     points = serializers.CharField(allow_null=True, read_only=True)
-    status = serializers.CharField(read_only=True)
+    status = serializers.CharField(read_only=True, allow_null=True)
     exit_code = serializers.IntegerField(allow_null=True, read_only=True)
     stdout = serializers.CharField(read_only=True)
     stderr = serializers.CharField(read_only=True)

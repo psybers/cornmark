@@ -448,6 +448,59 @@ def test_function_matcher_never_reaches_spec() -> None:
     assert set(case.keys()) == {"arguments"}
 
 
+def _function_stream_payload(stdout_text: str, stderr_text: str = "") -> bytes:
+    """RunRequest whose single function case asserts exact streams."""
+    payload = json.loads(run_request())
+    payload["tests"][0]["cases"][0]["expected_stdout"] = stdout_text
+    payload["tests"][0]["cases"][0]["expected_stderr"] = stderr_text
+    return json.dumps(payload).encode()
+
+
+def _function_stream_stdout(student_stdout: str) -> bytes:
+    """Harness doc: worker returned the literal 3 and printed
+    ``student_stdout`` (marker line interleaved as in production)."""
+    encoded = literals.encode_result(3)
+    marker = "__GRADELY_RESULT__ " + json.dumps({"ok": True, "result": encoded})
+    return harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "function",
+                "cases": [
+                    {
+                        "worker": {"ok": True, "result": encoded},
+                        "stdout": student_stdout + marker + "\n",
+                        "stderr": "",
+                    }
+                ],
+            }
+        ]
+    )
+
+
+def test_function_stream_assertions_pass_with_trailing_newline() -> None:
+    """Marker stripping must preserve the student's trailing newline so
+    ``expected_stdout`` compares like CLI's raw stream comparison."""
+    docker = FakeDocker(exec_stdout=_function_stream_stdout("hello\n"))
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=_function_stream_payload("hello\n", ""))
+    case = body["tests"][0]["cases"][0]
+    assert body["tests"][0]["status"] == "passed"
+    assert case["status"] == "passed"
+    assert case["stdout"] == "hello\n"
+    assert case["expected_stdout"] == "hello\n"
+
+
+def test_function_stream_assertion_mismatch_fails() -> None:
+    docker = FakeDocker(exec_stdout=_function_stream_stdout("hello\n"))
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=_function_stream_payload("goodbye\n", ""))
+    case = body["tests"][0]["cases"][0]
+    assert body["tests"][0]["status"] == "failed"
+    assert case["status"] == "failed"
+    assert case["mismatched"] == ["stdout"]
+
+
 def test_cli_case_evaluation() -> None:
     stdout = harness_stdout(
         tests=[

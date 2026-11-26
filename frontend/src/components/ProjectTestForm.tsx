@@ -548,33 +548,59 @@ function FunctionCaseFields({
         <legend className="text-xs font-medium">Stream assertions (optional)</legend>
         <div className="mt-1 grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor={`case-${index}-exp-stdout`} className="block text-xs">
-              Expected stdout (exact)
+            <label className="flex items-center gap-1.5 text-xs">
+              <input
+                type="checkbox"
+                checked={form.assertStdout}
+                onChange={(e) => patch({ assertStdout: e.target.checked })}
+              />
+              Assert exact stdout
             </label>
-            <textarea
-              id={`case-${index}-exp-stdout`}
-              value={form.expectedStdout}
-              onChange={(e) => patch({ expectedStdout: e.target.value })}
-              rows={2}
-              className={`${inputClass} mt-0.5 font-mono`}
-            />
+            {form.assertStdout ? (
+              <>
+                <label htmlFor={`case-${index}-exp-stdout`} className="sr-only">
+                  Expected stdout
+                </label>
+                <textarea
+                  id={`case-${index}-exp-stdout`}
+                  value={form.expectedStdout}
+                  onChange={(e) => patch({ expectedStdout: e.target.value })}
+                  rows={2}
+                  className={`${inputClass} mt-0.5 font-mono`}
+                  placeholder="(empty = expect no stdout)"
+                />
+              </>
+            ) : null}
           </div>
           <div>
-            <label htmlFor={`case-${index}-exp-stderr`} className="block text-xs">
-              Expected stderr (exact)
+            <label className="flex items-center gap-1.5 text-xs">
+              <input
+                type="checkbox"
+                checked={form.assertStderr}
+                onChange={(e) => patch({ assertStderr: e.target.checked })}
+              />
+              Assert exact stderr
             </label>
-            <textarea
-              id={`case-${index}-exp-stderr`}
-              value={form.expectedStderr}
-              onChange={(e) => patch({ expectedStderr: e.target.value })}
-              rows={2}
-              className={`${inputClass} mt-0.5 font-mono`}
-            />
+            {form.assertStderr ? (
+              <>
+                <label htmlFor={`case-${index}-exp-stderr`} className="sr-only">
+                  Expected stderr
+                </label>
+                <textarea
+                  id={`case-${index}-exp-stderr`}
+                  value={form.expectedStderr}
+                  onChange={(e) => patch({ expectedStderr: e.target.value })}
+                  rows={2}
+                  className={`${inputClass} mt-0.5 font-mono`}
+                  placeholder="(empty = expect no stderr)"
+                />
+              </>
+            ) : null}
           </div>
         </div>
         <p className="mt-1 text-xs text-slate-500">
-          Leave blank to skip the assertion. Captured stdout/stderr is bounded by
-          the runner; these compare the captured text exactly.
+          Compared exactly against the captured streams (result-marker lines
+          excluded). Leave a stream unchecked to skip that assertion.
         </p>
       </fieldset>
     </div>

@@ -4787,9 +4787,9 @@ export interface components {
             readonly name: string;
             readonly score: string;
             readonly passed: boolean;
-            readonly kind: string;
+            readonly kind: string | null;
             readonly points: string | null;
-            readonly status: string;
+            readonly status: string | null;
             readonly exit_code: number | null;
             readonly stdout: string;
             readonly stderr: string;
