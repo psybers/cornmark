@@ -585,17 +585,18 @@ describe("AnswerGroupsPage", () => {
     renderApp();
 
     await screen.findByRole("article", { name: "Group Hand grouped" });
-    const toggle = screen.getByRole("button", { name: /Enhanced ink/ });
-    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    const toggle = screen.getByRole("switch", { name: "Ink: original" });
     const cropSrc = () =>
       document.querySelector("img[alt^='Answer crop']")?.getAttribute("src") ?? "";
     expect(cropSrc()).not.toContain("ink=enhance");
 
     await user.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("switch", { name: "Ink: enhanced" }),
+    ).toBeInTheDocument();
     expect(cropSrc()).toContain("ink=enhance");
 
-    await user.click(toggle);
+    await user.click(screen.getByRole("switch", { name: "Ink: enhanced" }));
     expect(cropSrc()).not.toContain("ink=enhance");
   });
 
