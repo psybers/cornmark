@@ -28253,7 +28253,8 @@
                     },
                     "kind": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "points": {
                         "type": "string",
@@ -28262,7 +28263,8 @@
                     },
                     "status": {
                         "type": "string",
-                        "readOnly": true
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "exit_code": {
                         "type": "integer",

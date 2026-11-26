@@ -321,7 +321,7 @@ def test_learner_results_before_release_show_automated_outcomes_only(
     assert doc["manual_total"] is None
     assert doc["combined_total"] is None
     assert doc["complete"] is None
-    assert "selected_attempt_id" not in doc
+    assert doc["selected_attempt_id"] is None
     assert "pre-release comment" not in json.dumps(doc)
     # Visibility filtering still applies pre-release.
     names = {t["name"] for t in doc["tests"]}
@@ -395,20 +395,24 @@ def test_student_results_visibility_rules(
     assert doc["complete"] is False  # criterion ungraded
     tests = {t["name"]: t for t in doc["tests"]}
 
-    # Hidden test: positional "Hidden N" label + points/score/pass-fail
-    # only — no real name, status, output, or diagnostics.
+    # Hidden test: positional "Hidden N" label + points/score/pass-fail;
+    # every detail key is present but null/empty — never real data.
     hidden = tests["Hidden 1"]
-    assert set(hidden.keys()) == {"name", "points", "score", "passed"}
     assert hidden["points"] == "4.00"
     assert hidden["passed"] is False
     assert hidden["score"] == "0.00"
+    assert hidden["kind"] is None
+    assert hidden["status"] is None
+    assert hidden["cases"] == []
+    assert hidden["stdout"] == ""
+    assert "hidden func" not in json.dumps(doc)
 
     # Visible unit test: "output" reveal exposes bounded stdout.
     unit = tests["visible unit"]
     assert unit["status"] == "passed"
     assert unit["stdout"] == "visible-out"
     assert unit["score"] == "5.00"
-    assert "source" not in unit
+    assert unit["source"] == ""  # "source" not revealed
 
     # Visible function test: revealed_fields=["arguments","actual"] —
     # expected and everything else suppressed.
@@ -421,6 +425,73 @@ def test_student_results_visibility_rules(
     assert "hidden-detail" not in json.dumps(doc)
     assert "hidden-out" not in json.dumps(doc)
     assert "hidden-expected" not in json.dumps(doc)
+
+
+def test_student_results_legacy_snapshot_keeps_old_reveal_rules(
+    private_root: Path,
+    client: Client,
+    course: Course,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    members: None,
+) -> None:
+    """Versions published before ADR 0046 have no ``revealed_fields`` in
+    their snapshot; the student filter maps the legacy rules (unit
+    output always, cli exit code, function show_* flags) until the
+    project is republished."""
+    attempt = _released_attempt(private_root, project, learner, instructor)
+    version = attempt.project_version
+    snapshot = dict(version.snapshot)
+    specs = []
+    for spec in snapshot["tests"]:
+        spec = dict(spec)
+        spec.pop("revealed_fields", None)
+        if spec.get("name") == "visible func":
+            spec["show_arguments"] = True
+            spec["show_actual"] = True
+        specs.append(spec)
+    snapshot["tests"] = specs
+    version.snapshot = snapshot
+    version.save(update_fields=["snapshot"])
+
+    _staff(client, learner[0])
+    doc = client.get(_learner_urls(course, project)["results"].format(attempt=attempt.pk)).json()
+    tests = {t["name"]: t for t in doc["tests"]}
+    # Legacy unit rule: bounded output shown without any flag.
+    assert tests["visible unit"]["stdout"] == "visible-out"
+    # Legacy function rule: show_arguments/show_actual map through.
+    case = tests["visible func"]["cases"][0]
+    assert case["arguments"] == ["supplied-arg"]
+    assert case["actual"] == {"literal": "7"}
+    assert "expected" not in case
+
+
+def test_student_results_offloaded_details_show_case_outcomes_only(
+    private_root: Path,
+    client: Client,
+    course: Course,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    members: None,
+) -> None:
+    """When ``TestRun.details`` offloaded to private storage, the inline
+    summary still yields per-case index/status; revealed detail fields
+    are simply absent rather than leaking or crashing."""
+    attempt = _released_attempt(private_root, project, learner, instructor)
+    run = TestRun.objects.get(attempt=attempt, name="visible func")
+    run.details = {
+        "truncated": True,
+        "bytes": 40000,
+        "status": "failed",
+        "cases": [{"index": 0, "status": "failed", "error_code": "timeout"}],
+    }
+    run.save(update_fields=["details"])
+    _staff(client, learner[0])
+    doc = client.get(_learner_urls(course, project)["results"].format(attempt=attempt.pk)).json()
+    func = {t["name"]: t for t in doc["tests"]}["visible func"]
+    assert func["cases"] == [{"index": 0, "status": "failed", "error_code": "timeout"}]
 
 
 def test_student_results_include_manual_scores_after_release(

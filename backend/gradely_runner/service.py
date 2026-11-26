@@ -74,9 +74,16 @@ def _detail_head(value: Any, limit: int = DETAIL_VALUE_CHARS) -> str:
 
 
 def _clean_worker_stream(value: Any) -> str:
-    """Worker stdout/stderr minus result-marker protocol lines."""
-    return "\n".join(
-        line for line in str(value or "").splitlines() if not line.startswith(_WORKER_MARKER_PREFIX)
+    """Worker stdout/stderr minus result-marker protocol lines.
+
+    ``splitlines(keepends=True)`` preserves every other byte exactly —
+    trailing newlines and ``\\r\\n`` endings survive, so the cleaned text
+    still compares equal to an author's literal ``expected_stdout``.
+    """
+    return "".join(
+        line
+        for line in str(value or "").splitlines(keepends=True)
+        if not line.startswith(_WORKER_MARKER_PREFIX)
     )
 
 

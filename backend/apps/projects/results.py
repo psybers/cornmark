@@ -4,8 +4,10 @@ Builds on the P16 ``TestRun`` rows: this module owns the read/score
 side of the code-project workflow —
 
 - ``ProjectRelease``: the permanent course-wide release flag every
-  student surface checks server-side (pre-release students see no
-  grades, outcomes, output, manual feedback, or annotations).
+  student surface checks server-side. Pre-release students see
+  visibility-filtered per-test outcomes and the automated total, but
+  no manual grades, comments, annotations, source files, combined
+  totals, or best-attempt selection (ADR 0046).
 - ``ManualScore``/``ManualScoreEntry``: staff per-attempt criterion
   scores with Decimal validation, expected-revision conflicts, and
   atomic append-only audit. A missing score is *not* zero — totals stay
@@ -312,6 +314,19 @@ def attempt_results_document(
 
 # --- Student documents (visibility-filtered, pre- and post-release) ---
 
+# Placeholder detail fields emitted on every student test entry so the
+# API contract is stable; reveal flags decide which carry real values.
+_STUDENT_DETAIL_DEFAULTS: dict[str, Any] = {
+    "kind": None,
+    "status": None,
+    "exit_code": None,
+    "stdout": "",
+    "stderr": "",
+    "truncated": False,
+    "source": "",
+    "cases": [],
+}
+
 
 def _hidden_test_labels(version: ProjectVersion) -> dict[str, str]:
     """``test_ref`` → positional "Hidden N" label for non-visible tests.
@@ -341,9 +356,11 @@ def _student_test_dict(
     Hidden tests (and runs without a visible spec) expose only the
     positional label, points, score, and pass/fail — never the real
     name, kind, status detail, output, or diagnostics. Visible tests
-    expose their name plus exactly the fields listed in the spec's
+    expose their name plus the flagged detail fields from the spec's
     ``revealed_fields`` (ADR 0046); per-case entries carry index/status
-    plus flagged fields only.
+    plus flagged fields only. Visible tests also always carry structural
+    metadata (``kind``/``status``; per-case ``error_code``) — these are
+    outcome plumbing, not case detail, and are not gated by the flags.
     """
     spec = spec or {}
     base = {
@@ -351,17 +368,44 @@ def _student_test_dict(
         "passed": run.status == TestRun.Status.PASSED,
     }
     if spec.get("visibility") != "visible":
+        # Hidden tests carry the full key set with null/empty details so
+        # the response contract is stable; the values themselves are
+        # placeholders, never real data.
         return {
             "name": label or "Hidden",
             "points": _decimal_str(run.points),
+            **_STUDENT_DETAIL_DEFAULTS,
             **base,
         }
 
-    revealed = set(spec.get("revealed_fields") or [])
+    revealed = spec.get("revealed_fields")
+    if revealed is None:
+        # Snapshots published before ADR 0046 predate revealed_fields:
+        # unit tests always showed bounded output, cli cases always
+        # showed the exit code, and function tests used the show_*
+        # booleans. Map those rules so already-active versions keep
+        # their behavior until republished.
+        kind = str(spec.get("kind") or run.kind)
+        if kind == "unit_test":
+            revealed = ["output"]
+        elif kind == "cli":
+            revealed = ["exit_code"]
+        else:
+            revealed = [
+                key
+                for key, flag in (
+                    ("arguments", "show_arguments"),
+                    ("expected", "show_expected"),
+                    ("actual", "show_actual"),
+                )
+                if spec.get(flag)
+            ]
+    revealed = set(revealed or [])
     doc: dict[str, Any] = {
         "name": run.name or str(run.test_ref),
-        "kind": run.kind,
         "points": _decimal_str(run.points),
+        **_STUDENT_DETAIL_DEFAULTS,
+        "kind": run.kind,
         "status": run.status,
         **base,
     }
@@ -468,6 +512,7 @@ def student_results_document(attempt: CodeAttempt, *, released: bool) -> dict[st
         "manual_total": None,
         "combined_total": None,
         "complete": None,
+        "selected_attempt_id": None,
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
     }

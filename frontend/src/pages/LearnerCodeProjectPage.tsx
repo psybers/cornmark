@@ -584,14 +584,20 @@ export function LearnerCodeProjectPage() {
                     {results?.attemptId === a.id ? (
                       <>
                         <AttemptResults results={results.data} />
-                        <AttemptAnnotations
-                          annotations={annotations?.attemptId === a.id ? annotations.items : []}
-                        />
-                        <AttemptFiles
-                          courseId={courseId!}
-                          projectId={pid}
-                          attemptId={a.id}
-                        />
+                        {results.data.released ? (
+                          <>
+                            <AttemptAnnotations
+                              annotations={
+                                annotations?.attemptId === a.id ? annotations.items : []
+                              }
+                            />
+                            <AttemptFiles
+                              courseId={courseId!}
+                              projectId={pid}
+                              attemptId={a.id}
+                            />
+                          </>
+                        ) : null}
                       </>
                     ) : loadingAttempt === a.id ? (
                       <LoadingState label="Loading results…" />

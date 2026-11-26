@@ -3,9 +3,10 @@
 Two scopes share this module:
 
 - **Learner** (``/api/v1/learner/...``): approved students (ADR 0038)
-  submit attempts and see their own attempt *status*. Pre-release they
-  never see test outcomes, scores, or output — only the state/failure
-  taxonomy needed to know whether a submission was accepted. The one
+  submit attempts and see their own attempt *status*. Pre-release the
+  attempt list shows only the state/failure taxonomy needed to know
+  whether a submission was accepted; visibility-filtered per-test
+  outcomes live on the results endpoint (ADR 0046). The one
   exception is ``failure_detail`` on ``dependency_resolution`` failures:
   it carries the sanitized package-install output for the student's own
   requirements so they can fix and resubmit. Course scope resolves

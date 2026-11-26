@@ -114,6 +114,8 @@ describe("formToPayload", () => {
       expectedMatcher: "",
       expectedStdout: "",
       expectedStderr: "",
+      assertStdout: false,
+      assertStderr: false,
     };
     const matcherCase: FunctionCaseForm = {
       shape: "function",
@@ -124,6 +126,8 @@ describe("formToPayload", () => {
       expectedMatcher: "re.match(r'[a-z]+', $result)",
       expectedStdout: "",
       expectedStderr: "",
+      assertStdout: false,
+      assertStderr: false,
     };
     form.cases = [literalCase, matcherCase];
     const payload = formToPayload(form);
@@ -232,5 +236,56 @@ describe("testToForm round-trip", () => {
       expect(first.expectedStdout).toBe("y");
     }
     expect(formToPayload(form).cases).toEqual(stored.cases);
+  });
+
+  it("round-trips explicit empty stream assertions", () => {
+    const stored: CodeProjectTest = {
+      id: 9,
+      name: "fn",
+      kind: "function",
+      points: "1.00",
+      visibility: "visible",
+      timeout_seconds: 60,
+      source: "",
+      cases: [
+        {
+          arguments: [],
+          expected: { literal: "None" },
+          expected_stdout: "",
+          expected_stderr: "err\n",
+        },
+      ],
+      target_function: "f",
+      revealed_fields: [],
+      position: 0,
+    };
+    const form = testToForm(stored);
+    const first = form.cases[0];
+    if (first.shape === "function") {
+      // Key presence survives the round-trip: "" still asserts empty.
+      expect(first.assertStdout).toBe(true);
+      expect(first.assertStderr).toBe(true);
+      expect(first.expectedStderr).toBe("err\n");
+    }
+    expect(formToPayload(form).cases).toEqual(stored.cases);
+    // Unasserted streams send no keys at all.
+    const bare = emptyTestForm("function");
+    bare.cases = [
+      {
+        shape: "function",
+        name: "",
+        args: [],
+        expectedMode: "literal",
+        expectedLiteral: "None",
+        expectedMatcher: "",
+        expectedStdout: "ignored",
+        expectedStderr: "",
+        assertStdout: false,
+        assertStderr: false,
+      },
+    ];
+    expect(formToPayload(bare).cases).toEqual([
+      { arguments: [], expected: { literal: "None" } },
+    ]);
   });
 });
