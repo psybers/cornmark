@@ -133,6 +133,21 @@ describe("ExamTemplatePage zoom", () => {
     expect(zoomIn).toBeDisabled();
   });
 
+  it("resets zoom to 100% when switching pages", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    await renderTemplatePage();
+
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByText("125%")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Page" }), "1");
+    expect(await screen.findByText("100%")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Zoom out" }),
+    ).toBeDisabled();
+  });
+
   it("ctrl+wheel pinch zooms the page image", async () => {
     stubApi();
     await renderTemplatePage();

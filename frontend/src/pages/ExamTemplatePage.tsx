@@ -575,7 +575,11 @@ function TemplateEditor({
           Page{" "}
           <select
             value={page}
-            onChange={(e) => setPage(Number(e.target.value))}
+            onChange={(e) => {
+              setPage(Number(e.target.value));
+              zoomAnchorRef.current = null;
+              setZoom(1);
+            }}
             className="rounded border border-slate-300 px-2 py-1"
           >
             {Array.from({ length: rev.page_count }, (_, i) => (
