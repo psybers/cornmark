@@ -16,6 +16,7 @@ from typing import Any
 import httpx
 
 from gradely_runner import contract, languages, literals, service
+from gradely_runner.languages.python import PythonRuntime
 
 
 def make_zip(files: dict[str, str]) -> bytes:
@@ -41,6 +42,9 @@ class FakeDocker:
         exec_exit: int = 0,
         exec_stdout: bytes | None = None,
         pkg_log: bytes = b"",
+        compile_exit: int = 0,
+        compile_timeout: bool = False,
+        compile_log: bytes = b"",
     ) -> None:
         self.runtimes = list(runtimes)
         self.image_exists_flag = image_exists
@@ -51,6 +55,9 @@ class FakeDocker:
         self.exec_exit = exec_exit
         self.exec_stdout: bytes = exec_stdout or b""
         self.pkg_log = pkg_log
+        self.compile_exit = compile_exit
+        self.compile_timeout = compile_timeout
+        self.compile_log = compile_log
         self.created: list[dict[str, Any]] = []
         self.killed: list[str] = []
         self.removed: list[str] = []
@@ -99,6 +106,10 @@ class FakeDocker:
             if self.pkg_timeout:
                 raise httpx.TimeoutException("timed out")
             return self.pkg_exit
+        if "fake-compile" in joined:
+            if self.compile_timeout:
+                raise httpx.TimeoutException("timed out")
+            return self.compile_exit
         return self.exec_exit
 
     def kill_container(self, cid: str) -> None:
@@ -127,6 +138,8 @@ class FakeDocker:
         joined = " ".join(str(c) for c in created)
         if "pip install" in joined or "venv" in joined:
             return self.pkg_log, b""
+        if "fake-compile" in joined:
+            return self.compile_log, b""
         return self.exec_stdout, b""
 
     def close(self) -> None:
@@ -440,8 +453,9 @@ def test_function_matcher_never_reaches_spec() -> None:
         request: contract.RunRequest,
         workdir: Path,
         lang: Any,
+        **kwargs: Any,
     ) -> dict[str, Any]:
-        spec = orig(self, request, workdir, lang)
+        spec = orig(self, request, workdir, lang, **kwargs)
         captured["spec"] = spec
         return spec
 
@@ -1004,3 +1018,116 @@ def test_run_rejects_foreign_environment_image() -> None:
     assert status == 200
     assert body["error"]["code"] == "invalid_environment_image"
     assert docker.created == []
+
+
+# --- compilation stage (per-language compile_argv) ---
+
+
+class _CompilePythonRuntime(PythonRuntime):
+    """Python-shaped runtime that declares a compilation stage."""
+
+    name = "compilepy"
+
+    def compile_argv(self, *, src_dir: str, build_dir: str) -> list[str]:
+        return ["fake-compile", src_dir, "-o", build_dir]
+
+
+languages.register(_CompilePythonRuntime())
+
+
+def test_compile_stage_runs_before_exec_and_exposes_build_dir() -> None:
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/runs", body=run_request(language="compilepy"))
+    assert status == 200, body
+    assert body["status"] == "ok"
+    compile_cfg = _find_container(docker, "fake-compile")
+    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    assert compile_cfg is not None and exec_cfg is not None
+    # Compile ran first, then the test-execution stage.
+    assert docker.created.index(compile_cfg) < docker.created.index(exec_cfg)
+    compile_host = compile_cfg["config"]["HostConfig"]
+    assert compile_host["NetworkMode"] == "none"
+    assert compile_host["Runtime"] == "runsc"
+    binds = compile_host["Binds"]
+    assert any(b.endswith(":/work/src:ro") for b in binds)
+    # The build dir is writable for the compiler…
+    assert any(b.endswith(":/work/build") for b in binds)
+    # …and mounted read-only into the execution stage for the artifacts.
+    exec_binds = exec_cfg["config"]["HostConfig"]["Binds"]
+    assert any(b.endswith(":/work/build:ro") for b in exec_binds)
+
+
+def test_compile_failure_returns_compile_error_and_skips_exec(tmp_path: Path) -> None:
+    docker = FakeDocker(
+        compile_exit=1,
+        compile_log=b"compiler says no\n",
+        exec_stdout=harness_stdout(tests=[]),
+    )
+    svc = make_service(docker, work_dir=str(tmp_path))
+    status, body = svc.handle("POST", "/v1/runs", body=run_request(language="compilepy"))
+    assert status == 200
+    assert body["status"] == "error"
+    assert body["error"]["code"] == "compile_error"
+    assert "compilation failed (exit 1)" in body["error"]["message"]
+    assert "compiler says no" in body["error"]["message"]
+    # The execution stage never ran — compilation gates the run.
+    assert _find_container(docker, "gradely_runner.harness") is None
+    # The compile container is still recorded for the staff debug view.
+    record_dir = tmp_path / "debug" / "r1"
+    record = json.loads((record_dir / "record.json").read_text())
+    stages = [c["stage"] for c in record["containers"]]
+    assert stages == ["compile"]
+
+
+def test_compile_timeout_is_compile_error() -> None:
+    docker = FakeDocker(compile_timeout=True)
+    svc = make_service(docker, compile_timeout_seconds=5)
+    status, body = svc.handle("POST", "/v1/runs", body=run_request(language="compilepy"))
+    assert status == 200
+    assert body["error"]["code"] == "compile_error"
+    assert "timed out" in body["error"]["message"]
+
+
+def test_python_runs_have_no_compile_stage() -> None:
+    """CPython declares no compilation step: the pipeline is unchanged —
+    no compile container, no /work/build bind, no spec build_dir."""
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, _body = svc.handle("POST", "/v1/runs", body=run_request())
+    assert status == 200
+    assert _find_container(docker, "fake-compile") is None
+    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    assert exec_cfg is not None
+    assert not any(b.endswith(":/work/build:ro") for b in exec_cfg["config"]["HostConfig"]["Binds"])
+
+
+def test_compile_stage_runs_after_package_install() -> None:
+    """Package install precedes compilation so the compile stage sees the
+    run environment bind; compilation precedes test execution."""
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, body = svc.handle(
+        "POST",
+        "/v1/runs",
+        body=run_request(language="compilepy", requirements="requests==2.0"),
+    )
+    assert status == 200, body
+    pkg_cfg = _find_container(docker, "venv")
+    compile_cfg = _find_container(docker, "fake-compile")
+    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    assert pkg_cfg is not None and compile_cfg is not None and exec_cfg is not None
+    order = [docker.created.index(c) for c in (pkg_cfg, compile_cfg, exec_cfg)]
+    assert order == sorted(order)
+
+
+def test_prepare_requests_skip_compile_stage() -> None:
+    """``prepare`` builds environments, not evaluations — no compile."""
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    payload = json.loads(run_request(kind="prepare", language="compilepy"))
+    payload.pop("tests")
+    status, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    assert status == 200, body
+    assert body["status"] == "ok"
+    assert _find_container(docker, "fake-compile") is None

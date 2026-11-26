@@ -119,6 +119,31 @@ class LanguageRuntime(ABC):
         """``sh -c`` payload creating the run environment under ``/work``
         and installing the workspace manifest plus ``extra_requirements``."""
 
+    # -- compilation stage ------------------------------------------------
+
+    @abstractmethod
+    def compile_argv(self, *, src_dir: str, build_dir: str) -> list[str] | None:
+        """Container argv for the compilation stage, or ``None``.
+
+        Languages whose submissions must be compiled to a runnable
+        artifact before tests execute (e.g. ``javac``, ``g++``) return
+        the argv; languages evaluated directly from source (CPython)
+        return ``None`` and no compile stage runs — the run pipeline,
+        result shape, and UI are then identical to a language without
+        compilation.
+
+        The service runs the argv once per ``evaluate`` request in the
+        sandbox image after package install and before the test
+        execution stage, with ``src_dir`` mounted read-only, ``build_dir``
+        a fresh writable directory (mounted read-only into the
+        execution stage so harness/tests can reach the artifacts), and
+        the run-environment bind present when one was built. Exit 0
+        means the submission compiles; any other exit or a timeout
+        fails the run with the ``compile_error`` code and returns the
+        bounded compiler output for display. The step never runs for
+        ``prepare`` requests or languages returning ``None``.
+        """
+
     # -- execution stage --------------------------------------------------
 
     @abstractmethod
@@ -127,7 +152,8 @@ class LanguageRuntime(ABC):
 
     @abstractmethod
     def exec_env(self) -> list[str]:
-        """Extra ``KEY=VALUE`` environment for the execution stage."""
+        """Extra ``KEY=VALUE`` environment for the sandbox execution
+        stages (compilation when present, then the test run)."""
 
     @abstractmethod
     def run_env_interpreter(self, workdir: Path) -> str | None:

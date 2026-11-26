@@ -148,6 +148,15 @@ class RunnerConfig:
     # tag on the ProjectVersion.
     env_prune_grace_seconds: int = 3600
     max_run_seconds: int = 1800
+    # Wall-clock bound for the optional per-language compilation stage
+    # (languages whose LanguageRuntime.compile_argv returns argv; CPython
+    # has none). Compile failures refund the attempt — see contract code
+    # ``compile_error``.
+    compile_timeout_seconds: int = 300
+    # Post-compile bound on /work/build artifacts — mirrors the run
+    # environment size sanity so a hostile submission cannot fill the
+    # runner host disk through compiler output.
+    compile_output_max_bytes: int = 2 * 1024 * 1024 * 1024
     max_test_timeout_seconds: int = 600
     max_output_bytes: int = 65536
     max_archive_bytes: int = 8 * 1024 * 1024
@@ -212,6 +221,8 @@ class RunnerConfig:
             env_max_concurrent=i("RUNNER_ENV_MAX_CONCURRENT", 1),
             env_prune_grace_seconds=i("RUNNER_ENV_PRUNE_GRACE_SECONDS", 3600),
             max_run_seconds=i("RUNNER_MAX_RUN_SECONDS", 1800),
+            compile_timeout_seconds=i("RUNNER_COMPILE_TIMEOUT_SECONDS", 300),
+            compile_output_max_bytes=i("RUNNER_COMPILE_MAX_OUTPUT_BYTES", 2 * 1024 * 1024 * 1024),
             max_test_timeout_seconds=i("RUNNER_MAX_TEST_TIMEOUT_SECONDS", 600),
             max_output_bytes=i("RUNNER_MAX_OUTPUT_BYTES", 65536),
             max_archive_bytes=i("RUNNER_MAX_ARCHIVE_BYTES", 8 * 1024 * 1024),
@@ -534,8 +545,40 @@ class RunnerService:
                 if outcome[0] is not None:
                     code, message = outcome[0]
                     return 200, contract.error_response(request.request_id, code, message)
+            try:
+                compile_argv = (
+                    lang.compile_argv(src_dir="/work/src", build_dir="/work/build")
+                    if request.kind == "evaluate"
+                    else None
+                )
+            except Exception as exc:
+                # A language hook bug is runner infrastructure, not a
+                # student failure.
+                return 503, contract.error_response(
+                    request.request_id,
+                    "infrastructure",
+                    f"compile stage configuration failed: {exc}",
+                )
+            compile_seconds = 0.0
+            if compile_argv:
+                compile_error, compile_seconds = self._run_compile_stage(
+                    lang=lang,
+                    image=image,
+                    workdir=workdir,
+                    runtime=runtime,
+                    record=record,
+                    containers=containers,
+                    argv=compile_argv,
+                )
+                record["compile_seconds"] = round(compile_seconds, 3)
+                if compile_error is not None:
+                    return 200, contract.error_response(
+                        request.request_id, "compile_error", compile_error
+                    )
             if request.kind in ("evaluate", "prepare"):
-                spec = self._sandbox_spec(request, workdir, lang)
+                spec = self._sandbox_spec(
+                    request, workdir, lang, build_dir="/work/build" if compile_argv else None
+                )
                 (workdir / "spec.json").write_text(json.dumps(spec), encoding="utf-8")
                 os.chmod(workdir / "spec.json", 0o644)
                 started = time.monotonic()
@@ -577,15 +620,18 @@ class RunnerService:
                     },
                 }
             tests_out = self._evaluate(request, harness_result.get("tests") or [])
+            timing: dict[str, Any] = {
+                "package_seconds": round(package_seconds, 3),
+                "execution_seconds": round(execution_seconds, 3),
+            }
+            if compile_seconds:
+                timing["compile_seconds"] = round(compile_seconds, 3)
             return 200, {
                 "request_id": request.request_id,
                 "status": "ok",
                 "resolved_requirements": resolved,
                 "tests": tests_out,
-                "timing": {
-                    "package_seconds": round(package_seconds, 3),
-                    "execution_seconds": round(execution_seconds, 3),
-                },
+                "timing": timing,
             }
         except DockerError as exc:
             return 503, contract.error_response(
@@ -1108,6 +1154,65 @@ class RunnerService:
             "finished_at": state.get("FinishedAt"),
         }
 
+    def _run_compile_stage(
+        self,
+        *,
+        lang: LanguageRuntime,
+        image: str,
+        workdir: Path,
+        runtime: str,
+        record: dict[str, Any],
+        containers: list[str],
+        argv: list[str],
+    ) -> tuple[str | None, float]:
+        """Run the language's compilation stage once per evaluate run.
+
+        Returns ``(None, elapsed)`` on success (exit 0); otherwise
+        ``(message, elapsed)`` where message is the bounded
+        human-readable failure for the ``compile_error`` contract
+        response — the caller refunds the attempt and surfaces the
+        compiler output to staff and the learner.
+        """
+        started = time.monotonic()
+        cfg = self.config
+        build_host = workdir / "build"
+        build_host.mkdir(exist_ok=True)
+        os.chmod(build_host, 0o777)
+        binds = [
+            f"{workdir / 'src'}:/work/src:ro",
+            f"{build_host}:/work/build",
+        ]
+        env_bind = lang.run_env_bind(workdir)
+        if env_bind is not None:
+            binds.append(f"{env_bind[0]}:{env_bind[1]}")
+        code, err_kind, log_tail = self._timed_container(
+            image=image,
+            name=f"gradely-compile-{uuid.uuid4().hex[:12]}",
+            cmd=argv,
+            env=list(lang.exec_env()),
+            binds=binds,
+            tmpfs={"/tmp": f"rw,exec,size={cfg.tmpfs_size}"},
+            network="none",
+            timeout=float(cfg.compile_timeout_seconds),
+            containers=containers,
+            runtime=runtime,
+            debug_stage="compile",
+            debug_containers=record["containers"],
+        )
+        elapsed = time.monotonic() - started
+        detail = log_tail[-1500:].strip()
+        suffix = f": {detail}" if detail else ""
+        if err_kind == "timeout":
+            return f"compilation timed out{suffix}", elapsed
+        if code != 0:
+            return f"compilation failed (exit {code}){suffix}", elapsed
+        # Post-compile size sanity, mirroring the run-environment bound:
+        # compiler output must not fill the runner host disk.
+        total = sum(f.stat().st_size for f in build_host.rglob("*") if f.is_file())
+        if total > cfg.compile_output_max_bytes:
+            return "compilation output exceeds size limit", elapsed
+        return None, elapsed
+
     def _run_exec_stage(
         self,
         *,
@@ -1123,6 +1228,11 @@ class RunnerService:
             f"{workdir / 'src'}:/work/src:ro",
             f"{workdir / 'spec.json'}:/work/spec.json:ro",
         ]
+        build_dir = workdir / "build"
+        if build_dir.is_dir():
+            # Compilation artifacts the language's harness/tests consume;
+            # read-only like the source tree.
+            binds.append(f"{build_dir}:/work/build:ro")
         env_bind = lang.run_env_bind(workdir)
         if env_bind is not None:
             binds.append(f"{env_bind[0]}:{env_bind[1]}")
@@ -1171,7 +1281,12 @@ class RunnerService:
     # -- spec + evaluation ----------------------------------------------
 
     def _sandbox_spec(
-        self, request: contract.RunRequest, workdir: Path, lang: LanguageRuntime
+        self,
+        request: contract.RunRequest,
+        workdir: Path,
+        lang: LanguageRuntime,
+        *,
+        build_dir: str | None = None,
     ) -> dict[str, Any]:
         """Build the sanitized spec the sandbox may see.
 
@@ -1211,7 +1326,7 @@ class RunnerService:
                     if isinstance(c, dict)
                 ]
             tests.append(entry)
-        return {
+        spec: dict[str, Any] = {
             "src_dir": "/work/src",
             "work_dir": "/work",
             "language": lang.name,
@@ -1220,6 +1335,11 @@ class RunnerService:
             "max_output_bytes": self.config.max_output_bytes,
             "tests": tests,
         }
+        if build_dir is not None:
+            # Compilation artifacts mounted read-only at this path; the
+            # language's harness knows its own layout beneath it.
+            spec["build_dir"] = build_dir
+        return spec
 
     def _evaluate(
         self, request: contract.RunRequest, harness_tests: list[dict[str, Any]]
