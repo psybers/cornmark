@@ -483,7 +483,7 @@ function MatrixRowView({
         const linked = hasHistory && row.gradable && row.version_id !== null;
         const tint = CELL_TINTS[cell ?? ""] ?? "";
         return (
-          <td key={q.id} className="px-3 py-2">
+          <td key={q.id} className="px-3 py-2 align-middle">
             {hasHistory ? (
               linked ? (
                 <Link

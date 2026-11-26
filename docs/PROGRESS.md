@@ -2327,3 +2327,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `GradingMatrixPage.test.tsx` +1: asserts Amy 50%, Erin 100%, and no bar for the missing row.
 - **Verification** — `pnpm vitest run src/pages/GradingMatrixPage.test.tsx` → 10 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Vertically centered matrix cell badges (branch `cell-vertical-align`)
+
+- **Scope** — user request: the graded/ungraded badges in each matrix cell should be vertically centered within the row.
+- **Frontend** — `GradingMatrixPage.tsx` question `<td>`s gain `align-middle` (the row stays `align-top` for the student column).
+- **Verification** — `pnpm vitest run src/pages/GradingMatrixPage.test.tsx` → 10 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
