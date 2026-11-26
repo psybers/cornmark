@@ -67,6 +67,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0047](0047-code-project-per-case-results-and-proportional-scoring.md) | Per-case unit-test outcomes and proportional scoring for code-project tests | Accepted |
 | [0048](0048-submission-bundling-and-archive-normalization.md) | Code-project submission bundling and archive normalization | Accepted |
 | [0049](0049-ink-enhancement-blank-template.md) | Ink enhancement on effectively blank template pages | Accepted |
+| [0050](0050-mc-option-mark-regions.md) | Multiple-choice answer grouping via option mark-regions | Accepted |
 
 ## Pending decisions
 

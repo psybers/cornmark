@@ -368,6 +368,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-questions/{question_id}/detect-option-regions/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST auto-detect candidate option mark-regions on the template region.
+         *
+         *     Returns suggestions only — nothing is persisted; the instructor
+         *     reviews/edits and saves regions via the config PUT (contract §8).
+         */
+        post: operations["courses_assignments_answer_questions_detect_option_regions_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-questions/{question_id}/grading-groups/": {
         parameters: {
             query?: never;
@@ -385,6 +407,30 @@ export interface paths {
          *     individually through the normal result endpoints.
          */
         get: operations["courses_assignments_answer_questions_grading_groups_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-questions/{question_id}/region-preview/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the marked question region rendered from the blank template.
+         *
+         *     Backs the MC option-region editor: the instructor sees exactly the
+         *     pixels the detector saw (template content only — never student
+         *     data, contract §10). 400 when the question has no single marked
+         *     region on the current template revision.
+         */
+        get: operations["courses_assignments_answer_questions_region_preview_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2771,6 +2817,9 @@ export interface components {
              */
             answer_kind?: "multiple_choice" | "short_answer";
             options?: string[];
+            option_regions?: {
+                [key: string]: unknown;
+            }[];
             allow_multiple?: boolean;
             /**
              * @description * `fold` - fold
@@ -2908,12 +2957,21 @@ export interface components {
             /** @default  */
             label: string;
         };
+        /** @description Auto-detected option mark-region suggestions (template-side only). */
+        AnswerOptionRegionsDetect: {
+            regions: {
+                [key: string]: unknown;
+            }[];
+        };
         /** @description Effective per-question configuration (defaults when unconfigured). */
         AnswerQuestionConfig: {
             id: number | null;
             question_id: number;
             answer_kind: string;
             options: string[];
+            option_regions: {
+                [key: string]: unknown;
+            }[];
             allow_multiple: boolean;
             case_policy: string;
             recognizer: string;
@@ -6830,6 +6888,101 @@ export interface operations {
             };
         };
     };
+    courses_assignments_answer_questions_detect_option_regions_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnswerOptionRegionsDetect"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     courses_assignments_answer_questions_grading_groups_retrieve: {
         parameters: {
             query?: {
@@ -6852,6 +7005,74 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GradingGroupList"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_answer_questions_region_preview_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
             /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */

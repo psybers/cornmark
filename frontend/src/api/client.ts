@@ -2199,6 +2199,36 @@ export function updateAnswerQuestionConfig(
   );
 }
 
+export interface AnswerOptionRegion {
+  rect: number[];
+  [key: string]: unknown;
+}
+
+export interface AnswerOptionRegionsDetectResponse {
+  regions: AnswerOptionRegion[];
+}
+
+/** Blank-template question-region render backing the MC region editor. */
+export function answerRegionPreviewUrl(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+): string {
+  return `${answerQuestionBase(courseId, assignmentId, questionId)}/region-preview/`;
+}
+
+/** Auto-detect candidate option mark-regions (suggestions only). */
+export function detectAnswerOptionRegions(
+  courseId: string,
+  assignmentId: number,
+  questionId: number,
+): Promise<AnswerOptionRegionsDetectResponse> {
+  return apiFetch<AnswerOptionRegionsDetectResponse>(
+    `${answerQuestionBase(courseId, assignmentId, questionId)}/detect-option-regions/`,
+    { method: "POST" },
+  );
+}
+
 export function listAnswerGroupRuns(
   courseId: string,
   assignmentId: number,
