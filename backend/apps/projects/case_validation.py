@@ -17,12 +17,15 @@ author intent:
 
 - **Function cases** call ``target_function`` with typed literal
   arguments and check either an exact literal result or a matcher
-  expression::
+  expression, optionally plus exact expected stdout/stderr captured
+  from the call::
 
       {"name": "optional label",
        "arguments": [<literal>, ...],       # required, may be empty
        "expected": {"literal": "<python literal source>"}
-                | {"matcher": "<safe python expression>"}}
+                | {"matcher": "<safe python expression>"},
+       "expected_stdout": "exact text",     # optional stream assertions
+       "expected_stderr": ""}               # optional, default ""
 
 Literal values accept bare JSON values or ``{"literal": "<source>"}``
 where ``<source>`` is a Python literal expression (``ast.literal_eval``
@@ -270,7 +273,7 @@ def _validate_function_case(case: Any, index: int) -> dict[str, Any]:
     where = f"cases[{index}]"
     if not isinstance(case, dict):
         _fail(f"{where}: must be an object.")
-    allowed = {"name", "arguments", "expected"}
+    allowed = {"name", "arguments", "expected", "expected_stdout", "expected_stderr"}
     unknown = set(case.keys()) - allowed
     if unknown:
         _fail(f"{where}: unknown fields {sorted(unknown)}.")
@@ -304,8 +307,22 @@ def _validate_function_case(case: Any, index: int) -> dict[str, Any]:
         clean_expected = {"literal": _normalize_literal(expected, f"{where}.expected")}
     else:
         clean_expected = {"literal": _normalize_literal(expected, f"{where}.expected")}
-    _check_finite(case, where)
+
+    def _stream(field: str) -> str:
+        value = case.get(field, "")
+        if value is None:
+            value = ""
+        if not isinstance(value, str) or len(value) > MAX_CLI_STREAM_LENGTH:
+            _fail(f"{where}: '{field}' must be a string of at most {MAX_CLI_STREAM_LENGTH} chars.")
+        return value
+
+    # Stream assertions are opt-in: the keys exist only when the author
+    # supplies them, so "" never silently means "expect empty output".
     normalized: dict[str, Any] = {"arguments": clean_args, "expected": clean_expected}
+    for field in ("expected_stdout", "expected_stderr"):
+        if field in case:
+            normalized[field] = _stream(field)
+    _check_finite(case, where)
     if name:
         normalized["name"] = name
     return normalized

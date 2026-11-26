@@ -188,7 +188,7 @@ def test_test_kind_rules(project: CodeProject) -> None:
             points=Decimal("1.005"),
             source="x",
         )
-    # Function tests may set I/O visibility flags; others may not.
+    # Reveal fields are validated per kind: "actual" is function-only.
     with pytest.raises(exceptions.ValidationError):
         services.create_test(
             project=project,
@@ -196,7 +196,17 @@ def test_test_kind_rules(project: CodeProject) -> None:
             kind=ProjectTest.Kind.CLI,
             points=Decimal("1"),
             cases=[{"args": []}],
-            show_actual=True,
+            revealed_fields=["actual"],
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_test(
+            project=project,
+            name="t",
+            kind=ProjectTest.Kind.FUNCTION,
+            points=Decimal("1"),
+            cases=[{"arguments": [], "expected": {"literal": "1"}}],
+            target_function="f",
+            revealed_fields="arguments",
         )
     # Function tests require a valid target function name.
     fn_case = [{"arguments": [{"literal": "1"}], "expected": {"literal": "2"}}]
@@ -234,12 +244,11 @@ def test_test_kind_rules(project: CodeProject) -> None:
         points=Decimal("2"),
         cases=fn_case,
         target_function="add",
-        show_arguments=True,
-        show_expected=True,
-        show_actual=True,
+        revealed_fields=["arguments", "expected", "actual"],
     )
     assert ok.position == 0
     assert ok.target_function == "add"
+    assert ok.revealed_fields == ["arguments", "expected", "actual"]
 
 
 def test_criterion_stable_key_survives_edits(project: CodeProject) -> None:

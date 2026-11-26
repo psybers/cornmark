@@ -6,6 +6,7 @@ import {
   emptyCaseForm,
   emptyTestForm,
   formToPayload,
+  REVEALED_FIELD_OPTIONS,
   testToForm,
   type CaseForm,
   type CliCaseForm,
@@ -70,9 +71,9 @@ export function ProjectTestForm({
             ? f.cases.map((c) => convertCaseForm(c, kind as Exclude<TestKind, "unit_test">))
             : [emptyCaseForm(kind as Exclude<TestKind, "unit_test">)],
       targetFunction: kind === "function" ? f.targetFunction : "",
-      showArguments: kind === "function" ? f.showArguments : false,
-      showExpected: kind === "function" ? f.showExpected : false,
-      showActual: kind === "function" ? f.showActual : false,
+      revealedFields: f.revealedFields.filter((field) =>
+        REVEALED_FIELD_OPTIONS[kind].some((o) => o.value === field),
+      ),
     }));
   }
 
@@ -136,7 +137,7 @@ export function ProjectTestForm({
         </div>
         <div>
           <label htmlFor="pt-visibility" className={labelClass}>
-            Visibility after release
+            Visibility to students
           </label>
           <select
             id="pt-visibility"
@@ -146,9 +147,17 @@ export function ProjectTestForm({
             }
             className={inputClass}
           >
-            <option value="hidden">Hidden (name, score, pass/fail only)</option>
-            <option value="visible">Visible (bounded output + feedback)</option>
+            <option value="visible">
+              Visible — name shown; choose revealed details below
+            </option>
+            <option value="hidden">
+              Hidden — shown as "Hidden N" with points + pass/fail only
+            </option>
           </select>
+          <p className="mt-1 text-xs text-slate-500">
+            Applies while students are still working (before results release) and
+            persists after release.
+          </p>
         </div>
         <div>
           <label htmlFor="pt-timeout" className={labelClass}>
@@ -185,6 +194,36 @@ export function ProjectTestForm({
         </div>
       ) : null}
 
+      {form.visibility === "visible" ? (
+        <fieldset>
+          <legend className="text-sm font-medium">
+            Details revealed to students (before release and after)
+          </legend>
+          <div className="mt-1 flex flex-wrap gap-4 text-sm">
+            {REVEALED_FIELD_OPTIONS[form.kind].map((option) => (
+              <label key={option.value} className="flex items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={form.revealedFields.includes(option.value)}
+                  onChange={(e) =>
+                    patch({
+                      revealedFields: e.target.checked
+                        ? [...form.revealedFields, option.value]
+                        : form.revealedFields.filter((f) => f !== option.value),
+                    })
+                  }
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Hidden tests never reveal any detail fields — students see only the
+            "Hidden N" label, points, and pass/fail.
+          </p>
+        </fieldset>
+      ) : null}
+
       {form.kind === "function" ? (
         <div className="space-y-2 rounded border border-slate-200 p-3">
           <div>
@@ -205,39 +244,6 @@ export function ProjectTestForm({
               guard.
             </p>
           </div>
-          <fieldset>
-            <legend className="text-sm font-medium">Show to students after release</legend>
-            <div className="mt-1 flex flex-wrap gap-4 text-sm">
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={form.showArguments}
-                  onChange={(e) => patch({ showArguments: e.target.checked })}
-                />
-                Supplied arguments
-              </label>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={form.showExpected}
-                  onChange={(e) => patch({ showExpected: e.target.checked })}
-                />
-                Expected output / matcher
-              </label>
-              <label className="flex items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={form.showActual}
-                  onChange={(e) => patch({ showActual: e.target.checked })}
-                />
-                Actual result
-              </label>
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              When a flag is off, that test's stdout/stderr and diagnostics are suppressed so
-              hidden values are not exposed.
-            </p>
-          </fieldset>
         </div>
       ) : null}
 
@@ -531,6 +537,39 @@ function FunctionCaseFields({
             </p>
           </div>
         )}
+      </fieldset>
+      <fieldset>
+        <legend className="text-xs font-medium">Stream assertions (optional)</legend>
+        <div className="mt-1 grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor={`case-${index}-exp-stdout`} className="block text-xs">
+              Expected stdout (exact)
+            </label>
+            <textarea
+              id={`case-${index}-exp-stdout`}
+              value={form.expectedStdout}
+              onChange={(e) => patch({ expectedStdout: e.target.value })}
+              rows={2}
+              className={`${inputClass} mt-0.5 font-mono`}
+            />
+          </div>
+          <div>
+            <label htmlFor={`case-${index}-exp-stderr`} className="block text-xs">
+              Expected stderr (exact)
+            </label>
+            <textarea
+              id={`case-${index}-exp-stderr`}
+              value={form.expectedStderr}
+              onChange={(e) => patch({ expectedStderr: e.target.value })}
+              rows={2}
+              className={`${inputClass} mt-0.5 font-mono`}
+            />
+          </div>
+        </div>
+        <p className="mt-1 text-xs text-slate-500">
+          Leave blank to skip the assertion. Captured stdout/stderr is bounded by
+          the runner; these compare the captured text exactly.
+        </p>
       </fieldset>
     </div>
   );

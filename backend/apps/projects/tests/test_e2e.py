@@ -409,9 +409,19 @@ def test_student_journey_registration_to_feedback(
     attempt.refresh_from_db()
     assert attempt.state == CodeAttempt.State.COMPLETED
 
-    # 8. Pre-release: every feedback surface is closed to the student.
+    # 8. Pre-release: per-test automated results are visible (filtered
+    #    by test visibility) but manual scores, files, and annotations
+    #    stay closed to the student (ADR 0046).
     sub_base = f"{_learner_base(course)}/{project_id}/submissions/{attempt_id}"
-    for suffix in ("results/", "files/", "annotations/"):
+    pre_results = learner.get(f"{sub_base}/results/")
+    assert pre_results.status_code == 200, pre_results.content
+    pre_doc = pre_results.json()
+    assert pre_doc["released"] is False
+    assert pre_doc["automated_total"] == "12.00"
+    assert pre_doc["manual"] == []
+    assert pre_doc["manual_total"] is None
+    assert pre_doc["combined_total"] is None
+    for suffix in ("files/", "annotations/"):
         assert learner.get(f"{sub_base}/{suffix}").status_code == 404, suffix
     # …while staff inspection works.
     staff_base = f"{_projects_base(course)}/{project_id}/attempts/{attempt_id}"
@@ -450,7 +460,9 @@ def test_student_journey_registration_to_feedback(
     assert doc["manual_total"] == "8.00"
     assert doc["combined_total"] == "20.00"
     assert doc["complete"] is True
-    assert doc["tests"][0]["name"] == "unit"
+    # The project test is hidden: students see the positional label,
+    # never the real name (ADR 0046).
+    assert doc["tests"][0]["name"] == "Hidden 1"
     assert doc["manual"][0]["score"] == "8.00"
     assert doc["manual"][0]["comment"] == "Clean structure."
 

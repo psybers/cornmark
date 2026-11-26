@@ -127,6 +127,9 @@ class StudentTestResultSerializer(serializers.Serializer[dict[str, Any]]):
     stdout = serializers.CharField(read_only=True)
     stderr = serializers.CharField(read_only=True)
     truncated = serializers.BooleanField(read_only=True)
+    # ``source`` collides with Field.source at the type level; at runtime
+    # the field reads instance["source"] and is skipped when absent.
+    source = serializers.CharField(read_only=True)  # type: ignore[assignment]
     cases = serializers.ListField(child=serializers.JSONField(), read_only=True)
 
 
@@ -146,12 +149,13 @@ class StudentAttemptResultsSerializer(serializers.Serializer[dict[str, Any]]):
         choices=CodeAttempt.FailureKind.choices, allow_null=True, read_only=True
     )
     version = serializers.IntegerField(read_only=True)
+    released = serializers.BooleanField(read_only=True)
     tests = StudentTestResultSerializer(many=True, read_only=True)
     manual = StudentManualEntrySerializer(many=True, read_only=True)
     automated_total = serializers.CharField(read_only=True)
-    manual_total = serializers.CharField(read_only=True)
-    combined_total = serializers.CharField(read_only=True)
-    complete = serializers.BooleanField(read_only=True)
+    manual_total = serializers.CharField(allow_null=True, read_only=True)
+    combined_total = serializers.CharField(allow_null=True, read_only=True)
+    complete = serializers.BooleanField(allow_null=True, read_only=True)
     selected_attempt_id = serializers.IntegerField(allow_null=True, read_only=True)
     submitted_at = serializers.DateTimeField(read_only=True)
     finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
@@ -234,12 +238,19 @@ def _staff_attempt(
 
 
 def _learner_attempt(
-    request: Request, course_id: str, project_id: int, attempt_id: int
+    request: Request,
+    course_id: str,
+    project_id: int,
+    attempt_id: int,
+    *,
+    require_release: bool = True,
 ) -> tuple[Course, CodeProject, CodeAttempt]:
     course, project = _learner_project(request, course_id, project_id)
-    if not results.is_released(project):
-        # Pre-release students see no grades, outcomes, output, manual
-        # feedback, or annotations — 404 like any out-of-scope record.
+    if require_release and not results.is_released(project):
+        # Pre-release students see no manual grades, feedback, or
+        # annotations — 404 like any out-of-scope record. Per-test
+        # automated outcomes are served by LearnerAttemptResultsView,
+        # which passes require_release=False (ADR 0046).
         raise Http404
     enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
     attempt = get_object_or_404(
@@ -586,22 +597,30 @@ class LearnerAttemptFilesView(APIView):
 
 
 class LearnerAttemptResultsView(APIView):
-    """GET own attempt's post-release results (visibility-filtered)."""
+    """GET own attempt's visibility-filtered results.
+
+    Available before release (automated outcomes + automated total
+    only); release adds manual scores, combined totals, and the
+    best-attempt marker (ADR 0046).
+    """
 
     serializer_class = StudentAttemptResultsSerializer
 
     @extend_schema(responses={200: StudentAttemptResultsSerializer})
     def get(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
-        _course, _project_obj, attempt = _learner_attempt(
-            request, course_id, project_id, attempt_id
+        _course, project, attempt = _learner_attempt(
+            request, course_id, project_id, attempt_id, require_release=False
         )
-        doc = results.student_results_document(attempt)
-        # P17-02: mark the learner's currently selected (best) attempt so
-        # the UI can badge it; selection stays unresolved while relevant
-        # regrades are pending (selected_attempt_id None for everyone).
-        from apps.projects import selection
+        released = results.is_released(project)
+        doc = results.student_results_document(attempt, released=released)
+        if released:
+            # P17-02: mark the learner's currently selected (best)
+            # attempt so the UI can badge it; selection stays
+            # unresolved while relevant regrades are pending
+            # (selected_attempt_id None for everyone).
+            from apps.projects import selection
 
-        doc["selected_attempt_id"] = selection.selected_attempt_id_for(attempt)
+            doc["selected_attempt_id"] = selection.selected_attempt_id_for(attempt)
         return Response(doc)
 
 

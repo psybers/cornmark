@@ -49,6 +49,43 @@ from gradely_runner.proxy import PackageProxy, proxy_env
 SANDBOX_USER = "65534:65534"
 PYTEST_VERSION = "9.2.0"
 LOG_TAIL_CHARS = 4000
+# Per-field bounds for the detail payloads persisted on TestRun.details
+# (staff-facing; student serialization filters by reveal fields). The
+# sandbox debug record keeps fuller log tails for staff inspection.
+DETAIL_STREAM_CHARS = 8000
+DETAIL_VALUE_CHARS = 2000
+DETAIL_ARG_CHARS = 500
+# Worker stdout interleaves student prints with the result-marker
+# protocol line; the marker is harness plumbing, never program output.
+_WORKER_MARKER_PREFIX = "__GRADELY_RESULT__"
+
+
+def _detail_tail(value: Any, limit: int = DETAIL_STREAM_CHARS) -> str:
+    """Bounded tail of an observed stream (keeps the most recent output)."""
+    text = str(value or "")
+    return text if len(text) <= limit else "…" + text[-limit:]
+
+
+def _detail_head(value: Any, limit: int = DETAIL_VALUE_CHARS) -> str:
+    """Bounded head of an author/student-supplied value."""
+    text = str(value or "")
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
+def _clean_worker_stream(value: Any) -> str:
+    """Worker stdout/stderr minus result-marker protocol lines."""
+    return "\n".join(
+        line for line in str(value or "").splitlines() if not line.startswith(_WORKER_MARKER_PREFIX)
+    )
+
+
+def _bounded_arguments(items: Any) -> list[str]:
+    """Literal-source argument strings, each clipped for detail storage."""
+    out: list[str] = []
+    for item in items or []:
+        source = item.get("literal", "") if isinstance(item, dict) else str(item)
+        out.append(_detail_head(source, DETAIL_ARG_CHARS))
+    return out
 
 
 @dataclass(frozen=True)
@@ -1206,6 +1243,19 @@ class RunnerService:
                 "index": i,
                 "status": "passed" if passed else "failed",
                 "exit_code": observed.get("exit_code"),
+                # Full-fidelity detail for staff; student serialization
+                # filters each field by the test's reveal flags (ADR 0046).
+                "arguments": [
+                    _detail_head(a, DETAIL_ARG_CHARS)
+                    for a in (expected.get("args") or [])
+                    if isinstance(a, str)
+                ],
+                "stdin": _detail_head(expected.get("stdin") or ""),
+                "stdout": _detail_tail(observed.get("stdout")),
+                "stderr": _detail_tail(observed.get("stderr")),
+                "expected_stdout": _detail_head(expected.get("expected_stdout") or ""),
+                "expected_stderr": _detail_head(expected.get("expected_stderr") or ""),
+                "expected_exit_code": expected.get("expected_exit_code", 0),
             }
             if mismatches:
                 entry["mismatched"] = mismatches
@@ -1240,9 +1290,24 @@ class RunnerService:
         for i, (expected_case, observed) in enumerate(zip(spec.cases, cases, strict=False)):
             infra = self._infra_error(observed)
             worker = observed.get("worker") or {}
+            # Full-fidelity detail for staff; student serialization
+            # filters each field by the test's reveal flags (ADR 0046).
+            clean_stdout = _clean_worker_stream(observed.get("stdout"))
+            clean_stderr = _clean_worker_stream(observed.get("stderr"))
+            entry: dict[str, Any] = {
+                "index": i,
+                "arguments": _bounded_arguments(expected_case.get("arguments")),
+                "expected": expected_case.get("expected"),
+                "stdout": _detail_tail(clean_stdout),
+                "stderr": _detail_tail(clean_stderr),
+            }
+            if "expected_stdout" in expected_case:
+                entry["expected_stdout"] = _detail_head(expected_case.get("expected_stdout") or "")
+            if "expected_stderr" in expected_case:
+                entry["expected_stderr"] = _detail_head(expected_case.get("expected_stderr") or "")
             if infra:
                 any_error = True
-                results.append({"index": i, "status": "error", "error_code": infra})
+                results.append({**entry, "status": "error", "error_code": infra})
                 continue
             if not worker.get("ok"):
                 err = worker.get("error") or {}
@@ -1254,19 +1319,35 @@ class RunnerService:
                     all_pass = False
                 results.append(
                     {
-                        "index": i,
+                        **entry,
                         "status": status,
                         "error_type": err_type[:80],
                         "message": str(err.get("message", ""))[:500],
                     }
                 )
                 continue
-            outcome = self._check_function_case(expected_case, worker.get("result"))
-            if outcome[0] == "error":
-                any_error = True
-            elif outcome[0] == "failed":
+            outcome_status, detail = self._check_function_case(expected_case, worker.get("result"))
+            mismatched = list(detail.pop("mismatched", None) or [])
+            if outcome_status in ("passed", "failed"):
+                # Optional stream assertions: exact match against the
+                # marker-stripped observed streams (ADR 0046).
+                if "expected_stdout" in expected_case and clean_stdout != str(
+                    expected_case.get("expected_stdout") or ""
+                ):
+                    mismatched.append("stdout")
+                if "expected_stderr" in expected_case and clean_stderr != str(
+                    expected_case.get("expected_stderr") or ""
+                ):
+                    mismatched.append("stderr")
+                if mismatched and outcome_status == "passed":
+                    outcome_status = "failed"
+            if outcome_status == "failed":
                 all_pass = False
-            results.append({"index": i, "status": outcome[0], **outcome[1]})
+            elif outcome_status != "passed":
+                any_error = True
+            if mismatched:
+                detail["mismatched"] = mismatched
+            results.append({**entry, "status": outcome_status, **detail})
         if len(cases) < len(spec.cases):
             any_error = True
         status = "error" if any_error else ("passed" if all_pass and results else "failed")
@@ -1275,32 +1356,58 @@ class RunnerService:
     def _check_function_case(
         self, expected_case: dict[str, Any], encoded: Any
     ) -> tuple[str, dict[str, Any]]:
-        """Compare one function case; returns (status, detail)."""
+        """Compare one function case; returns (status, detail).
+
+        ``detail`` carries the bounded observed ``actual`` return value
+        for staff/student-reveal serialization, plus ``mismatched``
+        naming which expectations failed (``result`` for the return
+        check; stream mismatches are added by ``_eval_function``).
+        """
         expected = expected_case.get("expected") or {}
         try:
             decoded = literals.decode_result(encoded)
         except literals.LiteralError as exc:
             return "error", {"error_code": "bad_result_encoding", "message": str(exc)[:300]}
+        actual = _detail_head(repr(decoded), DETAIL_VALUE_CHARS)
         if "matcher" in expected:
             expression = expected["matcher"]
             try:
                 passed = matchers.eval_matcher(str(expression), decoded)
             except matchers.MatcherError as exc:
-                return "error", {"error_code": "matcher_error", "message": str(exc)[:300]}
+                return "error", {
+                    "actual": actual,
+                    "error_code": "matcher_error",
+                    "message": str(exc)[:300],
+                }
             except Exception as exc:  # evaluation error (e.g. TypeError)
                 return "error", {
+                    "actual": actual,
                     "error_code": "matcher_eval_error",
                     "message": f"{type(exc).__name__}: {exc}"[:300],
                 }
-            return ("passed" if passed else "failed"), {}
+            detail: dict[str, Any] = {"actual": actual}
+            if not passed:
+                detail["mismatched"] = ["result"]
+            return ("passed" if passed else "failed"), detail
         literal_source = expected.get("literal")
         try:
             expected_value = literals.literal_eval_source(str(literal_source), where="expected")
         except literals.LiteralError as exc:
-            return "error", {"error_code": "bad_expected_literal", "message": str(exc)[:300]}
+            return "error", {
+                "actual": actual,
+                "error_code": "bad_expected_literal",
+                "message": str(exc)[:300],
+            }
         try:
             encoded_expected = literals.encode_result(expected_value)
         except literals.LiteralError as exc:
-            return "error", {"error_code": "bad_expected_literal", "message": str(exc)[:300]}
+            return "error", {
+                "actual": actual,
+                "error_code": "bad_expected_literal",
+                "message": str(exc)[:300],
+            }
         passed = literals.encoded_equal(encoded_expected, encoded)
-        return ("passed" if passed else "failed"), {}
+        detail = {"actual": actual}
+        if not passed:
+            detail["mismatched"] = ["result"]
+        return ("passed" if passed else "failed"), detail

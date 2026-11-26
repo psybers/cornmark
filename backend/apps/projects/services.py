@@ -224,6 +224,26 @@ def delete_project(*, project: CodeProject, expected_revision: int | None = None
 # --- Draft tests and criteria ---
 
 
+def _validate_revealed_fields(kind: str, value: Any) -> list[str]:
+    """Validate ``revealed_fields`` against the per-kind vocabulary (ADR 0046)."""
+    if value is None:
+        return []
+    allowed = ProjectTest.REVEALED_FIELDS.get(kind, ())
+    if not isinstance(value, list):
+        raise exceptions.ValidationError({"revealed_fields": "Must be a list of field names."})
+    if len(value) > len(allowed):
+        raise exceptions.ValidationError({"revealed_fields": "Too many fields."})
+    clean: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or item not in allowed:
+            raise exceptions.ValidationError(
+                {"revealed_fields": f"Unknown reveal field for {kind} tests: {item!r}."}
+            )
+        if item not in clean:
+            clean.append(item)
+    return clean
+
+
 def _validate_test_fields(
     *,
     name: str,
@@ -234,10 +254,8 @@ def _validate_test_fields(
     source: str,
     cases: Any,
     target_function: str,
-    show_arguments: bool,
-    show_expected: bool,
-    show_actual: bool,
-) -> tuple[Decimal, list[Any]]:
+    revealed_fields: Any = None,
+) -> tuple[Decimal, list[Any], list[str]]:
     target_function = target_function or ""
     if not name.strip():
         raise exceptions.ValidationError({"name": "Name is required."})
@@ -282,12 +300,8 @@ def _validate_test_fields(
         raise exceptions.ValidationError(
             {"target_function": "Target function is only used by function tests."}
         )
-    # I/O visibility flags are meaningful only for function tests.
-    if kind != ProjectTest.Kind.FUNCTION and (show_arguments or show_expected or show_actual):
-        raise exceptions.ValidationError(
-            {"detail": "I/O visibility flags apply to function tests only."}
-        )
-    return clean_points, cases
+    clean_revealed = _validate_revealed_fields(kind, revealed_fields)
+    return clean_points, cases, clean_revealed
 
 
 def _next_position(queryset: Any) -> int:
@@ -307,12 +321,10 @@ def create_test(
     source: str = "",
     cases: Any = None,
     target_function: str = "",
-    show_arguments: bool = False,
-    show_expected: bool = False,
-    show_actual: bool = False,
+    revealed_fields: Any = None,
 ) -> ProjectTest:
     """Create a draft test under the project lock; bumps project revision."""
-    clean_points, clean_cases = _validate_test_fields(
+    clean_points, clean_cases, clean_revealed = _validate_test_fields(
         name=name,
         kind=kind,
         points=points,
@@ -321,9 +333,7 @@ def create_test(
         source=source,
         cases=cases if cases is not None else [],
         target_function=target_function,
-        show_arguments=show_arguments,
-        show_expected=show_expected,
-        show_actual=show_actual,
+        revealed_fields=revealed_fields,
     )
     with transaction.atomic():
         locked = _lock_project(project)
@@ -340,9 +350,7 @@ def create_test(
             source=source,
             cases=clean_cases,
             target_function=(target_function or "").strip(),
-            show_arguments=show_arguments,
-            show_expected=show_expected,
-            show_actual=show_actual,
+            revealed_fields=clean_revealed,
             position=_next_position(locked.tests.all()),
         )
         _bump(locked)
@@ -365,9 +373,8 @@ def update_test(
     cases_set: bool = False,
     target_function: str | None = None,
     target_function_set: bool = False,
-    show_arguments: bool | None = None,
-    show_expected: bool | None = None,
-    show_actual: bool | None = None,
+    revealed_fields: Any = None,
+    revealed_fields_set: bool = False,
 ) -> ProjectTest:
     """Apply a partial test edit; re-validates the merged configuration."""
     with transaction.atomic():
@@ -387,11 +394,9 @@ def update_test(
             "target_function": (
                 (target_function if target_function_set else test.target_function) or ""
             ),
-            "show_arguments": show_arguments if show_arguments is not None else test.show_arguments,
-            "show_expected": show_expected if show_expected is not None else test.show_expected,
-            "show_actual": show_actual if show_actual is not None else test.show_actual,
+            "revealed_fields": (revealed_fields if revealed_fields_set else test.revealed_fields),
         }
-        clean_points, clean_cases = _validate_test_fields(**eff)
+        clean_points, clean_cases, clean_revealed = _validate_test_fields(**eff)
         test.name = eff["name"].strip()
         test.kind = eff["kind"]
         test.points = clean_points
@@ -400,9 +405,7 @@ def update_test(
         test.source = eff["source"]
         test.cases = clean_cases
         test.target_function = eff["target_function"].strip()
-        test.show_arguments = eff["show_arguments"]
-        test.show_expected = eff["show_expected"]
-        test.show_actual = eff["show_actual"]
+        test.revealed_fields = clean_revealed
         test.save()
         _bump(project)
     return test
@@ -611,9 +614,7 @@ def _test_snapshot(test: ProjectTest) -> dict[str, Any]:
         "source": test.source,
         "cases": test.cases,
         "target_function": test.target_function,
-        "show_arguments": test.show_arguments,
-        "show_expected": test.show_expected,
-        "show_actual": test.show_actual,
+        "revealed_fields": test.revealed_fields,
         "position": test.position,
     }
 

@@ -120,6 +120,7 @@ def project(course: Course, assignment: Assignment) -> CodeProject:
         kind=ProjectTest.Kind.UNIT_TEST,
         points=Decimal("5.00"),
         visibility=ProjectTest.Visibility.VISIBLE,
+        revealed_fields=["output"],
         source="def test_x(): pass",
     )
     services.create_test(
@@ -138,8 +139,7 @@ def project(course: Course, assignment: Assignment) -> CodeProject:
         points=Decimal("3.00"),
         visibility=ProjectTest.Visibility.VISIBLE,
         target_function="main",
-        show_arguments=True,
-        show_actual=True,
+        revealed_fields=["arguments", "actual"],
         cases=[{"arguments": ["1"], "expected": {"literal": "2"}}],
     )
     services.create_criterion(project=project, name="style", max_points=Decimal("8.00"))
@@ -283,25 +283,52 @@ def test_ta_can_release(
     assert ProjectRelease.objects.filter(project=project).exists()
 
 
-# --- Learner gating (pre-release sees nothing) ---
+# --- Learner gating (pre-release: automated outcomes only) ---
 
 
-def test_learner_results_and_annotations_404_before_release(
+def test_learner_results_before_release_show_automated_outcomes_only(
     private_root: Path,
     client: Client,
     course: Course,
     project: CodeProject,
     learner: Any,
+    instructor: User,
     members: None,
 ) -> None:
+    """Pre-release students see visibility-filtered per-test results and
+    the automated total — never manual scores, combined totals, or
+    best-attempt selection (ADR 0046)."""
     user, _e = learner
     attempt = _submit(project, user)
     _make_runs(attempt, project)
+    criterion = project.manual_criteria.get()
+    results.upsert_manual_score(
+        attempt=attempt,
+        actor=instructor,
+        criterion_key=criterion.stable_key,
+        score=Decimal("8.00"),
+        comment="pre-release comment",
+        expected_revision=0,
+    )
     _staff(client, user)
     urls = _learner_urls(course, project)
-    for suffix in ("results", "annotations"):
-        resp = client.get(urls[suffix].format(attempt=attempt.pk))
-        assert resp.status_code == 404, suffix
+    resp = client.get(urls["results"].format(attempt=attempt.pk))
+    assert resp.status_code == 200
+    doc = resp.json()
+    assert doc["released"] is False
+    assert doc["automated_total"] == "5.00"
+    assert doc["manual"] == []
+    assert doc["manual_total"] is None
+    assert doc["combined_total"] is None
+    assert doc["complete"] is None
+    assert "selected_attempt_id" not in doc
+    assert "pre-release comment" not in json.dumps(doc)
+    # Visibility filtering still applies pre-release.
+    names = {t["name"] for t in doc["tests"]}
+    assert "Hidden 1" in names
+    assert "hidden func" not in names
+    # Annotations remain release-gated.
+    assert client.get(urls["annotations"].format(attempt=attempt.pk)).status_code == 404
 
 
 def test_learner_cannot_see_other_students_attempt(
@@ -363,24 +390,28 @@ def test_student_results_visibility_rules(
     resp = client.get(_learner_urls(course, project)["results"].format(attempt=attempt.pk))
     assert resp.status_code == 200
     doc = resp.json()
+    assert doc["released"] is True
     assert doc["automated_total"] == "5.00"
     assert doc["complete"] is False  # criterion ungraded
     tests = {t["name"]: t for t in doc["tests"]}
 
-    # Hidden test: name/score/pass-fail only — no status/output/details.
-    hidden = tests["hidden func"]
-    assert set(hidden.keys()) == {"name", "score", "passed"}
+    # Hidden test: positional "Hidden N" label + points/score/pass-fail
+    # only — no real name, status, output, or diagnostics.
+    hidden = tests["Hidden 1"]
+    assert set(hidden.keys()) == {"name", "points", "score", "passed"}
+    assert hidden["points"] == "4.00"
     assert hidden["passed"] is False
     assert hidden["score"] == "0.00"
 
-    # Visible unit test: bounded output exposed.
+    # Visible unit test: "output" reveal exposes bounded stdout.
     unit = tests["visible unit"]
     assert unit["status"] == "passed"
     assert unit["stdout"] == "visible-out"
     assert unit["score"] == "5.00"
+    assert "source" not in unit
 
-    # Visible function test: flag-gated fields — arguments+actual shown,
-    # expected suppressed (show_expected=False).
+    # Visible function test: revealed_fields=["arguments","actual"] —
+    # expected and everything else suppressed.
     func = tests["visible func"]
     case = func["cases"][0]
     assert case["arguments"] == ["supplied-arg"]

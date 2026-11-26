@@ -17,6 +17,7 @@ server-side.
 """
 
 import uuid
+from typing import ClassVar
 
 from django.conf import settings
 from django.db import models
@@ -157,10 +158,12 @@ class ProjectTest(models.Model):
     ``kind`` selects the authoring surface: ``unit_test`` carries pytest
     ``source``; ``cli`` and ``function`` carry structured ``cases``
     (literal arguments, expected outputs, matcher expressions). The
-    per-test I/O visibility flags govern what students see after course
-    release; hidden-test internals must never reach student responses
-    (PLAN.md §3). Deep case/matcher validation is the P15-02 authoring
-    slice; this model stores the full field set it will validate.
+    per-test ``revealed_fields`` list governs which details students
+    see for a ``visible`` test (hidden tests always expose only a
+    positional "Hidden N" label, points, and pass/fail); unrevealed
+    detail must never reach student responses (PLAN.md §3, ADR 0046).
+    Deep case/matcher validation is the P15-02 authoring slice; this
+    model stores the full field set it will validate.
     """
 
     class Kind(models.TextChoices):
@@ -169,8 +172,35 @@ class ProjectTest(models.Model):
         FUNCTION = "function", _("Function")
 
     class Visibility(models.TextChoices):
-        VISIBLE = "visible", _("Visible after release")
-        HIDDEN = "hidden", _("Hidden after release")
+        VISIBLE = "visible", _("Visible to students")
+        HIDDEN = "hidden", _("Hidden from students")
+
+    # Detail fields a visible test may reveal to students, per kind
+    # (ADR 0046). ``output``/``source`` are unit-test groupings; cli and
+    # function expose granular per-field toggles. Validated at authoring
+    # and again when filtering student documents.
+    REVEALED_FIELDS: ClassVar[dict[str, tuple[str, ...]]] = {
+        Kind.UNIT_TEST: ("output", "source"),
+        Kind.CLI: (
+            "arguments",
+            "stdin",
+            "stdout",
+            "stderr",
+            "exit_code",
+            "expected_stdout",
+            "expected_stderr",
+            "expected_exit_code",
+        ),
+        Kind.FUNCTION: (
+            "arguments",
+            "expected",
+            "actual",
+            "stdout",
+            "stderr",
+            "expected_stdout",
+            "expected_stderr",
+        ),
+    }
 
     project = models.ForeignKey(CodeProject, on_delete=models.CASCADE, related_name="tests")
     name = models.CharField(max_length=200)
@@ -205,17 +235,13 @@ class ProjectTest(models.Model):
             "submitted files; unused for unit_test/cli kinds."
         ),
     )
-    show_arguments = models.BooleanField(
-        default=False,
-        help_text="Function tests: reveal supplied arguments to students after release.",
-    )
-    show_expected = models.BooleanField(
-        default=False,
-        help_text="Function tests: reveal expected output/matcher details after release.",
-    )
-    show_actual = models.BooleanField(
-        default=False,
-        help_text="Function tests: reveal the student's actual result after release.",
+    revealed_fields = models.JSONField(
+        default=list,
+        blank=True,
+        help_text=(
+            "Detail fields revealed to students for a visible test; "
+            "validated against REVEALED_FIELDS[kind] at authoring time."
+        ),
     )
     position = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
