@@ -6,9 +6,11 @@ import {
   ApiError,
   getCourse,
   getGradingMatrix,
+  getGradingProgress,
   getNextUngraded,
   reinstateSubmission,
   type GradingMatrix,
+  type GradingProgress,
   type MatrixResultFilter,
   type MatrixRow,
   type MatrixStateFilter,
@@ -76,6 +78,7 @@ export function GradingMatrixPage() {
   const page = Math.max(1, Number(searchParams.get("page") ?? "1") || 1);
 
   const [matrix, setMatrix] = useState<GradingMatrix | null>(null);
+  const [progress, setProgress] = useState<GradingProgress | null>(null);
   const [canManage, setCanManage] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -93,15 +96,18 @@ export function GradingMatrixPage() {
   const load = useCallback(async () => {
     if (!courseId || !aid) return;
     try {
-      const [m, course] = await Promise.all([
+      const [m, course, p] = await Promise.all([
         getGradingMatrix(courseId, aid, {
           state,
           result_status: resultStatus,
           page,
         }),
         getCourse(courseId),
+        // Progress is advisory — a failure must not block the matrix.
+        getGradingProgress(courseId, aid).catch(() => null),
       ]);
       setMatrix(m);
+      setProgress(p);
       setCanManage(course.role === "instructor");
       setError(null);
     } catch (e) {
@@ -177,6 +183,10 @@ export function GradingMatrixPage() {
 
   const totalPages = Math.max(1, Math.ceil(matrix.count / matrix.page_size));
   const s = matrix.summary;
+  const progressByQuestion = new Map(
+    progress?.per_question.map((q) => [q.question_id, q]) ?? [],
+  );
+  const eligibleCount = progress?.eligible_version_count ?? 0;
 
   return (
     <div className="space-y-4">
@@ -258,25 +268,57 @@ export function GradingMatrixPage() {
                 <th scope="col" className="px-3 py-2 font-semibold">
                   Student
                 </th>
-                {matrix.questions.map((q) => (
-                  <th key={q.id} scope="col" className="px-3 py-2 font-semibold">
-                    <button
-                      type="button"
-                      aria-label={`Next ungraded for ${q.title}`}
-                      title={`Next ungraded for ${q.title}`}
-                      onClick={() => void goNextUngraded(q.id)}
-                      className="block max-w-28 truncate text-left text-sky-700 hover:underline"
-                    >
-                      {q.title}
-                    </button>
-                    <Link
-                      to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${q.id}`}
-                      className="block text-xs font-normal text-slate-500 hover:underline"
-                    >
-                      Answer groups
-                    </Link>
-                  </th>
-                ))}
+                {matrix.questions.map((q) => {
+                  const pq = progressByQuestion.get(q.id);
+                  const pct =
+                    pq && eligibleCount > 0
+                      ? (pq.graded / eligibleCount) * 100
+                      : null;
+                  return (
+                    <th key={q.id} scope="col" className="px-3 py-2 font-semibold">
+                      <button
+                        type="button"
+                        aria-label={`Next ungraded for ${q.title}`}
+                        title={`Next ungraded for ${q.title}`}
+                        onClick={() => void goNextUngraded(q.id)}
+                        className="block max-w-28 truncate text-left text-sky-700 hover:underline"
+                      >
+                        {q.title}
+                      </button>
+                      <Link
+                        to={`/courses/${courseId}/assignments/${aid}/answer-groups?question=${q.id}`}
+                        className="block text-xs font-normal text-slate-500 hover:underline"
+                      >
+                        Answer groups
+                      </Link>
+                      <span className="mt-1 flex items-center gap-1">
+                        <span
+                          role="progressbar"
+                          aria-label={`${q.title} graded progress`}
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={
+                            pct === null ? undefined : Math.round(pct)
+                          }
+                          title={
+                            pq
+                              ? `${pq.graded}/${eligibleCount} submissions graded`
+                              : "Progress unavailable"
+                          }
+                          className="block h-1.5 min-w-8 flex-1 overflow-hidden rounded bg-slate-200"
+                        >
+                          <span
+                            className="block h-full rounded bg-sky-600"
+                            style={{ width: `${pct ?? 0}%` }}
+                          />
+                        </span>
+                        <span className="text-[10px] font-normal tabular-nums text-slate-500">
+                          {pq ? `${pq.graded}/${eligibleCount}` : "—"}
+                        </span>
+                      </span>
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             <tbody>

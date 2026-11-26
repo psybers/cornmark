@@ -2303,3 +2303,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `ExamTemplatePage.test.tsx` +1: zooming to 125% then switching pages shows 100% and re-disables zoom-out.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest run src/pages/ExamTemplatePage.test.tsx` → 5 passed.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Per-question graded-progress bars on the grading matrix (branch `matrix-progress-bars`)
+
+- **Scope** — user request: each problem column on the grading matrix shows how much of that problem is graded, as a progress bar at the bottom of the first (header) row.
+- **Frontend** — `GradingMatrixPage.tsx` fetches `grading/progress/` alongside the matrix (advisory `.catch(() => null)` so a progress failure never blocks the matrix) and renders a `role="progressbar"` bar plus `graded/eligible` count in each question `<th>` under the Answer groups link. Fraction matches `GradingPage`: `per_question[].graded / eligible_version_count` (drafts do not count as graded); unavailable progress renders "—".
+- **Tests** — `GradingMatrixPage.test.tsx` +1: asserts both question progressbars with `aria-valuenow` 50/25 and the "n/N submissions graded" title; `stubApi` gained a `progress` fixture/option.
+- **Verification** — `pnpm vitest run src/pages/GradingMatrixPage.test.tsx` → 9 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
