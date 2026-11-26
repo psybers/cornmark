@@ -19,6 +19,7 @@ const PROJECT = {
   assignment_name: "Build a parser",
   points_possible: "20.00",
   state: "published",
+  language: "python",
   published: true,
   open_at: null,
   due_at: null,

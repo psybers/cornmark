@@ -444,6 +444,7 @@ export function CodeProjectPage() {
           <ProjectTestForm
             test={editingTest === "new" ? null : editingTest}
             defaultKind={editingTest === "new" ? "unit_test" : undefined}
+            language={project.language}
             revision={revision}
             submitting={testBusy}
             error={testError}

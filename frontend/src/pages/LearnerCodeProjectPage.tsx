@@ -15,6 +15,7 @@ import {
 } from "../api/client";
 import { LearnerAttemptReview } from "../components/LearnerAttemptReview";
 import { FilePicker } from "../components/FilePicker";
+import { getLanguageUi } from "../lib/languages";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -353,6 +354,7 @@ export function LearnerCodeProjectPage() {
     return <LoadingState label="Loading project…" />;
   }
 
+  const lang = getLanguageUi(project.language);
   const canSubmit = project.published && project.state === "published";
   const cooldownUntil = project.cooldown_until
     ? new Date(project.cooldown_until)
@@ -430,7 +432,7 @@ export function LearnerCodeProjectPage() {
             </div>
             <div>
               <label htmlFor="project-requirements" className="block text-sm font-medium">
-                Additional Python packages (optional)
+                Additional {lang.dependencyLabel} (optional)
               </label>
               <textarea
                 id="project-requirements"
@@ -438,7 +440,7 @@ export function LearnerCodeProjectPage() {
                 onChange={(e) => setRequirements(e.target.value)}
                 rows={3}
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-                placeholder="List packages, one per line, in pip requirements.txt format"
+                placeholder={lang.requirementsPlaceholder}
               />
             </div>
             {submitError ? (

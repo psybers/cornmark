@@ -1,4 +1,11 @@
-"""In-sandbox test harness (runs inside the gVisor container only).
+"""In-sandbox test harness for CPython submissions (runs inside the
+gVisor container only).
+
+This module is the Python-language harness: the ``python`` runtime's
+``exec_argv`` invokes it. Other languages ship their own harness entry
+point through the same contract; everything language-specific here
+(venv discovery, pytest unit tests, AST function/entrypoint lookup,
+``pip freeze``) belongs to the Python adapter, not the runner service.
 
 Invoked as::
 
@@ -87,9 +94,9 @@ def _load_spec(path: str) -> dict[str, Any]:
 
 
 def _python_for(spec: dict[str, Any]) -> str:
-    venv = spec.get("venv_python")
-    if isinstance(venv, str) and venv:
-        return venv
+    interpreter = spec.get("interpreter")
+    if isinstance(interpreter, str) and interpreter:
+        return interpreter
     return sys.executable
 
 
@@ -666,10 +673,10 @@ def _run_unit_test(
 
 def _freeze_requirements(spec: dict[str, Any]) -> str | None:
     # With a prebuilt environment image and no student venv there is no
-    # ``venv_python``; freeze via the image's own interpreter so the
+    # ``interpreter``; freeze via the image's own interpreter so the
     # recorded resolved set still covers the preinstalled packages.
-    venv = spec.get("venv_python")
-    python = venv if isinstance(venv, str) and venv else sys.executable
+    interpreter = spec.get("interpreter")
+    python = interpreter if isinstance(interpreter, str) and interpreter else sys.executable
     outcome = _run_limited(
         [python, "-m", "pip", "freeze"],
         stdin_bytes=None,
@@ -776,10 +783,11 @@ def _trace_cli_case(
     case: dict[str, Any],
     index: int,
     outcome: dict[str, Any],
+    language: str,
 ) -> None:
     argv = " ".join(str(a) for a in case.get("args") or [])
     stdin = case.get("stdin") or ""
-    header = f"cli case {index}: python {entrypoint} {argv}".rstrip()
+    header = f"cli case {index}: {language} {entrypoint} {argv}".rstrip()
     body = [_outcome_status(outcome)]
     if stdin:
         body.append(f"stdin: {_clip(stdin, 300)}")
@@ -887,7 +895,13 @@ def run(spec_path: str) -> dict[str, Any]:
                             timeout=timeout,
                             max_output=max_output,
                         )
-                        _trace_cli_case(entrypoint, case, case_index, outcome)
+                        _trace_cli_case(
+                            entrypoint,
+                            case,
+                            case_index,
+                            outcome,
+                            str(spec.get("language") or ""),
+                        )
                         cases_out.append(
                             {
                                 "args": [str(a) for a in case.get("args") or []],

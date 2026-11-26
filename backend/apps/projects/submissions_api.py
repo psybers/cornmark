@@ -32,7 +32,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.jobs.models import Job
-from apps.projects import submissions
+from apps.projects import languages, submissions
 from apps.projects.api import _project
 from apps.projects.models import (
     CodeAttempt,
@@ -74,7 +74,7 @@ def _read_upload_bounded(upload: Any, field: str) -> bytes:
     return data
 
 
-def _requirements_input(request: Request) -> str | None:
+def _requirements_input(request: Request, *, manifest_name: str) -> str | None:
     """Optional requirements: a ``requirements`` file upload or text field."""
     upload = request.FILES.get("requirements")
     if upload is not None:
@@ -84,18 +84,18 @@ def _requirements_input(request: Request) -> str | None:
         size = getattr(upload, "size", None)
         if size is not None and size > limit:
             raise exceptions.ValidationError(
-                {"requirements": f"requirements.txt exceeds the {limit}-byte limit."}
+                {"requirements": f"{manifest_name} exceeds the {limit}-byte limit."}
             )
         raw: bytes = upload.read(limit + 1)
         if len(raw) > limit:
             raise exceptions.ValidationError(
-                {"requirements": f"requirements.txt exceeds the {limit}-byte limit."}
+                {"requirements": f"{manifest_name} exceeds the {limit}-byte limit."}
             )
         try:
             return raw.decode("utf-8")
         except UnicodeDecodeError:
             raise exceptions.ValidationError(
-                {"requirements": "requirements.txt must be UTF-8 text."}
+                {"requirements": f"{manifest_name} must be UTF-8 text."}
             ) from None
     form = cast(dict[str, Any], request.data)
     value = form.get("requirements")
@@ -115,6 +115,7 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     assignment_name = serializers.CharField(read_only=True)
     state = serializers.ChoiceField(choices=CodeProject.State.choices, read_only=True)
+    language = serializers.CharField(read_only=True)
     open_at = serializers.DateTimeField(allow_null=True, read_only=True)
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
@@ -200,7 +201,8 @@ class AttemptDebugSerializer(serializers.Serializer[dict[str, Any]]):
 
     request_id = serializers.CharField(read_only=True)
     kind = serializers.CharField(read_only=True)
-    python_version = serializers.CharField(read_only=True)
+    language = serializers.CharField(read_only=True, required=False, allow_null=True)
+    runtime_version = serializers.CharField(read_only=True, required=False, allow_null=True)
     recorded_at = serializers.CharField(read_only=True)
     status = serializers.CharField(read_only=True)
     containers = AttemptDebugContainerSerializer(many=True, read_only=True)
@@ -310,6 +312,7 @@ def _learner_project_dict(
         "id": project.id,
         "assignment_name": project.assignment.name,
         "state": project.state,
+        "language": project.language,
         "open_at": project.open_at,
         "due_at": project.due_at,
         "attempt_limit": project.attempt_limit,
@@ -405,10 +408,16 @@ class LearnerSubmissionListCreateView(APIView):
         _reject_oversized_upload_request(request)
         _course, project = _learner_project(request, course_id, project_id)
         upload = request.FILES.get("file")
+        lang = languages.get_language(project.language)
         if upload is None:
-            raise exceptions.ValidationError({"file": "A .py file or ZIP is required."})
+            raise exceptions.ValidationError(
+                {"file": f"A {lang.source_label} file or ZIP is required."}
+            )
         data = _read_upload_bounded(upload, "file")
-        requirements_text = _requirements_input(request)
+        lang = languages.get_language(project.language)
+        requirements_text = _requirements_input(
+            request, manifest_name=lang.requirements_member_name()
+        )
         filename = getattr(upload, "name", "") or "submission"
         form = cast(dict[str, Any], request.data)
         key = form.get("submission_key")
@@ -533,7 +542,7 @@ class StaffAttemptDebugView(APIView):
 
     @extend_schema(responses={200: AttemptDebugSerializer})
     def get(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
-        _project_obj, attempt = _attempt_or_404(request, course_id, project_id, attempt_id)
+        project_obj, attempt = _attempt_or_404(request, course_id, project_id, attempt_id)
         client = RunnerClient()
         try:
             payload = client.get_run_debug(f"attempt-{attempt.pk}")
@@ -545,6 +554,10 @@ class StaffAttemptDebugView(APIView):
             client.close()
         if payload is None:
             raise Http404
+        # Records written before the language field existed still resolve
+        # to the project's (immutable) language.
+        if not payload.get("language"):
+            payload = {**payload, "language": project_obj.language}
         return Response(payload)
 
 

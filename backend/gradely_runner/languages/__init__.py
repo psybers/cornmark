@@ -1,0 +1,55 @@
+"""Programming-language runtimes for the code-project runner.
+
+The runner contract is language-agnostic: a request names a ``language``
+and a ``runtime_version`` and the matching :class:`LanguageRuntime`
+supplies every language-specific behaviour — archive source-file rules,
+entrypoint shape, dependency (package manifest) policy, sandbox/env image
+naming, install/freeze commands, and the in-sandbox harness invocation.
+
+Only ``python`` is implemented today; adding a language means adding one
+module here and registering it — the contract, service orchestration,
+and evaluation pipeline stay unchanged.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from gradely_runner.languages.base import LanguageRuntime
+
+DEFAULT_LANGUAGE = "python"
+
+_REGISTRY: dict[str, LanguageRuntime] = {}
+
+
+def register(runtime: LanguageRuntime) -> LanguageRuntime:
+    """Register a language runtime under its ``name``."""
+    existing = _REGISTRY.get(runtime.name)
+    if existing is not None and existing is not runtime:
+        raise ValueError(f"language {runtime.name!r} is already registered")
+    _REGISTRY[runtime.name] = runtime
+    return runtime
+
+
+def get_language(name: str) -> LanguageRuntime:
+    """Return the registered runtime for ``name``.
+
+    Raises :class:`KeyError` for unknown languages; callers map that to
+    their own contract/validation error.
+    """
+    return _REGISTRY[name]
+
+
+def language_names() -> list[str]:
+    return sorted(_REGISTRY)
+
+
+def is_registered(name: str) -> bool:
+    return name in _REGISTRY
+
+
+# Importing the implementation modules performs registration.
+from gradely_runner.languages import python as _python  # noqa: E402
+
+register(_python.PythonRuntime())

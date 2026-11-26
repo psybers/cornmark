@@ -15,7 +15,7 @@ from typing import Any
 
 import httpx
 
-from gradely_runner import contract, literals, service
+from gradely_runner import contract, languages, literals, service
 
 
 def make_zip(files: dict[str, str]) -> bytes:
@@ -149,7 +149,8 @@ def run_request(**overrides: Any) -> bytes:
     payload = {
         "request_id": "r1",
         "kind": "evaluate",
-        "python_version": "3.13",
+        "language": "python",
+        "runtime_version": "3.13",
         "archive_b64": base64.b64encode(
             make_zip({"main.py": "def add(a, b):\n    return a + b\n"})
         ).decode(),
@@ -435,9 +436,12 @@ def test_function_matcher_never_reaches_spec() -> None:
     orig = service.RunnerService._sandbox_spec
 
     def spy(
-        self: service.RunnerService, request: contract.RunRequest, workdir: Path
+        self: service.RunnerService,
+        request: contract.RunRequest,
+        workdir: Path,
+        lang: Any,
     ) -> dict[str, Any]:
-        spec = orig(self, request, workdir)
+        spec = orig(self, request, workdir, lang)
         captured["spec"] = spec
         return spec
 
@@ -766,7 +770,8 @@ def test_busy_when_at_capacity() -> None:
 def env_request(**overrides: Any) -> bytes:
     payload = {
         "request_id": "env1",
-        "python_version": "3.13",
+        "language": "python",
+        "runtime_version": "3.13",
         "requirements": "requests\n",
     }
     payload.update(overrides)
@@ -795,13 +800,8 @@ def test_env_build_commits_derived_image() -> None:
     # The images set contains the base image but not the env tag.
     docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
     svc = make_service(docker)
-    expected_tag = svc._env_image_tag(
-        "3.13",
-        [
-            "requests",
-            f"pytest=={svc.config.pytest_version}",
-            "base:sha256:fakebaseimage",
-        ],
+    expected_tag = languages.get_language("python").environment_image_tag(
+        svc.config, "3.13", ["requests"], "sha256:fakebaseimage"
     )
     status, body = svc.handle("POST", "/v1/environments", body=env_request())
     assert status == 200
@@ -826,13 +826,8 @@ def test_env_build_commits_derived_image() -> None:
 def test_env_build_cache_hit_skips_install() -> None:
     docker = FakeDocker()
     svc = make_service(docker)
-    tag = svc._env_image_tag(
-        "3.13",
-        [
-            "requests",
-            f"pytest=={svc.config.pytest_version}",
-            "base:sha256:fakebaseimage",
-        ],
+    tag = languages.get_language("python").environment_image_tag(
+        svc.config, "3.13", ["requests"], "sha256:fakebaseimage"
     )
     docker.images = {tag, _base_image(svc)}
     status, body = svc.handle("POST", "/v1/environments", body=env_request())

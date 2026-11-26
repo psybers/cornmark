@@ -66,7 +66,8 @@ def build_run_request(
     *,
     request_id: str,
     kind: str,
-    python_version: str,
+    language: str,
+    runtime_version: str,
     archive_b64: str,
     requirements_text: str,
     snapshot: dict[str, Any] | None = None,
@@ -77,7 +78,8 @@ def build_run_request(
     payload: dict[str, Any] = {
         "request_id": request_id,
         "kind": kind,
-        "python_version": python_version,
+        "language": language,
+        "runtime_version": runtime_version,
         "archive_b64": archive_b64,
         "requirements": requirements_text,
     }

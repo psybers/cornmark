@@ -5,13 +5,19 @@ The application submits one ``POST /v1/runs`` request per execution
 package environment and returns frozen resolved versions). The contract
 is deliberately small and typed:
 
-- ``archive_b64`` — base64 ZIP of the submission's ``.py`` files;
-- ``requirements`` — merged instructor+student requirements text
-  (already policy-validated app-side; re-validated here);
+- ``archive_b64`` — base64 ZIP of the submission's source files;
+- ``requirements`` — merged instructor+student dependency manifest text
+  (already policy-validated app-side; re-validated here by the language
+  runtime);
 - ``tests`` — the published test snapshot reduced to execution fields
   (expected outputs/matchers are needed *here* for evaluation but are
   stripped again before anything enters the sandbox);
 - ``entrypoint`` — optional CLI entrypoint override.
+
+``language`` selects the registered :mod:`gradely_runner.languages`
+runtime (``python`` today); ``runtime_version`` is that language's
+runtime pin (e.g. ``"3.13"``). Language-specific validation — runtime
+version shape, entrypoint rules — is delegated to the runtime.
 
 Everything crossing this boundary is JSON with explicit size bounds.
 Record IDs (``request_id``, test ``id``) are opaque correlation strings;
@@ -25,6 +31,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from gradely_runner import languages
+from gradely_runner.languages.base import LanguageError, LanguageRuntime
+
 MAX_REQUEST_BYTES = 24 * 1024 * 1024
 MAX_REQUIREMENTS_CHARS = 256 * 1024
 MAX_TESTS = 250
@@ -36,8 +45,8 @@ MAX_ENTRYPOINT_LENGTH = 512
 MIN_TIMEOUT_SECONDS = 1
 MAX_TIMEOUT_SECONDS = 3600
 
-_PYTHON_VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 _REQUEST_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+_LANGUAGE = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 # Docker image references the app may name for a prebuilt environment
 # (ADR 0044): repository/path segments plus tag, no scheme or digest.
 _ENVIRONMENT_IMAGE = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,127}:[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$")
@@ -82,7 +91,8 @@ class TestSpec:
 class RunRequest:
     request_id: str
     kind: str
-    python_version: str
+    language: str
+    runtime_version: str
     archive: bytes
     requirements: str
     tests: list[TestSpec]
@@ -98,7 +108,8 @@ class EnvironmentRequest:
     """``POST /v1/environments`` payload: build/cache one env image."""
 
     request_id: str
-    python_version: str
+    language: str
+    runtime_version: str
     requirements: str
 
 
@@ -115,6 +126,28 @@ def _require_str(payload: dict[str, Any], key: str, *, required: bool = True) ->
     if not isinstance(value, str):
         _fail(f"field '{key}' must be a string.")
     return value
+
+
+def _language_runtime(payload: dict[str, Any]) -> tuple[LanguageRuntime, str]:
+    """Resolve the ``language``/``runtime_version`` pair to a runtime.
+
+    Returns ``(runtime, runtime_version)``; raises ``ContractError`` for
+    malformed or unregistered languages and runtime versions the
+    language rejects.
+    """
+    language = _require_str(payload, "language")
+    if not _LANGUAGE.match(language):
+        _fail("language must be a lowercase identifier.")
+    try:
+        runtime = languages.get_language(language)
+    except KeyError:
+        _fail(f"unsupported language {language!r}.")
+    runtime_version = _require_str(payload, "runtime_version")
+    try:
+        runtime_version = runtime.validate_runtime_version(runtime_version)
+    except LanguageError as exc:
+        _fail(str(exc))
+    return runtime, runtime_version
 
 
 def _parse_test(raw: Any, index: int) -> TestSpec:
@@ -203,7 +236,8 @@ def parse_request(body: bytes | dict[str, Any], *, max_archive_bytes: int) -> Ru
     allowed = {
         "request_id",
         "kind",
-        "python_version",
+        "language",
+        "runtime_version",
         "archive_b64",
         "requirements",
         "entrypoint",
@@ -220,9 +254,7 @@ def parse_request(body: bytes | dict[str, Any], *, max_archive_bytes: int) -> Ru
     kind = _require_str(payload, "kind")
     if kind not in _KINDS:
         _fail(f"kind must be one of {list(_KINDS)}.")
-    python_version = _require_str(payload, "python_version")
-    if not _PYTHON_VERSION.match(python_version):
-        _fail("python_version must look like '3.13'.")
+    runtime, runtime_version = _language_runtime(payload)
     archive_b64 = _require_str(payload, "archive_b64")
     # ~4/3 expansion; check the encoded length first so an oversize
     # payload is rejected before allocating the decoded bytes.
@@ -242,16 +274,10 @@ def parse_request(body: bytes | dict[str, Any], *, max_archive_bytes: int) -> Ru
     if entrypoint_raw:
         if len(entrypoint_raw) > MAX_ENTRYPOINT_LENGTH:
             _fail("entrypoint is too long.")
-        ep = entrypoint_raw.strip()
-        if (
-            ep.startswith(("/", "~"))
-            or "\\" in ep
-            or "\x00" in ep
-            or any(part == ".." for part in ep.split("/"))
-            or not ep.endswith(".py")
-        ):
-            _fail("entrypoint must be a safe relative .py path inside the archive.")
-        entrypoint = ep
+        try:
+            entrypoint = runtime.validate_entrypoint(entrypoint_raw)
+        except LanguageError as exc:
+            _fail(str(exc))
     tests_raw = payload.get("tests", [])
     if kind == "evaluate":
         if not isinstance(tests_raw, list) or not tests_raw:
@@ -273,7 +299,8 @@ def parse_request(body: bytes | dict[str, Any], *, max_archive_bytes: int) -> Ru
     return RunRequest(
         request_id=request_id,
         kind=kind,
-        python_version=python_version,
+        language=runtime.name,
+        runtime_version=runtime_version,
         archive=archive,
         requirements=requirements,
         tests=tests,
@@ -295,22 +322,21 @@ def parse_environment_request(body: bytes | dict[str, Any]) -> EnvironmentReques
         payload = body
     if not isinstance(payload, dict):
         _fail("request body must be a JSON object.")
-    allowed = {"request_id", "python_version", "requirements"}
+    allowed = {"request_id", "language", "runtime_version", "requirements"}
     unknown = set(payload.keys()) - allowed
     if unknown:
         _fail(f"unknown fields {sorted(unknown)}.")
     request_id = _require_str(payload, "request_id")
     if not is_request_id(request_id):
         _fail("request_id must be an id-safe string.")
-    python_version = _require_str(payload, "python_version")
-    if not _PYTHON_VERSION.match(python_version):
-        _fail("python_version must look like '3.13'.")
+    runtime, runtime_version = _language_runtime(payload)
     requirements = _require_str(payload, "requirements", required=False) or ""
     if len(requirements) > MAX_REQUIREMENTS_CHARS:
         _fail("requirements payload is too large.")
     return EnvironmentRequest(
         request_id=request_id,
-        python_version=python_version,
+        language=runtime.name,
+        runtime_version=runtime_version,
         requirements=requirements,
     )
 

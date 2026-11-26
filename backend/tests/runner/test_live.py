@@ -79,7 +79,8 @@ def test_end_to_end_evaluate_under_runsc() -> None:
     payload = {
         "request_id": "live-1",
         "kind": "evaluate",
-        "python_version": "3.13",
+        "language": "python",
+        "runtime_version": "3.13",
         "archive_b64": _zip({"main.py": "def add(a, b):\n    return a + b\n"}),
         "requirements": "",
         "tests": [
@@ -111,7 +112,8 @@ def test_unit_test_under_runsc() -> None:
     payload = {
         "request_id": "live-unit-1",
         "kind": "evaluate",
-        "python_version": "3.13",
+        "language": "python",
+        "runtime_version": "3.13",
         "archive_b64": _zip({"sol.py": "def add(a, b):\n    return a + b\n"}),
         "requirements": "",
         "tests": [
@@ -135,7 +137,8 @@ def test_network_isolated_inside_runsc() -> None:
     payload = {
         "request_id": "live-2",
         "kind": "evaluate",
-        "python_version": "3.13",
+        "language": "python",
+        "runtime_version": "3.13",
         "archive_b64": _zip(
             {
                 "net.py": (
@@ -173,7 +176,8 @@ def test_wall_clock_kill_under_runsc() -> None:
     payload = {
         "request_id": "live-3",
         "kind": "evaluate",
-        "python_version": "3.13",
+        "language": "python",
+        "runtime_version": "3.13",
         "archive_b64": _zip(
             {"slow.py": "import time\ndef f():\n    time.sleep(120)\n    return 1\n"}
         ),

@@ -34,7 +34,7 @@ from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import get_handler, queue_for_kind
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.projects import services, submissions
-from apps.projects.models import CodeAttempt, CodeProject, ProjectTest, TestRun
+from apps.projects.models import CodeAttempt, CodeProject, ProjectTest, ProjectVersion, TestRun
 from apps.projects.submissions import KIND_ATTEMPT_RUN
 from apps.runner.client import RunnerError, RunnerUnavailable
 from config.exceptions import ConflictError
@@ -757,10 +757,46 @@ def test_handler_completes_attempt_with_test_runs(
     assert run.status == TestRun.Status.PASSED
     assert run.score == Decimal("7.00")
     assert run.details["stdout"] == "ok"
-    # Payload carried the pinned snapshot and merged requirements.
+    # Payload carried the pinned snapshot, language, and merged requirements.
     assert payload_seen["kind"] == "evaluate"
     assert payload_seen["request_id"] == f"attempt-{attempt.pk}"
+    assert payload_seen["language"] == "python"
+    assert payload_seen["runtime_version"]
     assert payload_seen["tests"][0]["kind"] == "unit_test"
+
+
+def test_run_payload_falls_back_for_pre_language_snapshot(
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Versions published before ``language`` existed still run: the
+    payload resolves ``python`` plus the legacy ``python_version``
+    environment key."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    attempt = _submit_pending(private_root, project, user)
+    version = attempt.project_version
+    snapshot = dict(version.snapshot)
+    snapshot.pop("language", None)
+    snapshot["environment"] = {"python_version": "3.9.21"}
+    ProjectVersion.objects.filter(pk=version.pk).update(snapshot=snapshot)
+    version.refresh_from_db()
+    attempt.project_version = version
+    payload_seen: dict[str, Any] = {}
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        payload_seen.update(payload)
+        return _ok_response([])
+
+    monkeypatch.setattr("apps.projects.submissions.RunnerClient.run", fake_run)
+    item, job = _run_attempt(attempt)
+    submissions.run_attempt_item(item, job)
+    assert payload_seen["language"] == "python"
+    assert payload_seen["runtime_version"] == "3.9.21"
 
 
 def test_handler_failed_test_scores_zero(
@@ -2068,7 +2104,8 @@ def _debug_url(course: Course, project: CodeProject, attempt: CodeAttempt) -> st
 _DEBUG_PAYLOAD: dict[str, Any] = {
     "request_id": "attempt-1",
     "kind": "evaluate",
-    "python_version": "3.13",
+    "language": "python",
+    "runtime_version": "3.13",
     "recorded_at": "2026-11-21T10:00:00Z",
     "status": "ok",
     "image": "gradely-runner-sandbox:py3.13",

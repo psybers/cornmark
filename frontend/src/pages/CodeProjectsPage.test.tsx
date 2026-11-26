@@ -30,6 +30,7 @@ const PROJECT_LIST_ITEM = {
   assignment_name: "Project 1",
   points_possible: "10.00",
   state: "draft",
+  language: "python",
   open_at: null,
   due_at: null,
   attempt_limit: 3,

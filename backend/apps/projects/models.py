@@ -75,6 +75,11 @@ class CodeProject(models.Model):
         blank=True,
         help_text="Instructor-mandated package requirements every submission must satisfy.",
     )
+    # Programming language of the project (``apps.projects.languages``
+    # registry; ``python`` today). Fixed at creation: published
+    # ``ProjectVersion`` snapshots and retained attempts pin the runtime
+    # they were authored against, so the language never changes in place.
+    language = models.CharField(max_length=32, default="python")
     state = models.CharField(max_length=20, choices=State.choices, default=State.DRAFT)
     active_version = models.ForeignKey(
         "ProjectVersion",
