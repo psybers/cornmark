@@ -1339,11 +1339,52 @@ export function CodeProjectAttemptPage() {
                         <div className="mt-2">
                           <p className="font-semibold text-slate-600">cases</p>
                           <ul className="mt-1 list-disc pl-5">
-                            {details.cases.map((c, j) => (
-                              <li key={j}>
-                                {typeof c === "string" ? c : JSON.stringify(c)}
-                              </li>
-                            ))}
+                            {details.cases.map((c, j) => {
+                              const rec =
+                                c !== null && typeof c === "object"
+                                  ? (c as Record<string, unknown>)
+                                  : null;
+                              if (!rec) {
+                                return <li key={j}>{String(c)}</li>;
+                              }
+                              const { name, index, status, error_code, ...rest } = rec;
+                              const title =
+                                [
+                                  typeof name === "string" && name
+                                    ? name
+                                    : null,
+                                  typeof index === "number"
+                                    ? `case ${index + 1}`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ") || `case ${j + 1}`;
+                              const statusClass =
+                                status === "passed"
+                                  ? "text-emerald-700"
+                                  : status === "failed" || status === "error"
+                                    ? "text-red-700"
+                                    : "text-slate-600";
+                              return (
+                                <li key={j} className="mt-1">
+                                  <span className={statusClass}>
+                                    {title}
+                                    {typeof status === "string"
+                                      ? ` — ${status}`
+                                      : ""}
+                                    {typeof error_code === "string" &&
+                                    error_code
+                                      ? ` (${error_code})`
+                                      : ""}
+                                  </span>
+                                  {Object.keys(rest).length > 0 ? (
+                                    <pre className="mt-1 max-h-32 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+                                      {JSON.stringify(rest, null, 2)}
+                                    </pre>
+                                  ) : null}
+                                </li>
+                              );
+                            })}
                           </ul>
                         </div>
                       ) : null}

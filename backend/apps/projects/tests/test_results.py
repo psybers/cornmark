@@ -166,7 +166,16 @@ def _make_runs(attempt: CodeAttempt, project: CodeProject) -> None:
         points=Decimal("5.00"),
         status=TestRun.Status.PASSED,
         score=Decimal("5.00"),
-        details={"exit_code": 0, "stdout": "visible-out", "stderr": "", "truncated": False},
+        details={
+            "exit_code": 0,
+            "stdout": "visible-out",
+            "stderr": "",
+            "truncated": False,
+            "cases": [
+                {"name": "test_ok", "status": "passed"},
+                {"name": "test_bad", "status": "failed"},
+            ],
+        },
     )
     TestRun.objects.create(
         **common,
@@ -407,12 +416,17 @@ def test_student_results_visibility_rules(
     assert hidden["stdout"] == ""
     assert "hidden func" not in json.dumps(doc)
 
-    # Visible unit test: "output" reveal exposes bounded stdout.
+    # Visible unit test: "output" reveal exposes bounded stdout, and
+    # per-case pytest outcomes are structural — shown without a flag.
     unit = tests["visible unit"]
     assert unit["status"] == "passed"
     assert unit["stdout"] == "visible-out"
     assert unit["score"] == "5.00"
     assert unit["source"] == ""  # "source" not revealed
+    assert unit["cases"] == [
+        {"name": "test_ok", "status": "passed"},
+        {"name": "test_bad", "status": "failed"},
+    ]
 
     # Visible function test: revealed_fields=["arguments","actual"] —
     # expected and everything else suppressed.

@@ -58,7 +58,10 @@ const RESULTS = {
       stdout: "3 passed",
       stderr: "",
       truncated: false,
-      cases: [],
+      cases: [
+        { name: "test_ok", status: "passed" },
+        { name: "test_bad", status: "failed" },
+      ],
     },
   ],
   manual: [
@@ -172,6 +175,12 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.getByText("Best attempt — selected for your grade")).toBeInTheDocument();
     expect(screen.getByText("Nice start.")).toBeInTheDocument();
     expect((await screen.findAllByText("solution.py")).length).toBeGreaterThan(0);
+    // Per-case pytest outcomes render inside the expanded test row.
+    await userEvent.click(
+      await screen.findByRole("button", { name: /unit suite/ }),
+    );
+    expect(await screen.findByText(/test_ok/)).toBeInTheDocument();
+    expect(screen.getByText(/test_bad/)).toBeInTheDocument();
   });
 
   it("keeps results collapsed and shows failure copy for failed attempts", async () => {

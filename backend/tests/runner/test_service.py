@@ -565,6 +565,53 @@ def test_unit_test_evaluation() -> None:
     svc = make_service(docker)
     _, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
     assert body["tests"][0]["status"] == "passed"
+    assert body["tests"][0]["cases"] == []
+
+
+def test_unit_test_evaluation_cases() -> None:
+    """Harness ``-rA`` case outcomes pass through normalized; unknown
+    statuses degrade to ``error`` rather than leaking raw tokens."""
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "u1",
+                "kind": "unit_test",
+                "exit_code": 1,
+                "stdout": "",
+                "stderr": "",
+                "cases": [
+                    {"name": "test_ok", "status": "passed"},
+                    {"name": "test_bad", "status": "failed"},
+                    {"name": "test_skip", "status": "skipped"},
+                    {"name": "test_weird", "status": "bogus"},
+                    "not-a-dict",
+                ],
+            }
+        ]
+    )
+    payload = json.loads(
+        run_request(
+            tests=[
+                {
+                    "id": "u1",
+                    "kind": "unit_test",
+                    "source": "def test_x(): pass",
+                    "timeout_seconds": 10,
+                }
+            ]
+        )
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    _, body = svc.handle("POST", "/v1/runs", body=json.dumps(payload).encode())
+    test = body["tests"][0]
+    assert test["status"] == "failed"
+    assert test["cases"] == [
+        {"name": "test_ok", "status": "passed"},
+        {"name": "test_bad", "status": "failed"},
+        {"name": "test_skip", "status": "skipped"},
+        {"name": "test_weird", "status": "error"},
+    ]
 
 
 def test_worker_error_classification() -> None:
