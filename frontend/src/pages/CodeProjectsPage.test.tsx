@@ -208,6 +208,7 @@ describe("CodeProjectsPage", () => {
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New project" }));
     const packages = screen.getByLabelText(/Required packages/) as HTMLTextAreaElement;
+    expect(packages.placeholder).toBe("");
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
     expect(packages.placeholder).toBe("numpy>=1.26\npandas");
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "java" } });

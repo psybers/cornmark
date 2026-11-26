@@ -232,9 +232,8 @@ function CreateProjectForm({
   const [packages, setPackages] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const packagesPlaceholder =
-    languages.find((l) => l.name === language)?.required_packages_placeholder ??
-    "numpy>=1.26\npandas";
+  const packagesPlaceholder = languages.find((l) => l.name === language)
+    ?.required_packages_placeholder;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
