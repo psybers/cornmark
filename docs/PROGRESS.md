@@ -1982,6 +1982,7 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Semantics** — only bare-name *calls* are candidates; `module.func()` still requires a normal import (src_dir is on `sys.path` via the existing `-c` shim). Binding executes the student module's top-level code inside the pytest process at collection — same trust level as an explicit `import` in the test source, inside the same gVisor isolation.
 - **UI** — `ProjectTestForm` unit-test source help text documents the auto-discovery and the NameError fallback.
 - **Tests** — `tests/runner/test_harness.py` +7: single/multi-name/multi-file binding, non-identifier filename (`my-solver.py`), ambiguous → NameError, missing → NameError, locally-defined/imported names never rebound, builtins untouched. `pytest tests/runner/test_harness.py` → 39 passed; ruff/format/mypy clean.
+- **Fix (same day)** — a bound name matching pytest's `test*` collection pattern (e.g. the student function is itself called `test`) was collected as a test case → `fixture 'a' not found` at setup. The preamble now emits `name.__test__ = False` after each binding (verified pytest honors it; instructor-defined `test_*` functions still collect). +1 regression test; 41 harness tests pass.
 - **Deploy note** — `harness.py` is baked into the sandbox image; rebuild `sandbox-image` + env images for the change to reach executions (same flow as the `/work/jt` fix).
 
 ### Unit-test trace dumps student sources + generated file (main)

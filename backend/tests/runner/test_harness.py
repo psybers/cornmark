@@ -457,6 +457,27 @@ def test_unit_test_builtin_calls_not_discovered(tmp_path: Path) -> None:
     assert result["tests"][0]["exit_code"] == 0
 
 
+def test_unit_test_bound_test_named_function_not_collected(tmp_path: Path) -> None:
+    """A bound name matching pytest's ``test*`` pattern (e.g. the student
+    function is itself called ``test``) must not be collected as a test
+    case — ``__test__ = False`` keeps it callable but uncollectable."""
+    result = run_harness(
+        tmp_path,
+        {"my.py": "def test(a, b):\n    return a + b\n"},
+        [
+            unit_test(
+                source=(
+                    "def test_add():\n    assert test(1, 2) == 3\n    assert test(3, 9) == 12\n"
+                )
+            )
+        ],
+    )
+    test = result["tests"][0]
+    assert test["exit_code"] == 0
+    assert "1 passed" in test["stdout"]
+    assert "fixture" not in test["stdout"] + test["stderr"]
+
+
 # --- bounds + hygiene ---
 
 
