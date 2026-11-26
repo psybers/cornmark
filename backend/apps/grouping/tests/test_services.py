@@ -1359,3 +1359,89 @@ def test_detect_option_regions_requires_marked_region(
     """No template/region → ValidationError (API maps to 400)."""
     with pytest.raises(exceptions.ValidationError):
         services.detect_option_regions(assignment=assignment, question=question)
+
+
+@pytest.mark.django_db
+def test_update_config_clears_orphaned_option_regions(
+    assignment: Assignment, question: Question, instructor: User
+) -> None:
+    """Changing kind or option count without resending regions clears
+    them instead of leaving every MC answer unsupported."""
+    config = _mc_config(assignment, question, instructor)
+    assert config.option_regions
+    # Switch to short answer (API clients that omit option_regions).
+    config = services.update_config(
+        assignment=assignment,
+        question=question,
+        actor=instructor,
+        answer_kind=AnswerKind.SHORT_ANSWER,
+    )
+    assert config.option_regions == []
+    # Back to MC with a different option count → regions cleared.
+    config = services.update_config(
+        assignment=assignment,
+        question=question,
+        actor=instructor,
+        answer_kind=AnswerKind.MULTIPLE_CHOICE,
+        options=["A", "B", "C"],
+        option_regions=_mc_regions(3),
+    )
+    assert len(config.option_regions) == 3
+    config = services.update_config(
+        assignment=assignment,
+        question=question,
+        actor=instructor,
+        options=["A", "B", "C", "D", "E"],
+    )
+    assert config.option_regions == []
+    # Same-count option edits keep the positional regions.
+    config = services.update_config(
+        assignment=assignment,
+        question=question,
+        actor=instructor,
+        options=["W", "X", "Y", "Z", "V"],
+        option_regions=_mc_regions(5),
+    )
+    config = services.update_config(
+        assignment=assignment,
+        question=question,
+        actor=instructor,
+        options=["a", "b", "c", "d", "e"],
+    )
+    assert len(config.option_regions) == 5
+
+
+@pytest.mark.django_db
+def test_evaluate_answer_mc_oversized_selection_key_is_bounded(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A many-option multi-select must not overflow the 500-char
+    comparison_key/normalized_text columns."""
+    n = 60
+    options = [f"choice-label-{i:02d}-extended" for i in range(n)]
+    regions = [{"rect": [round(0.015 * i, 6), 0.9, 0.01, 0.05]} for i in range(n)]
+    _mc_config(
+        assignment,
+        question,
+        instructor,
+        options=options,
+        allow_multiple=True,
+        option_regions=regions,
+    )
+    version = _answer(assignment, course, connection, "mbig", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    _stub_mc_pipeline(monkeypatch, score_sets=[[0.4] * n])
+    outcome = services._evaluate_answer(run, version)
+    assert outcome["status"] == AnswerStatus.UNGROUPED
+    assert outcome["comparison_key"].startswith("sha256:")
+    assert len(outcome["comparison_key"]) <= 500
+    assert len(outcome["normalized_text"]) <= 1000
+    assert len(outcome["raw_text"]) <= 1000

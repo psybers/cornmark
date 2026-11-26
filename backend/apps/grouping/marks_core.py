@@ -136,17 +136,18 @@ def _components(mask: npt.NDArray[np.bool_]) -> tuple[np.ndarray, list[dict[str,
     for runs in row_runs:
         offsets.append(offsets[-1] + len(runs))
     uf = _UnionFind(offsets[-1])
-    # Union runs in adjacent rows whose x-intervals overlap (8-connectivity
-    # includes diagonal contact, so a one-pixel x overlap suffices).
+    # Union runs in adjacent rows whose x-intervals overlap or touch —
+    # 8-connectivity includes corner contact, so ``px1 == cx0`` still
+    # joins (a 1px diagonal stroke must not fragment into pieces).
     for y in range(1, h):
         prev, cur = row_runs[y - 1], row_runs[y]
         i = j = 0
         while i < len(prev) and j < len(cur):
             px0, px1 = prev[i]
             cx0, cx1 = cur[j]
-            if px1 <= cx0:
+            if px1 < cx0:
                 i += 1
-            elif cx1 <= px0:
+            elif cx1 < px0:
                 j += 1
             else:
                 uf.union(offsets[y - 1] + i, offsets[y] + j)

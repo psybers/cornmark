@@ -11,16 +11,26 @@ type DragState =
   | { kind: "create"; startX: number; startY: number };
 
 const MIN_SIZE = 0.01;
+const KEY_STEP = 0.005;
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, v));
+}
+
+function moveRegion(regions: OptionRegion[], index: number, delta: number): OptionRegion[] {
+  const target = index + delta;
+  if (target < 0 || target >= regions.length) return regions;
+  const next = [...regions];
+  [next[index], next[target]] = [next[target], next[index]];
+  return next;
 }
 
 /**
  * Interactive editor for MC option mark-regions over the blank template
  * question-region render. Regions are normalized 0-1 rects; array order
  * maps to the question's ``options`` order. Supports drag-to-move,
- * corner-resize, add (drag on image), remove, and auto-detect.
+ * corner-resize, arrow-key nudge (Shift = resize), add (drag on image),
+ * remove, reorder, and auto-detect.
  */
 export function OptionRegionsEditor({
   previewUrl,
@@ -38,11 +48,27 @@ export function OptionRegionsEditor({
   onDetect: () => Promise<OptionRegion[]>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<DragState | null>(null);
   const [draft, setDraft] = useState<number[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Mirror interactive state into refs so the window pointer listeners
+  // subscribe once and never read stale closures mid-drag.
+  const dragRef = useRef<DragState | null>(null);
+  const draftRef = useRef<number[] | null>(null);
+  const regionsRef = useRef(regions);
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    regionsRef.current = regions;
+    onChangeRef.current = onChange;
+  });
+
+  function beginDrag(next: DragState | null, nextDraft: number[] | null = null) {
+    dragRef.current = next;
+    draftRef.current = nextDraft;
+    setDraft(nextDraft);
+  }
 
   function toNorm(clientX: number, clientY: number): { x: number; y: number } {
     const el = containerRef.current;
@@ -55,20 +81,24 @@ export function OptionRegionsEditor({
   }
 
   function setRect(index: number, rect: number[]) {
-    onChange(regions.map((r, j) => (j === index ? { rect } : r)));
+    onChangeRef.current(
+      regionsRef.current.map((r, j) => (j === index ? { rect } : r)),
+    );
   }
 
   useEffect(() => {
-    if (!drag) return;
-    const active = drag;
     function onMove(e: PointerEvent) {
+      const active = dragRef.current;
+      if (!active) return;
       const p = toNorm(e.clientX, e.clientY);
       if (active.kind === "create") {
         const x = clamp(Math.min(active.startX, p.x), 0, 1);
         const y = clamp(Math.min(active.startY, p.y), 0, 1);
         const w = clamp(Math.abs(p.x - active.startX), 0, 1 - x);
         const h = clamp(Math.abs(p.y - active.startY), 0, 1 - y);
-        setDraft([x, y, w, h]);
+        const next = [x, y, w, h];
+        draftRef.current = next;
+        setDraft(next);
         return;
       }
       const [ox, oy, ow, oh] = active.orig;
@@ -85,13 +115,16 @@ export function OptionRegionsEditor({
       }
     }
     function onUp() {
-      if (active.kind === "create" && draft) {
-        const [x, y, w, h] = draft;
+      const active = dragRef.current;
+      const pending = draftRef.current;
+      if (active?.kind === "create" && pending) {
+        const [x, y, w, h] = pending;
         if (w >= MIN_SIZE && h >= MIN_SIZE) {
-          onChange([...regions, { rect: [x, y, w, h] }]);
+          onChangeRef.current([...regionsRef.current, { rect: [x, y, w, h] }]);
         }
       }
-      setDrag(null);
+      dragRef.current = null;
+      draftRef.current = null;
       setDraft(null);
       setAdding(false);
     }
@@ -101,22 +134,47 @@ export function OptionRegionsEditor({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drag, draft, regions]);
+  }, []);
 
   function startBoxDrag(index: number, kind: "move" | "resize", e: React.PointerEvent) {
     if (disabled) return;
     e.preventDefault();
     e.stopPropagation();
     const p = toNorm(e.clientX, e.clientY);
-    setDrag({ kind, index, startX: p.x, startY: p.y, orig: [...regions[index].rect] });
+    beginDrag({ kind, index, startX: p.x, startY: p.y, orig: [...regions[index].rect] });
+  }
+
+  function nudgeRegion(index: number, dx: number, dy: number, resize: boolean) {
+    const [x, y, w, h] = regions[index].rect;
+    if (resize) {
+      const nw = clamp(w + dx, MIN_SIZE, 1 - x);
+      const nh = clamp(h + dy, MIN_SIZE, 1 - y);
+      setRect(index, [x, y, nw, nh]);
+    } else {
+      const nx = clamp(x + dx, 0, 1 - w);
+      const ny = clamp(y + dy, 0, 1 - h);
+      setRect(index, [nx, ny, w, h]);
+    }
+  }
+
+  function onBoxKeyDown(index: number, e: React.KeyboardEvent, resize = false) {
+    if (disabled) return;
+    const deltas: Record<string, [number, number]> = {
+      ArrowLeft: [-KEY_STEP, 0],
+      ArrowRight: [KEY_STEP, 0],
+      ArrowUp: [0, -KEY_STEP],
+      ArrowDown: [0, KEY_STEP],
+    };
+    const d = deltas[e.key];
+    if (!d) return;
+    e.preventDefault();
+    nudgeRegion(index, d[0], d[1], resize || e.shiftKey);
   }
 
   function onCanvasPointerDown(e: React.PointerEvent) {
     if (disabled || !adding) return;
     const p = toNorm(e.clientX, e.clientY);
-    setDraft([p.x, p.y, 0, 0]);
-    setDrag({ kind: "create", startX: p.x, startY: p.y });
+    beginDrag({ kind: "create", startX: p.x, startY: p.y }, [p.x, p.y, 0, 0]);
   }
 
   async function handleDetect() {
@@ -191,8 +249,9 @@ export function OptionRegionsEditor({
             <div
               key={i}
               role="button"
+              tabIndex={disabled ? -1 : 0}
               aria-label={`Option region ${label}`}
-              className="absolute cursor-move border-2 border-sky-600 bg-sky-500/10"
+              className="absolute cursor-move border-2 border-sky-600 bg-sky-500/10 focus:outline-none focus:ring-2 focus:ring-sky-800"
               style={{
                 left: `${x * 100}%`,
                 top: `${y * 100}%`,
@@ -200,6 +259,7 @@ export function OptionRegionsEditor({
                 height: `${h * 100}%`,
               }}
               onPointerDown={(e) => startBoxDrag(i, "move", e)}
+              onKeyDown={(e) => onBoxKeyDown(i, e)}
             >
               <span className="absolute -top-5 left-0 whitespace-nowrap rounded bg-sky-700 px-1 text-[10px] font-medium text-white">
                 {label}
@@ -220,8 +280,10 @@ export function OptionRegionsEditor({
               <span
                 role="button"
                 aria-label={`Resize option region ${label}`}
-                className="absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize rounded-sm border border-sky-700 bg-sky-500"
+                tabIndex={disabled ? -1 : 0}
+                className="absolute -bottom-1 -right-1 h-3 w-3 cursor-nwse-resize rounded-sm border border-sky-700 bg-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-900"
                 onPointerDown={(e) => startBoxDrag(i, "resize", e)}
+                onKeyDown={(e) => onBoxKeyDown(i, e, true)}
               />
             </div>
           );
@@ -238,6 +300,48 @@ export function OptionRegionsEditor({
           />
         ) : null}
       </div>
+      {regions.length > 0 ? (
+        <ul className="flex flex-wrap gap-2" aria-label="Option region order">
+          {regions.map((_, i) => {
+            const label = optionLabels[i] ?? `#${i + 1}`;
+            return (
+              <li
+                key={i}
+                className="flex items-center gap-1 rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs"
+              >
+                <span className="font-medium">{label}</span>
+                <button
+                  type="button"
+                  aria-label={`Move option ${label} earlier`}
+                  disabled={disabled || i === 0}
+                  onClick={() => onChange(moveRegion(regions, i, -1))}
+                  className="rounded px-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move option ${label} later`}
+                  disabled={disabled || i === regions.length - 1}
+                  onClick={() => onChange(moveRegion(regions, i, 1))}
+                  className="rounded px-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove option region ${label}`}
+                  disabled={disabled}
+                  onClick={() => onChange(regions.filter((_, j) => j !== i))}
+                  className="rounded px-1 text-red-700 hover:bg-red-50 disabled:opacity-30"
+                >
+                  ×
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
@@ -40,8 +40,32 @@ describe("OptionRegionsEditor", () => {
   it("removes a region via its delete button", async () => {
     const user = userEvent.setup();
     const { onChange } = renderEditor();
-    await user.click(screen.getByRole("button", { name: "Remove option region A" }));
+    const list = screen.getByRole("list", { name: "Option region order" });
+    await user.click(
+      within(list).getByRole("button", { name: "Remove option region A" }),
+    );
     expect(onChange).toHaveBeenCalledWith([REGIONS[1]]);
+  });
+
+  it("reorders regions with the earlier/later buttons", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderEditor();
+    const list = screen.getByRole("list", { name: "Option region order" });
+    await user.click(
+      within(list).getByRole("button", { name: "Move option B earlier" }),
+    );
+    expect(onChange).toHaveBeenCalledWith([REGIONS[1], REGIONS[0]]);
+  });
+
+  it("nudges a region with arrow keys", async () => {
+    const user = userEvent.setup();
+    const { onChange } = renderEditor();
+    const box = screen.getByRole("button", { name: "Option region A" });
+    box.focus();
+    await user.keyboard("{ArrowRight}");
+    const next = onChange.mock.calls[0][0] as OptionRegion[];
+    expect(next[0].rect[0]).toBeCloseTo(0.105, 5);
+    expect(next[1]).toEqual(REGIONS[1]);
   });
 
   it("replaces regions with auto-detected suggestions", async () => {
@@ -61,6 +85,9 @@ describe("OptionRegionsEditor", () => {
     renderEditor({ disabled: true });
     expect(screen.getByRole("button", { name: "Auto-detect regions" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add region" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Remove option region A" })).toBeDisabled();
+    const list = screen.getByRole("list", { name: "Option region order" });
+    expect(
+      within(list).getByRole("button", { name: "Remove option region A" }),
+    ).toBeDisabled();
   });
 });

@@ -821,8 +821,8 @@ def _evaluate_mc_marks(
         return base(
             AnswerStatus.UNREADABLE,
             "multiple_marks",
-            raw_text=selected,
-            normalized_text=selected,
+            raw_text=selected[:1000],
+            normalized_text=selected[:1000],
             confidence=confidence,
             **common_evidence,
         )
@@ -834,8 +834,8 @@ def _evaluate_mc_marks(
     return base(
         AnswerStatus.UNGROUPED,
         "",
-        comparison_key="mc:" + ",".join(sorted(selected_set)),
-        raw_text=normalized,
+        comparison_key=compare.bounded_key("mc:" + ",".join(sorted(selected_set))),
+        raw_text=normalized[:1000],
         normalized_text=normalized[:1000],
         confidence=confidence,
         **common_evidence,
@@ -1314,6 +1314,16 @@ def update_config(
             raise exceptions.ValidationError(
                 {"options": "Multiple-choice questions require option identifiers."}
             )
+        # Orphaned regions: the kind is no longer MC, or the stored
+        # region count no longer matches the option count (options were
+        # edited without resending regions). Clear rather than leave
+        # every MC answer unsupported until regions are re-saved.
+        if config.option_regions and (
+            config.answer_kind != AnswerKind.MULTIPLE_CHOICE
+            or len(config.option_regions) != len(list(config.options or []))
+        ):
+            config.option_regions = []
+            changed = True
         if changed:
             config.revision = F("revision") + 1
             config.updated_by = (
