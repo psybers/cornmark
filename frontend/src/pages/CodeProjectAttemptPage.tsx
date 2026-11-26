@@ -36,6 +36,10 @@ import {
   type EditorAnchor,
 } from "../components/MarkdownEditor";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
+import {
+  AnnotationHoverTip,
+  useMarkHoverTip,
+} from "../components/AnnotationHoverTip";
 import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { FileTree } from "../components/FileTree";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -333,12 +337,6 @@ function SourceFileView({
   const wrapRef = useRef<HTMLDivElement>(null);
   const [activeIds, setActiveIds] = useState<ReadonlySet<number>>(new Set());
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [tip, setTip] = useState<{
-    left: number;
-    top: number;
-    below: boolean;
-    items: Annotation[];
-  } | null>(null);
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null);
   const [anchor, setAnchor] = useState<EditorAnchor | null>(null);
   const [body, setBody] = useState("");
@@ -371,15 +369,21 @@ function SourceFileView({
       ? highlight.segments
       : null;
 
+  const fileAnnotations = useMemo(
+    () => annotations.filter((a) => a.file_path === filePath && !a.deleted),
+    [annotations, filePath],
+  );
   const highlightRanges = useMemo(
     () =>
       mergeIntervals(
-        annotations
-          .filter((a) => a.file_path === filePath && !a.deleted)
-          .map((a) => [a.start_offset, a.end_offset] as [number, number]),
+        fileAnnotations.map(
+          (a) => [a.start_offset, a.end_offset] as [number, number],
+        ),
       ),
-    [annotations, filePath],
+    [fileAnnotations],
   );
+  const { tip, onMouseOver, onMouseOut, dismiss: dismissTip } =
+    useMarkHoverTip(preRef, wrapRef, fileAnnotations);
 
   // The list-selected annotation (ignored once deleted), and its range on
   // this file if any. Its mark segments render in the selection color.
@@ -568,7 +572,7 @@ function SourceFileView({
 
   // Keep the floating box glued to its anchor while the code scrolls.
   function handlePreScroll() {
-    setTip(null);
+    dismissTip();
     const offset = selection
       ? selection.start
       : editing && editing.file_path === filePath
@@ -648,62 +652,6 @@ function SourceFileView({
           .map((a) => a.id),
       ),
     );
-  }
-
-  // Hovering an annotated mark shows a tooltip with the covering
-  // annotations' comments and authors, positioned above the mark.
-  function handleCodeOver(e: ReactMouseEvent<HTMLElement>) {
-    const pre = preRef.current;
-    const wrap = wrapRef.current;
-    const mark = (e.target as HTMLElement).closest?.("mark");
-    if (!pre || !wrap || !mark || !pre.contains(mark)) return;
-    const s = Number(mark.dataset.s);
-    const en = Number(mark.dataset.e);
-    if (!Number.isFinite(s) || !Number.isFinite(en)) return;
-    const items = annotations.filter(
-      (a) =>
-        a.file_path === filePath &&
-        !a.deleted &&
-        a.start_offset < en &&
-        a.end_offset > s,
-    );
-    if (items.length === 0) {
-      setTip(null);
-      return;
-    }
-    const wrapRect = wrap.getBoundingClientRect();
-    const markRect = mark.getBoundingClientRect();
-    // Position is locked at first show; moving between marks updates the
-    // contents but never moves the tooltip. It hides only when the mouse
-    // leaves highlighted regions entirely (see handleCodeOut).
-    setTip((prev) =>
-      prev
-        ? { ...prev, items }
-        : {
-            left: Math.min(
-              Math.max(markRect.left - wrapRect.left, 4),
-              Math.max(4, wrapRect.width - 296),
-            ),
-            top:
-              markRect.top - wrapRect.top <= 140
-                ? markRect.bottom - wrapRect.top + 8
-                : markRect.top - wrapRect.top - 8,
-            below: markRect.top - wrapRect.top <= 140,
-            items,
-          },
-    );
-  }
-
-  function handleCodeOut(e: ReactMouseEvent<HTMLElement>) {
-    const next = e.relatedTarget;
-    if (
-      next instanceof Element &&
-      next.closest("mark") &&
-      preRef.current?.contains(next)
-    ) {
-      return; // moving into another mark; onMouseOver updates the tip
-    }
-    setTip(null);
   }
 
   // Scroll the first emphasized annotation card into view.
@@ -921,8 +869,8 @@ function SourceFileView({
           ref={preRef}
           onMouseUp={captureSelection}
           onClick={handleCodeClick}
-          onMouseOver={handleCodeOver}
-          onMouseOut={handleCodeOut}
+          onMouseOver={onMouseOver}
+          onMouseOut={onMouseOut}
           onScroll={handlePreScroll}
           className="source-viewer max-h-96 overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
         >
@@ -954,27 +902,10 @@ function SourceFileView({
             onCancel={selection ? cancelAnnotation : cancelEdit}
           />
         ) : null}
-        {tip ? (
-          <div
-            className="pointer-events-none absolute z-20 w-72 overflow-hidden rounded-md border border-slate-200 bg-white text-xs shadow-lg"
-            style={{
-              left: tip.left,
-              top: tip.top,
-              transform: tip.below ? undefined : "translateY(-100%)",
-            }}
-          >
-            {tip.items.map((a, i) => (
-              <div key={a.id} className={i > 0 ? "border-t border-slate-200" : ""}>
-                <p className="bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-                  {a.author_name ?? a.author_email ?? "Unknown author"}
-                </p>
-                <div className="p-2.5 text-slate-800">
-                  <AnnotationMarkdown text={a.body} />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
+        <AnnotationHoverTip
+          tip={tip}
+          authorOf={(a) => a.author_name ?? a.author_email}
+        />
       </div>
       <p className="text-xs text-slate-500">
         Select text in the file above to attach an annotation.

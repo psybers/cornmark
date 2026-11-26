@@ -2063,3 +2063,8 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 
 - **Frontend** — `AnnotationMarkdown` gains an `a` renderer override (`target="_blank" rel="noopener noreferrer"`), covering staff and learner annotation bodies, list items, and hover tooltips. New test asserts link attributes.
 - **Verification** — `AnnotationMarkdown.test.tsx` → 4 passed; `tsc --noEmit`/ESLint clean.
+
+### Shared annotation hover tooltip (main)
+
+- **Frontend** — new `src/components/AnnotationHoverTip.tsx`: `useMarkHoverTip` hook (mark `mouseover`/`mouseout` tracking, locked position, overlap filtering, `dismiss()` for scroll) + `AnnotationHoverTip` presentational component (optional `authorOf` title strip; omitted in learner view). Staff `SourceFileView` and learner `AnnotatedSourceView` now both use it; learner viewer also dismisses the tip on source scroll like staff.
+- **Verification** — `CodeProjectAttemptPage`/`LearnerCodeProjectPage`/`AnnotationMarkdown` tests → 28 passed (staff author-header tooltip test unchanged and green); `tsc --noEmit`/ESLint clean.
