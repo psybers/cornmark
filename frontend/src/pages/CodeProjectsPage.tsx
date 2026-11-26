@@ -6,8 +6,10 @@ import {
   createCodeProject,
   getCourse,
   listAllAssignments,
+  listCodeLanguages,
   listCodeProjects,
   type Assignment,
+  type CodeLanguage,
   type CodeProjectListItem,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -39,19 +41,22 @@ export function CodeProjectsPage() {
   const [courseName, setCourseName] = useState("");
   const [role, setRole] = useState<string | null>(null);
   const [lmsTimeZone, setLmsTimeZone] = useState<string | null>(null);
+  const [languages, setLanguages] = useState<CodeLanguage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, p, a] = await Promise.all([
+      const [course, p, a, langs] = await Promise.all([
         getCourse(courseId),
         listCodeProjects(courseId),
         listAllAssignments(courseId),
+        listCodeLanguages(courseId),
       ]);
       setProjects(p);
       setAssignments(a);
+      setLanguages(langs);
       setCourseName(course.name);
       setRole(course.role);
       setLmsTimeZone(course.lms_time_zone ?? null);
@@ -109,6 +114,7 @@ export function CodeProjectsPage() {
         <CreateProjectForm
           courseId={courseId}
           assignments={assignments}
+          languages={languages}
           linkedAssignmentIds={linkedAssignmentIds}
           timeZone={lmsTimeZone}
           onCancel={() => setShowCreate(false)}
@@ -201,6 +207,7 @@ export function CodeProjectsPage() {
 interface CreateProjectFormProps {
   courseId: string;
   assignments: Assignment[];
+  languages: CodeLanguage[];
   linkedAssignmentIds: Set<number>;
   timeZone: string | null;
   onCancel: () => void;
@@ -210,12 +217,14 @@ interface CreateProjectFormProps {
 function CreateProjectForm({
   courseId,
   assignments,
+  languages,
   linkedAssignmentIds,
   timeZone,
   onCancel,
   onCreated,
 }: CreateProjectFormProps) {
   const [assignmentId, setAssignmentId] = useState("");
+  const [language, setLanguage] = useState("");
   const [openAt, setOpenAt] = useState("");
   const [dueAt, setDueAt] = useState("");
   const [attemptLimit, setAttemptLimit] = useState("");
@@ -238,6 +247,7 @@ function CreateProjectForm({
     try {
       const project = await createCodeProject(courseId, {
         assignment_id: Number(assignmentId),
+        language: language || undefined,
         open_at: parseInTimeZone(openAt, timeZone),
         due_at: parseInTimeZone(dueAt, timeZone),
         attempt_limit: limit,
@@ -268,6 +278,35 @@ function CreateProjectForm({
         </p>
       ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="cp-language" className="block text-sm font-medium">
+            Language
+          </label>
+          <select
+            id="cp-language"
+            required
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+          >
+            <option value="" disabled>
+              Select a language…
+            </option>
+            {languages.map((l) => (
+              <option key={l.name} value={l.name}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-slate-500">
+            The language is fixed once the project is created.
+          </p>
+          {languages.length === 0 ? (
+            <p role="alert" className="mt-1 text-xs text-red-700">
+              No code-project languages are currently enabled.
+            </p>
+          ) : null}
+        </div>
         <div>
           <label htmlFor="cp-assignment" className="block text-sm font-medium">
             Canvas assignment
@@ -378,7 +417,7 @@ function CreateProjectForm({
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={submitting || !assignmentId}
+          disabled={submitting || !assignmentId || languages.length === 0}
           className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Creating…" : "Create project"}

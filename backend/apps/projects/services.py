@@ -137,6 +137,10 @@ def create_project(
 ) -> CodeProject:
     """Create a draft code project linked to an existing course assignment."""
     lang = languages.get_language(language)
+    if lang.name not in languages.enabled_language_names():
+        raise exceptions.ValidationError(
+            {"language": f"Language {lang.name!r} is not enabled for new projects."}
+        )
     _validate_schedule(open_at, due_at)
     packages = _validate_packages(required_packages)
     if attempt_limit is not None and attempt_limit < 1:

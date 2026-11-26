@@ -72,6 +72,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0052](0052-masked-line-recognition-for-short-answers.md) | Masked ink-only crops with recognition-only OCR for short-answer grouping | Accepted |
 | [0053](0053-per-language-compilation-stage.md) | Optional per-language compilation stage in the runner | Accepted |
 | [0054](0054-shorter-job-item-claim-lease.md) | Shorter job-item claim lease for faster worker-loss recovery | Accepted |
+| [0055](0055-superuser-managed-code-language-availability.md) | Superuser-managed code-language availability | Accepted |
 
 ## Pending decisions
 

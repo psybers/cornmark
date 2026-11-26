@@ -256,3 +256,44 @@ def get_language(name: str | None) -> ProjectLanguage:
 
 def language_names() -> list[str]:
     return sorted(_REGISTRY)
+
+
+def _language_configs() -> dict[str, Any]:
+    """``{name: ProjectLanguageConfig}`` rows (empty when unmigrated)."""
+    from apps.projects.models import ProjectLanguageConfig
+
+    return {c.name: c for c in ProjectLanguageConfig.objects.all()}
+
+
+def enabled_language_names() -> set[str]:
+    """Registry languages a superuser has enabled for NEW projects.
+
+    A language is offered when it is registered here and either has no
+    ``ProjectLanguageConfig`` row (default: enabled) or its row has
+    ``enabled=True`` — the admin manages availability without code
+    changes (ADR 0055). Existing projects are unaffected: their
+    immutable ``language`` resolves through :func:`get_language`
+    directly, never through this gate.
+    """
+    configs = _language_configs()
+    return {name for name in _REGISTRY if _config_enables(name, configs)}
+
+
+def _config_enables(name: str, configs: dict[str, Any]) -> bool:
+    """Missing row ⇒ enabled (default-on until an admin disables it)."""
+    config = configs.get(name)
+    return config is None or config.enabled
+
+
+def project_language_options() -> list[dict[str, str]]:
+    """``[{name, label}]`` for enabled languages, sorted by name."""
+    configs = _language_configs()
+    options = []
+    for name in sorted(_REGISTRY):
+        if not _config_enables(name, configs):
+            continue
+        lang = _REGISTRY[name]
+        config = configs.get(name)
+        label = (config.label if config else "") or lang.label
+        options.append({"name": name, "label": label})
+    return options

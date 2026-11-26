@@ -1607,6 +1607,12 @@ export function getCodeProject(courseId: string, projectId: number): Promise<Cod
   return apiFetch<CodeProject>(`${projectsBase(courseId)}/${projectId}/`);
 }
 
+export type CodeLanguage = components["schemas"]["CodeLanguage"];
+
+export function listCodeLanguages(courseId: string): Promise<CodeLanguage[]> {
+  return apiFetch<CodeLanguage[]>(`/api/v1/courses/${courseId}/code-languages/`);
+}
+
 export function createCodeProject(
   courseId: string,
   body: ProjectCreateBody,
