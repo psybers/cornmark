@@ -1,1 +1,238 @@
-../frontend/src/assets/logo.svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 1060" width="920" height="1060" role="img" aria-label="Corn cob made of opaque circles with checkmarks and crosses in every kernel, shifting lighter toward the top, beneath a curved green checkmark with a white border">
+  <defs>
+    
+    <path id="icon-check" d="M -14 2 L -4 12 L 15 -10" fill="none" stroke="#a67600" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path id="icon-cross" d="M -12 -12 L 12 12 M 12 -12 L -12 12" fill="none" stroke="#a67600" stroke-width="6.5" stroke-linecap="round" />
+
+    
+    <linearGradient id="cornRow1" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff6c4" />
+      <stop offset="100%" stop-color="#ffea99" />
+    </linearGradient>
+
+    <linearGradient id="cornRow2" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#fff0a8" />
+      <stop offset="100%" stop-color="#ffe175" />
+    </linearGradient>
+
+    <linearGradient id="cornRow3" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe88a" />
+      <stop offset="100%" stop-color="#ffd552" />
+    </linearGradient>
+
+    <linearGradient id="cornRow4" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe06e" />
+      <stop offset="100%" stop-color="#ffcb36" />
+    </linearGradient>
+
+    <linearGradient id="cornRow5" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffd957" />
+      <stop offset="100%" stop-color="#fcc122" />
+    </linearGradient>
+
+    <linearGradient id="cornRow6" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffd242" />
+      <stop offset="100%" stop-color="#f7b712" />
+    </linearGradient>
+
+    <linearGradient id="cornRow7" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffcb2e" />
+      <stop offset="100%" stop-color="#f0ae08" />
+    </linearGradient>
+
+    <linearGradient id="cornRow8" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffc51f" />
+      <stop offset="100%" stop-color="#e5a500" />
+    </linearGradient>
+
+    <linearGradient id="cornRow9" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffc217" />
+      <stop offset="100%" stop-color="#dfa000" />
+    </linearGradient>
+
+    
+    <path id="greenCheck" d="M 88 730 C 215 748 314 786 392 840 C 525 654 685 452 896 278 C 728 504 562 762 400 1044 C 296 922 194 814 88 730 Z" />
+  </defs>
+
+  
+  <g id="corn-kernels">
+    
+    <g>
+      <g transform="translate(400, 60)">
+        <circle r="42" fill="url(#cornRow1)" />
+        <use href="#icon-check" />
+      </g>
+    </g>
+
+    
+    <g>
+      <g transform="translate(304, 154)">
+        <circle r="42" fill="url(#cornRow2)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(400, 154)">
+        <circle r="42" fill="url(#cornRow2)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(496, 154)">
+        <circle r="42" fill="url(#cornRow2)" />
+        <use href="#icon-cross" />
+      </g>
+    </g>
+
+    
+    <g>
+      <g transform="translate(208, 248)">
+        <circle r="42" fill="url(#cornRow3)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(304, 248)">
+        <circle r="42" fill="url(#cornRow3)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(400, 248)">
+        <circle r="42" fill="url(#cornRow3)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(496, 248)">
+        <circle r="42" fill="url(#cornRow3)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(592, 248)">
+        <circle r="42" fill="url(#cornRow3)" />
+        <use href="#icon-cross" />
+      </g>
+    </g>
+
+    
+    <g>
+      <g transform="translate(208, 342)">
+        <circle r="42" fill="url(#cornRow4)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(304, 342)">
+        <circle r="42" fill="url(#cornRow4)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(400, 342)">
+        <circle r="42" fill="url(#cornRow4)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(496, 342)">
+        <circle r="42" fill="url(#cornRow4)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(592, 342)">
+        <circle r="42" fill="url(#cornRow4)" />
+        <use href="#icon-check" />
+      </g>
+    </g>
+
+    
+    <g>
+      <g transform="translate(208, 436)">
+        <circle r="42" fill="url(#cornRow5)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(304, 436)">
+        <circle r="42" fill="url(#cornRow5)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(400, 436)">
+        <circle r="42" fill="url(#cornRow5)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(496, 436)">
+        <circle r="42" fill="url(#cornRow5)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(592, 436)">
+        <circle r="42" fill="url(#cornRow5)" />
+        <use href="#icon-cross" />
+      </g>
+    </g>
+
+    
+    <g>
+      <g transform="translate(208, 530)">
+        <circle r="42" fill="url(#cornRow6)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(304, 530)">
+        <circle r="42" fill="url(#cornRow6)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(400, 530)">
+        <circle r="42" fill="url(#cornRow6)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(496, 530)">
+        <circle r="42" fill="url(#cornRow6)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(592, 530)">
+        <circle r="42" fill="url(#cornRow6)" />
+        <use href="#icon-check" />
+      </g>
+    </g>
+
+    
+    <g>
+      <g transform="translate(208, 624)">
+        <circle r="42" fill="url(#cornRow7)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(304, 624)">
+        <circle r="42" fill="url(#cornRow7)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(400, 624)">
+        <circle r="42" fill="url(#cornRow7)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(496, 624)">
+        <circle r="42" fill="url(#cornRow7)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(592, 624)">
+        <circle r="42" fill="url(#cornRow7)" />
+        <use href="#icon-check" />
+      </g>
+    </g>
+
+    
+    <g>
+      <g transform="translate(208, 718)">
+        <circle r="42" fill="url(#cornRow8)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(304, 718)">
+        <circle r="42" fill="url(#cornRow8)" />
+        <use href="#icon-check" />
+      </g>
+      <g transform="translate(400, 718)">
+        <circle r="42" fill="url(#cornRow8)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(496, 718)">
+        <circle r="42" fill="url(#cornRow8)" />
+        <use href="#icon-check" />
+      </g>
+    </g>
+
+    
+    <g>
+      <g transform="translate(304, 812)">
+        <circle r="42" fill="url(#cornRow9)" />
+        <use href="#icon-cross" />
+      </g>
+      <g transform="translate(400, 812)">
+        <circle r="42" fill="url(#cornRow9)" />
+        <use href="#icon-check" />
+      </g>
+    </g>
+  </g>
+
+  
+  <use href="#greenCheck" fill="#4aa423" stroke="#ffffff" stroke-width="18" stroke-linejoin="round" stroke-linecap="round" />
+</svg>
