@@ -680,6 +680,14 @@ nothing; there is no fallback runtime.
    `runner-pkg` can never reach the runner's `/v1/runs` API — the `runner`
    service itself is deliberately not attached to `runner-pkg`.
 
+   gVisor cannot reach Docker's embedded DNS server (`127.0.0.11`) on
+   user-defined networks, so package-install containers must not rely on
+   service-name resolution for the proxy hop. The runner resolves
+   `RUNNER_PROXY_HOST` to the matching endpoint's IPv4 address through
+   the Engine API for each install/build; keep it configured as the
+   Compose service name/alias (`runner-proxy`) rather than a hard-coded
+   IP so proxy restarts are picked up automatically.
+
    Install containers join the package network **by Docker network
    name** (`RUNNER_PACKAGE_NETWORK`, default `gradely-runner-pkg`),
    resolved by the Docker daemon — not by Compose service DNS. The

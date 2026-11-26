@@ -238,8 +238,9 @@ def proxy_env(proxy_port: int, index_url: str, *, proxy_host: str = "runner") ->
     index is pinned to the operator-approved URL and version/self-check
     noise is disabled. ``NO_PROXY`` is explicitly emptied so a stray
     environment value cannot bypass the proxy. ``proxy_host`` is the
-    runner service's name on the internal package network (the Compose
-    service name ``runner`` by default).
+    proxy endpoint on the internal package network — a service name
+    where Docker DNS works, or the resolved IPv4 address for runtimes
+    such as gVisor that cannot reach Docker's embedded DNS.
     """
     proxy_url = f"http://{proxy_host}:{proxy_port}"
     return {

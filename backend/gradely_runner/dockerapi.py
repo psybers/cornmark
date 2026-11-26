@@ -9,6 +9,7 @@ keeps every call explicit and testable with an injected transport.
 
 from contextlib import suppress
 from typing import Any, cast
+from urllib.parse import quote
 
 import httpx
 
@@ -73,6 +74,12 @@ class DockerClient:
     def inspect_image(self, name: str) -> dict[str, Any]:
         """Return the Engine inspect document for one image (Id etc.)."""
         return cast(dict[str, Any], self._request("GET", f"/images/{name}/json").json())
+
+    def inspect_network(self, name: str) -> dict[str, Any]:
+        """Return the Engine inspect document for one network."""
+        return cast(
+            dict[str, Any], self._request("GET", f"/networks/{quote(name, safe='')}").json()
+        )
 
     def create_container(self, config: dict[str, Any], *, name: str) -> str:
         response = self._request("POST", "/containers/create", params={"name": name}, json=config)

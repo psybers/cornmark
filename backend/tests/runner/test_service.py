@@ -69,6 +69,9 @@ class FakeDocker:
     def inspect_image(self, name: str) -> dict[str, Any]:
         return {"Id": "sha256:fakebaseimage"}
 
+    def inspect_network(self, name: str) -> dict[str, Any]:
+        return {"Containers": {}}
+
     def commit_container(self, container_id: str, repo: str, tag: str) -> None:
         self.commits.append((container_id, repo, tag))
 
@@ -577,6 +580,41 @@ def test_package_stage_uses_internal_network_and_proxy() -> None:
     assert env["PIP_INDEX_URL"] == "https://pypi.org/simple"
     assert "runner:8899" in env["HTTPS_PROXY"]
     assert env["NO_PROXY"] == ""
+
+
+def test_package_proxy_host_resolves_to_package_network_ip() -> None:
+    """runsc cannot use Docker embedded DNS, so the proxy hop uses the
+    endpoint IP discovered through the Engine API."""
+
+    class ProxyDocker(FakeDocker):
+        def inspect_network(self, name: str) -> dict[str, Any]:
+            return {"Containers": {"proxycid": {"Name": "gradely-runner-proxy-1"}}}
+
+        def inspect_container(self, container_id: str) -> dict[str, Any]:
+            if container_id == "proxycid":
+                return {
+                    "Name": "/gradely-runner-proxy-1",
+                    "NetworkSettings": {
+                        "Networks": {
+                            "gradely-runner-pkg": {
+                                "Aliases": ["gradely-runner-proxy-1", "runner-proxy"],
+                                "DNSNames": ["gradely-runner-proxy-1", "runner-proxy"],
+                                "IPAddress": "172.20.0.2",
+                            }
+                        }
+                    },
+                }
+            return super().inspect_container(container_id)
+
+    encoded = literals.encode_result(3)
+    docker = ProxyDocker(exec_stdout=fn_stdout(encoded))
+    svc = make_service(docker, proxy_host="runner-proxy")
+    svc.handle("POST", "/v1/runs", body=_pkg_payload())
+    pkg = _find_container(docker, "pip install")
+    assert pkg is not None
+    env = dict(e.split("=", 1) for e in pkg["config"]["Env"])
+    assert "172.20.0.2:8899" in env["HTTPS_PROXY"]
+    assert "runner-proxy" not in env["HTTPS_PROXY"]
 
 
 def test_package_failure_is_dependency_resolution() -> None:
