@@ -478,6 +478,44 @@ def test_unit_test_bound_test_named_function_not_collected(tmp_path: Path) -> No
     assert "fixture" not in test["stdout"] + test["stderr"]
 
 
+def test_unit_test_reports_per_case_outcomes(tmp_path: Path) -> None:
+    """``-rA`` summary parsing yields one ``{name, status}`` case per
+    collected pytest item — pass, fail, and skip alike."""
+    result = run_harness(
+        tmp_path,
+        {"sol.py": "def add(a, b):\n    return a + b\n"},
+        [
+            unit_test(
+                source=(
+                    "import pytest\n"
+                    "def test_ok():\n    assert add(1, 2) == 3\n"
+                    "def test_bad():\n    assert add(1, 2) == 4\n"
+                    "def test_skip():\n    pytest.skip('not today')\n"
+                )
+            )
+        ],
+    )
+    test = result["tests"][0]
+    assert test["exit_code"] == 1
+    by_name = {c["name"]: c["status"] for c in test["cases"]}
+    assert by_name["test_ok"] == "passed"
+    assert by_name["test_bad"] == "failed"
+    # Skips report the call-site ``file:line``, not a test nodeid.
+    skipped = [n for n, s in by_name.items() if s == "skipped"]
+    assert len(skipped) == 1 and skipped[0].startswith("u1.py:")
+
+
+def test_unit_test_no_collected_cases_is_empty(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"sol.py": "x = 1\n"},
+        [unit_test(source="VALUE = 1\n")],
+    )
+    test = result["tests"][0]
+    assert test["exit_code"] == 5
+    assert test["cases"] == []
+
+
 # --- bounds + hygiene ---
 
 

@@ -418,6 +418,21 @@ def _student_test_dict(
             doc["truncated"] = bool(details.get("truncated"))
         if "source" in revealed:
             doc["source"] = str(spec.get("source") or "")
+        # Per-case pytest outcomes are structural metadata like the
+        # cli/function case index/status — always shown for visible
+        # tests so students see which cases passed/failed.
+        cases = []
+        for case in details.get("cases") or []:
+            if not isinstance(case, dict):
+                continue
+            case_entry: dict[str, Any] = {
+                "name": case.get("name"),
+                "status": case.get("status"),
+            }
+            if case.get("error_code"):
+                case_entry["error_code"] = case["error_code"]
+            cases.append(case_entry)
+        doc["cases"] = cases
     elif run.kind in ("cli", "function"):
         cases = []
         for case in details.get("cases") or []:
