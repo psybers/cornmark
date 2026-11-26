@@ -213,7 +213,7 @@ function UploadPanel({
             ariaLabel="Blank template PDF"
             label="Choose blank template PDF"
             fileName={file?.name}
-            onChange={setFile}
+            onChange={(files) => setFile(files[0] ?? null)}
           />
           <button
             type="button"
@@ -591,7 +591,7 @@ function TemplateEditor({
             ariaLabel="Replace blank template PDF"
             label="Choose replacement PDF"
             fileName={newPdf?.name}
-            onChange={setNewPdf}
+            onChange={(files) => setNewPdf(files[0] ?? null)}
           />
           <button
             type="button"
@@ -620,7 +620,7 @@ function TemplateEditor({
           ariaLabel="Sample scan PDF for crop preview"
           label="Choose sample scan PDF"
           fileName={scanFile?.name}
-          onChange={setScanFile}
+          onChange={(files) => setScanFile(files[0] ?? null)}
         />
         <div className="flex items-center gap-3">
           <button

@@ -13,7 +13,22 @@ describe("FilePicker", () => {
 
     const file = new File(["%PDF"], "scan.pdf", { type: "application/pdf" });
     fireEvent.change(input, { target: { files: [file] } });
-    expect(onChange).toHaveBeenCalledWith(file);
+    expect(onChange).toHaveBeenCalledWith([file]);
+  });
+
+  it("reports every chosen file in multiple mode", () => {
+    const onChange = vi.fn();
+    render(<FilePicker ariaLabel="Pick files" multiple onChange={onChange} />);
+
+    const input = screen.getByLabelText("Pick files");
+    expect(input).toHaveAttribute("multiple");
+
+    const files = [
+      new File(["a"], "main.py"),
+      new File(["b"], "util.py"),
+    ];
+    fireEvent.change(input, { target: { files } });
+    expect(onChange).toHaveBeenCalledWith(files);
   });
 
   it("shows the selected file name when provided", () => {

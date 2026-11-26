@@ -6,8 +6,9 @@ interface FilePickerProps {
   label?: string;
   disabled?: boolean;
   className?: string;
+  multiple?: boolean;
   fileName?: string | null;
-  onChange: (file: File | null) => void;
+  onChange: (files: File[]) => void;
 }
 
 export function FilePicker({
@@ -16,6 +17,7 @@ export function FilePicker({
   label = "Choose file",
   disabled = false,
   className,
+  multiple = false,
   fileName,
   onChange,
 }: FilePickerProps) {
@@ -29,10 +31,16 @@ export function FilePicker({
         id={inputId}
         type="file"
         accept={accept}
+        multiple={multiple}
         disabled={disabled}
         aria-label={ariaLabel ?? label}
         className="sr-only peer"
-        onChange={(e) => onChange(e.target.files?.[0] ?? null)}
+        onChange={(e) => {
+          const chosen = Array.from(e.target.files ?? []);
+          // Reset so re-picking the same file(s) fires onChange again.
+          e.target.value = "";
+          onChange(chosen);
+        }}
       />
       {disabled ? (
         <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 px-3 py-1.5 text-sm font-medium text-slate-400">

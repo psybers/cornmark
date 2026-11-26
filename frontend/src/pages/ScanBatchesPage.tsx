@@ -174,7 +174,7 @@ function ScanBatchesPanel({
             ariaLabel="Scanned exam batch PDF"
             label="Choose scan PDF"
             fileName={file?.name}
-            onChange={setFile}
+            onChange={(files) => setFile(files[0] ?? null)}
           />
           <button
             type="button"
