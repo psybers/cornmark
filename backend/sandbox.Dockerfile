@@ -15,8 +15,10 @@
 #
 # Build (operator prerequisite, see docs/operations.md):
 #   docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
-# PYTHON_VERSION must match GRADELY_CODE_PROJECT_PYTHON_VERSION (the
-# Compose sandbox-image target passes it automatically).
+# PYTHON_VERSION must match GRADELY_CODE_PROJECT_PYTHON_VERSION and
+# PYTEST_VERSION must match RUNNER_PYTEST_VERSION (the Compose
+# sandbox-image target passes both automatically; direct `docker build`
+# callers must pass --build-arg to override either).
 
 ARG PYTHON_VERSION=3.13
 FROM python:${PYTHON_VERSION}-slim
@@ -27,8 +29,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends gcc g++ make libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# pytest pinned to the backend's locked version for unit_test kinds.
-RUN pip install --no-cache-dir "pytest==9.2.0"
+# pytest pinned to RUNNER_PYTEST_VERSION for unit_test kinds. The
+# runner installs the same pin per-run/per-env-image; this baked copy
+# is the fallback for executions on the image's own interpreter.
+ARG PYTEST_VERSION=9.2.0
+RUN pip install --no-cache-dir "pytest==${PYTEST_VERSION}"
 
 WORKDIR /opt/gradely
 COPY backend/gradely_runner ./gradely_runner

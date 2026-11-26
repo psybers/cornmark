@@ -343,6 +343,9 @@ services:
       args:
         # Must match the tag's py<version> segment below.
         PYTHON_VERSION: ${GRADELY_CODE_PROJECT_PYTHON_VERSION:-3.13}
+        # Baked pytest pin; keep in step with the runner service's
+        # RUNNER_PYTEST_VERSION below.
+        PYTEST_VERSION: ${RUNNER_PYTEST_VERSION:-9.2.0}
     platform: ${SANDBOX_PLATFORM:-}
     image: ${SANDBOX_IMAGE:-gradely-runner-sandbox:py${GRADELY_CODE_PROJECT_PYTHON_VERSION:-3.13}${SANDBOX_TAG_SUFFIX:-}}
     profiles: ["sandbox"]
