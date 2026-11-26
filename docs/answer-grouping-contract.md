@@ -46,13 +46,17 @@ statuses.
 Exactly two answer kinds are supported initially; every other kind is
 **unsupported** (a first-class accounting state, not an error):
 
-1. **Multiple choice** — the response is either a marked
-   checkbox/radio-style selection inside the answer region, or a
-   written letter/number choosing among the question's options. Both
-   presentation forms map to the same semantic: the set of selected
-   option identifiers. A response selecting zero options is blank; a
-   response whose marks cannot be resolved to option identifiers is
-   unreadable/unsupported as applicable.
+1. **Multiple choice** — the response is a marked
+   checkbox/radio-style selection inside the answer region. Option
+   boxes are detected once on the blank template's marked question
+   region (instructor-reviewable, ADR 0049); per answer, each
+   configured option sub-region is scored for student ink and the
+   marked set resolves to option identifiers — no OCR runs for MC.
+   The semantic is the set of selected option identifiers. A response
+   selecting zero options is blank; a response with ink but no marked
+   option, or multiple marks on a single-choice question, is
+   unreadable; a written letter/number with no marked box is likewise
+   unreadable (written-choice OCR resolution is deferred).
 2. **Short answer**, including mathematical expressions where
    equivalence is established under the conservative rules in §4
    (e.g. `0.5` = `1/2` under exact rational arithmetic).
@@ -96,11 +100,11 @@ pixels and never fuzzy string similarity:
 
 - **Multiple choice:** equivalence is equality of the resolved option
   set. `{"B"}` equals `{"B"}`; `{"B","C"}` differs from `{"B"}`;
-  selection order is irrelevant. Two written choices resolve to the
-  same option set only when they unambiguously identify the same
-  options. Similar-looking choice symbols (e.g. a checkmark vs. a
-  circled letter vs. a stray pen stroke) must not merge unless they
-  resolve to identical option sets.
+  selection order is irrelevant. Options are identified by the
+  configured mark-region array position (reading order maps to
+  `options` order); only sub-regions whose measured mark score reaches
+  the pipeline threshold count as selected, so stray pen strokes
+  outside every option box never merge answers.
 - **Short answer — exact normalized text:** after documented
   normalization (case policy per answer-type config, whitespace
   collapse, Unicode normalization), identical normalized strings are
@@ -178,6 +182,12 @@ Staleness rules:
 - The answer kind (§2) and recognizer choice are configured **per leaf
   question**, not globally. Configuration lives with the question's
   exam/template data and is pinned into each run.
+- For multiple choice, the configuration additionally holds the
+  **option mark-regions**: normalized rects inside the marked question
+  region, one per option in `options` order. Instructors may
+  auto-detect candidates from the blank template render, then move,
+  resize, add, or remove regions before saving and re-running
+  analysis; region edits are ordinary config changes (§5 staleness).
 - Recognizers run **locally** — no external model APIs and no runtime
   model downloads of student data (PLAN.md §3). The recognizer bake-off
   and selection are Phase 11 deliverables recorded in a numbered ADR.

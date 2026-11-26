@@ -1068,3 +1068,294 @@ def test_concurrent_persist_is_exactly_once(
     run.refresh_from_db()
     assert run.processed_answers == 1
     assert AnswerRecognition.objects.filter(run=run, submission_version=version).count() == 1
+
+
+# --- multiple-choice mark regions (ADR 0049) -------------------------------------
+
+
+def _mc_regions(n: int = 4) -> list[dict[str, Any]]:
+    return [{"rect": [round(0.05 * i, 6), 0.1, 0.08, 0.08]} for i in range(n)]
+
+
+def _mc_config(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    *,
+    options: list[str] | None = None,
+    allow_multiple: bool = False,
+    option_regions: list[dict[str, Any]] | None = None,
+) -> Any:
+    opts = options or ["A", "B", "C", "D"]
+    regions = _mc_regions(len(opts)) if option_regions is None else option_regions
+    return services.update_config(
+        assignment=assignment,
+        question=question,
+        actor=instructor,
+        answer_kind=AnswerKind.MULTIPLE_CHOICE,
+        options=opts,
+        allow_multiple=allow_multiple,
+        option_regions=regions,
+    )
+
+
+def _stub_mc_pipeline(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    score_sets: list[list[float]] | None = None,
+    dark_coverage: float = 0.05,
+) -> None:
+    """Render/blank stubs + mark scores per answer; OCR must never run."""
+
+    def fake_extract(pdf_bytes: bytes, **kwargs: Any) -> list[dict[str, Any]]:
+        return [
+            {"kind": str(r.get("kind", "region")), "png": b"PNG", "ink_png": b"INK"}
+            for r in kwargs["regions"]
+        ]
+
+    queue = list(score_sets or [])
+
+    def fake_measure(
+        *, student_png: bytes, ink_png: bytes | None, template_png: bytes, rects: list[list[float]]
+    ) -> dict[str, Any]:
+        scores = queue.pop(0) if queue else [0.0] * len(rects)
+        return {"scores": [{"score": float(s), "red": 0.0, "excess": float(s)} for s in scores]}
+
+    def fake_assess(pngs: list[bytes]) -> list[dict[str, Any]]:
+        # ink_png is present in the fake crop, so blankness reads the
+        # red-ink metric — keep both metrics at the stubbed coverage.
+        return [{"dark_coverage": dark_coverage, "red_coverage": dark_coverage} for _ in pngs]
+
+    def no_ocr(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("OCR must not run for multiple-choice answers")
+
+    monkeypatch.setattr(services, "extract_crops", fake_extract)
+    monkeypatch.setattr("apps.grouping.marks.measure_marks", fake_measure)
+    monkeypatch.setattr(services, "template_region_png", lambda rev, region: b"TPL")
+    monkeypatch.setattr(exam_ocr, "assess_crops", fake_assess)
+    monkeypatch.setattr(exam_ocr, "recognize_crops", no_ocr)
+
+
+@pytest.mark.django_db
+def test_update_config_option_regions_rules(
+    assignment: Assignment, question: Question, instructor: User
+) -> None:
+    """Region count must equal option count; non-MC rejects regions."""
+    with pytest.raises(exceptions.ValidationError):
+        _mc_config(
+            assignment,
+            question,
+            instructor,
+            option_regions=_mc_regions(3),  # 3 regions vs 4 options
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.update_config(
+            assignment=assignment,
+            question=question,
+            actor=instructor,
+            option_regions=_mc_regions(1),
+        )
+    with pytest.raises(exceptions.ValidationError):
+        services.update_config(
+            assignment=assignment,
+            question=question,
+            actor=instructor,
+            option_regions=[{"rect": [0.0, 0.0, 0.1, 2.0]}],
+        )
+    # Valid save stores canonical rects and bumps the revision.
+    config = _mc_config(assignment, question, instructor)
+    assert config.option_regions == _mc_regions(4)
+    assert config.revision == 2
+
+
+@pytest.mark.django_db
+def test_evaluate_answer_mc_groups_by_marked_option(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two answers marking option B share ``mc:B``; option D differs."""
+    _mc_config(assignment, question, instructor)
+    v_b1 = _answer(assignment, course, connection, "mb1", packet=packet)
+    v_b2 = _answer(assignment, course, connection, "mb2", packet=packet)
+    v_d1 = _answer(assignment, course, connection, "md1", packet=packet)
+    v_d2 = _answer(assignment, course, connection, "md2", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    run.status = RunStatus.RUNNING
+    run.save(update_fields=["status"])
+    assert run.pins["option_regions"] == _mc_regions(4)
+    _stub_mc_pipeline(
+        monkeypatch,
+        score_sets=[
+            [0.0, 0.4, 0.0, 0.0],
+            [0.0, 0.5, 0.0, 0.0],
+            [0.0, 0.0, 0.0, 0.3],
+            [0.0, 0.0, 0.0, 0.35],
+        ],
+    )
+    for version in (v_b1, v_b2, v_d1, v_d2):
+        services._persist_outcome(run, version, services._evaluate_answer(run, version))
+    recs = {r.submission_version_id: r for r in AnswerRecognition.objects.filter(run=run)}
+    assert recs[v_b1.pk].comparison_key == "mc:B"
+    assert recs[v_b2.pk].comparison_key == "mc:B"
+    assert recs[v_d1.pk].comparison_key == "mc:D"
+    assert recs[v_d2.pk].comparison_key == "mc:D"
+    assert recs[v_b1.pk].engine == "mark-regions"
+    assert recs[v_b1.pk].normalized_text == "B"
+    groups = AnswerGroup.objects.filter(run=run)
+    assert groups.count() == 2
+
+
+@pytest.mark.django_db
+def test_evaluate_answer_mc_no_mark_is_unreadable(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mc_config(assignment, question, instructor)
+    version = _answer(assignment, course, connection, "mn1", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    _stub_mc_pipeline(monkeypatch, score_sets=[[0.0, 0.01, 0.0, 0.0]])
+    outcome = services._evaluate_answer(run, version)
+    assert outcome["status"] == AnswerStatus.UNREADABLE
+    assert outcome["detail"] == "no_option_marked"
+
+
+@pytest.mark.django_db
+def test_evaluate_answer_mc_multiple_marks_single_vs_multi(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two marks are unreadable evidence on single-choice; with
+    ``allow_multiple`` they group as the option set."""
+    _mc_config(assignment, question, instructor)
+    v1 = _answer(assignment, course, connection, "mm1", packet=packet)
+    v2 = _answer(assignment, course, connection, "mm2", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    _stub_mc_pipeline(monkeypatch, score_sets=[[0.4, 0.0, 0.4, 0.0], [0.4, 0.0, 0.0, 0.0]])
+    outcome1 = services._evaluate_answer(run, v1)
+    assert outcome1["status"] == AnswerStatus.UNREADABLE
+    assert outcome1["detail"] == "multiple_marks"
+    assert outcome1["normalized_text"] == "A,C"
+    outcome2 = services._evaluate_answer(run, v2)
+    assert outcome2["status"] == AnswerStatus.UNGROUPED
+    assert outcome2["comparison_key"] == "mc:A"
+
+    # Same answer under an allow_multiple config resolves to the set key.
+    services.update_config(
+        assignment=assignment,
+        question=question,
+        actor=instructor,
+        allow_multiple=True,
+    )
+    run2 = services.create_run(assignment=assignment, question=question, actor=instructor)
+    _stub_mc_pipeline(monkeypatch, score_sets=[[0.4, 0.0, 0.4, 0.0]])
+    outcome3 = services._evaluate_answer(run2, v1)
+    assert outcome3["status"] == AnswerStatus.UNGROUPED
+    assert outcome3["comparison_key"] == "mc:A,C"
+    assert outcome3["normalized_text"] == "A,C"
+
+
+@pytest.mark.django_db
+def test_evaluate_answer_mc_without_regions_unsupported(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """MC config with no saved option regions cannot resolve marks."""
+    services.update_config(
+        assignment=assignment,
+        question=question,
+        actor=instructor,
+        answer_kind=AnswerKind.MULTIPLE_CHOICE,
+        options=["A", "B"],
+    )
+    version = _answer(assignment, course, connection, "nr1", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    _stub_mc_pipeline(monkeypatch)
+    outcome = services._evaluate_answer(run, version)
+    assert outcome["status"] == AnswerStatus.UNSUPPORTED
+    assert outcome["detail"] == "no_option_regions"
+
+
+@pytest.mark.django_db
+def test_evaluate_answer_mc_blank_before_marks(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    packet: ExamPacket,
+    revision: TemplateRevision,
+    stored_files: None,
+    course: Course,
+    connection: LmsConnection,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _mc_config(assignment, question, instructor)
+    version = _answer(assignment, course, connection, "mb1", packet=packet)
+    run = services.create_run(assignment=assignment, question=question, actor=instructor)
+    _stub_mc_pipeline(monkeypatch, dark_coverage=0.0)
+    outcome = services._evaluate_answer(run, version)
+    assert outcome["status"] == AnswerStatus.BLANK
+    assert outcome["detail"] == "no_response_detected"
+
+
+@pytest.mark.django_db
+def test_detect_option_regions_uses_template_region(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    revision: TemplateRevision,
+    stored_files: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Detection renders the blank template region and returns rects."""
+    seen: dict[str, Any] = {}
+
+    def fake_png(rev: TemplateRevision, region: dict[str, Any]) -> bytes:
+        seen["region"] = region
+        return b"REGION-PNG"
+
+    def fake_detect(png: bytes) -> list[list[float]]:
+        seen["png"] = png
+        return [[0.1, 0.2, 0.08, 0.08]]
+
+    monkeypatch.setattr(services, "template_region_png", fake_png)
+    monkeypatch.setattr("apps.grouping.marks.detect_regions", fake_detect)
+    regions = services.detect_option_regions(assignment=assignment, question=question)
+    assert regions == [{"rect": [0.1, 0.2, 0.08, 0.08]}]
+    assert seen["png"] == b"REGION-PNG"
+    assert seen["region"]["question_id"] == question.pk
+
+
+@pytest.mark.django_db
+def test_detect_option_regions_requires_marked_region(
+    assignment: Assignment, question: Question
+) -> None:
+    """No template/region → ValidationError (API maps to 400)."""
+    with pytest.raises(exceptions.ValidationError):
+        services.detect_option_regions(assignment=assignment, question=question)
