@@ -3705,7 +3705,8 @@ export interface components {
          * @description Student-visible attempt status — never test outcomes pre-release.
          *
          *     ``failure_detail`` is populated only for ``dependency_resolution``
-         *     failures (see ``_learner_attempt_dict``); it is empty otherwise.
+         *     and ``compile_error`` failures (see ``_learner_attempt_dict``); it
+         *     is empty otherwise.
          */
         LearnerAttempt: {
             readonly id: number;
@@ -3721,11 +3722,12 @@ export interface components {
             /**
              * @description * `invalid_source` - Invalid source
              *     * `dependency_resolution` - Dependency resolution
+             *     * `compile_error` - Compilation error
              *     * `student_runtime` - Student runtime
              *     * `infrastructure` - Infrastructure
              * @enum {string|null}
              */
-            readonly failure_kind: "invalid_source" | "dependency_resolution" | "student_runtime" | "infrastructure" | null;
+            readonly failure_kind: "invalid_source" | "dependency_resolution" | "compile_error" | "student_runtime" | "infrastructure" | null;
             readonly failure_detail: string;
             /** Format: date-time */
             readonly submitted_at: string;
@@ -4737,11 +4739,12 @@ export interface components {
             /**
              * @description * `invalid_source` - Invalid source
              *     * `dependency_resolution` - Dependency resolution
+             *     * `compile_error` - Compilation error
              *     * `student_runtime` - Student runtime
              *     * `infrastructure` - Infrastructure
              * @enum {string|null}
              */
-            readonly failure_kind: "invalid_source" | "dependency_resolution" | "student_runtime" | "infrastructure" | null;
+            readonly failure_kind: "invalid_source" | "dependency_resolution" | "compile_error" | "student_runtime" | "infrastructure" | null;
             readonly failure_detail: string;
             readonly student_name: string;
             readonly submitted_by_email: string | null;
@@ -4813,11 +4816,12 @@ export interface components {
             /**
              * @description * `invalid_source` - Invalid source
              *     * `dependency_resolution` - Dependency resolution
+             *     * `compile_error` - Compilation error
              *     * `student_runtime` - Student runtime
              *     * `infrastructure` - Infrastructure
              * @enum {string|null}
              */
-            readonly failure_kind: "invalid_source" | "dependency_resolution" | "student_runtime" | "infrastructure" | null;
+            readonly failure_kind: "invalid_source" | "dependency_resolution" | "compile_error" | "student_runtime" | "infrastructure" | null;
             readonly version: number;
             readonly released: boolean;
             readonly tests: components["schemas"]["StudentTestResult"][];

@@ -223,6 +223,30 @@ describe("LearnerCodeProjectPage", () => {
     );
   });
 
+  it("shows compile-error copy and the compiler output for failed attempts", async () => {
+    stubFetch({
+      attempts: [
+        {
+          ...ATTEMPT,
+          id: 45,
+          state: "failed",
+          failure_kind: "compile_error",
+          failure_detail: "javac: error: ';' expected",
+        },
+      ],
+      resultsStatus: 404,
+    });
+    renderPage();
+    const attemptButton = await screen.findByRole("button", { name: /Attempt 1/ });
+    await userEvent.click(attemptButton);
+    expect(
+      await screen.findByText(
+        /Your code could not be compiled; this attempt did not count against your limit — you can submit again/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/javac: error: ';' expected/)).toBeInTheDocument();
+  });
+
   it("shows remaining attempts and the exhausted state", async () => {
     stubFetch();
     renderPage();

@@ -327,11 +327,12 @@ class CodeAttempt(models.Model):
     (job cancellation, learner access revoked mid-flight).
 
     Attempts that consume the student's attempt limit/cooldown are every
-    state *except* ``cancelled``, ``failed`` with a refunded
-    ``failure_kind`` (``infrastructure``, ``dependency_resolution``), and
-    attempts flagged ``consumes_attempt=False`` — those failures never
-    consume attempts (PLAN.md §3, extended to dependency resolution by
-    product decision), and a staff retry of such a failure keeps the
+    state *except* ``cancelled``, ``failed`` with a non-consuming
+    ``failure_kind`` (refunded ``infrastructure``/``dependency_resolution``
+    and deterministic ``compile_error`` — see ``NON_CONSUMING_FAILURE_KINDS``),
+    and attempts flagged ``consumes_attempt=False`` — those failures never
+    consume attempts (PLAN.md §3, extended to dependency resolution and
+    compilation by product decision), and a staff retry of such a failure keeps the
     refund permanently so the instructor's action never affects the
     learner's remaining attempts. ``submission_key`` is the client's
     idempotency key: replaying it returns the original attempt instead
@@ -347,6 +348,7 @@ class CodeAttempt(models.Model):
     class FailureKind(models.TextChoices):
         INVALID_SOURCE = "invalid_source", _("Invalid source")
         DEPENDENCY_RESOLUTION = "dependency_resolution", _("Dependency resolution")
+        COMPILE_ERROR = "compile_error", _("Compilation error")
         STUDENT_RUNTIME = "student_runtime", _("Student runtime")
         INFRASTRUCTURE = "infrastructure", _("Infrastructure")
 

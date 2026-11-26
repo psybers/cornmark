@@ -7,9 +7,10 @@ Two scopes share this module:
   attempt list shows only the state/failure taxonomy needed to know
   whether a submission was accepted; visibility-filtered per-test
   outcomes live on the results endpoint (ADR 0046). The one
-  exception is ``failure_detail`` on ``dependency_resolution`` failures:
-  it carries the sanitized package-install output for the student's own
-  requirements so they can fix and resubmit. Course scope resolves
+  exceptions are ``failure_detail`` on ``dependency_resolution`` and
+  ``compile_error`` failures: they carry the sanitized package-install
+  or compiler output for the student's own submission so they can fix
+  and resubmit (ADR 0053). Course scope resolves
   through the approved ``StudentRegistration`` → ``Enrollment`` link;
   everyone else gets 404.
 - **Staff** (``/api/v1/courses/...``): instructors *and* TAs (the M5
@@ -133,7 +134,8 @@ class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     """Student-visible attempt status — never test outcomes pre-release.
 
     ``failure_detail`` is populated only for ``dependency_resolution``
-    failures (see ``_learner_attempt_dict``); it is empty otherwise.
+    and ``compile_error`` failures (see ``_learner_attempt_dict``); it
+    is empty otherwise.
     """
 
     id = serializers.IntegerField(read_only=True)
@@ -249,7 +251,11 @@ def _learner_attempt_dict(attempt: CodeAttempt) -> dict[str, Any]:
         "failure_kind": attempt.failure_kind,
         "failure_detail": (
             _learner_failure_detail(attempt.failure_detail)
-            if attempt.failure_kind == CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION
+            if attempt.failure_kind
+            in (
+                CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION,
+                CodeAttempt.FailureKind.COMPILE_ERROR,
+            )
             else ""
         ),
         "submitted_at": attempt.submitted_at,

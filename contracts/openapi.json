@@ -24671,7 +24671,7 @@
             },
             "LearnerAttempt": {
                 "type": "object",
-                "description": "Student-visible attempt status — never test outcomes pre-release.\n\n``failure_detail`` is populated only for ``dependency_resolution``\nfailures (see ``_learner_attempt_dict``); it is empty otherwise.",
+                "description": "Student-visible attempt status — never test outcomes pre-release.\n\n``failure_detail`` is populated only for ``dependency_resolution``\nand ``compile_error`` failures (see ``_learner_attempt_dict``); it\nis empty otherwise.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -24697,13 +24697,14 @@
                         "enum": [
                             "invalid_source",
                             "dependency_resolution",
+                            "compile_error",
                             "student_runtime",
                             "infrastructure",
                             null
                         ],
                         "type": "string",
-                        "description": "* `invalid_source` - Invalid source\n* `dependency_resolution` - Dependency resolution\n* `student_runtime` - Student runtime\n* `infrastructure` - Infrastructure",
-                        "x-spec-enum-id": "0c2876ff4003f30c",
+                        "description": "* `invalid_source` - Invalid source\n* `dependency_resolution` - Dependency resolution\n* `compile_error` - Compilation error\n* `student_runtime` - Student runtime\n* `infrastructure` - Infrastructure",
+                        "x-spec-enum-id": "51cc30bff3e1f162",
                         "readOnly": true,
                         "nullable": true
                     },
@@ -28121,13 +28122,14 @@
                         "enum": [
                             "invalid_source",
                             "dependency_resolution",
+                            "compile_error",
                             "student_runtime",
                             "infrastructure",
                             null
                         ],
                         "type": "string",
-                        "description": "* `invalid_source` - Invalid source\n* `dependency_resolution` - Dependency resolution\n* `student_runtime` - Student runtime\n* `infrastructure` - Infrastructure",
-                        "x-spec-enum-id": "0c2876ff4003f30c",
+                        "description": "* `invalid_source` - Invalid source\n* `dependency_resolution` - Dependency resolution\n* `compile_error` - Compilation error\n* `student_runtime` - Student runtime\n* `infrastructure` - Infrastructure",
+                        "x-spec-enum-id": "51cc30bff3e1f162",
                         "readOnly": true,
                         "nullable": true
                     },
@@ -28412,13 +28414,14 @@
                         "enum": [
                             "invalid_source",
                             "dependency_resolution",
+                            "compile_error",
                             "student_runtime",
                             "infrastructure",
                             null
                         ],
                         "type": "string",
-                        "description": "* `invalid_source` - Invalid source\n* `dependency_resolution` - Dependency resolution\n* `student_runtime` - Student runtime\n* `infrastructure` - Infrastructure",
-                        "x-spec-enum-id": "0c2876ff4003f30c",
+                        "description": "* `invalid_source` - Invalid source\n* `dependency_resolution` - Dependency resolution\n* `compile_error` - Compilation error\n* `student_runtime` - Student runtime\n* `infrastructure` - Infrastructure",
+                        "x-spec-enum-id": "51cc30bff3e1f162",
                         "readOnly": true,
                         "nullable": true
                     },
