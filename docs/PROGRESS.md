@@ -2116,3 +2116,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Change** — file renamed to `backend/sandbox.python.Dockerfile`; `LanguageRuntime.sandbox_dockerfile()` added to `base.py`/`python.py` (repo-relative path, e.g. `backend/sandbox.python.Dockerfile`) as each language's canonical declaration; Compose `sandbox-image` `dockerfile:` now `${SANDBOX_DOCKERFILE:-backend/sandbox.python.Dockerfile}` with `.env.example` documentation; ADR 0051 hook list updated.
 - **Verification** — `docker compose --profile sandbox config` resolves `dockerfile: backend/sandbox.python.Dockerfile`; `pytest tests/runner/test_sandbox_image.py` → 3 passed (new test asserts every registered language's declared Dockerfile exists in-repo); ruff clean.
 - **Deploy note** — no rebuild required (image contents unchanged; tag template unchanged). Other languages add a Dockerfile + registry entry later.
+
+### Hide learner submission panel after code-project deadline (main)
+
+- **Scope** — user directive: once a code project's `due_at` has passed, students should not see the "Submit your work" area.
+- **Frontend** — `LearnerCodeProjectPage` now treats `due_at` as closed once the current time is past it, hiding the submission section while preserving the attempts/results views. The existing clock tick gained a deadline timer so an already-open page removes the panel at the deadline without reload; the empty-attempts copy switches to "The submission deadline has passed." Backend enforcement is unchanged — `check_eligibility` already rejects submissions after `due_at` with 409.
+- **Tests** — `LearnerCodeProjectPage.test.tsx` +2: a future deadline keeps the submit area visible; a past deadline hides the heading/file picker and shows the deadline notice.
+- **Verification** — `cd frontend && pnpm test LearnerCodeProjectPage` → 11 passed; `pnpm lint`/`pnpm typecheck` clean; `pnpm test` → 314 passed (40 files). An earlier parallel full-suite run had one transient unrelated `AnswerGroupsPage` failure that passed standalone and on rerun.
+- **Next task** — none.

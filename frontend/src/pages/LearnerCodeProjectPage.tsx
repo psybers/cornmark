@@ -292,6 +292,26 @@ export function LearnerCodeProjectPage() {
     return () => clearInterval(timer);
   }, []);
 
+  const projectDueAt = project?.due_at ?? null;
+  useEffect(() => {
+    if (projectDueAt === null) return;
+    const dueTime = new Date(projectDueAt).getTime();
+    if (!Number.isFinite(dueTime)) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const schedule = () => {
+      const remaining = dueTime - Date.now() + 1;
+      if (remaining <= 0) {
+        setNow(Date.now());
+        return;
+      }
+      timer = setTimeout(schedule, Math.min(remaining, 86_400_000));
+    };
+    schedule();
+    return () => {
+      if (timer !== undefined) clearTimeout(timer);
+    };
+  }, [projectDueAt]);
+
   // Load results + annotations for an attempt on explicit selection.
   const loadAttemptDetails = useCallback(
     (attemptId: number) => {
@@ -350,20 +370,21 @@ export function LearnerCodeProjectPage() {
   if (error && !project) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
-  if (!project || !attempts) {
+  if (!project || !attempts || now === null) {
     return <LoadingState label="Loading project…" />;
   }
 
   const lang = getLanguageUi(project.language);
-  const canSubmit = project.published && project.state === "published";
+  const currentTime = now;
+  const dueAt = project.due_at ? new Date(project.due_at) : null;
+  const deadlinePassed = dueAt !== null && dueAt.getTime() < currentTime;
+  const canSubmit =
+    project.published && project.state === "published" && !deadlinePassed;
   const cooldownUntil = project.cooldown_until
     ? new Date(project.cooldown_until)
     : null;
   const onCooldown =
-    canSubmit &&
-    cooldownUntil !== null &&
-    now !== null &&
-    cooldownUntil.getTime() > now;
+    canSubmit && cooldownUntil !== null && cooldownUntil.getTime() > now;
   const tz = project?.time_zone ?? null;
   const dueLabel = project.due_at
     ? `Due ${formatDateTimeInTimeZone(project.due_at, tz)}`
@@ -466,7 +487,11 @@ export function LearnerCodeProjectPage() {
         {attempts.length === 0 ? (
           <EmptyState
             title="No submissions yet"
-            description="Submit your source files above to get started."
+            description={
+              deadlinePassed
+                ? "The submission deadline has passed."
+                : "Submit your source files above to get started."
+            }
           />
         ) : (
           <ul className="space-y-3">
