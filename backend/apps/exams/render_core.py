@@ -9,6 +9,7 @@ import base64
 import io
 from typing import Any
 
+import numpy as np
 import pypdfium2 as pdfium
 from PIL import Image
 from pypdf import PdfReader, PdfWriter
@@ -136,6 +137,30 @@ def _enhance_ink(
     return ink_core.enhance_ink(img, template_img)
 
 
+def _masked_ink(
+    img: Image.Image,
+    template_img: Image.Image | None,
+    estimate: align_core.AlignmentEstimate | None,
+) -> Image.Image | None:
+    """Student-ink-only variant, or ``None`` when not trustworthy.
+
+    Same confidence gate as ``_enhance_ink`` — including its blank-
+    template waiver: below the alignment floor the scan↔template
+    difference is dominated by misregistration, not handwriting, so the
+    mask would be meaningless — except on effectively blank template
+    pages, where there is no printed content for misregistration to
+    contaminate and ``ink_core``'s tighter blank-template coverage cap
+    still refuses page-sized foreign print.
+    """
+    if template_img is None or estimate is None:
+        return None
+    if estimate.confidence < align_core.MIN_CONFIDENCE and not ink_core.template_is_blank(
+        template_img
+    ):
+        return None
+    return ink_core.masked_ink_image(img, template_img)
+
+
 def render_page_png(
     pdf_bytes: bytes,
     page_index: int,
@@ -167,6 +192,33 @@ def render_page_png(
     return _png_b64(img)
 
 
+# Masked answer crops are trimmed to the ink bounding box so the
+# recognizer sees a tight single-line image; the luma cutoff matches
+# the benchmark's ink threshold and the pad keeps stroke edges.
+_MASK_INK_LUMA = 200
+_MASK_TRIM_PAD = 4
+
+
+def _trim_to_ink(img: Image.Image) -> Image.Image:
+    """Crop ``img`` to its dark-pixel bounding box plus a small margin.
+
+    Returns ``img`` unchanged when it contains no ink (blank answers
+    stay full-size; blankness is judged separately by coverage).
+    """
+    gray = np.asarray(img.convert("L"))
+    ys, xs = np.nonzero(gray < _MASK_INK_LUMA)
+    if ys.size == 0:
+        return img
+    h, w = gray.shape
+    box = (
+        max(0, int(xs.min()) - _MASK_TRIM_PAD),
+        max(0, int(ys.min()) - _MASK_TRIM_PAD),
+        min(w, int(xs.max()) + _MASK_TRIM_PAD + 1),
+        min(h, int(ys.max()) + _MASK_TRIM_PAD + 1),
+    )
+    return img.crop(box)
+
+
 def extract_crops(
     pdf_bytes: bytes,
     *,
@@ -177,13 +229,18 @@ def extract_crops(
     align_pdf_b64: str | None = None,
     align_page: int = 0,
     with_ink: bool = False,
+    with_mask: bool = False,
 ) -> list[dict[str, Any]]:
     """Cut normalized regions from one rendered page.
 
     Returns ``[{kind, png_b64}]`` in region order; with ``with_ink``
     each entry also carries ``ink_png_b64`` — the student-ink enhanced
     variant of the same crop (absent when enhancement is unavailable,
-    e.g. no template reference or failed sanity checks).
+    e.g. no template reference or failed sanity checks). With
+    ``with_mask`` each entry also carries ``mask_png_b64`` — the
+    student-ink-only variant (scan pixels on the ink mask, white
+    elsewhere, trimmed to the ink bounding box) for recognizer input
+    that must exclude printed content.
     """
     targets = [r for r in regions if int(r.get("page", -1)) == page_index]
     if not targets:
@@ -210,6 +267,7 @@ def extract_crops(
     if align_pdf_b64:
         img, template_img, estimate = _align_to_template(img, align_pdf_b64, align_page, dpi)
     enhanced = _enhance_ink(img, template_img, estimate) if with_ink else None
+    masked = _masked_ink(img, template_img, estimate) if with_mask else None
     px_w, px_h = img.size
     crops: list[dict[str, Any]] = []
     for region in targets:
@@ -228,6 +286,10 @@ def extract_crops(
         }
         if with_ink:
             entry["ink_png_b64"] = _png_b64(enhanced.crop(box)) if enhanced is not None else None
+        if with_mask:
+            entry["mask_png_b64"] = (
+                _png_b64(_trim_to_ink(masked.crop(box))) if masked is not None else None
+            )
         crops.append(entry)
     return crops
 
@@ -335,6 +397,7 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
                 align_pdf_b64=align_pdf_b64 if isinstance(align_pdf_b64, str) else None,
                 align_page=align_page,
                 with_ink=bool(request.get("with_ink")),
+                with_mask=bool(request.get("with_mask")),
             )
         }
     if op == "enhanced_pdf":
