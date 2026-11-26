@@ -19,6 +19,7 @@ import { FilePicker } from "../components/FilePicker";
 import { FileTree } from "../components/FileTree";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -442,8 +443,9 @@ export function LearnerCodeProjectPage() {
     cooldownUntil !== null &&
     now !== null &&
     cooldownUntil.getTime() > now;
+  const tz = project?.time_zone ?? null;
   const dueLabel = project.due_at
-    ? `Due ${new Date(project.due_at).toLocaleString()}`
+    ? `Due ${formatDateTimeInTimeZone(project.due_at, tz)}`
     : null;
   const attemptsLabel =
     project.attempt_limit === null
@@ -468,7 +470,10 @@ export function LearnerCodeProjectPage() {
         {onCooldown ? (
           <p className="mt-1 text-sm text-amber-700">
             On cooldown — you can submit again after{" "}
-            {cooldownUntil!.toLocaleString()}.
+            {cooldownUntil !== null
+              ? formatDateTimeInTimeZone(cooldownUntil.toISOString(), tz)
+              : ""}
+            .
           </p>
         ) : null}
       </div>
@@ -557,7 +562,7 @@ export function LearnerCodeProjectPage() {
                   <span className="font-medium">
                     Attempt {a.attempt_number}
                     <span className="ml-2 text-xs font-normal text-slate-500">
-                      submitted {new Date(a.submitted_at).toLocaleString()}
+                      submitted {formatDateTimeInTimeZone(a.submitted_at, tz)}
                     </span>
                   </span>
                   <span

@@ -11,7 +11,7 @@ import {
   type CodeProjectListItem,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
-import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
+import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -181,9 +181,9 @@ export function CodeProjectsPage() {
                     )}
                   </td>
                   <td className="px-4 py-3 text-slate-600">
-                    {p.open_at ? new Date(p.open_at).toLocaleString() : "—"}
+                    {p.open_at ? formatDateTimeInTimeZone(p.open_at, lmsTimeZone) : "—"}
                     {" / "}
-                    {p.due_at ? new Date(p.due_at).toLocaleString() : "—"}
+                    {p.due_at ? formatDateTimeInTimeZone(p.due_at, lmsTimeZone) : "—"}
                   </td>
                   <td className="px-4 py-3">
                     {p.attempt_limit === null ? "Unlimited" : p.attempt_limit}

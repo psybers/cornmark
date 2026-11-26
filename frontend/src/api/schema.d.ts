@@ -3734,6 +3734,7 @@ export interface components {
             /** Format: date-time */
             readonly cooldown_until: string | null;
             readonly published: boolean;
+            readonly time_zone: string | null;
         };
         /**
          * @description The caller's own registration record for status display (ADR 0038).

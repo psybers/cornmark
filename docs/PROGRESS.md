@@ -2037,3 +2037,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — new `src/lib/timezone.ts`: `formatInTimeZone`/`parseInTimeZone` render and parse `datetime-local` wall times in an IANA zone via `Intl` (two-pass offset resolution across DST; browser-local fallback). `CodeProjectsPage` create form and `CodeProjectPage` settings form use the course zone for display and submit parsing, so prefilled Canvas dates round-trip to the same instant.
 - **Verification** — backend `test_sync.py`/`test_canvas_adapter.py`/`apps/courses` → 123 passed (course tz cache + re-sync update covered); frontend vitest → 17 passed in touched files (new `timezone.test.ts` round-trip/DST cases, course-tz prefill assertion); `tsc --noEmit`/ESLint/ruff/mypy clean.
 - **Deploy note** — migrations `lms.0012` + `courses.0009`; course timezones populate on next connection/course sync (existing courses stay null → browser-local fallback until then).
+
+### Learner surfaces show course-timezone dates (main)
+
+- **Scope** — user report: staff project views showed Canvas/course-timezone times while learner pages rendered browser-local, leaving students an hour off.
+- **Backend** — learner project payload (`_learner_project_dict` / `LearnerProjectSerializer`) gains `time_zone` from `Course.lms_time_zone`; `course` added to `select_related` on both learner project querysets. OpenAPI/TS types regenerated.
+- **Frontend** — `formatDateTimeInTimeZone` added to `lib/timezone.ts` (locale date-time pinned to an IANA zone, browser-local fallback). `LearnerCodeProjectsPage` open/due labels, `LearnerCodeProjectPage` due/cooldown/submitted-at labels, and the staff `CodeProjectsPage` Open/Due column all render in the course timezone.
+- **Verification** — `apps/projects/tests/test_submissions.py` → 88 passed; frontend vitest → 28 passed in touched files; `tsc --noEmit`/ESLint/ruff clean. (`test_envbuild.py` passes with default `GRADELY_CODE_PROJECT_PYTHON_VERSION`; local `.env` pins 3.11.18 which that test does not expect — pre-existing env mismatch, unrelated.)
+- **Deploy note** — API-only + frontend; rebuild `web`. No new migration.

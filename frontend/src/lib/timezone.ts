@@ -82,6 +82,36 @@ export function formatInTimeZone(iso: string, timeZone?: string | null): string 
   return `${w.year}-${pad(w.month)}-${pad(w.day)}T${pad(w.hour)}:${pad(w.minute)}`;
 }
 
+const displayFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * Locale date-time string for an ISO instant in ``timeZone`` — the
+ * ``toLocaleString`` equivalent pinned to a zone (course/LMS timezone).
+ * Falls back to browser-local formatting when the zone is unset/invalid.
+ */
+export function formatDateTimeInTimeZone(
+  iso: string,
+  timeZone?: string | null,
+): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  if (!timeZone) return d.toLocaleString();
+  let fmt = displayFormatters.get(timeZone);
+  if (!fmt) {
+    try {
+      fmt = new Intl.DateTimeFormat(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+        timeZone,
+      });
+    } catch {
+      return d.toLocaleString();
+    }
+    displayFormatters.set(timeZone, fmt);
+  }
+  return fmt.format(d);
+}
+
 /**
  * Parse a ``datetime-local`` value as wall time in ``timeZone`` and return
  * an ISO instant. Two-pass offset resolution handles DST boundaries; falls

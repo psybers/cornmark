@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 
 import { ApiError, listLearnerProjects, type LearnerProject } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(e: unknown, fallback: string): string {
@@ -63,8 +64,12 @@ export function LearnerCodeProjectsPage() {
                   <h2 className="text-lg font-semibold">{p.assignment_name}</h2>
                   <p className="text-sm text-slate-600">
                     {[
-                      p.open_at ? `Opens ${new Date(p.open_at).toLocaleString()}` : null,
-                      p.due_at ? `Due ${new Date(p.due_at).toLocaleString()}` : null,
+                      p.open_at
+                        ? `Opens ${formatDateTimeInTimeZone(p.open_at, p.time_zone)}`
+                        : null,
+                      p.due_at
+                        ? `Due ${formatDateTimeInTimeZone(p.due_at, p.time_zone)}`
+                        : null,
                       p.attempt_limit === null
                         ? "Unlimited attempts"
                         : p.attempts_remaining === 0
