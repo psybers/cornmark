@@ -2240,3 +2240,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `test_code_languages_endpoint_lists_enabled_only` asserts both placeholders; `CodeProjectsPage.test.tsx` stub languages gained the field (now includes java) plus a new test asserting the placeholder switches with the language select.
 - **Verification** — backend: 12 language/java tests passed against local Postgres (DATABASE_URL rebuilt from POSTGRES_PASSWORD — the checked-in .env DATABASE_URL password is stale on this host, pre-existing); ruff/format/mypy/`manage.py check` clean. Frontend: typecheck/lint clean; `CodeProjectsPage.test.tsx` → 7 passed.
 - **Deploy note** — API + frontend change; rebuild `web`/`worker`/`heavy-worker`/`runner-worker`/`beat` images.
+
+### Blank packages placeholder until a language is picked (main)
+
+- **Scope** — user follow-up: the Required packages placeholder showed the Python example before any language was selected; it should be empty until a language is chosen.
+- **Frontend** — `CreateProjectForm` drops the Python fallback; `packagesPlaceholder` is undefined (no placeholder rendered) while `language` is unset.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `CodeProjectsPage.test.tsx` → 7 passed (placeholder test now asserts empty initial state).
+- **Deploy note** — frontend-only; rebuild `web`.
