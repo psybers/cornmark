@@ -23,7 +23,8 @@ def base_payload(**overrides: Any) -> dict[str, Any]:
     payload = {
         "request_id": "req-1",
         "kind": "evaluate",
-        "python_version": "3.13",
+        "language": "python",
+        "runtime_version": "3.13",
         "archive_b64": make_archive(),
         "requirements": "",
         "tests": [
@@ -52,7 +53,8 @@ def parse(payload: dict[str, Any]) -> contract.RunRequest:
 def test_valid_evaluate_request() -> None:
     req = parse(base_payload())
     assert req.kind == "evaluate"
-    assert req.python_version == "3.13"
+    assert req.language == "python"
+    assert req.runtime_version == "3.13"
     assert req.tests[0].kind == "function"
     assert req.tests[0].target_function == "add"
 
@@ -67,7 +69,8 @@ def test_valid_prepare_request() -> None:
     "override",
     [
         {"kind": "bogus"},
-        {"python_version": "three"},
+        {"runtime_version": "three"},
+        {"language": "cobol"},
         {"request_id": "bad id!"},
         {"archive_b64": "!!!not-b64!!!"},
         {"unknown_field": 1},

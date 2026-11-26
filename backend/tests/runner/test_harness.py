@@ -24,7 +24,7 @@ def _harness_proc(
     tests: list[dict[str, Any]],
     *,
     entrypoint: str | None = None,
-    venv_python: str | None = None,
+    interpreter: str | None = None,
     timeout: float = 30.0,
     max_output: int = 4096,
 ) -> subprocess.CompletedProcess[str]:
@@ -39,7 +39,8 @@ def _harness_proc(
     spec = {
         "src_dir": str(src_dir),
         "work_dir": str(work_dir),
-        "venv_python": venv_python,
+        "interpreter": interpreter,
+        "language": "python",
         "entrypoint": entrypoint,
         "max_output_bytes": max_output,
         "tests": tests,
@@ -67,7 +68,7 @@ def run_harness(
     tests: list[dict[str, Any]],
     *,
     entrypoint: str | None = None,
-    venv_python: str | None = None,
+    interpreter: str | None = None,
     timeout: float = 30.0,
     max_output: int = 4096,
 ) -> dict[str, Any]:
@@ -76,7 +77,7 @@ def run_harness(
         src_files,
         tests,
         entrypoint=entrypoint,
-        venv_python=venv_python,
+        interpreter=interpreter,
         timeout=timeout,
         max_output=max_output,
     )

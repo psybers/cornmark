@@ -1,18 +1,20 @@
 """Submission archive validation and safe extraction.
 
-Students submit a single ``.py`` file or a ZIP project. The archive is
+Students submit a single source file or a ZIP project. The archive is
 untrusted: it is validated *before* anything touches the filesystem —
 member count, per-file and total uncompressed sizes, path safety,
-symlinks, encryption, and a required ``.py`` entry — then extracted with
-every resolved path re-checked to stay inside the destination. Archive
-bombs are bounded by the declared uncompressed sizes (checked up front)
-plus a counted streaming copy that aborts if a member exceeds its
-recorded size.
+symlinks, encryption, and a required source entry (which files count is
+the language runtime's call — see ``gradely_runner.languages``) — then
+extracted with every resolved path re-checked to stay inside the
+destination. Archive bombs are bounded by the declared uncompressed
+sizes (checked up front) plus a counted streaming copy that aborts if a
+member exceeds its recorded size.
 """
 
 import io
 import stat
 import zipfile
+from collections.abc import Callable
 from pathlib import Path, PurePosixPath
 
 MAX_ARCHIVE_MEMBERS = 500
@@ -49,13 +51,31 @@ def _is_symlink(info: zipfile.ZipInfo) -> bool:
     return mode == stat.S_IFLNK
 
 
-def validate_archive(data: bytes) -> list[zipfile.ZipInfo]:
+def _default_source_member(name: str) -> bool:
+    """Legacy default: Python source files (``.py``).
+
+    Callers that know the submission's language should pass that
+    language's ``is_source_member`` predicate explicitly; the default
+    exists only so direct/test callers keep working.
+    """
+    return name.lower().endswith(".py")
+
+
+def validate_archive(
+    data: bytes,
+    *,
+    is_source_member: Callable[[str], bool] | None = None,
+    language_label: str = "Python (.py)",
+) -> list[zipfile.ZipInfo]:
     """Validate archive bytes; return the accepted file members.
 
-    Raises :class:`ArchiveError` on any violation. Directory entries are
-    tolerated (they carry no payload); every other member must be a
-    regular file with a safe relative name.
+    ``is_source_member`` decides which members count as language source;
+    the archive must contain at least one. Raises :class:`ArchiveError`
+    on any violation. Directory entries are tolerated (they carry no
+    payload); every other member must be a regular file with a safe
+    relative name.
     """
+    source_match = is_source_member or _default_source_member
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile:
@@ -66,7 +86,7 @@ def validate_archive(data: bytes) -> list[zipfile.ZipInfo]:
             _fail("archive has too many members.")
         files: list[zipfile.ZipInfo] = []
         total = 0
-        has_python = False
+        has_source = False
         for info in infos:
             name = info.filename
             is_dir = name.endswith("/")
@@ -86,13 +106,13 @@ def validate_archive(data: bytes) -> list[zipfile.ZipInfo]:
             total += info.file_size
             if total > MAX_TOTAL_BYTES:
                 _fail("archive exceeds the total uncompressed size limit.")
-            if name.lower().endswith(".py"):
-                has_python = True
+            if source_match(name):
+                has_source = True
             files.append(info)
         if not files:
             _fail("archive contains no files.")
-        if not has_python:
-            _fail("archive must contain at least one Python (.py) file.")
+        if not has_source:
+            _fail(f"archive must contain at least one {language_label} file.")
         return files
 
 
@@ -104,13 +124,19 @@ def _safe_target(dest: Path, name: str) -> Path:
     return target
 
 
-def extract_archive(data: bytes, dest: Path) -> list[str]:
+def extract_archive(
+    data: bytes,
+    dest: Path,
+    *,
+    is_source_member: Callable[[str], bool] | None = None,
+    language_label: str = "Python (.py)",
+) -> list[str]:
     """Validate then extract ``data`` into ``dest``; return member names.
 
     Writes are capped per member and in total as a second line of defence
     against forged central-directory sizes.
     """
-    files = validate_archive(data)
+    files = validate_archive(data, is_source_member=is_source_member, language_label=language_label)
     dest.mkdir(parents=True, exist_ok=True)
     names: list[str] = []
     total = 0

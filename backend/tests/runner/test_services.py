@@ -79,7 +79,8 @@ def test_build_run_request_evaluate() -> None:
     payload = services.build_run_request(
         request_id="r1",
         kind="evaluate",
-        python_version="3.13",
+        language="python",
+        runtime_version="3.13",
         archive_b64="QUJD",
         requirements_text="requests\n",
         snapshot=snapshot_with_tests(),
@@ -95,7 +96,8 @@ def test_build_run_request_prepare_omits_tests() -> None:
     payload = services.build_run_request(
         request_id="r2",
         kind="prepare",
-        python_version="3.13",
+        language="python",
+        runtime_version="3.13",
         archive_b64="QUJD",
         requirements_text="",
     )
@@ -108,7 +110,8 @@ def test_build_run_request_evaluate_requires_snapshot() -> None:
         services.build_run_request(
             request_id="r3",
             kind="evaluate",
-            python_version="3.13",
+            language="python",
+            runtime_version="3.13",
             archive_b64="QUJD",
             requirements_text="",
         )

@@ -80,7 +80,8 @@ def _request(rid: str = "attempt-1", **overrides: Any) -> bytes:
     payload = {
         "request_id": rid,
         "kind": "evaluate",
-        "python_version": "3.13",
+        "language": "python",
+        "runtime_version": "3.13",
         "archive_b64": base64.b64encode(make_zip({"main.py": "x = 1\n"})).decode(),
         "requirements": "",
         "tests": [
@@ -218,7 +219,8 @@ def test_run_persists_debug_record_and_serves_it(tmp_path: Path) -> None:
     stored = debug.read(root, "attempt-42")
     assert stored is not None
     assert stored["kind"] == "evaluate"
-    assert stored["python_version"] == "3.13"
+    assert stored["language"] == "python"
+    assert stored["runtime_version"] == "3.13"
     assert stored["status"] == "ok"
     assert stored["resolved_requirements"] == "requests==2.31.0\n"
     assert stored["runtime"] == "runsc"
