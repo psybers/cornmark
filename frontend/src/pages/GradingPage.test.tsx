@@ -931,7 +931,10 @@ describe("GradingPage", () => {
   it("navigates submissions with arrow keys and announces the action", async () => {
     renderApp();
     await screen.findByText(/Stu Dent/);
-    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    // Queue and outline load independently of the workspace; wait for
+    // both so the keypress isn't dropped by an early-returning handler.
+    await screen.findByText("1 / 2");
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
 
     fireEvent.keyDown(window, { key: "ArrowRight" });
     await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument(), {
@@ -943,6 +946,9 @@ describe("GradingPage", () => {
   it("jumps to the next ungraded submission with z", async () => {
     renderApp();
     await screen.findByText(/Stu Dent/);
+    // The z handler no-ops until the queue and question outline load.
+    await screen.findByText("1 / 2");
+    await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
     fireEvent.keyDown(window, { key: "z" });
     await waitFor(() => expect(screen.getByText("2 / 2")).toBeInTheDocument(), {
       timeout: 5000,
@@ -973,6 +979,7 @@ describe("GradingPage", () => {
     });
     const { router } = renderApp();
     await screen.findByText(/Stu Dent/);
+    await screen.findByText("1 / 2");
     await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
     fireEvent.keyDown(window, { key: "z" });
     await waitFor(() =>
@@ -1061,6 +1068,7 @@ describe("GradingPage", () => {
     const user = userEvent.setup();
     renderApp();
     await screen.findByText(/Stu Dent/);
+    await screen.findByText("1 / 2");
     const comment = await screen.findByLabelText("Comment");
     await user.type(comment, "note");
 
@@ -1082,7 +1090,7 @@ describe("GradingPage", () => {
     fireEvent.keyDown(comment, { key: "ArrowRight" });
     fireEvent.keyDown(comment, { key: "z" });
     fireEvent.keyDown(comment, { key: "." });
-    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+    await screen.findByText("1 / 2");
     await waitFor(() => expect(screen.getByLabelText("Question")).toHaveValue("2"));
   });
 
