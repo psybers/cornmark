@@ -69,6 +69,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0049](0049-ink-enhancement-blank-template.md) | Ink enhancement on effectively blank template pages | Accepted |
 | [0050](0050-mc-option-mark-regions.md) | Multiple-choice answer grouping via option mark-regions | Accepted |
 | [0051](0051-language-abstraction-for-code-projects.md) | Programming-language abstraction for code projects | Accepted |
+| [0052](0052-masked-line-recognition-for-short-answers.md) | Masked ink-only crops with recognition-only OCR for short-answer grouping | Accepted |
 
 ## Pending decisions
 
