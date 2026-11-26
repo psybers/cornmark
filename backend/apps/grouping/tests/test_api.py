@@ -575,6 +575,78 @@ def test_answer_crop_requires_crop_and_stays_private(
     assert client.get(crop_url).status_code == 404
 
 
+@pytest.mark.django_db
+def test_answer_crop_ink_enhance_variant(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    connection: LmsConnection,
+    tmp_path: Any,
+    settings: Any,
+) -> None:
+    """?ink=enhance serves the stored ink variant, falls back to plain,
+    and rejects unknown ink values."""
+    settings.PRIVATE_FILE_ROOT = tmp_path / "private"
+    from apps.lms.models import Enrollment, Student, Submission, SubmissionVersion
+    from apps.storage import default_store
+
+    run = _make_run(assignment, question)
+    student = Student.objects.create(
+        connection=connection, provider_user_id="u3", name="Cy Student"
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    submission = Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    version = SubmissionVersion.objects.create(
+        submission=submission,
+        attempt=1,
+        source_type=SubmissionVersion.SourceType.UPLOADED_EXAM,
+        provider_submission_id="p4",
+    )
+    plain = b"\x89PNG\r\n\x1a\n" + b"plain"
+    ink = b"\x89PNG\r\n\x1a\n" + b"ink"
+    default_store.put("answer-crops/plain.png", plain)
+    default_store.put("answer-crops/withink.png", plain)
+    default_store.put("answer-crops/withink.ink.png", ink)
+    AnswerRecognition.objects.create(
+        run=run,
+        submission_version=version,
+        question=question,
+        status=AnswerStatus.UNGROUPED,
+        crop_object_key="answer-crops/withink.png",
+    )
+    legacy_version = SubmissionVersion.objects.create(
+        submission=submission,
+        attempt=2,
+        source_type=SubmissionVersion.SourceType.UPLOADED_EXAM,
+        provider_submission_id="p5",
+    )
+    AnswerRecognition.objects.create(
+        run=run,
+        submission_version=legacy_version,
+        question=question,
+        status=AnswerStatus.UNGROUPED,
+        crop_object_key="answer-crops/plain.png",
+    )
+    client.force_login(instructor)
+
+    url = _run_url(course, assignment, run, f"answers/{version.pk}/crop/")
+    assert client.get(url).content == plain
+    enhanced = client.get(url + "?ink=enhance")
+    assert enhanced.status_code == 200
+    assert enhanced.content == ink
+    assert client.get(url + "?ink=bogus").status_code == 400
+
+    # Runs processed before enhanced crops were stored fall back to plain.
+    legacy = _run_url(course, assignment, run, f"answers/{legacy_version.pk}/crop/")
+    fallback = client.get(legacy + "?ink=enhance")
+    assert fallback.status_code == 200
+    assert fallback.content == plain
+
+
 # --- MC option mark-regions (ADR 0050) -------------------------------------------
 
 

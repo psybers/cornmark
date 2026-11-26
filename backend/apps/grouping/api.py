@@ -1010,9 +1010,16 @@ class AnswerCropView(APIView):
     Serves the same private-storage evidence the pipeline produced —
     never identity crops (contract §10). 404 when the answer has no
     stored crop (blank/failed/unsupported outcomes may lack one).
+
+    ``?ink=enhance`` serves the student-ink enhanced variant stored
+    alongside the plain crop when the run produced one; runs processed
+    before enhanced crops were stored fall back to the plain bytes.
     """
 
-    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    @extend_schema(
+        parameters=[OpenApiParameter("ink", str, OpenApiParameter.QUERY, required=False)],
+        responses={200: OpenApiTypes.BINARY},
+    )
     def get(
         self, request: Request, course_id: str, assignment_id: int, run_id: int, version_id: int
     ) -> HttpResponse:
@@ -1026,8 +1033,16 @@ class AnswerCropView(APIView):
         )
         if not recognition.crop_object_key:
             raise Http404
+        ink = request.query_params.get("ink", "")
+        if ink not in ("", "enhance"):
+            raise exceptions.ValidationError({"ink": "Must be 'enhance' or omitted."})
+        key = recognition.crop_object_key
+        if ink == "enhance":
+            ink_key = services.answer_ink_crop_key(key)
+            if default_store.exists(ink_key):
+                key = ink_key
         try:
-            data = default_store.open(recognition.crop_object_key).read()
+            data = default_store.open(key).read()
         except Exception:
             raise Http404 from None
         response = HttpResponse(data, content_type="image/png")

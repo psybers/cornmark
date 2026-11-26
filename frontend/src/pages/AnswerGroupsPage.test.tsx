@@ -579,6 +579,26 @@ describe("AnswerGroupsPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("toggles enhanced-ink crop URLs from the toolbar button", async () => {
+    stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    const toggle = screen.getByRole("button", { name: /Enhanced ink/ });
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    const cropSrc = () =>
+      document.querySelector("img[alt^='Answer crop']")?.getAttribute("src") ?? "";
+    expect(cropSrc()).not.toContain("ink=enhance");
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(cropSrc()).toContain("ink=enhance");
+
+    await user.click(toggle);
+    expect(cropSrc()).not.toContain("ink=enhance");
+  });
+
   it("shows run progress and hides instructor-only controls for TAs", async () => {
     stubApi({ course: COURSE_TA, runStatus: "running" });
     renderApp();
