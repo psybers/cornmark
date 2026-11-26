@@ -289,7 +289,8 @@ def test_publish_creates_immutable_snapshot(project: CodeProject, owner: User) -
         ManualCriterion.objects.get(project=project).stable_key
     )
     assert snapshot["totals"]["combined_total"] == "10.00"
-    assert snapshot["environment"]["python_version"]
+    assert snapshot["environment"]["runtime_version"]
+    assert snapshot["language"] == "python"
     canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
     assert version.checksum == hashlib.sha256(canonical.encode()).hexdigest()
 

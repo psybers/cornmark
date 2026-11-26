@@ -93,7 +93,8 @@ def _mark_built(version: Any, image: str = "gradely-runner-env:py3.13-abc") -> N
         environment={
             "status": "built",
             "image": image,
-            "python_version": "3.13",
+            "language": "python",
+            "runtime_version": "3.13",
             "built_at": timezone.now().isoformat(),
         }
     )
@@ -187,8 +188,9 @@ def test_env_build_item_success_records_image_and_enqueues_prune(
     assert version.environment["status"] == "built"
     assert version.environment["image"] == "gradely-runner-env:py3.13-fedcba"
     assert "pytest==9.2.0" in version.environment["resolved_requirements"]
-    # Build request carried instructor requirements + python version.
-    assert calls[0]["python_version"] == "3.13"
+    # Build request carried instructor requirements + language/runtime.
+    assert calls[0]["language"] == "python"
+    assert calls[0]["runtime_version"] == "3.13"
     assert "requests" in calls[0]["requirements"] or calls[0]["requirements"] == ""
     # A prune job was enqueued for the course.
     assert Job.objects.filter(course=course, kind=envbuild.KIND_ENV_PRUNE).exists()

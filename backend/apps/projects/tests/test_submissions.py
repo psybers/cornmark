@@ -2068,7 +2068,8 @@ def _debug_url(course: Course, project: CodeProject, attempt: CodeAttempt) -> st
 _DEBUG_PAYLOAD: dict[str, Any] = {
     "request_id": "attempt-1",
     "kind": "evaluate",
-    "python_version": "3.13",
+    "language": "python",
+    "runtime_version": "3.13",
     "recorded_at": "2026-11-21T10:00:00Z",
     "status": "ok",
     "image": "gradely-runner-sandbox:py3.13",
