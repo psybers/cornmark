@@ -25,6 +25,7 @@ wall-clock container kill as backstop).
 
 import ast
 import asyncio
+import builtins
 import importlib.util
 import inspect
 import json
@@ -462,6 +463,86 @@ def _sanitize_test_id(test_id: str) -> str:
     return "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in test_id)[:80] or "test"
 
 
+def _bound_names(tree: ast.AST) -> set[str]:
+    """Names bound anywhere in the test module (deliberately
+    over-approximate across scopes: a name treated as bound is never
+    auto-injected, so the worst case is today's plain ``NameError``).
+    """
+    bound: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            bound.add(node.id)
+        elif isinstance(node, ast.arg):
+            bound.add(node.arg)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                bound.add((alias.asname or alias.name).split(".")[0])
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                bound.add(alias.asname or alias.name)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            bound.add(node.name)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            bound.update(node.names)
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            bound.add(node.name)
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            bound.add(node.rest)
+    return bound
+
+
+def _undefined_call_names(source: str) -> set[str]:
+    """Bare-name call targets in ``source`` that nothing in the module
+    defines or imports — candidates for auto-binding to student files.
+    """
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return set()
+    bound = _bound_names(tree)
+    calls: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            calls.add(node.func.id)
+    return calls - bound - set(dir(builtins))
+
+
+def _unit_test_bindings(src_dir: Path, source: str) -> dict[str, list[str]]:
+    """``relpath -> [names]`` for undefined call targets that resolve to
+    exactly one student file via the same discovery function tests use.
+    Names with zero or ambiguous matches are left undefined so the test
+    fails with a plain ``NameError`` exactly as before.
+    """
+    out: dict[str, list[str]] = {}
+    for name in sorted(_undefined_call_names(source)):
+        relpath, _err = _discover_function(src_dir, name)
+        if relpath:
+            out.setdefault(relpath, []).append(name)
+    return out
+
+
+def _unit_test_binding_preamble(src_dir: Path, bindings: dict[str, list[str]]) -> str:
+    """Module-level loader that binds discovered student functions into
+    the generated pytest file's globals (each name keeps its own name,
+    so ``assert add(1, 2) == 3`` just works).
+    """
+    lines = ["import importlib.util as _gradely_ilu"]
+    for index, (relpath, names) in enumerate(sorted(bindings.items())):
+        module_name = "gradely_student_" + Path(relpath).stem.replace("-", "_")
+        target = src_dir / relpath
+        lines.append(
+            f"_gradely_spec_{index} = _gradely_ilu.spec_from_file_location("
+            f"{module_name!r}, {str(target)!r})"
+        )
+        lines.append(f"_gradely_mod_{index} = _gradely_ilu.module_from_spec(_gradely_spec_{index})")
+        lines.append(f"_gradely_spec_{index}.loader.exec_module(_gradely_mod_{index})")
+        for name in names:
+            lines.append(f"{name} = _gradely_mod_{index}.{name}")
+    return "\n".join(lines) + "\n\n"
+
+
 def _run_unit_test(
     spec: dict[str, Any], test: dict[str, Any], timeout: float, max_output: int
 ) -> dict[str, Any]:
@@ -469,7 +550,13 @@ def _run_unit_test(
     jt_dir = Path(spec["work_dir"]) / "jt"
     jt_dir.mkdir(parents=True, exist_ok=True)
     jt_path = jt_dir / f"{_sanitize_test_id(test['id'])}.py"
-    jt_path.write_text(test.get("source") or "", encoding="utf-8")
+    source = test.get("source") or ""
+    # Auto-bind bare-name call targets the test never defines/imports to
+    # the student file that uniquely defines them (same discovery as
+    # function tests). Undiscovered names stay undefined → NameError.
+    bindings = _unit_test_bindings(src_dir, source)
+    preamble = _unit_test_binding_preamble(src_dir, bindings) if bindings else ""
+    jt_path.write_text(preamble + source, encoding="utf-8")
     # Run pytest through a ``-c`` shim that puts the submission directory
     # on ``sys.path`` only AFTER interpreter startup. ``python -m pytest``
     # with the src dir on PYTHONPATH would let a student ``sitecustomize``
@@ -493,7 +580,7 @@ def _run_unit_test(
             "-o",
             "addopts=",
         ]
-        return _run_limited(
+        outcome = _run_limited(
             cmd,
             stdin_bytes=None,
             cwd=src_dir,
@@ -501,6 +588,9 @@ def _run_unit_test(
             timeout=timeout,
             max_output=max_output,
         )
+        if bindings:
+            outcome["bound"] = sorted(n for names in bindings.values() for n in names)
+        return outcome
     finally:
         with suppress(OSError):
             jt_path.unlink()
@@ -633,6 +723,8 @@ def _trace_unit_test(test_id: str, outcome: dict[str, Any]) -> None:
     jt_name = f"{_sanitize_test_id(test_id)}.py"
     header = f"unit_test {test_id}: pytest {jt_name} -q --tb=short"
     body = [_outcome_status(outcome)]
+    if outcome.get("bound"):
+        body.append(f"auto-bound: {', '.join(outcome['bound'])}")
     body.extend(_output_excerpts(outcome))
     _trace_block(header, body)
 

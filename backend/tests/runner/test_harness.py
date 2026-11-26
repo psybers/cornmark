@@ -353,6 +353,110 @@ def test_unit_test_imports_student_code(tmp_path: Path) -> None:
     assert result["tests"][0]["exit_code"] == 0
 
 
+def test_unit_test_auto_binds_undefined_call(tmp_path: Path) -> None:
+    """A bare-name call the test never defines/imports is bound to the
+    student file that uniquely defines it — no import needed."""
+    result = run_harness(
+        tmp_path,
+        {"sol.py": "def add(a, b):\n    return a + b\n"},
+        [unit_test(source="def test_add():\n    assert add(2, 3) == 5\n")],
+    )
+    test = result["tests"][0]
+    assert test["exit_code"] == 0
+    assert "1 passed" in test["stdout"]
+
+
+def test_unit_test_auto_bind_multiple_names_and_files(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {
+            "calc.py": "def add(a, b):\n    return a + b\n",
+            "strs.py": "def shout(s):\n    return s.upper() + '!'\n",
+        },
+        [
+            unit_test(
+                source=(
+                    "def test_both():\n    assert add(1, 2) == 3\n    assert shout('hi') == 'HI!'\n"
+                )
+            )
+        ],
+    )
+    assert result["tests"][0]["exit_code"] == 0
+
+
+def test_unit_test_auto_bind_non_identifier_filename(tmp_path: Path) -> None:
+    """Discovery + injection works for filenames that are not valid
+    module names (loaded by path, like the function-test worker)."""
+    result = run_harness(
+        tmp_path,
+        {"my-solver.py": "def compute(x):\n    return x * 2\n"},
+        [unit_test(source="def test_c():\n    assert compute(3) == 6\n")],
+    )
+    assert result["tests"][0]["exit_code"] == 0
+
+
+def test_unit_test_ambiguous_name_stays_undefined(tmp_path: Path) -> None:
+    """Two files defining the same name → no injection → NameError,
+    exactly as before the feature."""
+    result = run_harness(
+        tmp_path,
+        {
+            "a.py": "def add(a, b):\n    return a + b\n",
+            "b.py": "def add(a, b):\n    return a - b\n",
+        },
+        [unit_test(source="def test_add():\n    assert add(1, 2) == 3\n")],
+    )
+    test = result["tests"][0]
+    assert test["exit_code"] != 0
+    assert "NameError" in test["stdout"] + test["stderr"]
+
+
+def test_unit_test_missing_name_stays_undefined(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"sol.py": "x = 1\n"},
+        [unit_test(source="def test_x():\n    assert missing_fn() is None\n")],
+    )
+    test = result["tests"][0]
+    assert test["exit_code"] != 0
+    assert "NameError" in test["stdout"] + test["stderr"]
+
+
+def test_unit_test_defined_and_imported_names_not_rebound(tmp_path: Path) -> None:
+    """Names the test defines/imports itself are never auto-bound —
+    the student's file is not consulted for them."""
+    result = run_harness(
+        tmp_path,
+        {"sol.py": "def add(a, b):\n    return 999\n"},
+        [
+            unit_test(
+                source=(
+                    "def add(a, b):\n    return a + b\n"
+                    "def test_local():\n    assert add(1, 2) == 3\n"
+                )
+            ),
+            unit_test(
+                test_id="u2",
+                source=(
+                    "from sol import add as _student_add\n"
+                    "def test_imported():\n"
+                    "    assert _student_add(1, 2) == 999\n"
+                ),
+            ),
+        ],
+    )
+    assert all(t["exit_code"] == 0 for t in result["tests"])
+
+
+def test_unit_test_builtin_calls_not_discovered(tmp_path: Path) -> None:
+    result = run_harness(
+        tmp_path,
+        {"sol.py": "x = 1\n"},
+        [unit_test(source="def test_b():\n    assert len([1, 2]) == 2\n")],
+    )
+    assert result["tests"][0]["exit_code"] == 0
+
+
 # --- bounds + hygiene ---
 
 
