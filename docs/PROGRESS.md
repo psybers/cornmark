@@ -2334,3 +2334,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `GradingMatrixPage.tsx` question `<td>`s gain `align-middle` (the row stays `align-top` for the student column).
 - **Verification** — `pnpm vitest run src/pages/GradingMatrixPage.test.tsx` → 10 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Bulk move for non-comparable answers in Other answers (branch `other-answers-bulk-select`)
+
+- **Scope** — user request: the "Not comparable" list under Other answers should offer the same checkmarks + bulk "Move selected to" control as the ungrouped list above it.
+- **Frontend** — `AnswerGroupsPage.tsx`: new `otherSelection` state + `otherAnchor` ref (reset/cleared alongside `looseSelection` on run change and after any successful bulk move), `toggleOtherSelection` with shift+click range support over the non-comparable ordering, a `BulkMoveSelect` (`includeUngrouped={false}` — these answers are already ungrouped, so an ungrouped target would be a no-op) in the Not comparable panel toolbar, and selectable `AnswerRow`s whose checkbox aria-labels read "Select {name} for bulk move" via a new optional `selectLabel` prop. The selection is deliberately separate from `looseSelection` so "Create group from N selected" never submits non-comparable ids (the create endpoint rejects them; bulk move allows them per contract §7 manual edits). Section copy updated.
+- **Tests** — `AnswerGroupsPage.test.tsx` +1: selects the blank and failed answers, asserts the bulk-move select enables, the create-group button still reads "0 selected", and the POST `/answers/move/` body carries both version ids with the target group's revision.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 21 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.

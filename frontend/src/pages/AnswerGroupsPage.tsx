@@ -106,6 +106,7 @@ export function AnswerGroupsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [looseSelection, setLooseSelection] = useState<Set<number>>(new Set());
+  const [otherSelection, setOtherSelection] = useState<Set<number>>(new Set());
   const [mergeSelection, setMergeSelection] = useState<Set<number>>(new Set());
   const [splitSelections, setSplitSelections] = useState<Record<number, Set<number>>>({});
   const [newGroupLabel, setNewGroupLabel] = useState("");
@@ -116,6 +117,7 @@ export function AnswerGroupsPage() {
   // Shift+click range anchors, scoped like the selections they drive.
   const splitAnchors = useRef(new Map<number, number>());
   const looseAnchor = useRef<number | null>(null);
+  const otherAnchor = useRef<number | null>(null);
 
   const questionId = Number(searchParams.get("question") ?? "") || null;
   const runId = Number(searchParams.get("run") ?? "") || null;
@@ -241,6 +243,7 @@ export function AnswerGroupsPage() {
   if (editRunId !== viewedRunId) {
     setEditRunId(viewedRunId);
     setLooseSelection(new Set());
+    setOtherSelection(new Set());
     setMergeSelection(new Set());
     setSplitSelections({});
     setSplitLabels({});
@@ -256,6 +259,7 @@ export function AnswerGroupsPage() {
   useEffect(() => {
     splitAnchors.current.clear();
     looseAnchor.current = null;
+    otherAnchor.current = null;
   }, [viewedRunId]);
 
   /** Run a mutation; on 409 refresh data but keep local input.
@@ -509,6 +513,8 @@ export function AnswerGroupsPage() {
       }
       setLooseSelection(new Set());
       looseAnchor.current = null;
+      setOtherSelection(new Set());
+      otherAnchor.current = null;
     });
   }
 
@@ -627,6 +633,19 @@ export function AnswerGroupsPage() {
     );
     looseAnchor.current = res.anchor;
     setLooseSelection(res.next);
+  }
+
+  function toggleOtherSelection(vid: number, shiftKey: boolean) {
+    const orderedIds = nonGroupableAnswers.map((a) => a.submission_version_id);
+    const res = applyRangeToggle(
+      orderedIds,
+      otherSelection,
+      otherAnchor.current,
+      vid,
+      shiftKey,
+    );
+    otherAnchor.current = res.anchor;
+    setOtherSelection(res.next);
   }
 
   if (error && !leafQuestions) {
@@ -845,7 +864,8 @@ export function AnswerGroupsPage() {
             <p className="text-sm text-slate-600">
               Ungrouped and non-comparable answers stay visible here. Select
               ungrouped answers to create a manual group; any answer can be
-              moved into a group manually. Shift+click selects a range.
+              moved into a group, individually or in bulk. Shift+click selects
+              a range.
             </p>
 
             {looseAnswers.length > 0 ? (
@@ -912,6 +932,24 @@ export function AnswerGroupsPage() {
                 <h3 className="mb-2 text-sm font-semibold text-slate-700">
                   Not comparable ({nonGroupableAnswers.length})
                 </h3>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <BulkMoveSelect
+                    groups={groups}
+                    includeUngrouped={false}
+                    disabled={
+                      busy ||
+                      otherSelection.size === 0 ||
+                      !groupsEditable ||
+                      groups.length === 0
+                    }
+                    ariaLabel="Move selected non-comparable answers to group"
+                    onPick={(targetGroupId) => {
+                      if (targetGroupId !== null) {
+                        handleBulkMove([...otherSelection], targetGroupId, null);
+                      }
+                    }}
+                  />
+                </div>
                 <ul className="divide-y divide-slate-100">
                   {nonGroupableAnswers.map((a) => (
                     <AnswerRow
@@ -924,6 +962,12 @@ export function AnswerGroupsPage() {
                       groups={groups}
                       canEdit={groupsEditable}
                       ink={ink}
+                      selectable={groupsEditable}
+                      selected={otherSelection.has(a.submission_version_id)}
+                      selectLabel={`Select ${a.student_name ?? "answer"} for bulk move`}
+                      onToggleSelect={(shift) =>
+                        toggleOtherSelection(a.submission_version_id, shift)
+                      }
                       onMove={handleMove}
                     />
                   ))}
@@ -1640,6 +1684,7 @@ function AnswerRow({
   ink,
   selectable = false,
   selected = false,
+  selectLabel,
   onToggleSelect,
   onMove,
 }: {
@@ -1653,6 +1698,7 @@ function AnswerRow({
   ink: InkVariant;
   selectable?: boolean;
   selected?: boolean;
+  selectLabel?: string;
   onToggleSelect?: (shiftKey: boolean) => void;
   onMove?: (versionId: number, targetGroupId: number | null) => void;
 }) {
@@ -1663,7 +1709,9 @@ function AnswerRow({
         <RangeCheckbox
           checked={selected}
           onToggle={onToggleSelect}
-          label={`Select ${answer.student_name ?? "answer"} for new group`}
+          label={
+            selectLabel ?? `Select ${answer.student_name ?? "answer"} for new group`
+          }
           className="mt-1 h-4 w-4"
         />
       ) : (
