@@ -540,6 +540,12 @@ def _unit_test_binding_preamble(src_dir: Path, bindings: dict[str, list[str]]) -
         lines.append(f"_gradely_spec_{index}.loader.exec_module(_gradely_mod_{index})")
         for name in names:
             lines.append(f"{name} = _gradely_mod_{index}.{name}")
+            # A bound name like ``test``/``test_foo`` would otherwise be
+            # collected by pytest as a test function itself (fixtures
+            # 'a'/'b' not found). ``__test__ = False`` keeps it callable
+            # but uncollectable; instructor-defined test_* functions in
+            # the generated file are unaffected.
+            lines.append(f"{name}.__test__ = False")
     return "\n".join(lines) + "\n\n"
 
 
