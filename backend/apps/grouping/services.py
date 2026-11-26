@@ -74,7 +74,7 @@ KIND_GROUPING_RUN = "grouping.answer_run"
 # v2: multiple-choice answers resolve via configured option mark-regions
 # (ADR 0050) instead of OCR option-set resolution.
 # v3: short-answer recognition uses the student-ink-masked crop in
-# recognition-only mode (ADR 0051) instead of the plain crop +
+# recognition-only mode (ADR 0052) instead of the plain crop +
 # detect/classify/recognize pipeline.
 GROUPING_PIPELINE_VERSION = "grouping-v3"
 
