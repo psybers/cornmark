@@ -808,7 +808,7 @@ def _trace_unit_test(test_id: str, outcome: dict[str, Any]) -> None:
     jt_source = outcome.get("jt_source")
     if isinstance(jt_source, str) and jt_source:
         _trace_block(f"unit_test {test_id} generated {jt_name}", jt_source.splitlines())
-    header = f"unit_test {test_id}: pytest {jt_name} -q --tb=short"
+    header = f"unit_test {test_id}: pytest {jt_name} -q --tb=short -rA"
     body = [_outcome_status(outcome)]
     if outcome.get("bound"):
         body.append(f"auto-bound: {', '.join(outcome['bound'])}")
