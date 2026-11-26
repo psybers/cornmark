@@ -588,6 +588,9 @@ def _run_unit_test(
             timeout=timeout,
             max_output=max_output,
         )
+        # Kept on the outcome for the staff trace only; ``run`` copies
+        # explicit keys into the result document, so this never leaks.
+        outcome["jt_source"] = preamble + source
         if bindings:
             outcome["bound"] = sorted(n for names in bindings.values() for n in names)
         return outcome
@@ -719,8 +722,27 @@ def _trace_cli_case(
     _trace_block(header, body)
 
 
+def _trace_unit_test_sources(src_dir: Path, test_id: str) -> None:
+    """Dump every student ``.py`` file before the pytest run so the debug
+    record shows exactly what auto-binding discovery scanned. Emitted
+    ahead of the invocation block: the runner keeps a bounded *tail* of
+    container stderr, so earlier dumps are evicted before the pytest
+    output that follows them.
+    """
+    for path in _iter_python_files(src_dir):
+        rel = path.relative_to(src_dir)
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace")
+        except OSError as exc:
+            content = f"<unreadable: {exc}>"
+        _trace_block(f"unit_test {test_id} src {rel}", content.splitlines() or ["(empty)"])
+
+
 def _trace_unit_test(test_id: str, outcome: dict[str, Any]) -> None:
     jt_name = f"{_sanitize_test_id(test_id)}.py"
+    jt_source = outcome.get("jt_source")
+    if isinstance(jt_source, str) and jt_source:
+        _trace_block(f"unit_test {test_id} generated {jt_name}", jt_source.splitlines())
     header = f"unit_test {test_id}: pytest {jt_name} -q --tb=short"
     body = [_outcome_status(outcome)]
     if outcome.get("bound"):
@@ -748,6 +770,7 @@ def run(spec_path: str) -> dict[str, Any]:
         base: dict[str, Any] = {"id": test_id, "kind": kind}
         try:
             if kind == "unit_test":
+                _trace_unit_test_sources(src_dir, test_id)
                 outcome = _run_unit_test(spec, test, timeout, max_output)
                 _trace_unit_test(test_id, outcome)
                 base.update(

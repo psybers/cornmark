@@ -1983,3 +1983,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **UI** — `ProjectTestForm` unit-test source help text documents the auto-discovery and the NameError fallback.
 - **Tests** — `tests/runner/test_harness.py` +7: single/multi-name/multi-file binding, non-identifier filename (`my-solver.py`), ambiguous → NameError, missing → NameError, locally-defined/imported names never rebound, builtins untouched. `pytest tests/runner/test_harness.py` → 39 passed; ruff/format/mypy clean.
 - **Deploy note** — `harness.py` is baked into the sandbox image; rebuild `sandbox-image` + env images for the change to reach executions (same flow as the `/work/jt` fix).
+
+### Unit-test trace dumps student sources + generated file (main)
+
+- **Scope** — user directive: the instructor debug `[trace]` for `unit_test` showed only the pytest invocation/status/output; now it also shows what was actually executed against.
+- **Harness** (`gradely_runner/harness.py`) — `_trace_unit_test_sources` emits one bounded `[trace] unit_test <id> src <relpath>` block per student `.py` (same `_iter_python_files` set auto-binding scans), *before* `_run_unit_test` so dumps survive even a harness-level failure; `_run_unit_test` stashes the generated file (`preamble + source`) on the outcome as `jt_source` and `_trace_unit_test` emits `[trace] unit_test <id> generated <id>.py` ahead of the existing invocation/output block. Ordering matters: the runner keeps a 64 KiB *tail* of container stderr (`debug.LOG_TAIL_CHARS`), so dumps precede and are evicted before the pytest output. `jt_source`/`bound` stay off the result document (`run` copies explicit keys only).
+- **Tests** — `test_harness.py` +1 (`test_trace_unit_test_dumps_sources_and_generated_file`): asserts src dump → generated file (with `gradely_student_*` preamble) → pytest block ordering and no `jt_source` leak into the result JSON. `pytest tests/runner/test_harness.py` → 40 passed; ruff/format/mypy clean.
+- **Deploy note** — same as above: `harness.py` is baked into the sandbox image, so sandbox + env images must be rebuilt for executions to pick this up.

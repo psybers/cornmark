@@ -599,6 +599,27 @@ def test_trace_unit_test_shows_pytest_invocation(tmp_path: Path) -> None:
     assert "exit 0" in err
 
 
+def test_trace_unit_test_dumps_sources_and_generated_file(tmp_path: Path) -> None:
+    proc = _harness_proc(
+        tmp_path,
+        {"calc.py": "def add(a, b):\n    return a + b\n"},
+        [unit_test(source="def test_add():\n    assert add(1, 2) == 3\n")],
+    )
+    err = proc.stderr
+    # Student sources are dumped before the run; the generated pytest
+    # file (auto-bind preamble + instructor source) precedes the result.
+    src_at = err.index("[trace] unit_test u1 src calc.py")
+    assert "def add(a, b):" in err[src_at:]
+    gen_at = err.index("[trace] unit_test u1 generated u1.py")
+    assert "gradely_student_calc" in err[gen_at:]
+    assert "assert add(1, 2) == 3" in err[gen_at:]
+    pytest_at = err.index("[trace] unit_test u1: pytest u1.py")
+    assert src_at < gen_at < pytest_at
+    # The dump never leaks into the result document.
+    result = json.loads(proc.stdout.strip().splitlines()[-1])
+    assert "jt_source" not in json.dumps(result)
+
+
 def test_trace_function_not_found(tmp_path: Path) -> None:
     proc = _harness_proc(
         tmp_path,
