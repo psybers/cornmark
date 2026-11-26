@@ -47,7 +47,8 @@ def _recognize_one(png_bytes: bytes, *, line_only: bool = False) -> dict[str, An
     # line_only skips detection and orientation classification and feeds
     # the whole crop to the recognizer: the detector fails on tiny
     # sparse handwriting — the Phase 11 benchmark showed masked+rec-only
-    # roughly triples short-answer coverage (benchmarks/answer-grouping).
+    # roughly doubles short-answer coverage and triples recall
+    # (benchmarks/answer-grouping).
     result = _get_engine()(img, use_det=False, use_cls=False) if line_only else _get_engine()(img)
     txts = getattr(result, "txts", None) or ()
     scores = getattr(result, "scores", None) or ()
@@ -160,7 +161,7 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(images, list) or not all(isinstance(i, str) for i in images):
             raise OcrCoreError("Missing images_b64 list.")
         mode = request.get("mode", "full")
-        return {"results": recognize(images, mode if isinstance(mode, str) else "full")}
+        return {"results": recognize(images, mode if isinstance(mode, str) else "")}
     if op == "assess":
         images = request.get("images_b64")
         if not isinstance(images, list) or not all(isinstance(i, str) for i in images):
