@@ -144,13 +144,19 @@ def _masked_ink(
 ) -> Image.Image | None:
     """Student-ink-only variant, or ``None`` when not trustworthy.
 
-    Same confidence gate as ``_enhance_ink``: below the alignment floor
-    the scan↔template difference is dominated by misregistration, not
-    handwriting, so the mask would be meaningless.
+    Same confidence gate as ``_enhance_ink`` — including its blank-
+    template waiver: below the alignment floor the scan↔template
+    difference is dominated by misregistration, not handwriting, so the
+    mask would be meaningless — except on effectively blank template
+    pages, where there is no printed content for misregistration to
+    contaminate and ``ink_core``'s tighter blank-template coverage cap
+    still refuses page-sized foreign print.
     """
     if template_img is None or estimate is None:
         return None
-    if estimate.confidence < align_core.MIN_CONFIDENCE:
+    if estimate.confidence < align_core.MIN_CONFIDENCE and not ink_core.template_is_blank(
+        template_img
+    ):
         return None
     return ink_core.masked_ink_image(img, template_img)
 
