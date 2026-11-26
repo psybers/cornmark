@@ -98,6 +98,9 @@ function stubFetch(onPost?: (body: unknown) => Response) {
     if (url === "/api/v1/courses/1/" && method === "GET") {
       return Promise.resolve(jsonResponse(COURSE));
     }
+    if (url === "/api/v1/courses/1/code-languages/" && method === "GET") {
+      return Promise.resolve(jsonResponse([{ name: "python", label: "Python" }]));
+    }
     if (url === "/api/v1/courses/1/code-projects/" && method === "GET") {
       return Promise.resolve(jsonResponse([PROJECT_LIST_ITEM]));
     }
@@ -149,6 +152,7 @@ describe("CodeProjectsPage", () => {
     fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
       target: { value: "6" },
     });
+    fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
     fireEvent.change(screen.getByLabelText("Attempt limit"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText(/Required packages/), {
       target: { value: "numpy>=1.26\npandas" },
@@ -162,6 +166,7 @@ describe("CodeProjectsPage", () => {
     const post = requests.find((r) => r.method === "POST");
     expect(post?.body).toMatchObject({
       assignment_id: 6,
+      language: "python",
       attempt_limit: 2,
       required_packages: ["numpy>=1.26", "pandas"],
     });

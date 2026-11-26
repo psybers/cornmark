@@ -3,6 +3,7 @@
 from django.urls import path
 
 from apps.projects.api import (
+    CodeLanguageListView,
     CriterionCreateView,
     CriterionDetailView,
     CriterionReorderView,
@@ -55,6 +56,11 @@ urlpatterns = [
         "courses/<str:course_id>/code-projects/",
         ProjectListCreateView.as_view(),
         name="code-project-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-languages/",
+        CodeLanguageListView.as_view(),
+        name="code-language-list",
     ),
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/",

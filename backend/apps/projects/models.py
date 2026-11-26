@@ -783,3 +783,42 @@ class ProjectExportItem(models.Model):
                 fields=("batch", "position"), name="uniq_project_export_item_position"
             ),
         )
+
+
+class ProjectLanguageConfig(models.Model):
+    """Superuser-managed availability of a code-project language.
+
+    ``name`` must match a registered ``ProjectLanguage`` adapter
+    (``apps.projects.languages``); the admin validates this so a row can
+    never name a language with no implementation. ``enabled=False``
+    hides the language from *new* project creation only — existing
+    projects keep it (``CodeProject.language`` is immutable) and their
+    pinned versions/attempts keep resolving it. ``label`` overrides the
+    registry's display label when set.
+    """
+
+    name = models.CharField(
+        max_length=32,
+        unique=True,
+        help_text="Registry key, e.g. 'python'.",
+    )
+    label = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="Display label override; blank uses the language adapter's label.",
+    )
+    enabled = models.BooleanField(
+        default=True,
+        help_text="Offer this language when creating new code projects.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name",)
+        verbose_name = "project language"
+        verbose_name_plural = "project languages"
+
+    def __str__(self) -> str:
+        return f"{self.name} ({'enabled' if self.enabled else 'disabled'})"

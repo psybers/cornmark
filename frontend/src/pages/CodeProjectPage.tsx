@@ -28,6 +28,7 @@ import {
 import { ManualCriteriaEditor } from "../components/ManualCriteriaEditor";
 import { ProjectTestForm } from "../components/ProjectTestForm";
 import { ErrorState, LoadingState } from "../components/states";
+import { getLanguageUi } from "../lib/languages";
 import { formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 import type { TestPayload } from "../lib/caseForms";
@@ -319,6 +320,8 @@ export function CodeProjectPage() {
               )}
               {" · "}
               Canvas max {project.points_possible} pts
+              {" · "}
+              {getLanguageUi(project.language).label} project
             </p>
           </div>
           <div className="flex items-center gap-2">

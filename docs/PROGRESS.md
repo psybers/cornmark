@@ -2176,7 +2176,6 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Change** — `manage.py backfill_answer_ink_crops` re-runs only the crop-extraction step (`extract_crops(with_ink=True)`) for recognitions with a stored crop but no derived `.ink.png` key, using the run-pinned `template_revision_id` + stored `region`/`page` — never touching outcomes, groups, or scores. Idempotent (skips existing ink keys), dry-run by default with `--commit`, `--limit` for batching. First live run: 3-crop dry-run verified inside the `web` container, then full `--commit` backfill.
 - **Verification** — ruff/format/mypy clean on `apps/grouping/management`; dry-run + commit run inside `gradely-web-1` against the shared `private-files` volume; `?ink=enhance` then serves tinted crops for backfilled answers.
 - **Deploy note** — no migration; command ships in the normal image. Run once per environment that has pre-toggle runs: `docker compose exec web python manage.py backfill_answer_ink_crops --commit`.
-
 ### Shift+click range selection for answer checkboxes (branch `shift-range-select`)
 
 - **Scope** — user directive: within an answer group, pick one answer, shift+click a second to toggle the whole range between them (e.g. select 3-8, then unselect 5-7 the same way).
@@ -2185,3 +2184,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Contract** — `docs/answer-grouping-contract.md` §7 documents the range-toggle semantics.
 - **Verification** — `pnpm vitest run src/lib/rangeSelection.test.ts src/pages/AnswerGroupsPage.test.tsx` → 21 passed; `pnpm typecheck`/`pnpm lint` clean; full `pnpm test` → 326 passed, 1 flaky failure in the pre-existing "shows the answer configuration before the first analysis run" test (known race — "No analysis yet" can render before the config fetch resolves; passes standalone and on rerun, unrelated to this change).
 - **Deploy note** — frontend-only; rebuild the `web` image to ship the new bundle.
+### Code-language picker + superuser-managed availability (branch `devin/language-admin`)
+
+- **Scope** — instructors pick a language when creating a code project; superusers manage which registered languages are offered, in Django admin only (no new React admin surface). ADR [0055](decisions/0055-superuser-managed-code-language-availability.md).
+- **Backend** — `ProjectLanguageConfig` model (migration `projects.0012`; unique `name` validated against the registry, `label` override, `enabled` flag, superuser-only admin via permission mixin). `languages.enabled_language_names()`/`project_language_options()` gate the *new-project* surface only; missing rows mean enabled so new adapters appear automatically. `services.create_project` rejects disabled languages; `CodeProject.language` stays immutable and `languages.get_language` ignores the table, so existing projects/attempts are unaffected by disabling. New `GET /api/v1/courses/{id}/code-languages/` returns enabled `{name, label}` under the same course-membership check.
+- **Frontend** — `CreateProjectForm` gains a required Language `<select>` fed by `listCodeLanguages`; `CodeProjectPage` header shows the project language read-only via `getLanguageUi`. OpenAPI + `schema.d.ts` regenerated.
+- **Verification** — backend: 5 new tests in `test_projects.py` (endpoint enabled/label-override, membership, disabled-create rejection, existing-project survival, admin superuser-only 403/200) → 7 language tests passed; ruff/mypy/`manage.py check` clean. Frontend: `CodeProjectsPage.test.tsx` stubs `code-languages` and asserts `language` in the create POST → 5 passed; tsc clean.
+- **Deploy note** — migration `projects.0012` seeds `python` enabled; rebuild `web`/`worker` images and run `migrate`.
