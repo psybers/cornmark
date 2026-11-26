@@ -2053,3 +2053,8 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `LearnerCodeProjectPage` replaces the flat `AttemptAnnotations`/`AttemptFiles` expand-in-place UI with `LearnerAttemptReview` inside the released-results block.
 - **Verification** — `LearnerCodeProjectPage.test.tsx` → 9 passed (updated tree test for viewer rendering; new test asserts annotation list, marks, selection ring); `tsc --noEmit`/ESLint clean.
 - **Deploy note** — frontend-only; rebuild `web`.
+
+### Learner review hover tooltip + deselect (main)
+
+- **Frontend** — `AnnotatedSourceView` gains an `annotations` prop and the staff viewer's hover behavior: `onMouseOver`/`onMouseOut` on the `<pre>` show a floating tooltip (position locked at first show, contents update across marks, hides when leaving marks) listing covering annotations' markdown bodies. `LearnerAttemptReview` passes the current file's annotations and deselects the chosen annotation on outside `mousedown` (anything not inside `[data-annotation-id]`) or `Escape`.
+- **Verification** — `LearnerCodeProjectPage.test.tsx` → 9 passed (hover tooltip, Escape deselect, outside-click deselect); `tsc --noEmit`/ESLint clean.

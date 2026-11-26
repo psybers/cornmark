@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 
 import { highlightFile, type HighlightSegment } from "../lib/codeHighlight";
+import { AnnotationMarkdown } from "./AnnotationMarkdown";
 
 // Stored annotation offsets are 0-based character offsets into the
 // file; the UI presents them as 1-based line + char-within-line
@@ -39,11 +47,20 @@ function mergeIntervals(intervals: [number, number][]): [number, number][] {
   return merged;
 }
 
+export interface SourceAnnotation {
+  id: number;
+  start_offset: number;
+  end_offset: number;
+  body: string;
+}
+
 interface AnnotatedSourceViewProps {
   filePath: string;
   text: string;
   /** Character ranges to mark (e.g. annotation spans on this file). */
   ranges?: [number, number][];
+  /** Annotations on this file, shown in the hover tooltip over marks. */
+  annotations?: SourceAnnotation[];
   /** Range rendered in the "selected" color instead of the mark color. */
   selectedRange?: [number, number] | null;
   /** When set, scroll the line containing this file offset into view. */
@@ -60,11 +77,19 @@ export function AnnotatedSourceView({
   filePath,
   text,
   ranges,
+  annotations,
   selectedRange,
   jumpOffset,
   onJumpComplete,
 }: AnnotatedSourceViewProps) {
   const preRef = useRef<HTMLPreElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [tip, setTip] = useState<{
+    left: number;
+    top: number;
+    below: boolean;
+    items: SourceAnnotation[];
+  } | null>(null);
   const [highlight, setHighlight] = useState<{
     path: string;
     text: string;
@@ -206,12 +231,86 @@ export function AnnotatedSourceView({
     onJumpComplete?.();
   }, [jumpOffset, text, onJumpComplete]);
 
+  // Hovering an annotated mark shows a tooltip with the covering
+  // annotations' bodies, positioned above the mark (below near the top).
+  function handleCodeOver(e: ReactMouseEvent<HTMLElement>) {
+    const pre = preRef.current;
+    const wrap = wrapRef.current;
+    const mark = (e.target as HTMLElement).closest?.("mark");
+    if (!pre || !wrap || !mark || !pre.contains(mark)) return;
+    const s = Number(mark.dataset.s);
+    const en = Number(mark.dataset.e);
+    if (!Number.isFinite(s) || !Number.isFinite(en)) return;
+    const items = (annotations ?? []).filter(
+      (a) => a.start_offset < en && a.end_offset > s,
+    );
+    if (items.length === 0) {
+      setTip(null);
+      return;
+    }
+    const wrapRect = wrap.getBoundingClientRect();
+    const markRect = mark.getBoundingClientRect();
+    // Position is locked at first show; moving between marks updates the
+    // contents but never moves the tooltip. It hides only when the mouse
+    // leaves highlighted regions entirely (see handleCodeOut).
+    setTip((prev) =>
+      prev
+        ? { ...prev, items }
+        : {
+            left: Math.min(
+              Math.max(markRect.left - wrapRect.left, 4),
+              Math.max(4, wrapRect.width - 296),
+            ),
+            top:
+              markRect.top - wrapRect.top <= 140
+                ? markRect.bottom - wrapRect.top + 8
+                : markRect.top - wrapRect.top - 8,
+            below: markRect.top - wrapRect.top <= 140,
+            items,
+          },
+    );
+  }
+
+  function handleCodeOut(e: ReactMouseEvent<HTMLElement>) {
+    const next = e.relatedTarget;
+    if (
+      next instanceof Element &&
+      next.closest("mark") &&
+      preRef.current?.contains(next)
+    ) {
+      return; // moving into another mark; onMouseOver updates the tip
+    }
+    setTip(null);
+  }
+
   return (
-    <pre
-      ref={preRef}
-      className="source-viewer max-h-[32rem] overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
-    >
-      {sourceContent}
-    </pre>
+    <div ref={wrapRef} className="relative">
+      <pre
+        ref={preRef}
+        onMouseOver={handleCodeOver}
+        onMouseOut={handleCodeOut}
+        className="source-viewer max-h-[32rem] overflow-auto rounded border border-slate-200 bg-slate-50 p-3 text-xs leading-5"
+      >
+        {sourceContent}
+      </pre>
+      {tip ? (
+        <div
+          className="pointer-events-none absolute z-20 w-72 overflow-hidden rounded-md border border-slate-200 bg-white text-xs shadow-lg"
+          style={{
+            left: tip.left,
+            top: tip.top,
+            transform: tip.below ? undefined : "translateY(-100%)",
+          }}
+        >
+          {tip.items.map((a, i) => (
+            <div key={a.id} className={i > 0 ? "border-t border-slate-200" : ""}>
+              <div className="p-2.5 text-slate-800">
+                <AnnotationMarkdown text={a.body} />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }

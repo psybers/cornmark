@@ -350,5 +350,29 @@ describe("LearnerCodeProjectPage", () => {
       expect(marks[0].textContent).toBe("def");
     });
     expect(card.closest("li")?.className).toContain("ring-violet-400");
+
+    // Hovering a mark shows a tooltip with the annotation body.
+    const mark = container.querySelector(".source-viewer mark");
+    expect(mark).not.toBeNull();
+    fireEvent.mouseOver(mark as Element);
+    const tip = container.querySelector(".source-viewer + div");
+    expect(tip?.className).toContain("shadow-lg");
+    expect(tip?.textContent).toContain("Nice start.");
+
+    // Escape deselects the annotation.
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    await waitFor(() => {
+      expect(card.closest("li")?.className).not.toContain("ring-violet-400");
+    });
+
+    // Clicking outside the annotation list also deselects it.
+    await userEvent.click(card.closest("li") as HTMLElement);
+    await waitFor(() => {
+      expect(card.closest("li")?.className).toContain("ring-violet-400");
+    });
+    fireEvent.mouseDown(document.body);
+    await waitFor(() => {
+      expect(card.closest("li")?.className).not.toContain("ring-violet-400");
+    });
   });
 });
