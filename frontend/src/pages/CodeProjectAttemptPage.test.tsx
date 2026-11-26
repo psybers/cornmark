@@ -148,7 +148,8 @@ const REVIEW = {
 const DEBUG = {
   request_id: "attempt-7",
   kind: "evaluate",
-  python_version: "3.13",
+  language: "python",
+  runtime_version: "3.13",
   recorded_at: "2026-11-21T10:04:00Z",
   status: "ok",
   image: "gradely-runner-sandbox:py3.13",

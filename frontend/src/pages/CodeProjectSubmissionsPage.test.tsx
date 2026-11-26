@@ -19,6 +19,7 @@ const PROJECT = {
   assignment_id: 5,
   assignment_name: "Build a parser",
   state: "published",
+  language: "python",
   published: true,
   revision: 3,
   active_version: { id: 12, version: 3 },

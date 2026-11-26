@@ -22384,7 +22384,11 @@
                         "type": "string",
                         "readOnly": true
                     },
-                    "python_version": {
+                    "language": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "runtime_version": {
                         "type": "string",
                         "readOnly": true
                     },
@@ -22451,12 +22455,13 @@
                     "execution_seconds",
                     "image",
                     "kind",
+                    "language",
                     "package_seconds",
-                    "python_version",
                     "recorded_at",
                     "request_id",
                     "resolved_requirements",
                     "runtime",
+                    "runtime_version",
                     "status",
                     "timing",
                     "total_seconds"
@@ -22610,6 +22615,10 @@
                         "x-spec-enum-id": "68a4bf21925d9818",
                         "readOnly": true
                     },
+                    "language": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "open_at": {
                         "type": "string",
                         "format": "date-time",
@@ -22684,6 +22693,7 @@
                     "due_at",
                     "external_assignment_id",
                     "id",
+                    "language",
                     "manual_criteria",
                     "open_at",
                     "points_possible",
@@ -24851,6 +24861,10 @@
                         "x-spec-enum-id": "68a4bf21925d9818",
                         "readOnly": true
                     },
+                    "language": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "open_at": {
                         "type": "string",
                         "format": "date-time",
@@ -24907,6 +24921,7 @@
                     "cooldown_until",
                     "due_at",
                     "id",
+                    "language",
                     "open_at",
                     "published",
                     "state",
@@ -26248,6 +26263,10 @@
                     },
                     "assignment_id": {
                         "type": "integer"
+                    },
+                    "language": {
+                        "type": "string",
+                        "maxLength": 32
                     }
                 },
                 "required": [
@@ -26471,6 +26490,10 @@
                         "x-spec-enum-id": "68a4bf21925d9818",
                         "readOnly": true
                     },
+                    "language": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "open_at": {
                         "type": "string",
                         "format": "date-time",
@@ -26518,6 +26541,7 @@
                     "combined_total",
                     "due_at",
                     "id",
+                    "language",
                     "open_at",
                     "points_match",
                     "points_possible",

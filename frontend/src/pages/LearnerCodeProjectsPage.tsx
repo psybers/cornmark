@@ -43,7 +43,7 @@ export function LearnerCodeProjectsPage() {
       <div>
         <h1 className="text-2xl font-bold">Code projects</h1>
         <p className="mt-1 text-sm text-slate-600">
-          Published Python projects for your course. Submit your source archive and
+          Published code projects for your course. Submit your source archive and
           review feedback once results are released.
         </p>
       </div>

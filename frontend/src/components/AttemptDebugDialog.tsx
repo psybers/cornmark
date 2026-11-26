@@ -511,8 +511,11 @@ export function AttemptDebugDialog({
                 <dd>{debug.kind}</dd>
               </div>
               <div>
-                <dt className="text-xs text-slate-500">python</dt>
-                <dd>{debug.python_version}</dd>
+                <dt className="text-xs text-slate-500">language</dt>
+                <dd>
+                  {debug.language}
+                  {debug.runtime_version ? ` ${debug.runtime_version}` : ""}
+                </dd>
               </div>
               <div>
                 <dt className="text-xs text-slate-500">runtime</dt>
