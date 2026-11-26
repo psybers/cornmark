@@ -14,8 +14,14 @@ from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
-from apps.projects import services
-from apps.projects.models import CodeProject, ManualCriterion, ProjectTest, ProjectVersion
+from apps.projects import languages, services
+from apps.projects.models import (
+    CodeProject,
+    ManualCriterion,
+    ProjectLanguageConfig,
+    ProjectTest,
+    ProjectVersion,
+)
 from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/code-projects"
@@ -574,3 +580,81 @@ def test_project_is_scoped_to_course(
     client.force_login(instructor)
     assert client.get(_detail(course, foreign)).status_code == 404
     assert client.get(_url(other_course)).json()[0]["id"] == foreign.id
+
+
+# --- Language availability (ProjectLanguageConfig) ---
+
+
+def test_code_languages_endpoint_lists_enabled_only(
+    client: Client, course: Course, instructor: User, members: None
+) -> None:
+    """GET code-languages returns enabled languages with label overrides."""
+    client.force_login(instructor)
+    url = f"/api/v1/courses/{course.id}/code-languages/"
+    resp = client.get(url)
+    assert resp.status_code == 200, resp.content
+    assert resp.json() == [{"name": "python", "label": "Python"}]
+
+    config = ProjectLanguageConfig.objects.get(name="python")
+    config.enabled = False
+    config.save()
+    resp = client.get(url)
+    assert resp.status_code == 200, resp.content
+    assert resp.json() == []
+
+    config.label = "Python 3"
+    config.save()
+    config.enabled = True
+    config.save()
+    resp = client.get(url)
+    assert resp.json() == [{"name": "python", "label": "Python 3"}]
+
+
+def test_code_languages_endpoint_requires_membership(
+    client: Client, course: Course, assignment: Assignment
+) -> None:
+    client.force_login(User.objects.create_user(email="outsider@example.com", password="pw"))
+    resp = client.get(f"/api/v1/courses/{course.id}/code-languages/")
+    assert resp.status_code in (403, 404)
+
+
+def test_create_project_rejects_disabled_language(course: Course, assignment: Assignment) -> None:
+    """A disabled language cannot be selected for a new project."""
+    config = ProjectLanguageConfig.objects.get(name="python")
+    config.enabled = False
+    config.save()
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(course=course, assignment=assignment, language="python")
+    config.enabled = True
+    config.save()
+    project = services.create_project(course=course, assignment=assignment, language="python")
+    assert project.language == "python"
+
+
+def test_disabled_language_keeps_existing_project_usable(
+    course: Course, assignment: Assignment
+) -> None:
+    """Disabling a language does not break existing projects."""
+    project = services.create_project(course=course, assignment=assignment, language="python")
+    config = ProjectLanguageConfig.objects.get(name="python")
+    config.enabled = False
+    config.save()
+    project.refresh_from_db()
+    assert project.language == "python"
+    assert languages.enabled_language_names() == set()
+    assert languages.get_language("python") is not None
+
+
+def test_language_config_admin_superuser_only(db: None) -> None:
+    """The Django admin surface for language config is superuser-only."""
+    from django.test import Client as DjangoClient
+    from django.urls import reverse
+
+    staff = User.objects.create_user(email="staff@example.com", password="pw", is_staff=True)
+    c = DjangoClient()
+    c.force_login(staff)
+    assert c.get(reverse("admin:projects_projectlanguageconfig_changelist")).status_code == 403
+
+    root = User.objects.create_superuser(email="root@example.com", password="pw")
+    c.force_login(root)
+    assert c.get(reverse("admin:projects_projectlanguageconfig_changelist")).status_code == 200

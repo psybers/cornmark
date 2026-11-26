@@ -28,7 +28,7 @@ from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment
-from apps.projects import services
+from apps.projects import languages, services
 from apps.projects.models import (
     CodeProject,
     ManualCriterion,
@@ -143,6 +143,15 @@ class ProjectListItemSerializer(serializers.Serializer[dict[str, Any]]):
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
     combined_total = serializers.CharField(read_only=True)
     points_match = serializers.BooleanField(read_only=True)
+
+
+class CodeLanguageSerializer(serializers.Serializer[dict[str, Any]]):
+    """One language option for new-project creation (enabled only)."""
+
+    name = serializers.CharField(read_only=True)
+    # ``label`` collides with Field.label for mypy only; DRF collects it
+    # as a declared field correctly (verified).
+    label = serializers.CharField(read_only=True)  # type: ignore[assignment]
 
 
 class ProjectTotalsSerializer(serializers.Serializer[dict[str, Any]]):
@@ -390,6 +399,21 @@ class ProjectListCreateView(APIView):
         )
         project = services.project_for(course, project.id)
         return Response(project_document(project), status=status.HTTP_201_CREATED)
+
+
+class CodeLanguageListView(APIView):
+    """GET the languages enabled for new code projects in this course.
+
+    Availability is global (superuser-managed ``ProjectLanguageConfig``
+    rows) but the endpoint is course-scoped like the rest of the
+    project API so the create form can fetch it with the same
+    membership check (ADR 0055).
+    """
+
+    @extend_schema(responses={200: CodeLanguageSerializer(many=True)})
+    def get(self, request: Request, course_id: str) -> Response:
+        _course, _membership = _course_and_member(request, course_id)
+        return Response(languages.project_language_options())
 
 
 class ProjectDetailView(APIView):
