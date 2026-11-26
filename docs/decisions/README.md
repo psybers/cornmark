@@ -66,6 +66,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0046](0046-code-project-test-visibility.md) | Code-project test visibility — hidden/visible with per-kind reveal fields, applied pre- and post-release | Accepted |
 | [0047](0047-code-project-per-case-results-and-proportional-scoring.md) | Per-case unit-test outcomes and proportional scoring for code-project tests | Accepted |
 | [0048](0048-submission-bundling-and-archive-normalization.md) | Code-project submission bundling and archive normalization | Accepted |
+| [0049](0049-ink-enhancement-blank-template.md) | Ink enhancement on effectively blank template pages | Accepted |
 
 ## Pending decisions
 

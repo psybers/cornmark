@@ -26,7 +26,7 @@ import numpy.typing as npt
 from PIL import Image, ImageFilter
 
 # Pipeline version mixed into enhanced crop/page cache keys.
-INK_PIPELINE_VERSION = "ink-enhance-v2"
+INK_PIPELINE_VERSION = "ink-enhance-v3"
 
 # Grayscale (0-255) thresholds. The scan's paper level is estimated per
 # page (92nd percentile) so lighting gradients and gray scans adapt;
@@ -40,6 +40,11 @@ _SOFT_DROP = 20.0
 # are clean vector output, so a fixed threshold is safe (scan-side
 # thresholds stay adaptive because scans carry noise/lighting).
 _TEMPLATE_INK = 190.0
+# A template page below this printed-pixel fraction has effectively no
+# print to protect from false-positive tinting. Real form furniture
+# (rules, labels, page numbers) measures well above it; clean paper and
+# scanner noise stay below it.
+_BLANK_TEMPLATE_MAX_PRINT_FRACTION = 0.0001
 # Printed-ink exclusion radii in full-resolution px (~0.85 mm at
 # 150 dpi for the outer band). Candidate ink within ``_EXCLUDE_RADIUS``
 # of printed ink is ambiguous: it may be residual sub-pixel/1-2 px
@@ -84,6 +89,18 @@ _MAX_WEIGHT = 0.92
 
 def _gray(img: Image.Image) -> np.ndarray:
     return np.asarray(img.convert("L"), dtype=np.float32)
+
+
+def template_is_blank(template_img: Image.Image) -> bool:
+    """True when the template page has effectively no printed ink.
+
+    Ink enhancement normally requires a confident scan→template
+    alignment so printed content is not tinted. A blank template has no
+    meaningful print to protect, so callers may enhance without that
+    alignment once the printed-pixel fraction is below the noise floor.
+    """
+    template_gray = _gray(template_img)
+    return float((template_gray < _TEMPLATE_INK).mean()) < _BLANK_TEMPLATE_MAX_PRINT_FRACTION
 
 
 def _dilate(mask: np.ndarray, radius: int) -> np.ndarray:

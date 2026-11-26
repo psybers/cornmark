@@ -154,6 +154,15 @@ def test_dark_inverted_scan_refused(template: Image.Image) -> None:
     assert ink_core.enhance_ink(dark, template) is None
 
 
+def test_template_is_blank() -> None:
+    assert ink_core.template_is_blank(Image.new("RGB", (W, H), (255, 255, 255)))
+    assert not ink_core.template_is_blank(_printed_page())
+
+    footer = Image.new("RGB", (W, H), (255, 255, 255))
+    ImageDraw.Draw(footer).line([(100, 850), (600, 850)], fill=(0, 0, 0), width=1)
+    assert not ink_core.template_is_blank(footer)
+
+
 def _bubble_page() -> tuple[Image.Image, Image.Image]:
     """Template with printed bubble rings; scan fills one bubble solid.
 
@@ -254,6 +263,27 @@ def test_extract_crops_ink_requires_template(template: Image.Image) -> None:
     assert crops[0]["ink_png"] is None
 
 
+def test_extract_crops_ink_enhances_blank_template() -> None:
+    """Blank template pages have no print to align against, but student
+    ink is still safe to tint because there is no printed content to
+    protect."""
+    blank = Image.new("RGB", (W, H), (255, 255, 255))
+    template_pdf = _image_pdf(blank)
+    scan_pdf = _image_pdf(_handwriting(blank, count=80))
+    regions: list[dict[str, Any]] = [{"kind": "probe", "page": 0, "rect": [0.05, 0.05, 0.9, 0.9]}]
+    crops = extract_crops(
+        scan_pdf,
+        page_index=0,
+        regions=regions,
+        align_pdf=template_pdf,
+        align_page=0,
+        with_ink=True,
+    )
+    assert len(crops) == 1
+    assert crops[0]["ink_png"] is not None
+    assert crops[0]["ink_png"] != crops[0]["png"]
+
+
 def test_render_page_png_ink_enhance(template: Image.Image) -> None:
     template_pdf = _image_pdf(template)
     scan_pdf = _image_pdf(_handwriting(template))
@@ -265,6 +295,18 @@ def test_render_page_png_ink_enhance(template: Image.Image) -> None:
     fallback = render_page_png(scan_pdf, 0, ink="enhance")
     plain_noalign = render_page_png(scan_pdf, 0)
     assert fallback == plain_noalign
+
+
+def test_render_page_png_ink_enhance_blank_template() -> None:
+    blank = Image.new("RGB", (W, H), (255, 255, 255))
+    template_pdf = _image_pdf(blank)
+    scan_pdf = _image_pdf(_handwriting(blank, count=80))
+    plain = render_page_png(scan_pdf, 0, align_pdf=template_pdf, align_page=0)
+    enhanced = render_page_png(scan_pdf, 0, align_pdf=template_pdf, align_page=0, ink="enhance")
+    assert enhanced != plain
+    img = np.asarray(Image.open(io.BytesIO(enhanced)).convert("RGB")).astype(int)
+    reddish = (img[:, :, 0] > img[:, :, 1] + 40) & (img[:, :, 0] > 80)
+    assert reddish.mean() > 0.0005
 
 
 def test_render_enhanced_pdf(template: Image.Image) -> None:
