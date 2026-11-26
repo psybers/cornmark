@@ -2014,3 +2014,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Docs** — PLAN.md updated: §3 project bullet, M5 student bullet, Phase 16 intake bullet now describe multi-file upload + normalization.
 - **Verification** — `pytest apps/projects/tests/test_submissions.py` → **88 passed** (incl. 7 new normalization cases: wrapper strip, `__init__.py`/imported/namespace-module preservation, outermost-package no-strip, mixed top-level no-op, wrapper `requirements.txt`, flat-archive byte-identity); frontend `pnpm typecheck`/`lint`/`test` → clean, **279 passed** (incl. new `submissionArchive.test.ts` and a page-level multi-file bundling test asserting the posted `submission.zip` members); `pnpm build` clean; `ruff check`/`format`/strict `mypy` clean on `apps/projects`.
 - **Next task** — none; behavior is live for new submissions (stored archives are normalized at intake, so no backfill).
+
+### File-tree source viewers (main)
+
+- **Scope** — user directive: show a directory tree in the source/annotation viewers when submissions contain nested paths (now common after archive prefix normalization keeps module dirs like `blah/`).
+- **Frontend** — new `src/components/FileTree.tsx`: builds a nested list from POSIX member paths (dirs first, then files, alpha-sorted; indent guides via left border), leaf rows show basename + optional muted label, full path in `title`, optional per-item `children` for expanded previews. Used by the staff `CodeProjectAttemptPage` "Source & annotations" picker (replacing the flat `<ul>`) and the learner `LearnerCodeProjectPage` "Submitted source" list (expandable preview preserved via `children`).
+- **Verification** — `pnpm typecheck`/`lint` clean; `vitest run` → **282 passed** (37 files; +3 `FileTree.test.tsx` cases).
+- **Deploy note** — frontend-only; rebuild `web` image to serve it.

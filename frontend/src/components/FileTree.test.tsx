@@ -1,0 +1,54 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { FileTree } from "./FileTree";
+
+describe("FileTree", () => {
+  it("nests files under their directories", () => {
+    render(
+      <FileTree
+        items={[
+          { path: "pkg/__init__.py" },
+          { path: "pkg/util.py" },
+          { path: "main.py" },
+        ]}
+      />,
+    );
+    expect(screen.getByText("pkg/")).toBeInTheDocument();
+    // Basenames render; full paths remain available via title.
+    expect(screen.getAllByText("__init__.py")).toHaveLength(1);
+    expect(screen.getByText("main.py")).toBeInTheDocument();
+  });
+
+  it("reports selection by full path", () => {
+    const onSelect = vi.fn();
+    render(
+      <FileTree
+        items={[
+          { path: "a/b/deep.py", selected: true },
+          { path: "a/shallow.py" },
+        ]}
+        onSelect={onSelect}
+      />,
+    );
+    fireEvent.click(screen.getByText("deep.py"));
+    expect(onSelect).toHaveBeenCalledWith("a/b/deep.py");
+  });
+
+  it("sorts directories before files and renders labels", () => {
+    render(
+      <FileTree
+        items={[
+          { path: "zeta.py" },
+          { path: "alpha/beta.py", label: "(binary)" },
+        ]}
+      />,
+    );
+    const alpha = screen.getByText("alpha/");
+    const zeta = screen.getByText("zeta.py");
+    expect(alpha.compareDocumentPosition(zeta)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(screen.getByText("(binary)")).toBeInTheDocument();
+  });
+});
