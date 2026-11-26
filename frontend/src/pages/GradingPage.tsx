@@ -499,8 +499,10 @@ export function GradingPage() {
         return;
       }
     }
-    announce("All submissions are graded for this question.");
-  }, [queueVersions, queueIndex, questionId, goToVersion, announce]);
+    // Every submission is graded for this question — return to the
+    // matrix rather than staying on an exhausted queue position.
+    navigate(`/courses/${courseId}/assignments/${aid}/grading-matrix`);
+  }, [queueVersions, queueIndex, questionId, goToVersion, navigate, courseId, aid]);
 
   // Page size independent of zoom (rendered px ÷ current zoom), used
   // by both Full page and first-visit page navigation.

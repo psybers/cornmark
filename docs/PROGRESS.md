@@ -2359,3 +2359,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `AnswerGroupsPage.test.tsx` +4: warning shows and Cancel performs no lookup; "Grade anyway" fetches next-ungraded with `question_id=5` and navigates to `/grading/501?question=5`; all-finalized groups skip the dialog; exhausted target announces instead of navigating. `stubApi` gained a `next-ungraded/` route + `nextUngraded` option.
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 26 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Next-ungraded exhaustion returns to the grading matrix (branch `next-ungraded-to-matrix`)
+
+- **Scope** — user request: on the grading view, when every submission is graded for the current question, "Next ungraded" / `z` should jump back to the matrix view instead of only announcing exhaustion.
+- **Frontend** — `GradingPage.tsx` `goToNextUngraded`: when the queue scan finds no ungraded submission for the current leaf it now `navigate`s to `…/grading-matrix` (still routed through `useBlocker`, so unsaved grading edits prompt before leaving) rather than announcing "All submissions are graded for this question." Supersedes the P07-04/P08-01 exhaustion-announce behavior in the workspace; the advisory `grading/next-ungraded/` endpoint and the matrix page's own exhaustion announcement are unchanged.
+- **Tests** — `GradingPage.test.tsx` +1: `stubApi` gained a `queue` override and `renderApp` exposes the memory router; new test asserts `z` lands on `/courses/c1/assignments/7/grading-matrix` when all queue entries have the leaf graded. `e2e/conflict-resolution.spec.ts` exhaustion test renamed/updated to assert the matrix URL instead of the announcement.
+- **Verification** — `pnpm vitest run src/pages/GradingPage.test.tsx` → 40 passed; `pnpm typecheck`/`pnpm lint` clean. Live e2e spec updated but not run (requires the live demo stack).
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
