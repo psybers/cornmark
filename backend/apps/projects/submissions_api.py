@@ -4,10 +4,13 @@ Two scopes share this module:
 
 - **Learner** (``/api/v1/learner/...``): approved students (ADR 0038)
   submit attempts and see their own attempt *status*. Pre-release they
-  never see test outcomes, scores, output, or failure detail — only the
-  state/failure taxonomy needed to know whether a submission was
-  accepted. Course scope resolves through the approved
-  ``StudentRegistration`` → ``Enrollment`` link; everyone else gets 404.
+  never see test outcomes, scores, or output — only the state/failure
+  taxonomy needed to know whether a submission was accepted. The one
+  exception is ``failure_detail`` on ``dependency_resolution`` failures:
+  it carries the sanitized package-install output for the student's own
+  requirements so they can fix and resubmit. Course scope resolves
+  through the approved ``StudentRegistration`` → ``Enrollment`` link;
+  everyone else gets 404.
 - **Staff** (``/api/v1/courses/...``): instructors *and* TAs (the M5
   broadening) list and inspect attempts, including per-test runs,
   resolved requirements, and the immutable source archive download.
@@ -122,7 +125,11 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
-    """Student-visible attempt status — never test outcomes pre-release."""
+    """Student-visible attempt status — never test outcomes pre-release.
+
+    ``failure_detail`` is populated only for ``dependency_resolution``
+    failures (see ``_learner_attempt_dict``); it is empty otherwise.
+    """
 
     id = serializers.IntegerField(read_only=True)
     attempt_number = serializers.IntegerField(read_only=True)
@@ -130,6 +137,7 @@ class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     failure_kind = serializers.ChoiceField(
         choices=CodeAttempt.FailureKind.choices, allow_null=True, read_only=True
     )
+    failure_detail = serializers.CharField(read_only=True, allow_blank=True)
     submitted_at = serializers.DateTimeField(read_only=True)
     finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
 
@@ -211,6 +219,21 @@ class _RunnerUnavailableError(exceptions.APIException):
 
 # --- Document builders ---
 
+_STDERR_MARKER = "--- stderr ---"
+
+
+def _learner_failure_detail(detail: str) -> str:
+    """Slice a stored failure detail down to what a learner should see.
+
+    Details without the runner's stream marker (environment-not-ready,
+    requirements-policy, timeout messages) are already learner-safe
+    single messages and pass through whole.
+    """
+    idx = detail.rfind(_STDERR_MARKER)
+    if idx == -1:
+        return detail
+    return detail[idx + len(_STDERR_MARKER) :].lstrip("\r\n")
+
 
 def _learner_attempt_dict(attempt: CodeAttempt) -> dict[str, Any]:
     return {
@@ -218,6 +241,11 @@ def _learner_attempt_dict(attempt: CodeAttempt) -> dict[str, Any]:
         "attempt_number": attempt.attempt_number,
         "state": attempt.state,
         "failure_kind": attempt.failure_kind,
+        "failure_detail": (
+            _learner_failure_detail(attempt.failure_detail)
+            if attempt.failure_kind == CodeAttempt.FailureKind.DEPENDENCY_RESOLUTION
+            else ""
+        ),
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
     }

@@ -35,6 +35,7 @@ const ATTEMPT = {
   attempt_number: 1,
   state: "completed",
   failure_kind: null,
+  failure_detail: "",
   submitted_at: "2026-11-20T10:00:00Z",
   finished_at: "2026-11-20T10:05:00Z",
 };
@@ -180,6 +181,8 @@ describe("LearnerCodeProjectPage", () => {
           id: 44,
           state: "failed",
           failure_kind: "dependency_resolution",
+          failure_detail:
+            "package installation failed (exit 1): ERROR: No matching distribution found for fakepkg",
         },
       ],
       resultsStatus: 404,
@@ -191,6 +194,11 @@ describe("LearnerCodeProjectPage", () => {
       await screen.findByText(
         /Dependencies for this submission could not be resolved; this attempt did not count against your limit — you can submit again/,
       ),
+    ).toBeInTheDocument();
+    // The sanitized package-install tail is shown so the student can fix
+    // their own dependency.
+    expect(
+      screen.getByText(/No matching distribution found for fakepkg/),
     ).toBeInTheDocument();
     // Results fetch 404s (not released) — the failure banner still shows
     // and no crash occurs.

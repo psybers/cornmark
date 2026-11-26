@@ -106,9 +106,7 @@ def run_environment(version: ProjectVersion, student_requirements: str | None) -
     image = environment_image(version)
     if image is None:
         ensure_env_build(version)
-        raise EnvironmentNotReady(
-            f"environment image for project version {version.pk} is not built"
-        )
+        raise EnvironmentNotReady("the grading environment for this project version is not ready")
     return image, student_requirements or ""
 
 

@@ -992,8 +992,9 @@ def test_learner_submit_and_status_api(
     body = resp.json()
     assert body["state"] == "pending"
     assert body["attempt_number"] == 1
-    # Student payload never exposes internals.
-    assert "runs" not in body and "failure_detail" not in body
+    # Student payload never exposes internals; failure_detail stays empty
+    # unless the failure is dependency_resolution (see below).
+    assert "runs" not in body and body["failure_detail"] == ""
 
     detail = client.get(f"{_submit_url(course, project)}{body['id']}/")
     assert detail.status_code == 200
@@ -1006,6 +1007,69 @@ def test_learner_submit_and_status_api(
     projects = client.get(f"{LEARNER_BASE.format(course=course.pk)}/")
     assert projects.status_code == 200
     assert projects.json()[0]["id"] == project.id
+
+
+def test_learner_attempt_exposes_dependency_failure_detail(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """dependency_resolution failures show the learner the sanitized
+    package-install tail (pip's ERROR line survives); other failure kinds
+    keep failure_detail staff-only."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    client.force_login(user)
+
+    pip_stderr = (
+        "ERROR: Could not find a version that satisfies the requirement fakepkg\n"
+        "ERROR: No matching distribution found for fakepkg\n"
+    )
+    attempt = _fail_attempt(
+        private_root,
+        project,
+        user,
+        monkeypatch,
+        unavailable=False,
+        runner_code="dependency_resolution",
+        runner_message=(
+            "package installation failed (exit 1): "
+            "Collecting fakepkg\n"
+            "--- stderr ---\n" + pip_stderr
+        ),
+    )
+    attempt.refresh_from_db()
+    # The actionable tail is kept within the field bound — not the head.
+    assert attempt.failure_detail.endswith(pip_stderr)
+    assert len(attempt.failure_detail) <= submissions.MAX_FAILURE_DETAIL_CHARS
+    assert "ValueError" not in attempt.failure_detail
+
+    # The learner sees only the stderr half of the runner's log tail.
+    expected_detail = pip_stderr
+    detail = client.get(f"{_submit_url(course, project)}{attempt.pk}/")
+    assert detail.status_code == 200
+    assert detail.json()["failure_detail"] == expected_detail
+    listing = client.get(_submit_url(course, project))
+    assert listing.json()[0]["failure_detail"] == expected_detail
+
+    # A non-dependency failure on the same project stays hidden.
+    attempt2 = _fail_attempt(
+        private_root,
+        project,
+        user,
+        monkeypatch,
+        unavailable=False,
+        runner_code="invalid_source",
+        runner_message="bad archive internals",
+    )
+    resp = client.get(f"{_submit_url(course, project)}{attempt2.pk}/")
+    assert resp.status_code == 200
+    assert resp.json()["failure_kind"] == "invalid_source"
+    assert resp.json()["failure_detail"] == ""
 
 
 def test_learner_project_reports_attempt_usage_and_cooldown(
@@ -1141,6 +1205,7 @@ def _fail_attempt(
     *,
     unavailable: bool = True,
     runner_code: str | None = None,
+    runner_message: str = "boom",
 ) -> CodeAttempt:
     """Submit then fail the attempt through the real handler path.
 
@@ -1166,7 +1231,7 @@ def _fail_attempt(
             return {
                 "request_id": "x",
                 "status": "error",
-                "error": {"code": code, "message": "boom"},
+                "error": {"code": code, "message": runner_message},
                 "resolved_requirements": None,
                 "tests": [],
             }

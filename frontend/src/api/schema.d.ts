@@ -3630,7 +3630,12 @@ export interface components {
         JoinSubmit: {
             status: string;
         };
-        /** @description Student-visible attempt status — never test outcomes pre-release. */
+        /**
+         * @description Student-visible attempt status — never test outcomes pre-release.
+         *
+         *     ``failure_detail`` is populated only for ``dependency_resolution``
+         *     failures (see ``_learner_attempt_dict``); it is empty otherwise.
+         */
         LearnerAttempt: {
             readonly id: number;
             readonly attempt_number: number;
@@ -3650,6 +3655,7 @@ export interface components {
              * @enum {string|null}
              */
             readonly failure_kind: "invalid_source" | "dependency_resolution" | "student_runtime" | "infrastructure" | null;
+            readonly failure_detail: string;
             /** Format: date-time */
             readonly submitted_at: string;
             /** Format: date-time */

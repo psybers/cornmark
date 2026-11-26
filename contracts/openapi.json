@@ -24373,7 +24373,7 @@
             },
             "LearnerAttempt": {
                 "type": "object",
-                "description": "Student-visible attempt status — never test outcomes pre-release.",
+                "description": "Student-visible attempt status — never test outcomes pre-release.\n\n``failure_detail`` is populated only for ``dependency_resolution``\nfailures (see ``_learner_attempt_dict``); it is empty otherwise.",
                 "properties": {
                     "id": {
                         "type": "integer",
@@ -24409,6 +24409,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "failure_detail": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "submitted_at": {
                         "type": "string",
                         "format": "date-time",
@@ -24423,6 +24427,7 @@
                 },
                 "required": [
                     "attempt_number",
+                    "failure_detail",
                     "failure_kind",
                     "finished_at",
                     "id",
