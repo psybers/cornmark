@@ -178,6 +178,7 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
     required_packages = serializers.ListField(child=serializers.CharField(), read_only=True)
     revision = serializers.IntegerField(read_only=True)
+    can_delete = serializers.BooleanField(read_only=True)
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
     tests = ProjectTestSerializer(many=True, read_only=True)
     manual_criteria = ManualCriterionSerializer(many=True, read_only=True)
@@ -336,6 +337,7 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "cooldown": project.cooldown,
         "required_packages": project.required_packages,
         "revision": project.revision,
+        "can_delete": not project.attempts.exists(),
         "active_version": _version_ref(project.active_version),
         "tests": [_test_dict(t) for t in project.tests.all()],
         "manual_criteria": [_criterion_dict(c) for c in project.manual_criteria.all()],
@@ -344,21 +346,23 @@ def project_document(project: CodeProject) -> dict[str, Any]:
 
 
 def _project_list_item(project: CodeProject) -> dict[str, Any]:
-    doc = project_document(project)
+    """Compact list row — avoids ``project_document``'s ``can_delete``
+    ``attempts.exists()`` query, which the list never displays."""
+    totals = services.configuration_totals(project)
     return {
-        "id": doc["id"],
-        "assignment_id": doc["assignment_id"],
-        "assignment_name": doc["assignment_name"],
-        "points_possible": doc["points_possible"],
-        "state": doc["state"],
-        "language": doc["language"],
-        "open_at": doc["open_at"],
-        "due_at": doc["due_at"],
-        "attempt_limit": doc["attempt_limit"],
-        "revision": doc["revision"],
-        "active_version": doc["active_version"],
-        "combined_total": doc["totals"]["combined_total"],
-        "points_match": doc["totals"]["points_match"],
+        "id": project.id,
+        "assignment_id": project.assignment_id,
+        "assignment_name": project.assignment.name,
+        "points_possible": totals["points_possible"],
+        "state": project.state,
+        "language": project.language,
+        "open_at": project.open_at,
+        "due_at": project.due_at,
+        "attempt_limit": project.attempt_limit,
+        "revision": project.revision,
+        "active_version": _version_ref(project.active_version),
+        "combined_total": totals["combined_total"],
+        "points_match": totals["points_match"],
     }
 
 
