@@ -346,11 +346,23 @@ class AnswerGroupSplitSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class AnswerGroupMoveSerializer(serializers.Serializer[dict[str, Any]]):
-    """Move one answer into a group or back to ungrouped."""
+    """Move one answer or a selected set into a group or back to ungrouped."""
 
-    submission_version_id = serializers.IntegerField(min_value=1)
+    submission_version_id = serializers.IntegerField(min_value=1, required=False)
+    submission_version_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False
+    )
     target_group_id = serializers.IntegerField(min_value=1, allow_null=True, required=False)
     expected_revisions = _ExpectedRevisionsField(required=False, default=dict)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        single = attrs.get("submission_version_id")
+        multi = attrs.get("submission_version_ids") or []
+        if (single is None) == (not multi):
+            raise exceptions.ValidationError(
+                "Provide exactly one of submission_version_id or submission_version_ids."
+            )
+        return attrs
 
 
 class AnswerRecognitionListSerializer(serializers.Serializer[dict[str, Any]]):
@@ -826,13 +838,26 @@ class AnswerGroupMoveView(APIView):
         serializer = AnswerGroupMoveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        services.move_answer(
-            run=run,
-            actor=request.user,
-            submission_version_id=data["submission_version_id"],
-            target_group_id=data.get("target_group_id"),
-            expected_revisions=services.parse_expected_revisions(data.get("expected_revisions")),
-        )
+        if data.get("submission_version_ids"):
+            services.move_answers(
+                run=run,
+                actor=request.user,
+                submission_version_ids=data["submission_version_ids"],
+                target_group_id=data.get("target_group_id"),
+                expected_revisions=services.parse_expected_revisions(
+                    data.get("expected_revisions")
+                ),
+            )
+        else:
+            services.move_answer(
+                run=run,
+                actor=request.user,
+                submission_version_id=data["submission_version_id"],
+                target_group_id=data.get("target_group_id"),
+                expected_revisions=services.parse_expected_revisions(
+                    data.get("expected_revisions")
+                ),
+            )
         return _groups_response(run)
 
 

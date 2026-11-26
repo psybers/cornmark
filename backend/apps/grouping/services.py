@@ -1963,6 +1963,112 @@ def delete_group(
     )
 
 
+@transaction.atomic
+def move_answers(
+    *,
+    run: AnswerGroupRun,
+    actor: Any,
+    submission_version_ids: Sequence[int],
+    target_group_id: int | None,
+    expected_revisions: dict[int, int],
+) -> AnswerGroup | None:
+    """Move several answers into a group (or back to ungrouped) at once.
+
+    Bulk form of :func:`move_answer` for the "Move selected to" group
+    action: one transaction, one revision check across every touched
+    group, one audit entry. Answers already in the target group are
+    skipped; ungrouped answers with no target contribute nothing.
+    """
+    locked = _lock_run_for_edit(run)
+    vids: list[int] = []
+    for raw in submission_version_ids:
+        vid = int(raw)
+        if vid not in vids:
+            vids.append(vid)
+    if not vids:
+        raise exceptions.ValidationError({"submission_version_ids": "Select at least one answer."})
+    target = _group_in_run(locked, int(target_group_id)) if target_group_id is not None else None
+    recs = {vid: _recognition_in_run(locked, vid) for vid in vids}
+    sources = {
+        m.submission_version_id: m.group_id
+        for m in AnswerGroupMember.objects.filter(run=locked, submission_version_id__in=vids)
+    }
+    target_id = target.pk if target is not None else None
+    # Effective moves only: skip answers already in the target and
+    # ungrouped answers when no target was chosen.
+    effective = [
+        vid
+        for vid in vids
+        if sources.get(vid) != target_id and not (vid not in sources and target is None)
+    ]
+    if not effective:
+        raise exceptions.ValidationError({"detail": "Nothing to move."})
+    group_ids = {sources[vid] for vid in effective if vid in sources}
+    if target is not None:
+        group_ids.add(target.pk)
+    touched = [_group_in_run(locked, gid) for gid in sorted(group_ids)]
+    _check_group_revisions(touched, expected_revisions)
+    before = {str(g.pk): _snapshot_group(g) for g in touched}
+
+    source_members = {
+        m.submission_version_id: m
+        for m in AnswerGroupMember.objects.filter(run=locked, submission_version_id__in=effective)
+    }
+    for vid in effective:
+        member = source_members.get(vid)
+        if member is not None:
+            member.delete()
+    if target is not None:
+        position = (
+            AnswerGroupMember.objects.filter(group=target)
+            .order_by("-position")
+            .values_list("position", flat=True)
+            .first()
+        )
+        next_position = (position or 0) + 1
+        for vid in effective:
+            rec = recs[vid]
+            AnswerGroupMember.objects.create(
+                run=locked,
+                group=target,
+                submission_version_id=vid,
+                packet=rec.packet,
+                version_checksum=rec.version_checksum,
+                origin=GroupOrigin.MANUAL,
+                position=next_position,
+            )
+            next_position += 1
+    _sync_grouped_statuses(locked, set(effective))
+    touched_ids = [g.pk for g in touched]
+    after: dict[str, Any] = {}
+    for group in touched:
+        group_pk = group.pk
+        if AnswerGroupMember.objects.filter(group=group).exists():
+            _mark_human_structure(group)
+            _reseat_members(group)
+            group.refresh_from_db()
+            after[str(group_pk)] = _snapshot_group(group)
+        else:
+            group.delete()
+            after[str(group_pk)] = {"id": group_pk, "deleted": True}
+    _write_group_edit(
+        run=locked,
+        actor=actor,
+        action=AnswerGroupEditAction.MOVE,
+        group_ids=touched_ids,
+        before=before,
+        after=after,
+        detail={
+            "submission_version_ids": effective,
+            "target_group_id": target_id,
+        },
+    )
+    if target is not None:
+        target.refresh_from_db()
+        return target
+    return None
+
+
 # --- Group grading (P13-02, contract §9, PLAN.md §3/§5) ------------------------
 #
 # A finalized group is the unit the grading workspace presents.

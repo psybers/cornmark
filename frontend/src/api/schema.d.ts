@@ -2882,9 +2882,10 @@ export interface components {
             };
             label?: string;
         };
-        /** @description Move one answer into a group or back to ungrouped. */
+        /** @description Move one answer or a selected set into a group or back to ungrouped. */
         AnswerGroupMove: {
-            submission_version_id: number;
+            submission_version_id?: number;
+            submission_version_ids?: number[];
             target_group_id?: number | null;
             expected_revisions?: {
                 [key: string]: number;
@@ -5814,7 +5815,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["AnswerGroupMove"];
                 "application/x-www-form-urlencoded": components["schemas"]["AnswerGroupMove"];

@@ -462,6 +462,60 @@ describe("AnswerGroupsPage", () => {
     expect(within(otherAnswers).getAllByText("Ungrouped").length).toBeGreaterThanOrEqual(2);
   });
 
+  it("moves selected group members to another group via the header dropdown", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    const card = await screen.findByRole("article", { name: "Group 101" });
+    const moveSelect = within(card).getByLabelText(
+      "Move selected answers of group 101 to group",
+    );
+    expect(moveSelect).toBeDisabled();
+
+    await user.click(within(card).getByRole("checkbox", { name: "Select Ada" }));
+    expect(moveSelect).toBeEnabled();
+    await user.selectOptions(moveSelect, "102");
+
+    await waitFor(() => {
+      const post = calls.find(
+        (c) => c.method === "POST" && c.url.endsWith("/answers/move/"),
+      );
+      expect(post?.body).toMatchObject({
+        submission_version_ids: [501],
+        target_group_id: 102,
+        expected_revisions: { "101": 2, "102": 1 },
+      });
+    });
+  });
+
+  it("moves selected ungrouped answers into a group", async () => {
+    const calls = stubApi();
+    const user = userEvent.setup();
+    renderApp();
+
+    const other = await screen.findByRole("region", { name: "Other answers" });
+    const moveSelect = within(other).getByLabelText("Move selected answers to group");
+    expect(moveSelect).toBeDisabled();
+
+    await user.click(
+      within(other).getByRole("checkbox", { name: "Select Dee for new group" }),
+    );
+    expect(moveSelect).toBeEnabled();
+    await user.selectOptions(moveSelect, "101");
+
+    await waitFor(() => {
+      const post = calls.find(
+        (c) => c.method === "POST" && c.url.endsWith("/answers/move/"),
+      );
+      expect(post?.body).toMatchObject({
+        submission_version_ids: [504],
+        target_group_id: 101,
+        expected_revisions: { "101": 2 },
+      });
+    });
+  });
+
   it("moves a member to another group via the move endpoint", async () => {
     const calls = stubApi();
     const user = userEvent.setup();

@@ -464,6 +464,33 @@ export function AnswerGroupsPage() {
     });
   }
 
+  function handleBulkMove(
+    versionIds: number[],
+    targetGroupId: number | null,
+    sourceGroupId: number | null,
+  ) {
+    if (!courseId || !aid || run === null || versionIds.length === 0) return;
+    const touched = [sourceGroupId, targetGroupId].filter(
+      (v): v is number => typeof v === "number",
+    );
+    void mutate(
+      () =>
+        moveAnswerGroupMember(courseId, aid, run.id, {
+          submission_version_ids: versionIds,
+          target_group_id: targetGroupId,
+          expected_revisions: revisionMap(touched),
+        }),
+      "Answers moved.",
+    ).then((ok) => {
+      if (!ok) return;
+      if (sourceGroupId !== null) {
+        setSplitSelections((s) => ({ ...s, [sourceGroupId]: new Set() }));
+        setSplitLabels((s) => ({ ...s, [sourceGroupId]: "" }));
+      }
+      setLooseSelection(new Set());
+    });
+  }
+
   function handleMove(versionId: number, targetGroupId: number | null) {
     if (!courseId || !aid || run === null) return;
     const source = memberGroupOf(versionId);
@@ -752,6 +779,13 @@ export function AnswerGroupsPage() {
                   onToggleFinalize={() => handleToggleFinalize(g)}
                   onDeleteGroup={handleDeleteGroup}
                   onMove={handleMove}
+                  onMoveSelected={(targetGroupId) =>
+                    handleBulkMove(
+                      [...(splitSelections[g.id] ?? [])],
+                      targetGroupId,
+                      g.id,
+                    )
+                  }
                 />
               ))
             )}
@@ -784,6 +818,21 @@ export function AnswerGroupsPage() {
                   >
                     Create group from {looseSelection.size} selected
                   </button>
+                </div>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <BulkMoveSelect
+                    groups={groups}
+                    includeUngrouped={false}
+                    disabled={
+                      busy || looseSelection.size === 0 || !groupsEditable || groups.length === 0
+                    }
+                    ariaLabel="Move selected answers to group"
+                    onPick={(targetGroupId) => {
+                      if (targetGroupId !== null) {
+                        handleBulkMove([...looseSelection], targetGroupId, null);
+                      }
+                    }}
+                  />
                 </div>
                 <ul className="divide-y divide-slate-100">
                   {looseAnswers.map((a) => (
@@ -1119,6 +1168,7 @@ function GroupCard({
   onToggleFinalize,
   onDeleteGroup,
   onMove,
+  onMoveSelected,
 }: {
   group: AnswerGroup;
   groups: AnswerGroup[];
@@ -1142,6 +1192,7 @@ function GroupCard({
   onToggleFinalize: () => void;
   onDeleteGroup: (group: AnswerGroup) => Promise<boolean>;
   onMove: (versionId: number, targetGroupId: number | null) => void;
+  onMoveSelected: (targetGroupId: number | null) => void;
 }) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const recognitionByVersion = useMemo(() => {
@@ -1282,6 +1333,14 @@ function GroupCard({
               </button>
             </span>
           ) : null}
+          <BulkMoveSelect
+            groups={groups}
+            excludeGroupId={group.id}
+            includeUngrouped
+            disabled={busy || splitSelection.size === 0}
+            ariaLabel={`Move selected answers of group ${group.label || group.id} to group`}
+            onPick={onMoveSelected}
+          />
         </div>
       ) : null}
 
@@ -1349,7 +1408,7 @@ function MemberRow({
           type="checkbox"
           checked={splitChecked}
           onChange={onToggleSplit}
-          aria-label={`Select ${member.student_name ?? "answer"} for split`}
+          aria-label={`Select ${member.student_name ?? "answer"}`}
           className="mt-1 h-4 w-4"
         />
       ) : (
@@ -1495,7 +1554,6 @@ function EvidenceLine({ recognition }: { recognition: AnswerRecognition | undefi
   if (recognition.confidence !== null && recognition.confidence !== undefined) {
     bits.push(`confidence ${Math.round(recognition.confidence * 100)}%`);
   }
-  if (recognition.engine) bits.push(recognition.engine);
   return (
     <p className="mt-1 text-xs text-slate-600">
       {bits.length > 0 ? bits.join(" · ") : "No recognized text."}
@@ -1503,6 +1561,54 @@ function EvidenceLine({ recognition }: { recognition: AnswerRecognition | undefi
         ? " — review the crop image directly."
         : ""}
     </p>
+  );
+}
+
+/** Action dropdown for bulk moves: picking a target fires ``onPick``
+ * once and the control returns to its placeholder (it holds no state). */
+function BulkMoveSelect({
+  groups,
+  excludeGroupId,
+  includeUngrouped,
+  disabled,
+  ariaLabel,
+  onPick,
+}: {
+  groups: AnswerGroup[];
+  excludeGroupId?: number;
+  includeUngrouped: boolean;
+  disabled: boolean;
+  ariaLabel: string;
+  onPick: (targetGroupId: number | null) => void;
+}) {
+  return (
+    <label className="flex items-center gap-1 text-xs text-slate-600">
+      Move selected to
+      <select
+        className="rounded border border-slate-300 px-1 py-1 text-xs"
+        value=""
+        disabled={disabled}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v === "") return;
+          onPick(v === "ungrouped" ? null : Number(v));
+        }}
+        aria-label={ariaLabel}
+      >
+        <option value="" disabled>
+          choose…
+        </option>
+        {includeUngrouped ? <option value="ungrouped">— Ungrouped —</option> : null}
+        {groups
+          .filter((g) => g.id !== excludeGroupId)
+          .map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.label || `Group ${g.id}`}
+              {g.origin === "machine" ? " (proposal)" : ""}
+            </option>
+          ))}
+      </select>
+    </label>
   );
 }
 

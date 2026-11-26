@@ -577,6 +577,79 @@ def test_move_ungrouped_into_group(
 
 
 @pytest.mark.django_db
+def test_move_answers_bulk_between_groups(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    connection: LmsConnection,
+) -> None:
+    """``submission_version_ids`` moves a selected set in one call:
+    members leave the source, join the target, statuses resync, and a
+    single MOVE audit entry records the batch."""
+    run = _run(assignment, question)
+    v1, _ = _answer(run, course, connection, "b1")
+    v2, _ = _answer(run, course, connection, "b2")
+    v3, _ = _answer(run, course, connection, "b3")
+    v4, _ = _answer(run, course, connection, "b4")
+    g1 = _group(run, [v1.pk, v2.pk, v3.pk])
+    g2 = _group(run, [v4.pk], origin=GroupOrigin.MANUAL, machine_key="")
+    client.force_login(instructor)
+    move_url = _answers_url(course, assignment, run) + "move/"
+
+    # Missing target revision → 409, nothing moves.
+    resp = client.post(
+        move_url,
+        data={
+            "submission_version_ids": [v1.pk, v2.pk],
+            "target_group_id": g2.pk,
+            "expected_revisions": {str(g1.pk): g1.revision},
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
+
+    resp = client.post(
+        move_url,
+        data={
+            "submission_version_ids": [v1.pk, v2.pk],
+            "target_group_id": g2.pk,
+            "expected_revisions": {str(g1.pk): g1.revision, str(g2.pk): g2.revision},
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    g1.refresh_from_db()
+    g2.refresh_from_db()
+    assert set(g1.members.values_list("submission_version_id", flat=True)) == {v3.pk}
+    assert set(g2.members.values_list("submission_version_id", flat=True)) == {
+        v4.pk,
+        v1.pk,
+        v2.pk,
+    }
+    assert AnswerRecognition.objects.get(run=run, submission_version=v1).status == "grouped"
+    edit = AnswerGroupEdit.objects.filter(run=run, action=AnswerGroupEditAction.MOVE).latest("id")
+    assert edit.detail["submission_version_ids"] == [v1.pk, v2.pk]
+    assert edit.detail["target_group_id"] == g2.pk
+
+    # Bulk move back to ungrouped empties nothing here but ungroups both.
+    g2.refresh_from_db()
+    resp = client.post(
+        move_url,
+        data={
+            "submission_version_ids": [v1.pk, v2.pk],
+            "target_group_id": None,
+            "expected_revisions": {str(g2.pk): g2.revision},
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert AnswerRecognition.objects.get(run=run, submission_version=v1).status == "ungrouped"
+    assert AnswerRecognition.objects.get(run=run, submission_version=v2).status == "ungrouped"
+
+
+@pytest.mark.django_db
 def test_move_non_comparable_answer_into_group(
     client: Client,
     course: Course,
