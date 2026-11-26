@@ -301,6 +301,11 @@ function CreateProjectForm({
           <p className="mt-1 text-xs text-slate-500">
             The language is fixed once the project is created.
           </p>
+          {languages.length === 0 ? (
+            <p role="alert" className="mt-1 text-xs text-red-700">
+              No code-project languages are currently enabled.
+            </p>
+          ) : null}
         </div>
         <div>
           <label htmlFor="cp-assignment" className="block text-sm font-medium">
@@ -412,7 +417,7 @@ function CreateProjectForm({
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={submitting || !assignmentId}
+          disabled={submitting || !assignmentId || languages.length === 0}
           className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Creating…" : "Create project"}

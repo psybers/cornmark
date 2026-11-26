@@ -11597,7 +11597,7 @@
         "/api/v1/courses/{course_id}/code-languages/": {
             "get": {
                 "operationId": "courses_code_languages_list",
-                "description": "GET the languages enabled for new code projects in this course.\n\nAvailability is global (superuser-managed ``ProjectLanguageConfig``\nrows) but the endpoint is course-scoped like the rest of the\nproject API so the create form can fetch it with the same\nmembership check (ADR 0054).",
+                "description": "GET the languages enabled for new code projects in this course.\n\nAvailability is global (superuser-managed ``ProjectLanguageConfig``\nrows) but the endpoint is course-scoped like the rest of the\nproject API so the create form can fetch it with the same\nmembership check (ADR 0055).",
                 "parameters": [
                     {
                         "in": "path",

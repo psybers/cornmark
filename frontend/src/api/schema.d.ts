@@ -1545,7 +1545,7 @@ export interface paths {
          *     Availability is global (superuser-managed ``ProjectLanguageConfig``
          *     rows) but the endpoint is course-scoped like the rest of the
          *     project API so the create form can fetch it with the same
-         *     membership check (ADR 0054).
+         *     membership check (ADR 0055).
          */
         get: operations["courses_code_languages_list"];
         put?: never;

@@ -658,3 +658,45 @@ def test_language_config_admin_superuser_only(db: None) -> None:
     root = User.objects.create_superuser(email="root@example.com", password="pw")
     c.force_login(root)
     assert c.get(reverse("admin:projects_projectlanguageconfig_changelist")).status_code == 200
+
+
+def test_create_project_api_rejects_disabled_language(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """POST code-projects returns 400 for a disabled language — explicit
+    and via the omitted-language default."""
+    client.force_login(instructor)
+    config = ProjectLanguageConfig.objects.get(name="python")
+    config.enabled = False
+    config.save()
+    for payload in (
+        {"assignment_id": assignment.id, "language": "python"},
+        {"assignment_id": assignment.id},
+    ):
+        resp = client.post(_url(course), data=json.dumps(payload), content_type="application/json")
+        assert resp.status_code == 400, resp.content
+    config.enabled = True
+    config.save()
+    resp = client.post(
+        _url(course),
+        data=json.dumps({"assignment_id": assignment.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+
+
+def test_language_config_admin_rejects_unknown_name(db: None) -> None:
+    """The admin form only accepts names registered in languages.py."""
+    from django.test import Client as DjangoClient
+    from django.urls import reverse
+
+    root = User.objects.create_superuser(email="root@example.com", password="pw")
+    c = DjangoClient()
+    c.force_login(root)
+    resp = c.post(
+        reverse("admin:projects_projectlanguageconfig_add"),
+        data={"name": "cobol", "label": "", "enabled": "on"},
+    )
+    assert resp.status_code == 200
+    assert "Unknown language" in resp.content.decode()
+    assert not ProjectLanguageConfig.objects.filter(name="cobol").exists()

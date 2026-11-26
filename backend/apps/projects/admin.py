@@ -84,7 +84,7 @@ class ProjectLanguageConfigForm(forms.ModelForm):  # type: ignore[type-arg]
         fields = "__all__"
 
     def clean_name(self) -> str:
-        name = str(self.cleaned_data["name"]).strip()
+        name = str(self.cleaned_data.get("name", "")).strip()
         if name not in languages.language_names():
             raise forms.ValidationError(
                 f"Unknown language {name!r}; it must match a registered "

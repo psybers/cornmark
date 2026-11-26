@@ -276,14 +276,22 @@ def enabled_language_names() -> set[str]:
     directly, never through this gate.
     """
     configs = _language_configs()
-    return {name for name in _REGISTRY if name not in configs or configs[name].enabled}
+    return {name for name in _REGISTRY if _config_enables(name, configs)}
+
+
+def _config_enables(name: str, configs: dict[str, Any]) -> bool:
+    """Missing row ⇒ enabled (default-on until an admin disables it)."""
+    config = configs.get(name)
+    return config is None or config.enabled
 
 
 def project_language_options() -> list[dict[str, str]]:
     """``[{name, label}]`` for enabled languages, sorted by name."""
     configs = _language_configs()
     options = []
-    for name in sorted(enabled_language_names()):
+    for name in sorted(_REGISTRY):
+        if not _config_enables(name, configs):
+            continue
         lang = _REGISTRY[name]
         config = configs.get(name)
         label = (config.label if config else "") or lang.label
