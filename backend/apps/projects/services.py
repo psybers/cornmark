@@ -708,9 +708,13 @@ def publish_project(
         # P17-02: publishing a new version automatically regrades every
         # retained eligible attempt. The durable job + items commit with
         # the publish and dispatch only after commit.
-        from apps.projects import regrade
+        from apps.projects import envbuild, regrade
 
         regrade.enqueue_regrade(locked, actor=actor)
+        # ADR 0044: kick off the version's prebuilt environment image;
+        # attempts that arrive before it finishes fail refunded
+        # (dependency_resolution) and lazily re-enqueue via the same job.
+        envbuild.enqueue_env_build(version, actor=actor)
     return version
 
 

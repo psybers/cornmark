@@ -71,6 +71,7 @@ def build_run_request(
     requirements_text: str,
     snapshot: dict[str, Any] | None = None,
     entrypoint: str | None = None,
+    environment_image: str | None = None,
 ) -> dict[str, Any]:
     """Assemble a complete ``POST /v1/runs`` payload."""
     payload: dict[str, Any] = {
@@ -82,6 +83,8 @@ def build_run_request(
     }
     if entrypoint:
         payload["entrypoint"] = entrypoint
+    if environment_image:
+        payload["environment_image"] = environment_image
     if kind == "evaluate":
         if snapshot is None:
             raise ValueError("evaluate requests require the published snapshot")

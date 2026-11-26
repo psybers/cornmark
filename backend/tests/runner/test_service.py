@@ -13,6 +13,8 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from gradely_runner import contract, literals, service
 
 
@@ -32,27 +34,49 @@ class FakeDocker:
         *,
         runtimes: tuple[str, ...] = ("runsc", "runc"),
         image_exists: bool = True,
+        images: set[str] | None = None,
+        image_list: list[dict[str, Any]] | None = None,
         pkg_exit: int = 0,
+        pkg_timeout: bool = False,
         exec_exit: int = 0,
         exec_stdout: bytes | None = None,
         pkg_log: bytes = b"",
     ) -> None:
         self.runtimes = list(runtimes)
         self.image_exists_flag = image_exists
+        self.images = images
+        self.image_list = image_list or []
         self.pkg_exit = pkg_exit
+        self.pkg_timeout = pkg_timeout
         self.exec_exit = exec_exit
         self.exec_stdout: bytes = exec_stdout or b""
         self.pkg_log = pkg_log
         self.created: list[dict[str, Any]] = []
         self.killed: list[str] = []
         self.removed: list[str] = []
+        self.commits: list[tuple[str, str, str]] = []
+        self.removed_images: list[str] = []
         self._n = 0
 
     def info(self) -> dict[str, Any]:
         return {"Runtimes": {name: {} for name in self.runtimes}}
 
     def image_exists(self, name: str) -> bool:
+        if self.images is not None:
+            return name in self.images
         return self.image_exists_flag
+
+    def inspect_image(self, name: str) -> dict[str, Any]:
+        return {"Id": "sha256:fakebaseimage"}
+
+    def commit_container(self, container_id: str, repo: str, tag: str) -> None:
+        self.commits.append((container_id, repo, tag))
+
+    def list_images(self) -> list[dict[str, Any]]:
+        return self.image_list
+
+    def remove_image(self, name: str, *, force: bool = False) -> None:
+        self.removed_images.append(name)
 
     def create_container(self, config: dict[str, Any], *, name: str) -> str:
         self._n += 1
@@ -69,6 +93,8 @@ class FakeDocker:
         created = self.created[idx]["config"]["Cmd"]
         joined = " ".join(str(c) for c in created)
         if "pip install" in joined or "venv" in joined:
+            if self.pkg_timeout:
+                raise httpx.TimeoutException("timed out")
             return self.pkg_exit
         return self.exec_exit
 
@@ -594,3 +620,254 @@ def test_busy_when_at_capacity() -> None:
     assert status == 503
     assert body["error"]["code"] == "busy"
     svc._semaphore.release()
+
+
+# --- prebuilt environment images (ADR 0044) ---
+
+
+def env_request(**overrides: Any) -> bytes:
+    payload = {
+        "request_id": "env1",
+        "python_version": "3.13",
+        "requirements": "requests\n",
+    }
+    payload.update(overrides)
+    return json.dumps(payload).encode()
+
+
+def unit_run_request(**overrides: Any) -> bytes:
+    payload = json.loads(run_request())
+    payload["tests"] = [
+        {
+            "id": "t1",
+            "kind": "unit_test",
+            "source": "def test_add():\n    assert add(1, 2) == 3\n",
+            "timeout_seconds": 10,
+        }
+    ]
+    payload.update(overrides)
+    return json.dumps(payload).encode()
+
+
+def _base_image(svc: service.RunnerService) -> str:
+    return svc.config.image_template.format(version="3.13")
+
+
+def test_env_build_commits_derived_image() -> None:
+    # The images set contains the base image but not the env tag.
+    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
+    svc = make_service(docker)
+    expected_tag = svc._env_image_tag(
+        "3.13",
+        [
+            "requests",
+            f"pytest=={svc.config.pytest_version}",
+            "base:sha256:fakebaseimage",
+        ],
+    )
+    status, body = svc.handle("POST", "/v1/environments", body=env_request())
+    assert status == 200
+    assert body["status"] == "ok"
+    assert body["image"] == expected_tag
+    assert body["cached"] is False
+    # Exactly one container: the isolated install, run as root with a
+    # writable rootfs on the package network.
+    assert len(docker.created) == 1
+    cfg = docker.created[0]["config"]
+    assert cfg["User"] == "0:0"
+    assert cfg["HostConfig"]["ReadonlyRootfs"] is False
+    assert cfg["HostConfig"]["NetworkMode"] == svc.config.package_network
+    assert cfg["HostConfig"]["Runtime"] == "runsc"
+    cmd = " ".join(str(c) for c in cfg["Cmd"])
+    assert "pip install" in cmd and f"pytest=={svc.config.pytest_version}" in cmd
+    # The resulting layer is committed under repo/tag.
+    repo, _, tag_name = expected_tag.rpartition(":")
+    assert docker.commits == [(docker.created[0]["id"], repo, tag_name)]
+
+
+def test_env_build_cache_hit_skips_install() -> None:
+    docker = FakeDocker()
+    svc = make_service(docker)
+    tag = svc._env_image_tag(
+        "3.13",
+        [
+            "requests",
+            f"pytest=={svc.config.pytest_version}",
+            "base:sha256:fakebaseimage",
+        ],
+    )
+    docker.images = {tag, _base_image(svc)}
+    status, body = svc.handle("POST", "/v1/environments", body=env_request())
+    assert status == 200
+    assert body["status"] == "ok"
+    assert body["cached"] is True
+    assert docker.created == []
+    assert docker.commits == []
+
+
+def test_env_build_pip_failure_is_dependency_resolution() -> None:
+    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"}, pkg_exit=1, pkg_log=b"boom")
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/environments", body=env_request())
+    assert status == 200
+    assert body["error"]["code"] == "dependency_resolution"
+    assert docker.commits == []
+
+
+def test_env_build_rejects_policy_violating_requirements() -> None:
+    svc = make_service(FakeDocker())
+    status, body = svc.handle(
+        "POST", "/v1/environments", body=env_request(requirements="-e git+https://x")
+    )
+    assert status == 200
+    assert body["error"]["code"] == "invalid_requirements"
+
+
+def test_env_build_missing_base_image_fails_closed() -> None:
+    docker = FakeDocker(images=set())
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/environments", body=env_request())
+    assert status == 503
+    assert body["error"]["code"] == "image_unavailable"
+
+
+def _image_doc(ref: str, created: str) -> dict[str, Any]:
+    return {"RepoTags": [ref], "Created": created}
+
+
+def test_env_prune_keeps_listed_and_young_images() -> None:
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime.now(UTC)
+    old = (now - timedelta(hours=2)).isoformat().replace("+00:00", "Z")
+    young = now.isoformat().replace("+00:00", "Z")
+    docker = FakeDocker(
+        image_list=[
+            _image_doc("gradely-runner-env:py3.13-keep", old),
+            _image_doc("gradely-runner-env:py3.13-drop", old),
+            _image_doc("gradely-runner-env:py3.13-new", young),
+            _image_doc("other/image:latest", old),
+        ]
+    )
+    svc = make_service(docker)
+    status, body = svc.handle(
+        "POST",
+        "/v1/environments/prune",
+        body=json.dumps({"keep": ["gradely-runner-env:py3.13-keep"]}).encode(),
+    )
+    assert status == 200
+    assert body["status"] == "ok"
+    assert sorted(body["removed"]) == ["gradely-runner-env:py3.13-drop"]
+    assert docker.removed_images == ["gradely-runner-env:py3.13-drop"]
+
+
+def test_run_with_env_image_skips_package_stage() -> None:
+    encoded = literals.encode_result(True)
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "unit_test",
+                "cases": [{"worker": {"ok": True, "result": encoded}}],
+            }
+        ]
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    env_image = "gradely-runner-env:py3.13-deadbeef"
+    status, _body = svc.handle(
+        "POST",
+        "/v1/runs",
+        body=unit_run_request(requirements="", environment_image=env_image),
+    )
+    assert status == 200
+    # No package-stage container: only the exec stage ran.
+    assert all(
+        "pip install" not in " ".join(str(c) for c in c_["config"]["Cmd"]) for c_ in docker.created
+    )
+    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    assert exec_cfg is not None
+    assert exec_cfg["config"]["Image"] == env_image
+
+
+def test_run_with_env_image_installs_only_student_reqs() -> None:
+    encoded = literals.encode_result(True)
+    stdout = harness_stdout(
+        tests=[
+            {
+                "id": "t1",
+                "kind": "unit_test",
+                "cases": [{"worker": {"ok": True, "result": encoded}}],
+            }
+        ]
+    )
+    docker = FakeDocker(exec_stdout=stdout)
+    svc = make_service(docker)
+    env_image = "gradely-runner-env:py3.13-deadbeef"
+    status, _body = svc.handle(
+        "POST",
+        "/v1/runs",
+        body=unit_run_request(requirements="six\n", environment_image=env_image),
+    )
+    assert status == 200
+    pkg_cfg = _find_container(docker, "pip install")
+    assert pkg_cfg is not None
+    cmd = " ".join(str(c) for c in pkg_cfg["config"]["Cmd"])
+    # Student additions install into a system-site-packages venv; the
+    # env image's pytest pin is not reinstalled.
+    assert "--system-site-packages" in cmd
+    assert "pytest==" not in cmd
+    assert pkg_cfg["config"]["Image"] == env_image
+
+
+def test_env_build_and_prune_bounded_by_env_semaphore() -> None:
+    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
+    svc = make_service(docker)
+    svc._env_semaphore.acquire()
+    try:
+        status, body = svc.handle("POST", "/v1/environments", body=env_request())
+        assert status == 503
+        assert body["error"]["code"] == "busy"
+        status, body = svc.handle("POST", "/v1/environments/prune", body=b'{"keep": []}')
+        assert status == 503
+        assert body["error"]["code"] == "busy"
+    finally:
+        svc._env_semaphore.release()
+    # Released: both endpoints work again.
+    status, body = svc.handle("POST", "/v1/environments/prune", body=b'{"keep": []}')
+    assert status == 200
+
+
+def test_env_build_timeout_is_retryable_503() -> None:
+    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"}, pkg_timeout=True)
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/environments", body=env_request())
+    # 503 (not a 200 contract error) so the app records a retryable
+    # item failure and the sweep rebuilds — a slow install must not
+    # mark the version deterministically failed.
+    assert status == 503
+    assert body["error"]["code"] == "build_timeout"
+    assert docker.commits == []
+
+
+def test_env_build_fails_closed_without_base_image_id() -> None:
+    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
+    docker.inspect_image = lambda name: {}  # type: ignore[method-assign]
+    svc = make_service(docker)
+    status, body = svc.handle("POST", "/v1/environments", body=env_request())
+    assert status == 503
+    assert body["error"]["code"] == "infrastructure"
+    assert docker.created == []
+
+
+def test_run_rejects_foreign_environment_image() -> None:
+    docker = FakeDocker(exec_stdout=harness_stdout(tests=[]))
+    svc = make_service(docker)
+    status, body = svc.handle(
+        "POST",
+        "/v1/runs",
+        body=unit_run_request(requirements="", environment_image="malicious/image:latest"),
+    )
+    assert status == 200
+    assert body["error"]["code"] == "invalid_environment_image"
+    assert docker.created == []

@@ -57,9 +57,16 @@ from apps.lms.models import (
     SubmissionVersion,
 )
 from apps.lms.pdf_fixtures import PdfPage, build_pdf
+from apps.projects import envbuild
 from apps.projects import services as project_services
 from apps.projects import submissions as project_submissions
-from apps.projects.models import CodeAttempt, CodeProject, ProjectTest, TestRun
+from apps.projects.models import (
+    CodeAttempt,
+    CodeProject,
+    ProjectTest,
+    ProjectVersion,
+    TestRun,
+)
 from apps.storage import default_store
 
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
@@ -855,15 +862,18 @@ class TestGroupingJobDelivery:
 
 
 class _StubRunnerService:
-    """Minimal stand-in for the runner HTTP contract (``POST /v1/runs``).
+    """Minimal stand-in for the runner HTTP contract.
 
-    Returns an all-pass ``evaluate`` response keyed on the request's
-    test specs and records every payload so tests can assert on the
-    exact contract document the worker sent.
+    Answers ``POST /v1/runs`` with an all-pass ``evaluate`` response
+    keyed on the request's test specs, ``POST /v1/environments`` with a
+    synthetic built image (ADR 0044), and ``/v1/environments/prune``
+    with an empty removal list. Records every payload so tests can
+    assert on the exact contract document the worker sent.
     """
 
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
+        self.env_requests: list[dict[str, Any]] = []
         self.url = ""
         self._server: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -880,6 +890,24 @@ class _StubRunnerService:
                     self._reply(404, {"error": {"code": "nf", "message": "nf"}})
 
             def do_POST(self) -> None:
+                if self.path == "/v1/environments":
+                    length = int(self.headers.get("Content-Length") or 0)
+                    payload = json.loads(self.rfile.read(length) or b"{}")
+                    outer.env_requests.append(payload)
+                    self._reply(
+                        200,
+                        {
+                            "request_id": payload.get("request_id", ""),
+                            "status": "ok",
+                            "image": (f"gradely-runner-env:stub-{payload.get('request_id', 'x')}"),
+                            "cached": False,
+                            "resolved_requirements": "pytest==9.2.0\n",
+                        },
+                    )
+                    return
+                if self.path == "/v1/environments/prune":
+                    self._reply(200, {"status": "ok", "removed": []})
+                    return
                 if self.path != "/v1/runs":
                     self._reply(404, {"error": {"code": "nf", "message": "nf"}})
                     return
@@ -1030,6 +1058,11 @@ class TestRunnerQueueEndToEnd:
         project = _code_project_fixture(course, assignment, owner)
         user, _enrollment = _approved_learner_for_project(course, connection)
 
+        # ADR 0044: publish enqueued an env build; the attempt must wait
+        # for the image or it fails dependency_resolution (refunded).
+        env_job = Job.objects.get(course=course, kind="projects.env_build")
+        assert _wait_job(env_job.pk, timeout=120).status == Job.Status.SUCCEEDED
+
         prepared = project_submissions.prepare_submission(
             project=project, filename="solution.py", data=b"def main():\n    return 1\n"
         )
@@ -1098,14 +1131,27 @@ class TestRunnerQueueEndToEnd:
         assert attempt.state == CodeAttempt.State.COMPLETED
         runner_stub.requests.clear()
 
-        # Publish v2 (timeout-only change) → durable regrade job.
+        # Publish v2 (timeout-only change) → env build, then the
+        # deferred regrade job once the image lands (ADR 0044).
         unit = project.tests.get(name="unit")
         project_services.update_test(test=unit, timeout_seconds=30)
         project_services.publish_project(project=project, actor=owner)
         project.refresh_from_db()
         version2 = project.active_version
         assert version2 is not None and version2.version == 2
+        version2_id = version2.pk
 
+        def env_built() -> bool:
+            return (
+                envbuild.environment_image(ProjectVersion.objects.get(pk=version2_id)) is not None
+            )
+
+        _wait_for(env_built, timeout=120)
+
+        def regrade_job_ready() -> bool:
+            return Job.objects.filter(course=course, kind="projects.regrade").exists()
+
+        _wait_for(regrade_job_ready, timeout=60)
         regrade_job = Job.objects.get(course=course, kind="projects.regrade")
         done = _wait_job(regrade_job.pk, timeout=120)
         assert done.status == Job.Status.SUCCEEDED, list(

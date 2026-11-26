@@ -507,11 +507,13 @@ def _run_unit_test(
 
 
 def _freeze_requirements(spec: dict[str, Any]) -> str | None:
+    # With a prebuilt environment image and no student venv there is no
+    # ``venv_python``; freeze via the image's own interpreter so the
+    # recorded resolved set still covers the preinstalled packages.
     venv = spec.get("venv_python")
-    if not isinstance(venv, str) or not venv:
-        return None
+    python = venv if isinstance(venv, str) and venv else sys.executable
     outcome = _run_limited(
-        [venv, "-m", "pip", "freeze"],
+        [python, "-m", "pip", "freeze"],
         stdin_bytes=None,
         cwd=Path(spec["work_dir"]),
         env=_worker_env(spec),
