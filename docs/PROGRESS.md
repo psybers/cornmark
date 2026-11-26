@@ -2134,15 +2134,6 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — runner: 6 new `test_service.py` tests (stage ordering/mounts, pkg→compile→exec ordering, compile_error skip-exec + debug record, timeout, prepare-skip, python-no-compile) via `fake-compile` stub runtime; app: taxonomy param + compile refund/no-retry + learner-detail tests in `test_submissions.py`; frontend: new learner compile-error copy test. `ruff`/`mypy` clean.
 - **Deploy note** — includes migration `projects.0011`; rebuild `web`/`worker`/`runner`, run `migrate`. No sandbox image change.
 
-### Answer-group delete returns members to Other answers (main)
-
-- **Scope** — user report: grouped exam answers had no way to dissolve a group. Deleting a group now returns every member to the ungrouped "Other answers" area after an inline confirmation; saved per-answer scores are untouched.
-- **Backend** — `grouping.services.delete_group`: atomic, run-row-locked, terminal-run guarded, CAS `expected_revision`, cascades membership rows away with the group, resyncs `grouped`→`ungrouped` recognition statuses, and writes an append-only `AnswerGroupEdit` audit row (`delete` action, before/after snapshots). `AnswerGroupDetailView` gains `DELETE` with `AnswerGroupDeleteSerializer`; authz/active-run guards match the other group edits. Migration `grouping.0004` adds the `delete` action choice.
-- **Frontend** — `deleteAnswerGroup` client call; each `GroupCard` gets a two-step inline confirm ("Delete group? N answers move to Other answers; saved scores are kept." → Confirm delete / Keep group) with a disabled-while-busy guard, and success clears merge/split/label drafts for the removed group.
-- **Tests** — backend: delete happy path (members ungrouped, audit row, other groups untouched), stale-revision 409, active-run 409, authz matrix. Frontend: confirmation gate (no DELETE before confirm, Keep group cancels), DELETE body `expected_revision`, notice, group card removal, and members reappearing as Ungrouped under "Other answers".
-- **Verification** — `cd backend && uv run pytest apps/grouping -q` → **144 passed** (PostgreSQL via `DB_*` components against the Compose db); `ruff check`/`ruff format --check`/strict `mypy` clean on `apps/grouping`; `cd frontend && pnpm typecheck && pnpm lint && pnpm test` → clean, **319 passed** (40 files); OpenAPI + `schema.d.ts` regenerated.
-- **Deploy note** — includes migration `grouping.0004`; rebuild `web`/`worker`, run `migrate`.
-
 ### Job worker-loss recovery: shorter claim lease + atomic finish (main, uncommitted)
 
 - **Report** — answer-grouping run 6 appeared stuck at 71/72 after `docker compose restart`; live DB inspection showed item `6:62` `RUNNING` with a claim frozen at container-stop time. It was not permanently stuck: the `run_job_heavy` 60s retry chain reclaimed the stale claim at lease expiry and the run reached `succeeded` 72/72 at 16:09:08 — but only after the full 15-minute `ITEM_CLAIM_LEASE`.
