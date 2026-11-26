@@ -19,7 +19,7 @@ import contextlib
 import hashlib
 import json
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -41,7 +41,7 @@ from apps.exams.render import extract_crops
 from apps.grading import services as grading_services
 from apps.grading.models import GradingResult
 from apps.grading.services import active_version
-from apps.grouping import compare
+from apps.grouping import compare, marks, marks_core
 from apps.grouping.models import (
     AnswerGroup,
     AnswerGroupEdit,
@@ -70,8 +70,10 @@ KIND_GROUPING_RUN = "grouping.answer_run"
 
 # Pipeline pin recorded on every run (recognizer/processing versions,
 # contract §5). Bump when crop extraction, blank assessment, noise
-# subtraction, or comparison semantics change.
-GROUPING_PIPELINE_VERSION = "grouping-v1"
+# subtraction, mark measurement, or comparison semantics change.
+# v2: multiple-choice answers resolve via configured option mark-regions
+# (ADR 0049) instead of OCR option-set resolution.
+GROUPING_PIPELINE_VERSION = "grouping-v2"
 
 # Cache-key version for the per-region print-noise probe.
 _ANSWER_NOISE_PROBE_VERSION = "answer-noise-v1"
@@ -179,6 +181,7 @@ def _config_snapshot(config: AnswerQuestionConfig | None) -> dict[str, Any]:
         return {
             "answer_kind": AnswerKind.SHORT_ANSWER,
             "options": [],
+            "option_regions": [],
             "allow_multiple": False,
             "case_policy": CasePolicy.FOLD,
             "recognizer": "rapidocr",
@@ -187,6 +190,7 @@ def _config_snapshot(config: AnswerQuestionConfig | None) -> dict[str, Any]:
     return {
         "answer_kind": config.answer_kind,
         "options": list(config.options or []),
+        "option_regions": list(config.option_regions or []),
         "allow_multiple": bool(config.allow_multiple),
         "case_policy": config.case_policy,
         "recognizer": config.recognizer,
@@ -231,6 +235,7 @@ def create_run(*, assignment: Assignment, question: Question, actor: Any) -> Ans
     pins = {
         "answer_kind": snapshot["answer_kind"],
         "options": snapshot["options"],
+        "option_regions": snapshot["option_regions"],
         "allow_multiple": snapshot["allow_multiple"],
         "case_policy": snapshot["case_policy"],
         "recognizer": snapshot["recognizer"],
@@ -426,6 +431,88 @@ def _probe_region(rect: list[float]) -> list[float]:
     ]
 
 
+# Cache-key version for the blank-template question-region render used
+# by MC mark measurement (baseline coverage) and the region editor.
+_TEMPLATE_REGION_VERSION = "answer-region-v1"
+
+
+def _template_region_key(revision: TemplateRevision, region: dict[str, Any]) -> str:
+    material = "|".join(
+        [
+            _TEMPLATE_REGION_VERSION,
+            str(revision.pk),
+            revision.sha256,
+            json.dumps(region, sort_keys=True, default=str),
+        ]
+    )
+    return f"answer-region/{hashlib.sha256(material.encode()).hexdigest()[:32]}.png"
+
+
+def template_region_png(revision: TemplateRevision, region: dict[str, Any]) -> bytes:
+    """Render the marked question region from the blank template PDF.
+
+    Cached per (template revision, region) in private storage — the
+    same bytes serve the region editor's preview, option detection,
+    and the per-answer mark baseline. Student scans are never involved:
+    this is template content only (contract §10).
+    """
+    key = _template_region_key(revision, region)
+    if default_store.exists(key):
+        return default_store.open(key).read()
+    pdf_bytes = default_store.open(revision.object_key).read()
+    page = int(region.get("page", 0))
+    pairs = extract_crops(
+        pdf_bytes,
+        page_index=page,
+        regions=[region],
+        rotation_degrees=0.0,
+    )
+    if not pairs:
+        raise GroupingError("The question region could not be rendered.")
+    png: bytes = pairs[0]["png"]
+    with contextlib.suppress(OSError):
+        default_store.put(key, png)
+    return png
+
+
+def question_region_context(
+    *, assignment: Assignment, question: Question
+) -> tuple[TemplateRevision, dict[str, Any]]:
+    """Resolve the current template revision and the question's single region.
+
+    Raises ``ValidationError`` when no template, no current revision, or
+    the single-region rule fails — the same conditions that make MC
+    mark analysis impossible.
+    """
+    template = exam_services.template_for_assignment(assignment)
+    revision = template.current_revision if template is not None else None
+    region, region_error = _region_for_question(revision, question.pk)
+    if revision is None or region is None:
+        raise exceptions.ValidationError({"detail": region_error or "no_marked_region"})
+    return revision, region
+
+
+def question_region_png(
+    *, assignment: Assignment, question: Question
+) -> tuple[TemplateRevision, dict[str, Any], bytes]:
+    """The question's template region render for the editor/preview."""
+    revision, region = question_region_context(assignment=assignment, question=question)
+    return revision, region, template_region_png(revision, region)
+
+
+def detect_option_regions(*, assignment: Assignment, question: Question) -> list[dict[str, Any]]:
+    """Auto-detect candidate option mark-regions on the template region.
+
+    Returns ``[{"rect": [x, y, w, h]}, ...]`` normalized within the
+    question region, in reading order (= ``options`` order). A
+    suggestion only — the instructor reviews and saves via the config
+    endpoint; nothing is persisted here.
+    """
+    _revision, _region, png = question_region_png(assignment=assignment, question=question)
+    rects = marks.detect_regions(png)
+    return [{"rect": [round(v, 6) for v in rect]} for rect in rects]
+
+
 def _answer_noise_tokens(*, revision: TemplateRevision, region: dict[str, Any]) -> frozenset[str]:
     """Printed words inside/near the answer region on the blank template.
 
@@ -575,6 +662,19 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
             page=page,
         )
 
+    # --- multiple-choice: mark-region analysis, no OCR (ADR 0049) ---
+    if str(pins.get("answer_kind") or "") == AnswerKind.MULTIPLE_CHOICE:
+        return _evaluate_mc_marks(
+            base=base,
+            pins=pins,
+            revision=revision,
+            region=region,
+            page=page,
+            png=png,
+            ink_png=ink_png,
+            crop_key=crop_key,
+        )
+
     # --- recognition ---
     results = ocr.recognize_crops([png], tag="answer-grouping")
     result = results[0] if results else {"error": "no_result"}
@@ -636,6 +736,109 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
         "",
         comparison_key=key,
         **common,
+    )
+
+
+def _evaluate_mc_marks(
+    *,
+    base: Callable[..., dict[str, Any]],
+    pins: dict[str, Any],
+    revision: TemplateRevision,
+    region: dict[str, Any],
+    page: int,
+    png: bytes,
+    ink_png: bytes | None,
+    crop_key: str,
+) -> dict[str, Any]:
+    """Resolve a multiple-choice answer from option mark-regions.
+
+    The pinned ``option_regions`` (normalized rects inside the marked
+    question region, aligned to ``options`` order) are scored against
+    the student crop and the blank template region render — no OCR.
+    ``blank`` was already decided by ink coverage upstream; here an
+    answer with ink but no marked option is ``unreadable``, multiple
+    marks on a single-choice question are ``unreadable`` evidence for
+    the reviewer, and a clean selection yields the ``mc:``
+    comparison key shared by every answer selecting the same set.
+    """
+    options = [str(o) for o in (pins.get("options") or [])]
+    raw_regions = pins.get("option_regions") or []
+    rects: list[list[float]] = []
+    for entry in raw_regions:
+        rect = entry.get("rect") if isinstance(entry, dict) else None
+        if isinstance(rect, list) and len(rect) == 4:
+            try:
+                rects.append([float(v) for v in rect])
+            except (TypeError, ValueError):
+                continue
+    common_evidence = {
+        "crop_object_key": crop_key,
+        "engine": "mark-regions",
+        "engine_version": marks_core.MARK_PIPELINE_VERSION,
+        "region": region,
+        "page": page,
+    }
+    if not rects:
+        return base(
+            AnswerStatus.UNSUPPORTED,
+            "no_option_regions",
+            **common_evidence,
+        )
+    if not options or len(rects) != len(options):
+        return base(
+            AnswerStatus.UNSUPPORTED,
+            "option_region_mismatch",
+            **common_evidence,
+        )
+    measured = marks.measure_marks(
+        student_png=png,
+        ink_png=ink_png if isinstance(ink_png, bytes) else None,
+        template_png=template_region_png(revision, region),
+        rects=rects,
+    )
+    scores = [float(s.get("score") or 0.0) for s in measured.get("scores") or []]
+    if len(scores) != len(rects):
+        return base(
+            AnswerStatus.FAILED,
+            "measure_inconsistent",
+            **common_evidence,
+        )
+    marked = marks.marked_indices(scores)
+    allow_multiple = bool(pins.get("allow_multiple"))
+    marked_options = [options[i] for i in marked]
+    confidence = round(max(scores), 6) if scores else 0.0
+    if not marked:
+        return base(
+            AnswerStatus.UNREADABLE,
+            "no_option_marked",
+            raw_text="",
+            normalized_text="",
+            confidence=confidence,
+            **common_evidence,
+        )
+    if not allow_multiple and len(marked) > 1:
+        selected = ",".join(marked_options)
+        return base(
+            AnswerStatus.UNREADABLE,
+            "multiple_marks",
+            raw_text=selected,
+            normalized_text=selected,
+            confidence=confidence,
+            **common_evidence,
+        )
+    # normalized_text lists selected options in option order (not mark
+    # order) so the evidence string matches the configured choice set.
+    selected_set = {options[i] for i in marked}
+    ordered = [o for o in options if o in selected_set]
+    normalized = ",".join(ordered)
+    return base(
+        AnswerStatus.UNGROUPED,
+        "",
+        comparison_key="mc:" + ",".join(sorted(selected_set)),
+        raw_text=normalized,
+        normalized_text=normalized[:1000],
+        confidence=confidence,
+        **common_evidence,
     )
 
 
@@ -885,7 +1088,14 @@ def compute_stale_reasons(run: AnswerGroupRun) -> list[str]:
     # Configuration drift (answer kind/options/case policy/recognizer).
     config = AnswerQuestionConfig.objects.filter(assignment=assignment, question=question).first()
     current_cfg = _config_snapshot(config)
-    for field in ("answer_kind", "options", "allow_multiple", "case_policy", "recognizer"):
+    for field in (
+        "answer_kind",
+        "options",
+        "option_regions",
+        "allow_multiple",
+        "case_policy",
+        "recognizer",
+    ):
         if current_cfg.get(field) != pins.get(field):
             reasons.add("config")
             break
@@ -960,6 +1170,49 @@ def mark_stale_for_question(assignment: Assignment, question: Question, *, reaso
 
 # --- Per-question configuration ----------------------------------------------
 
+# Bounds for configured MC option mark-regions (normalized within the
+# marked question region): one entry per option box; generous cap so a
+# dense option grid still fits while absurd payloads are rejected.
+_MAX_OPTION_REGIONS = 60
+
+
+def _validate_option_regions(raw: Any) -> list[dict[str, Any]]:
+    """Normalize + validate option mark-region payloads.
+
+    Stored shape: ``[{"rect": [x, y, w, h]}, ...]`` with 0-1
+    coordinates inside the question region. Rejects malformed entries
+    with ``ValidationError``; returns the canonical list to persist.
+    """
+    if not isinstance(raw, list):
+        raise exceptions.ValidationError({"option_regions": "Expected a list of region objects."})
+    if len(raw) > _MAX_OPTION_REGIONS:
+        raise exceptions.ValidationError(
+            {"option_regions": f"At most {_MAX_OPTION_REGIONS} regions are allowed."}
+        )
+    clean: list[dict[str, Any]] = []
+    for i, entry in enumerate(raw):
+        rect = entry.get("rect") if isinstance(entry, dict) else None
+        if not isinstance(rect, list) or len(rect) != 4:
+            raise exceptions.ValidationError(
+                {"option_regions": f"Region {i + 1} must be an object with a 4-value rect."}
+            )
+        try:
+            x, y, w, h = (float(v) for v in rect)
+        except (TypeError, ValueError):
+            raise exceptions.ValidationError(
+                {"option_regions": f"Region {i + 1} rect values must be numeric."}
+            ) from None
+        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0 and 0.0 < w <= 1.0 and 0.0 < h <= 1.0):
+            raise exceptions.ValidationError(
+                {"option_regions": f"Region {i + 1} rect is out of bounds."}
+            )
+        if x + w > 1.000001 or y + h > 1.000001:
+            raise exceptions.ValidationError(
+                {"option_regions": f"Region {i + 1} rect extends outside the region."}
+            )
+        clean.append({"rect": [round(x, 6), round(y, 6), round(w, 6), round(h, 6)]})
+    return clean
+
 
 def update_config(
     *,
@@ -971,6 +1224,7 @@ def update_config(
     options: list[str] | None = None,
     allow_multiple: bool | None = None,
     case_policy: str | None = None,
+    option_regions: list[dict[str, Any]] | None = None,
 ) -> AnswerQuestionConfig:
     """Create/update the per-question answer configuration (CAS).
 
@@ -1026,6 +1280,31 @@ def update_config(
                 raise exceptions.ValidationError({"case_policy": "Unknown case policy."})
             config.case_policy = case_policy
             changed = True
+        if option_regions is not None:
+            clean_regions = _validate_option_regions(option_regions)
+            # Regions only make sense for MC in the final state; a
+            # region count equal to the option count is required so
+            # array position maps unambiguously to options order.
+            if clean_regions:
+                if config.answer_kind != AnswerKind.MULTIPLE_CHOICE:
+                    raise exceptions.ValidationError(
+                        {
+                            "option_regions": "Option regions apply to "
+                            "multiple-choice questions only."
+                        }
+                    )
+                option_count = len(list(config.options or []))
+                if len(clean_regions) != option_count:
+                    raise exceptions.ValidationError(
+                        {
+                            "option_regions": "Region count must match the number "
+                            f"of options ({len(clean_regions)} regions vs "
+                            f"{option_count} options)."
+                        }
+                    )
+            if clean_regions != list(config.option_regions or []):
+                config.option_regions = clean_regions
+                changed = True
         # Multiple-choice resolution needs at least one configured
         # option in the FINAL state — switching kind without options
         # would leave every answer unresolvable.

@@ -573,3 +573,115 @@ def test_answer_crop_requires_crop_and_stays_private(
     assert client.get(crop_url).status_code == 401
     client.force_login(outsider)
     assert client.get(crop_url).status_code == 404
+
+
+# --- MC option mark-regions (ADR 0049) -------------------------------------------
+
+
+def _region_preview_url(course: Course, assignment: Assignment, question: Question) -> str:
+    return (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/answer-questions/{question.pk}/region-preview/"
+    )
+
+
+def _detect_url(course: Course, assignment: Assignment, question: Question) -> str:
+    return (
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}"
+        f"/answer-questions/{question.pk}/detect-option-regions/"
+    )
+
+
+_REGIONS = [{"rect": [round(0.1 * i, 6), 0.2, 0.08, 0.08]} for i in range(4)]
+
+
+@pytest.mark.django_db
+def test_config_put_get_option_regions(
+    client: Client, course: Course, assignment: Assignment, question: Question, instructor: User
+) -> None:
+    client.force_login(instructor)
+    url = _config_url(course, assignment, question)
+    resp = client.put(
+        url,
+        data={
+            "expected_revision": 0,
+            "answer_kind": "multiple_choice",
+            "options": ["A", "B", "C", "D"],
+            "option_regions": _REGIONS,
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    body = resp.json()
+    assert body["option_regions"] == _REGIONS
+    # GET reflects the saved regions.
+    assert client.get(url).json()["option_regions"] == _REGIONS
+
+
+@pytest.mark.django_db
+def test_config_put_option_regions_validation(
+    client: Client, course: Course, assignment: Assignment, question: Question, instructor: User
+) -> None:
+    client.force_login(instructor)
+    url = _config_url(course, assignment, question)
+    # Region count must match options.
+    resp = client.put(
+        url,
+        data={
+            "expected_revision": 0,
+            "answer_kind": "multiple_choice",
+            "options": ["A", "B"],
+            "option_regions": _REGIONS,
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 400
+    # Malformed rect → 400.
+    resp = client.put(
+        url,
+        data={
+            "expected_revision": 0,
+            "answer_kind": "multiple_choice",
+            "options": ["A", "B"],
+            "option_regions": [{"rect": [0.0, 0.0, 0.1]}],
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 400
+
+
+@pytest.mark.django_db
+def test_region_preview_and_detect_endpoints(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    outsider: User,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Preview serves the template region PNG; detect returns suggestions."""
+    preview_url = _region_preview_url(course, assignment, question)
+    detect_url = _detect_url(course, assignment, question)
+
+    # Outsiders get 404 on both.
+    client.force_login(outsider)
+    assert client.get(preview_url).status_code == 404
+    assert client.post(detect_url).status_code == 404
+
+    client.force_login(instructor)
+    # No template region marked → 400 from the service layer.
+    assert client.get(preview_url).status_code == 400
+    assert client.post(detect_url).status_code == 400
+
+    monkeypatch.setattr(services, "question_region_png", lambda **kw: (None, {}, b"\x89PNG-fake"))
+    resp = client.get(preview_url)
+    assert resp.status_code == 200
+    assert resp["Content-Type"] == "image/png"
+
+    monkeypatch.setattr(
+        services, "detect_option_regions", lambda **kw: [{"rect": r["rect"]} for r in _REGIONS]
+    )
+    resp = client.post(detect_url)
+    assert resp.status_code == 200
+    assert resp.json()["regions"] == [{"rect": r["rect"]} for r in _REGIONS]

@@ -15,8 +15,10 @@ from apps.grouping.api import (
     AnswerGroupRunGroupsView,
     AnswerGroupRunRetryView,
     AnswerGroupSplitView,
+    AnswerOptionRegionsDetectView,
     AnswerQuestionConfigView,
     AnswerQuestionGradingGroupsView,
+    AnswerQuestionRegionPreviewView,
     AnswerQuestionRunsView,
 )
 
@@ -30,6 +32,16 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/answer-questions/<int:question_id>/runs/",
         AnswerQuestionRunsView.as_view(),
         name="answer-question-runs",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/answer-questions/<int:question_id>/region-preview/",
+        AnswerQuestionRegionPreviewView.as_view(),
+        name="answer-question-region-preview",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/answer-questions/<int:question_id>/detect-option-regions/",
+        AnswerOptionRegionsDetectView.as_view(),
+        name="answer-question-detect-option-regions",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/answer-group-runs/<int:run_id>/",

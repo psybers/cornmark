@@ -58,6 +58,7 @@ const CONFIG = {
   question_id: 5,
   answer_kind: "short_answer",
   options: [],
+  option_regions: [],
   allow_multiple: false,
   case_policy: "fold",
   recognizer: "rapidocr",

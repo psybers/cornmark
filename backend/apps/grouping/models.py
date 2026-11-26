@@ -78,6 +78,12 @@ class AnswerQuestionConfig(models.Model):
         max_length=20, choices=AnswerKind.choices, default=AnswerKind.SHORT_ANSWER
     )
     options = models.JSONField(default=list)
+    # Multiple-choice mark regions (ADR 0049): a list of
+    # ``{"rect": [x, y, w, h]}`` entries normalized within the marked
+    # question region, in reading order — array position maps to
+    # ``options`` position. Empty means mark analysis is unavailable
+    # and MC answers record ``unsupported``.
+    option_regions = models.JSONField(default=list)
     allow_multiple = models.BooleanField(
         default=False,
         help_text="Multiple-choice only: permit selecting more than one option.",

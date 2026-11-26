@@ -95,6 +95,7 @@ class AnswerQuestionConfigSerializer(serializers.Serializer[dict[str, Any]]):
     question_id = serializers.IntegerField()
     answer_kind = serializers.CharField()
     options = serializers.ListField(child=serializers.CharField())
+    option_regions = serializers.ListField(child=serializers.DictField(), allow_empty=True)
     allow_multiple = serializers.BooleanField()
     case_policy = serializers.CharField()
     recognizer = serializers.CharField()
@@ -109,6 +110,7 @@ class AnswerConfigUpdateSerializer(serializers.Serializer[dict[str, Any]]):
     expected_revision = serializers.IntegerField(min_value=0)
     answer_kind = serializers.ChoiceField(choices=AnswerKind.values, required=False)
     options = serializers.ListField(child=serializers.CharField(max_length=64), required=False)
+    option_regions = serializers.ListField(child=serializers.DictField(), required=False)
     allow_multiple = serializers.BooleanField(required=False)
     case_policy = serializers.ChoiceField(choices=CasePolicy.values, required=False)
 
@@ -423,6 +425,7 @@ def _config_payload(config: AnswerQuestionConfig | None, question: Question) -> 
             "question_id": question.pk,
             "answer_kind": "short_answer",
             "options": [],
+            "option_regions": [],
             "allow_multiple": False,
             "case_policy": CasePolicy.FOLD.value,
             "recognizer": "rapidocr",
@@ -435,6 +438,7 @@ def _config_payload(config: AnswerQuestionConfig | None, question: Question) -> 
         "question_id": question.pk,
         "answer_kind": config.answer_kind,
         "options": list(config.options or []),
+        "option_regions": list(config.option_regions or []),
         "allow_multiple": config.allow_multiple,
         "case_policy": config.case_policy,
         "recognizer": config.recognizer,
@@ -481,10 +485,65 @@ class AnswerQuestionConfigView(APIView):
             expected_revision=data["expected_revision"],
             answer_kind=data.get("answer_kind"),
             options=data.get("options"),
+            option_regions=data.get("option_regions"),
             allow_multiple=data.get("allow_multiple"),
             case_policy=data.get("case_policy"),
         )
         return Response(AnswerQuestionConfigSerializer(_config_payload(config, question)).data)
+
+
+class AnswerOptionRegionsDetectSerializer(serializers.Serializer[dict[str, Any]]):
+    """Auto-detected option mark-region suggestions (template-side only)."""
+
+    regions = serializers.ListField(child=serializers.DictField())
+
+
+class AnswerQuestionRegionPreviewView(APIView):
+    """GET the marked question region rendered from the blank template.
+
+    Backs the MC option-region editor: the instructor sees exactly the
+    pixels the detector saw (template content only — never student
+    data, contract §10). 400 when the question has no single marked
+    region on the current template revision.
+    """
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, question_id: int
+    ) -> HttpResponse:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        question = _question_for(assignment, question_id)
+        _revision, _region, png = services.question_region_png(
+            assignment=assignment, question=question
+        )
+        response = HttpResponse(png, content_type="image/png")
+        response["Cache-Control"] = "private, max-age=3600"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
+class AnswerOptionRegionsDetectView(APIView):
+    """POST auto-detect candidate option mark-regions on the template region.
+
+    Returns suggestions only — nothing is persisted; the instructor
+    reviews/edits and saves regions via the config PUT (contract §8).
+    """
+
+    @extend_schema(
+        request=None,
+        responses={200: AnswerOptionRegionsDetectSerializer},
+    )
+    def post(
+        self, request: Request, course_id: str, assignment_id: int, question_id: int
+    ) -> Response:
+        _course, assignment, _membership = _course_assignment_analysis(
+            request, course_id, assignment_id
+        )
+        question = _question_for(assignment, question_id)
+        regions = services.detect_option_regions(assignment=assignment, question=question)
+        return Response({"regions": regions})
 
 
 # --- Runs ------------------------------------------------------------------------

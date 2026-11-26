@@ -15,8 +15,10 @@ import { Link, useParams, useSearchParams } from "react-router";
 import {
   ApiError,
   answerCropUrl,
+  answerRegionPreviewUrl,
   cancelAnswerGroupRun,
   createAnswerGroup,
+  detectAnswerOptionRegions,
   getAnswerGroupRun,
   getAnswerQuestionConfig,
   getCourse,
@@ -34,10 +36,12 @@ import {
   type AnswerGroup,
   type AnswerGroupRun,
   type AnswerGroupRunListResponse,
+  type AnswerOptionRegion,
   type AnswerQuestionConfig,
   type AnswerRecognition,
   type AnswerStatus,
 } from "../api/client";
+import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -445,6 +449,7 @@ export function AnswerGroupsPage() {
   async function handleSaveConfig(form: {
     answer_kind: "short_answer" | "multiple_choice";
     options: string;
+    option_regions: AnswerOptionRegion[];
     allow_multiple: boolean;
     case_policy: "fold" | "preserve";
   }) {
@@ -459,6 +464,8 @@ export function AnswerGroupsPage() {
           .split(",")
           .map((o) => o.trim())
           .filter(Boolean),
+        option_regions:
+          form.answer_kind === "multiple_choice" ? form.option_regions : [],
         allow_multiple: form.allow_multiple,
         case_policy: form.case_policy,
       });
@@ -469,6 +476,12 @@ export function AnswerGroupsPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function handleDetectRegions(): Promise<AnswerOptionRegion[]> {
+    if (!courseId || !aid || effectiveQuestionId === null) return [];
+    const res = await detectAnswerOptionRegions(courseId, aid, effectiveQuestionId);
+    return res.regions;
   }
 
   // --- derived views ------------------------------------------------------------
@@ -618,6 +631,12 @@ export function AnswerGroupsPage() {
             config={config}
             canEdit={canEdit}
             busy={busy}
+            regionPreviewUrl={
+              courseId && aid && effectiveQuestionId !== null
+                ? answerRegionPreviewUrl(courseId, aid, effectiveQuestionId)
+                : null
+            }
+            onDetectRegions={handleDetectRegions}
             onSave={(form) => void handleSaveConfig(form)}
           />
 
@@ -885,27 +904,49 @@ function RunPanel({
 type ConfigFormState = {
   answer_kind: "short_answer" | "multiple_choice";
   options: string;
+  option_regions: AnswerOptionRegion[];
   allow_multiple: boolean;
   case_policy: "fold" | "preserve";
 };
+
+function storedOptionRegions(config: AnswerQuestionConfig | null): AnswerOptionRegion[] {
+  return (config?.option_regions ?? [])
+    .map((r) => (r as { rect?: unknown }).rect)
+    .filter(
+      (rect): rect is number[] =>
+        Array.isArray(rect) &&
+        rect.length === 4 &&
+        rect.every((v) => typeof v === "number"),
+    )
+    .map((rect) => ({ rect }));
+}
 
 function ConfigSection({
   config,
   canEdit,
   busy,
+  regionPreviewUrl,
+  onDetectRegions,
   onSave,
 }: {
   config: AnswerQuestionConfig | null;
   canEdit: boolean;
   busy: boolean;
+  regionPreviewUrl: string | null;
+  onDetectRegions: () => Promise<AnswerOptionRegion[]>;
   onSave: (form: ConfigFormState) => void;
 }) {
   const [form, setForm] = useState<ConfigFormState>(() => ({
     answer_kind: (config?.answer_kind ?? "short_answer") as ConfigFormState["answer_kind"],
     options: (config?.options ?? []).join(", "),
+    option_regions: storedOptionRegions(config),
     allow_multiple: config?.allow_multiple ?? false,
     case_policy: (config?.case_policy ?? "fold") as ConfigFormState["case_policy"],
   }));
+  const optionList = form.options
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
   if (!config) return null;
   return (
     <details className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
@@ -973,6 +1014,26 @@ function ConfigSection({
             />
             Allow multiple selections
           </label>
+        ) : null}
+        {form.answer_kind === "multiple_choice" ? (
+          <div className="sm:col-span-2">
+            <span className="font-medium text-slate-700">Option mark regions</span>
+            {regionPreviewUrl ? (
+              <OptionRegionsEditor
+                previewUrl={regionPreviewUrl}
+                regions={form.option_regions}
+                optionLabels={optionList}
+                disabled={!canEdit || busy}
+                onChange={(regions) => setForm({ ...form, option_regions: regions })}
+                onDetect={onDetectRegions}
+              />
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">
+                Mark the question's region on the exam template before editing option
+                regions.
+              </p>
+            )}
+          </div>
         ) : null}
       </div>
       {canEdit ? (
