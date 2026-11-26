@@ -86,7 +86,20 @@ const ASSIGNMENTS = {
   next: null,
 };
 
-function stubFetch(onPost?: (body: unknown) => Response) {
+const DEFAULT_LANGUAGES = [
+  {
+    name: "python",
+    label: "Python",
+    required_packages_placeholder: "numpy>=1.26\npandas",
+  },
+  {
+    name: "java",
+    label: "Java",
+    required_packages_placeholder: "com.google.guava:guava:33.3.1-jre",
+  },
+];
+
+function stubFetch(onPost?: (body: unknown) => Response, languages = DEFAULT_LANGUAGES) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
@@ -99,7 +112,7 @@ function stubFetch(onPost?: (body: unknown) => Response) {
       return Promise.resolve(jsonResponse(COURSE));
     }
     if (url === "/api/v1/courses/1/code-languages/" && method === "GET") {
-      return Promise.resolve(jsonResponse([{ name: "python", label: "Python" }]));
+      return Promise.resolve(jsonResponse(languages));
     }
     if (url === "/api/v1/courses/1/code-projects/" && method === "GET") {
       return Promise.resolve(jsonResponse([PROJECT_LIST_ITEM]));
@@ -187,6 +200,18 @@ describe("CodeProjectsPage", () => {
     expect(submit).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
     expect(submit).toBeEnabled();
+  });
+
+  it("shows the selected language's required-packages placeholder", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const packages = screen.getByLabelText(/Required packages/) as HTMLTextAreaElement;
+    fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
+    expect(packages.placeholder).toBe("numpy>=1.26\npandas");
+    fireEvent.change(screen.getByLabelText("Language"), { target: { value: "java" } });
+    expect(packages.placeholder).toBe("com.google.guava:guava:33.3.1-jre");
   });
 
   it("disables already-linked assignments in the selector", async () => {
