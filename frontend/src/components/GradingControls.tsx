@@ -314,6 +314,14 @@ export function GradingControls({
       setGroupMessage(
         `Applied to ${res.member_count} answer${res.member_count === 1 ? "" : "s"}. Each member keeps its own editable result.`,
       );
+      // Reconcile the member list with the server — the apply response
+      // is authoritative for the write, but the list payload is the
+      // same source the panel originally rendered from.
+      listGradingGroups(courseId, assignmentId, questionId, versionId)
+        .then((list) => {
+          if (mountedRef.current) setGradingGroup(list.results[0] ?? null);
+        })
+        .catch(() => {});
       const l = latestRef.current;
       const unchanged =
         l.manualScore === sentInputs.manualScore &&
@@ -338,6 +346,7 @@ export function GradingControls({
   }, [
     courseId,
     assignmentId,
+    questionId,
     versionId,
     gradingGroup,
     groupBusy,
