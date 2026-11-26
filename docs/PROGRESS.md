@@ -2058,3 +2058,8 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 
 - **Frontend** — `AnnotatedSourceView` gains an `annotations` prop and the staff viewer's hover behavior: `onMouseOver`/`onMouseOut` on the `<pre>` show a floating tooltip (position locked at first show, contents update across marks, hides when leaving marks) listing covering annotations' markdown bodies. `LearnerAttemptReview` passes the current file's annotations and deselects the chosen annotation on outside `mousedown` (anything not inside `[data-annotation-id]`) or `Escape`.
 - **Verification** — `LearnerCodeProjectPage.test.tsx` → 9 passed (hover tooltip, Escape deselect, outside-click deselect); `tsc --noEmit`/ESLint clean.
+
+### Annotation links open in new tab (main)
+
+- **Frontend** — `AnnotationMarkdown` gains an `a` renderer override (`target="_blank" rel="noopener noreferrer"`), covering staff and learner annotation bodies, list items, and hover tooltips. New test asserts link attributes.
+- **Verification** — `AnnotationMarkdown.test.tsx` → 4 passed; `tsc --noEmit`/ESLint clean.

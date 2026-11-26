@@ -24,6 +24,14 @@ describe("AnnotationMarkdown", () => {
     expect(container.querySelector("pre code")).toHaveTextContent("def f():");
   });
 
+  it("opens links in a new tab", async () => {
+    render(<AnnotationMarkdown text={"see [docs](https://example.com/x)"} />);
+    const link = await screen.findByRole("link", { name: "docs" });
+    expect(link).toHaveAttribute("href", "https://example.com/x");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", expect.stringContaining("noopener"));
+  });
+
   it("leaves inline code and unlabeled fences unhighlighted", async () => {
     const { container } = render(
       <AnnotationMarkdown text={"`x = 1`\n\n```\nplain text\n```"} />,
