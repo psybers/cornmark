@@ -444,9 +444,7 @@ def _probe_region(rect: list[float]) -> list[float]:
 _TEMPLATE_REGION_VERSION = "answer-region-v1"
 
 
-def _template_region_key(
-    revision: TemplateRevision, region: dict[str, Any], dpi: float
-) -> str:
+def _template_region_key(revision: TemplateRevision, region: dict[str, Any], dpi: float) -> str:
     material = "|".join(
         [
             _TEMPLATE_REGION_VERSION,
@@ -987,6 +985,20 @@ def _persist_outcome(
         locked_run.save()
 
 
+def _suggested_group_label(machine_key: str) -> str:
+    """Reviewer-facing label suggestion derived from a comparison key.
+
+    ``mc:``/``text:``/``math:`` keys carry the comparable value after the
+    scheme prefix, so the suggestion is that value (truncated to the
+    label column). ``sha256:`` digest keys have no recoverable text and
+    stay blank rather than showing a meaningless hash.
+    """
+    for prefix in ("mc:", "text:", "math:"):
+        if machine_key.startswith(prefix):
+            return machine_key[len(prefix) :][:200]
+    return ""
+
+
 def _recompute_machine_groups(run: AnswerGroupRun) -> None:
     """Repartition the run's comparable answers into machine groups.
 
@@ -1048,6 +1060,7 @@ def _recompute_machine_groups(run: AnswerGroupRun) -> None:
             run=run,
             origin=GroupOrigin.MACHINE,
             machine_key=key,
+            label=_suggested_group_label(key),
             position=position,
         )
         position += 1
