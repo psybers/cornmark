@@ -63,7 +63,7 @@ const FIELD_LABELS: Record<string, string> = {
 };
 
 /** Keys that are case metadata, not instructor-revealed detail fields. */
-const CASE_META_KEYS = new Set(["index", "status", "error_code"]);
+const CASE_META_KEYS = new Set(["index", "name", "status", "error_code"]);
 
 function renderValue(value: unknown): string {
   if (typeof value === "string") return value;
@@ -175,6 +175,7 @@ function AttemptResults({
                         {cases.map((c, j) => {
                           const meta = [
                             typeof c.index === "number" ? `Case ${c.index + 1}` : null,
+                            typeof c.name === "string" && c.name ? c.name : null,
                             typeof c.status === "string" ? c.status : null,
                             typeof c.error_code === "string" && c.error_code
                               ? c.error_code

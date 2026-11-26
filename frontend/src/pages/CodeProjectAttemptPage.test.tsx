@@ -42,7 +42,15 @@ const RESULTS = {
       points: "12.00",
       status: "passed",
       score: "12.00",
-      details: { exit_code: 0, stdout: "3 passed", stderr: "" },
+      details: {
+        exit_code: 0,
+        stdout: "3 passed",
+        stderr: "",
+        cases: [
+          { name: "test_ok", status: "passed" },
+          { name: "test_bad", status: "failed" },
+        ],
+      },
     },
   ],
   manual_criteria: [
@@ -292,6 +300,9 @@ describe("CodeProjectAttemptPage", () => {
     await userEvent.click(runButton);
     expect(runButton).toHaveAttribute("aria-expanded", "true");
     expect(await screen.findByText("3 passed")).toBeInTheDocument();
+    // Per-case outcomes render with name + status.
+    expect(await screen.findByText(/test_ok — passed/)).toBeInTheDocument();
+    expect(screen.getByText(/test_bad — failed/)).toBeInTheDocument();
     // Manual criterion row with labeled inputs (a11y).
     expect(screen.getByLabelText("Score for style")).toHaveValue("6.00");
     expect(screen.getByLabelText("Comment for style")).toHaveValue("Mostly clean");
