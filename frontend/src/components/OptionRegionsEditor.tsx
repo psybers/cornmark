@@ -239,7 +239,7 @@ export function OptionRegionsEditor({
         <img
           src={previewUrl}
           alt="Question region on the blank template"
-          className="block max-h-96 w-auto rounded border border-slate-300"
+          className="block max-h-[36rem] w-auto max-w-full rounded border border-slate-300"
           draggable={false}
         />
         {regions.map((r, i) => {

@@ -30,6 +30,7 @@ from apps.accounts.models import User
 from apps.assignments.models import Question
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
+from apps.exams.render import MAX_DPI
 from apps.grading.api import GradingResultSerializer, _StrictSerializer
 from apps.grouping import services
 from apps.grouping.models import (
@@ -516,7 +517,7 @@ class AnswerQuestionRegionPreviewView(APIView):
         )
         question = _question_for(assignment, question_id)
         _revision, _region, png = services.question_region_png(
-            assignment=assignment, question=question
+            assignment=assignment, question=question, dpi=MAX_DPI
         )
         response = HttpResponse(png, content_type="image/png")
         response["Cache-Control"] = "private, max-age=3600"
