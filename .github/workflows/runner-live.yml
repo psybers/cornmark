@@ -69,8 +69,31 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: docker build -f backend/sandbox.Dockerfile -t gradely-runner-sandbox:py3.13 .
 
-      - name: Create internal package network
-        run: docker network create --internal gradely-runner-pkg || true
+      - name: Build runner service image
+        working-directory: ${{ github.workspace }}
+        run: docker build -f backend/runner_service.Dockerfile -t gradely-runner-service:ci .
+
+      - name: Create package networks and start allowlisting proxy
+        run: |
+          set -euo pipefail
+          docker network create --internal gradely-runner-pkg || true
+          docker network create gradely-runner-egress || true
+          docker rm -f gradely-runner-proxy >/dev/null 2>&1 || true
+          docker run -d --name gradely-runner-proxy \
+            --network gradely-runner-egress \
+            -e RUNNER_PROXY_PORT=8899 \
+            -e RUNNER_PACKAGE_ALLOWED_HOSTS=pypi.org,files.pythonhosted.org \
+            gradely-runner-service:ci \
+            python -m gradely_runner.proxy
+          docker network connect --alias runner gradely-runner-pkg gradely-runner-proxy
+          for i in $(seq 1 30); do
+            if docker exec gradely-runner-proxy python -c "import socket; s=socket.create_connection(('127.0.0.1', 8899), 1); s.close()"; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs gradely-runner-proxy >&2
+          exit 1
 
       - uses: astral-sh/setup-uv@v10.3.3
         with:
