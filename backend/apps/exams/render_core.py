@@ -118,12 +118,20 @@ def _enhance_ink(
     Enhancement requires the alignment estimate to have cleared the
     confidence floor — below it the scan↔template difference is
     dominated by misalignment, not handwriting, and tinting would hit
-    printed text. ``ink_core`` adds its own sanity guards (paper level,
-    mask coverage) and may still return ``None``.
+    printed text. The exception is a template page with effectively no
+    printed ink: assuming the scan page actually corresponds to that
+    template page (packet ``page_map``/batch order), there is no print
+    to protect, so ``ink_core`` may enhance without alignment once
+    ``template_is_blank`` clears — under a tighter coverage cap that
+    still refuses page-sized foreign print. ``ink_core`` adds its own
+    sanity guards (paper level, mask coverage) and may still return
+    ``None``.
     """
     if template_img is None or estimate is None:
         return None
-    if estimate.confidence < align_core.MIN_CONFIDENCE:
+    if estimate.confidence < align_core.MIN_CONFIDENCE and not ink_core.template_is_blank(
+        template_img
+    ):
         return None
     return ink_core.enhance_ink(img, template_img)
 

@@ -26,7 +26,7 @@ import numpy.typing as npt
 from PIL import Image, ImageFilter
 
 # Pipeline version mixed into enhanced crop/page cache keys.
-INK_PIPELINE_VERSION = "ink-enhance-v2"
+INK_PIPELINE_VERSION = "ink-enhance-v3"
 
 # Grayscale (0-255) thresholds. The scan's paper level is estimated per
 # page (92nd percentile) so lighting gradients and gray scans adapt;
@@ -40,6 +40,11 @@ _SOFT_DROP = 20.0
 # are clean vector output, so a fixed threshold is safe (scan-side
 # thresholds stay adaptive because scans carry noise/lighting).
 _TEMPLATE_INK = 190.0
+# A template page below this printed-pixel fraction has effectively no
+# print to protect from false-positive tinting. Real form furniture
+# (rules, labels, page numbers) measures well above it; clean paper and
+# scanner noise stay below it.
+_BLANK_TEMPLATE_MAX_PRINT_FRACTION = 0.0001
 # Printed-ink exclusion radii in full-resolution px (~0.85 mm at
 # 150 dpi for the outer band). Candidate ink within ``_EXCLUDE_RADIUS``
 # of printed ink is ambiguous: it may be residual sub-pixel/1-2 px
@@ -73,6 +78,14 @@ _DESPECKLE_NEIGHBORS = 2
 # alignment/difference failed (e.g. wrong page, heavy blur) — refuse
 # to tint rather than red the whole sheet.
 _MAX_INK_FRACTION = 0.30
+# Tighter cap for effectively blank template pages. With no printed
+# reference the printed-exclusion mask is empty, so every dark pixel —
+# including foreign print on a mis-paired scan page (e.g. after an
+# instructor reorder) — counts as candidate ink. Dense printed pages
+# measure ~0.14 candidate coverage on synthetic fixtures while heavy
+# handwriting stays ~0.04; 0.08 sits between so plausible student ink
+# still enhances but page-sized print fails closed.
+_BLANK_TEMPLATE_MAX_INK_FRACTION = 0.08
 # Dark red target (RGB). Strong ink blends toward it proportional to
 # darkness; soft ink gets a partial blend for readability only.
 _TARGET_RGB = np.array([115.0, 12.0, 12.0], dtype=np.float32)
@@ -84,6 +97,28 @@ _MAX_WEIGHT = 0.92
 
 def _gray(img: Image.Image) -> np.ndarray:
     return np.asarray(img.convert("L"), dtype=np.float32)
+
+
+def _is_blank_gray(template_gray: np.ndarray) -> bool:
+    return float((template_gray < _TEMPLATE_INK).mean()) < _BLANK_TEMPLATE_MAX_PRINT_FRACTION
+
+
+def template_is_blank(template_img: Image.Image) -> bool:
+    """True when the template page has effectively no printed ink.
+
+    Ink enhancement normally requires a confident scan→template
+    alignment so printed content is not tinted. A blank template has no
+    meaningful print to protect, so callers may enhance without that
+    alignment once the printed-pixel fraction is below the noise floor.
+    """
+    return _is_blank_gray(_gray(template_img))
+
+
+def _coverage_limit(template_gray: np.ndarray) -> float:
+    """Max tolerated candidate-ink fraction for this template page."""
+    if _is_blank_gray(template_gray):
+        return _BLANK_TEMPLATE_MAX_INK_FRACTION
+    return _MAX_INK_FRACTION
 
 
 def _dilate(mask: np.ndarray, radius: int) -> np.ndarray:
@@ -237,7 +272,7 @@ def ink_mask(scan_img: Image.Image, template_img: Image.Image) -> npt.NDArray[np
     strong_raw, _printed_far = _ink_masks(scan_gray, template_gray, paper)
     ink = _despeckle(strong_raw, _DESPECKLE_NEIGHBORS)
     coverage = float(ink.mean())
-    if coverage <= 0.0 or coverage > _MAX_INK_FRACTION:
+    if coverage <= 0.0 or coverage > _coverage_limit(template_gray):
         return None
 
     if work_scan.size != scan_img.size:
@@ -275,7 +310,7 @@ def enhance_ink(scan_img: Image.Image, template_img: Image.Image) -> Image.Image
     darkness = np.clip((paper - scan_gray) / max(1.0, paper - 40.0), 0.0, 1.0)
     strong = _despeckle(strong_raw, _DESPECKLE_NEIGHBORS)
     coverage = float(strong.mean())
-    if coverage <= 0.0 or coverage > _MAX_INK_FRACTION:
+    if coverage <= 0.0 or coverage > _coverage_limit(template_gray):
         return None
 
     soft = (scan_gray < (paper - _SOFT_DROP)) & ~printed & ~strong
