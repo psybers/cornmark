@@ -95,6 +95,42 @@ const MATRIX = {
   ],
 };
 
+const PROGRESS = {
+  refreshed_at: "2026-01-03T00:00:00Z",
+  leaf_question_count: 2,
+  eligible_version_count: 4,
+  total_cells: 8,
+  draft_count: 1,
+  graded_count: 3,
+  ungraded_count: 4,
+  percent_graded: "37.50",
+  per_question: [
+    {
+      question_id: 11,
+      title: "Part A",
+      draft: 1,
+      graded: 2,
+      first_grader_emails: [],
+      last_grader_emails: [],
+    },
+    {
+      question_id: 12,
+      title: "Part B",
+      draft: 0,
+      graded: 1,
+      first_grader_emails: [],
+      last_grader_emails: [],
+    },
+  ],
+  submissions: {
+    eligible: 4,
+    missing: 0,
+    excluded: 0,
+    import_failed: 0,
+    pending_replacement: 0,
+  },
+};
+
 const NEXT = {
   exhausted: false,
   version_id: 101,
@@ -117,11 +153,13 @@ function stubApi(opts: {
   matrix?: unknown;
   course?: unknown;
   next?: unknown;
+  progress?: unknown;
 } = {}) {
   const calls: RecordedCall[] = [];
   const matrix = opts.matrix ?? MATRIX;
   const course = opts.course ?? COURSE;
   const next = opts.next ?? NEXT;
+  const progress = opts.progress ?? PROGRESS;
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? "GET";
@@ -147,6 +185,9 @@ function stubApi(opts: {
     }
     if (url.includes("/grading/next-ungraded/")) {
       return Promise.resolve(jsonResponse(next));
+    }
+    if (url.includes("/grading/progress/")) {
+      return Promise.resolve(jsonResponse(progress));
     }
     if (url.includes("/submissions/") && method === "POST") {
       return Promise.resolve(jsonResponse({ detail: "ok" }));
@@ -210,6 +251,25 @@ describe("GradingMatrixPage", () => {
           h.querySelector("button")?.textContent ?? h.textContent ?? "",
       );
     expect(headers.slice(0, 3)).toEqual(["Student", "Part B", "Part A"]);
+  });
+
+  it("shows a per-question graded-progress bar in each column header", async () => {
+    stubApi();
+    renderApp();
+    await screen.findByText("Amy First");
+    const partA = await screen.findByRole("progressbar", {
+      name: "Part A graded progress",
+    });
+    const partB = screen.getByRole("progressbar", {
+      name: "Part B graded progress",
+    });
+    // graded / eligible_version_count: 2/4 = 50%, 1/4 = 25%.
+    expect(partA).toHaveAttribute("aria-valuenow", "50");
+    expect(partB).toHaveAttribute("aria-valuenow", "25");
+    expect(partA).toHaveAttribute(
+      "title",
+      "2/4 submissions graded",
+    );
   });
 
   it("renders preserved history on excluded rows read-only", async () => {
