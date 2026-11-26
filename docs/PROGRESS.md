@@ -2342,3 +2342,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `AnswerGroupsPage.test.tsx` +1: selects the blank and failed answers, asserts the bulk-move select enables, the create-group button still reads "0 selected", and the POST `/answers/move/` body carries both version ids with the target group's revision.
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 21 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Manual group creation from non-comparable answers (branch `other-answers-create-group`)
+
+- **Scope** — user request: the "Not comparable" list under Other answers should offer the same "create a group" affordance as the ungrouped list. Approved relaxation of the create path's comparable-only restriction (same reviewer-override rule contract §6 already grants explicit moves).
+- **Backend** — `services.create_manual_group` no longer requires `grouped`/`ungrouped` status: any answer in the run that belongs to no group may seed a manual group (unknown versions still 404, already-grouped still 409). `_groupable_recognition`/`_GROUPABLE_STATUSES` removed; module comment updated. Membership still flips the recognition status to `grouped`, matching move semantics. `AnswerGroupCreateSerializer` docstring + regenerated `contracts/openapi.json`/`schema.d.ts` updated; contract doc §6/§7 wording extended.
+- **Tests** — `test_group_edits.py`: rejection test narrowed to grouped(409)/unknown(404); new `test_create_manual_group_accepts_non_comparable` asserts blank+unreadable answers create a group and flip to `grouped`.
+- **Frontend** — `AnswerGroupsPage.tsx`: the Not comparable panel gains a label input + "Create group from N selected" button (distinct aria-label "…non-comparable answers") wired to `createAnswerGroup` via new `otherGroupLabel` state and `handleCreateOtherGroup`; selection/label cleared on success, conflict, and run change like the other edit state. Section copy updated.
+- **Verification** — `pytest apps/grouping` → 154 passed (against a throwaway local postgres; the forwarded dev DB rejected the .env password); `ruff check`/`ruff format --check`/`mypy` clean on touched files; `pnpm vitest run AnswerGroupsPage.test.tsx` → 22 passed; `pnpm typecheck`/`pnpm lint` clean; API drift artifacts regenerated.
+- **Deploy note** — backend + frontend; `docker compose up -d --build` required.

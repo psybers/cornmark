@@ -110,6 +110,7 @@ export function AnswerGroupsPage() {
   const [mergeSelection, setMergeSelection] = useState<Set<number>>(new Set());
   const [splitSelections, setSplitSelections] = useState<Record<number, Set<number>>>({});
   const [newGroupLabel, setNewGroupLabel] = useState("");
+  const [otherGroupLabel, setOtherGroupLabel] = useState("");
   const [mergeLabel, setMergeLabel] = useState("");
   const [splitLabels, setSplitLabels] = useState<Record<number, string>>({});
   const [labelDrafts, setLabelDrafts] = useState<Record<number, string>>({});
@@ -249,6 +250,7 @@ export function AnswerGroupsPage() {
     setSplitLabels({});
     setLabelDrafts({});
     setNewGroupLabel("");
+    setOtherGroupLabel("");
     setMergeLabel("");
     setConflict(null);
     setActionError(null);
@@ -515,6 +517,25 @@ export function AnswerGroupsPage() {
       looseAnchor.current = null;
       setOtherSelection(new Set());
       otherAnchor.current = null;
+      setOtherGroupLabel("");
+    });
+  }
+
+  function handleCreateOtherGroup() {
+    const vids = [...otherSelection];
+    if (vids.length === 0 || !courseId || !aid || run === null) return;
+    void mutate(
+      () =>
+        createAnswerGroup(courseId, aid, run.id, {
+          label: otherGroupLabel,
+          submission_version_ids: vids,
+        }),
+      "Manual group created.",
+    ).then((ok) => {
+      if (!ok) return;
+      setOtherSelection(new Set());
+      otherAnchor.current = null;
+      setOtherGroupLabel("");
     });
   }
 
@@ -863,9 +884,8 @@ export function AnswerGroupsPage() {
             <h2 className="text-lg font-semibold">Other answers</h2>
             <p className="text-sm text-slate-600">
               Ungrouped and non-comparable answers stay visible here. Select
-              ungrouped answers to create a manual group; any answer can be
-              moved into a group, individually or in bulk. Shift+click selects
-              a range.
+              answers to create a manual group or move them into an existing
+              one, individually or in bulk. Shift+click selects a range.
             </p>
 
             {looseAnswers.length > 0 ? (
@@ -932,6 +952,25 @@ export function AnswerGroupsPage() {
                 <h3 className="mb-2 text-sm font-semibold text-slate-700">
                   Not comparable ({nonGroupableAnswers.length})
                 </h3>
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    value={otherGroupLabel}
+                    onChange={(e) => setOtherGroupLabel(e.target.value)}
+                    placeholder="New group label (optional)"
+                    aria-label="New group label for selected answers"
+                    className="rounded border border-slate-300 px-2 py-1 text-sm"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || otherSelection.size === 0 || !groupsEditable}
+                    onClick={handleCreateOtherGroup}
+                    aria-label={`Create group from ${otherSelection.size} selected non-comparable answers`}
+                    className="rounded bg-sky-700 px-3 py-1 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+                  >
+                    Create group from {otherSelection.size} selected
+                  </button>
+                </div>
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <BulkMoveSelect
                     groups={groups}

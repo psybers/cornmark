@@ -1467,10 +1467,12 @@ def update_config(
 # - Groups left with zero members are deleted; ``AnswerRecognition``
 #   statuses are re-synced so ``grouped`` ⇔ membership holds exactly.
 
-# Answer states a reviewer may place into groups: comparable processed
-# answers only — blank/unreadable/unsupported/failed stay visible but
-# are never grouped (contract §3).
-_GROUPABLE_STATUSES = (AnswerStatus.GROUPED, AnswerStatus.UNGROUPED)
+# Membership edits serialize on the run row; ``_lock_run_for_edit``
+# rejects queued/running runs. Non-comparable answers (blank/
+# unreadable/unsupported/failed) may be placed into groups by explicit
+# reviewer action — single move, bulk move, or manual create — as a
+# machine-outcome override (contract §6); their ``grouped`` status then
+# reflects membership like any other answer.
 
 
 def _lock_run(run: AnswerGroupRun) -> AnswerGroupRun:
@@ -1624,15 +1626,6 @@ def _recognition_in_run(run: AnswerGroupRun, version_id: int) -> AnswerRecogniti
     return rec
 
 
-def _groupable_recognition(run: AnswerGroupRun, version_id: int) -> AnswerRecognition:
-    rec = _recognition_in_run(run, version_id)
-    if rec.status not in _GROUPABLE_STATUSES:
-        raise exceptions.ValidationError(
-            {"submission_version_id": "Only processed comparable answers can be grouped."}
-        )
-    return rec
-
-
 @transaction.atomic
 def create_manual_group(
     *,
@@ -1641,12 +1634,14 @@ def create_manual_group(
     submission_version_ids: Sequence[int],
     label: str = "",
 ) -> AnswerGroup:
-    """Create a manual group from currently ungrouped answers (contract §6).
+    """Create a manual group from answers not already in a group (§6).
 
-    Manual groups need no machine suggestion; every member must be a
-    ``grouped``/``ungrouped`` answer in this run that belongs to no group
-    yet. Concurrent creators serialize on the run lock, and the second
-    sees the answers already grouped → 409.
+    Manual groups need no machine suggestion and need not be comparable:
+    like an explicit move, seeding a group may include blank/unreadable/
+    unsupported/failed answers as a reviewer override of the machine
+    outcome. Every member must be an answer in this run that belongs to
+    no group yet. Concurrent creators serialize on the run lock, and the
+    second sees the answers already grouped → 409.
     """
     locked = _lock_run_for_edit(run)
     vids: list[int] = []
@@ -1665,7 +1660,6 @@ def create_manual_group(
     if missing:
         raise exceptions.NotFound("Answer not found in this run.")
     for vid in vids:
-        _groupable_recognition(locked, vid)
         if AnswerGroupMember.objects.filter(run=locked, submission_version_id=vid).exists():
             raise ConflictError("Answers already belong to a group; reload and retry.")
     group = AnswerGroup.objects.create(

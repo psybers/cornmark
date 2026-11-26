@@ -222,7 +222,7 @@ def test_create_manual_group_via_api(
 
 
 @pytest.mark.django_db
-def test_create_manual_group_rejects_grouped_and_non_groupable(
+def test_create_manual_group_rejects_grouped_and_unknown(
     client: Client,
     course: Course,
     assignment: Assignment,
@@ -232,7 +232,7 @@ def test_create_manual_group_rejects_grouped_and_non_groupable(
 ) -> None:
     run = _run(assignment, question)
     v1, _ = _answer(run, course, connection, "b1")
-    vb, _ = _answer(run, course, connection, "b2", status=AnswerStatus.BLANK)
+    _answer(run, course, connection, "b2", status=AnswerStatus.BLANK)
     _group(run, [v1.pk])
     client.force_login(instructor)
     # Already-grouped answer → 409.
@@ -242,13 +242,6 @@ def test_create_manual_group_rejects_grouped_and_non_groupable(
         content_type="application/json",
     )
     assert resp.status_code == 409
-    # Blank answer → 400.
-    resp = client.post(
-        _groups_url(course, assignment, run),
-        data={"submission_version_ids": [vb.pk]},
-        content_type="application/json",
-    )
-    assert resp.status_code == 400
     # Unknown version → 404.
     resp = client.post(
         _groups_url(course, assignment, run),
@@ -256,6 +249,34 @@ def test_create_manual_group_rejects_grouped_and_non_groupable(
         content_type="application/json",
     )
     assert resp.status_code == 404
+
+
+@pytest.mark.django_db
+def test_create_manual_group_accepts_non_comparable(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    connection: LmsConnection,
+) -> None:
+    """Contract §6 reviewer override: a manual group may be seeded from
+    non-comparable answers, same as an explicit move."""
+    run = _run(assignment, question)
+    vb, _ = _answer(run, course, connection, "nb1", status=AnswerStatus.BLANK)
+    vu, _ = _answer(run, course, connection, "nb2", status=AnswerStatus.UNREADABLE)
+    client.force_login(instructor)
+    resp = client.post(
+        _groups_url(course, assignment, run),
+        data={"label": "Unreadable pair", "submission_version_ids": [vb.pk, vu.pk]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    groups = resp.json()["results"]
+    assert len(groups) == 1
+    assert {m["submission_version_id"] for m in groups[0]["members"]} == {vb.pk, vu.pk}
+    assert AnswerRecognition.objects.get(run=run, submission_version=vb).status == "grouped"
+    assert AnswerRecognition.objects.get(run=run, submission_version=vu).status == "grouped"
 
 
 @pytest.mark.django_db

@@ -166,7 +166,9 @@ Staleness rules:
   grading results are untouched. An explicit move (single answer or
   a bulk "Move selected to" selection) may place even a
   non-comparable answer (blank/unreadable/unsupported/failed) into a
-  group — the reviewer can override the machine outcome. A bulk move
+  group — the reviewer can override the machine outcome. Creating a
+  manual group may likewise be seeded from selected non-comparable
+  answers under the same override rule. A bulk move
   is atomic: every touched group's revision is checked and the moved
   members are reassigned in one audited `move` edit; a source group
   emptied by the move is deleted.
@@ -190,7 +192,9 @@ Staleness rules:
   with zero machine suggestions, and machine-proposed groups remain
   editable proposals until a human finalizes them.
 - Answer-selection checkboxes — split-member selection inside a group
-  and ungrouped-answer selection under "Other answers" — support
+  and answer selection under "Other answers" (ungrouped answers for
+  manual-group creation, non-comparable answers for bulk moves and
+  manual-group creation) — support
   shift+click range toggling: a plain click toggles one answer and
   anchors the range; shift+click applies the clicked answer's toggled
   state to every answer between the anchor and the click, so a selected

@@ -2876,7 +2876,7 @@ export interface components {
             /** Format: date-time */
             readonly updated_at: string;
         };
-        /** @description Create a manual group from ungrouped answers (contract §6). */
+        /** @description Create a manual group from answers not already grouped (§6). */
         AnswerGroupCreate: {
             /** @default  */
             label: string;
