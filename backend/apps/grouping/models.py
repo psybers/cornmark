@@ -256,6 +256,7 @@ class AnswerGroupEditAction(models.TextChoices):
     MERGE = "merge", _("Merge groups")
     SPLIT = "split", _("Split group")
     MOVE = "move", _("Move answer")
+    DELETE = "delete", _("Delete group")
 
 
 class AnswerGroupEdit(models.Model):

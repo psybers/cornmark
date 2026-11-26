@@ -2320,6 +2320,20 @@ export function updateAnswerGroup(
   );
 }
 
+/** Delete a group; its answers return to ungrouped "Other answers". */
+export function deleteAnswerGroup(
+  courseId: string,
+  assignmentId: number,
+  runId: number,
+  groupId: number,
+  body: { expected_revision: number },
+): Promise<AnswerGroupListResponse> {
+  return apiFetch<AnswerGroupListResponse>(
+    `${answerRunBase(courseId, assignmentId, runId)}/groups/${groupId}/`,
+    { method: "DELETE", body: JSON.stringify(body) },
+  );
+}
+
 export function mergeAnswerGroups(
   courseId: string,
   assignmentId: number,

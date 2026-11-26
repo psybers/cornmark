@@ -2134,6 +2134,15 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — runner: 6 new `test_service.py` tests (stage ordering/mounts, pkg→compile→exec ordering, compile_error skip-exec + debug record, timeout, prepare-skip, python-no-compile) via `fake-compile` stub runtime; app: taxonomy param + compile refund/no-retry + learner-detail tests in `test_submissions.py`; frontend: new learner compile-error copy test. `ruff`/`mypy` clean.
 - **Deploy note** — includes migration `projects.0011`; rebuild `web`/`worker`/`runner`, run `migrate`. No sandbox image change.
 
+### Answer-group delete returns members to Other answers (main)
+
+- **Scope** — user report: grouped exam answers had no way to dissolve a group. Deleting a group now returns every member to the ungrouped "Other answers" area after an inline confirmation; saved per-answer scores are untouched.
+- **Backend** — `grouping.services.delete_group`: atomic, run-row-locked, terminal-run guarded, CAS `expected_revision`, cascades membership rows away with the group, resyncs `grouped`→`ungrouped` recognition statuses, and writes an append-only `AnswerGroupEdit` audit row (`delete` action, before/after snapshots). `AnswerGroupDetailView` gains `DELETE` with `AnswerGroupDeleteSerializer`; authz/active-run guards match the other group edits. Migration `grouping.0004` adds the `delete` action choice.
+- **Frontend** — `deleteAnswerGroup` client call; each `GroupCard` gets a two-step inline confirm ("Delete group? N answers move to Other answers; saved scores are kept." → Confirm delete / Keep group) with a disabled-while-busy guard, and success clears merge/split/label drafts for the removed group.
+- **Tests** — backend: delete happy path (members ungrouped, audit row, other groups untouched), stale-revision 409, active-run 409, authz matrix. Frontend: confirmation gate (no DELETE before confirm, Keep group cancels), DELETE body `expected_revision`, notice, group card removal, and members reappearing as Ungrouped under "Other answers".
+- **Verification** — `cd backend && uv run pytest apps/grouping -q` → **144 passed** (PostgreSQL via `DB_*` components against the Compose db); `ruff check`/`ruff format --check`/strict `mypy` clean on `apps/grouping`; `cd frontend && pnpm typecheck && pnpm lint && pnpm test` → clean, **319 passed** (40 files); OpenAPI + `schema.d.ts` regenerated.
+- **Deploy note** — includes migration `grouping.0004`; rebuild `web`/`worker`, run `migrate`.
+
 ### Job worker-loss recovery: shorter claim lease + atomic finish (main, uncommitted)
 
 - **Report** — answer-grouping run 6 appeared stuck at 71/72 after `docker compose restart`; live DB inspection showed item `6:62` `RUNNING` with a claim frozen at container-stop time. It was not permanently stuck: the `run_job_heavy` 60s retry chain reclaimed the stale claim at lease expiry and the run reached `succeeded` 72/72 at 16:09:08 — but only after the full 15-minute `ITEM_CLAIM_LEASE`.
@@ -2142,3 +2151,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — new `test_finish_serializes_against_concurrent_item_enqueue` (transactional, two threads): a delivery paused inside `_finish` holds the job row lock, so a concurrent enqueue blocks until the job is terminal and re-homes its item onto a fresh job — never onto the succeeded one.
 - **Verification** — `pytest apps/jobs/tests/test_jobs.py` → **30 passed** (incl. new regression test); earlier full `pytest apps/jobs` → 47 passed, 1 skipped. `ruff check`/`ruff format`/strict `mypy` clean on `apps/jobs`.
 - **Deploy note** — worker/beat code change only; rebuild `worker`/`heavy-worker`/`runner-worker`/`beat` images to pick it up.
+
+### Answer-group delete + manual moves for non-comparable answers (main)
+
+- **Scope** — two reviewer-facing grouping edits: (1) instructors/TAs can delete a group (members return to `ungrouped`; per-answer grading results untouched); (2) the "Not comparable" list now offers the same "Move to" dropdown as ungrouped answers so a reviewer can override the machine outcome by hand.
+- **Backend** — `services.delete_group` (CAS `expected_revision`, run row lock, audited `AnswerGroupEditAction.DELETE` — migration `grouping.0004`); `DELETE …/answer-group-runs/<run>/groups/<group>/` endpoint. `move_answer` now resolves the recognition via `_recognition_in_run` instead of `_groupable_recognition`, so any status (blank/unreadable/unsupported/failed) may be moved explicitly; create/merge keep the comparable-only rule. Moved answers resync to `grouped`/`ungrouped` via `_sync_grouped_statuses`; the outcome `detail` is retained.
+- **Frontend** — `GroupCard` gains a confirm-then-delete flow ("Delete group? N answers move to Other answers"); `AnswerRow`'s `MoveSelect` no longer requires a groupable status and non-comparable rows receive `canEdit`/`onMove`; helper copy updated.
+- **Contract** — `docs/answer-grouping-contract.md` §6/§7 updated (delete semantics, non-comparable move override).
+- **Verification** — `pytest apps/grouping` → 144 passed (new `test_delete_group_*`, `test_move_non_comparable_answer_into_group`); frontend vitest page suite → 12 passed incl. delete-confirm and move-select coverage; tsc/ESLint/ruff/mypy clean; OpenAPI + `schema.d.ts` regenerated.
+- **Deploy note** — migration `grouping.0004`; rebuild `web` + workers.

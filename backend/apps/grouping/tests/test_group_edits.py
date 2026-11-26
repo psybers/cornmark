@@ -576,6 +576,145 @@ def test_move_ungrouped_into_group(
     assert AnswerRecognition.objects.get(run=run, submission_version=v2).status == "grouped"
 
 
+@pytest.mark.django_db
+def test_move_non_comparable_answer_into_group(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    connection: LmsConnection,
+) -> None:
+    """A reviewer may override the machine: unreadable/failed answers can
+    be moved into a group explicitly, then moved back out."""
+    run = _run(assignment, question)
+    v1, _ = _answer(run, course, connection, "nc1")
+    v2, rec2 = _answer(run, course, connection, "nc2", status=AnswerStatus.UNREADABLE)
+    rec2.detail = "no_option_marked"
+    rec2.save(update_fields=["detail"])
+    group = _group(run, [v1.pk], origin=GroupOrigin.MANUAL, machine_key="")
+    client.force_login(instructor)
+    move_url = _answers_url(course, assignment, run) + "move/"
+
+    resp = client.post(
+        move_url,
+        data={
+            "submission_version_id": v2.pk,
+            "target_group_id": group.pk,
+            "expected_revisions": {str(group.pk): group.revision},
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert set(group.members.values_list("submission_version_id", flat=True)) == {
+        v1.pk,
+        v2.pk,
+    }
+    assert AnswerRecognition.objects.get(run=run, submission_version=v2).status == "grouped"
+
+    # Moving back out returns it to ungrouped (original outcome detail
+    # is retained on the recognition row).
+    group.refresh_from_db()
+    resp = client.post(
+        move_url,
+        data={
+            "submission_version_id": v2.pk,
+            "target_group_id": None,
+            "expected_revisions": {str(group.pk): group.revision},
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    rec = AnswerRecognition.objects.get(run=run, submission_version=v2)
+    assert rec.status == "ungrouped"
+    assert rec.detail == "no_option_marked"
+
+
+# --- delete ---------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_delete_group_returns_members_to_ungrouped(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    connection: LmsConnection,
+) -> None:
+    run = _run(assignment, question)
+    v1, _ = _answer(run, course, connection, "d1")
+    v2, _ = _answer(run, course, connection, "d2")
+    v3, _ = _answer(run, course, connection, "d3")
+    v4, _ = _answer(run, course, connection, "d4")
+    group = _group(run, [v1.pk, v2.pk], finalized=True)
+    other = _group(run, [v3.pk, v4.pk], origin=GroupOrigin.MANUAL, machine_key="")
+    client.force_login(instructor)
+
+    resp = client.delete(
+        _group_url(course, assignment, run, group),
+        data={"expected_revision": group.revision},
+        content_type="application/json",
+    )
+
+    assert resp.status_code == 200, resp.content
+    results = resp.json()["results"]
+    assert [g["id"] for g in results] == [other.pk]
+    assert not AnswerGroup.objects.filter(pk=group.pk).exists()
+    assert not AnswerGroupMember.objects.filter(run=run, group=group).exists()
+    for vid in (v1.pk, v2.pk):
+        rec = AnswerRecognition.objects.get(run=run, submission_version_id=vid)
+        assert rec.status == AnswerStatus.UNGROUPED
+    assert AnswerRecognition.objects.get(run=run, submission_version_id=v3).status == (
+        AnswerStatus.GROUPED
+    )
+
+    answers = client.get(_answers_url(course, assignment, run)).json()["results"]
+    by_version = {a["submission_version_id"]: a for a in answers}
+    assert by_version[v1.pk]["status"] == "ungrouped"
+    assert by_version[v1.pk]["group_id"] is None
+    assert by_version[v2.pk]["status"] == "ungrouped"
+    assert by_version[v2.pk]["group_id"] is None
+    assert by_version[v3.pk]["group_id"] == other.pk
+
+    edit = AnswerGroupEdit.objects.get(run=run, action=AnswerGroupEditAction.DELETE)
+    assert edit.actor == instructor
+    assert edit.group_ids == [group.pk]
+    assert edit.before[str(group.pk)]["members"] == sorted([v1.pk, v2.pk])
+    assert edit.after[str(group.pk)] == {"id": group.pk, "deleted": True}
+
+
+@pytest.mark.django_db
+def test_delete_group_requires_current_revision(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    connection: LmsConnection,
+) -> None:
+    run = _run(assignment, question)
+    v1, _ = _answer(run, course, connection, "dr1")
+    v2, _ = _answer(run, course, connection, "dr2")
+    group = _group(run, [v1.pk, v2.pk])
+    client.force_login(instructor)
+
+    resp = client.delete(
+        _group_url(course, assignment, run, group),
+        data={"expected_revision": group.revision + 1},
+        content_type="application/json",
+    )
+
+    assert resp.status_code == 409
+    group.refresh_from_db()
+    assert AnswerGroup.objects.filter(pk=group.pk).exists()
+    assert AnswerGroupMember.objects.filter(group=group).count() == 2
+    assert AnswerRecognition.objects.get(run=run, submission_version_id=v1).status == (
+        AnswerStatus.GROUPED
+    )
+    assert not AnswerGroupEdit.objects.filter(run=run).exists()
+
+
 # --- machine-recompute preservation ---------------------------------------------
 
 
@@ -699,6 +838,12 @@ def test_group_edits_rejected_while_run_is_active(
         content_type="application/json",
     )
     assert resp.status_code == 409
+    resp = client.delete(
+        _group_url(course, assignment, run, g1),
+        data={"expected_revision": g1.revision},
+        content_type="application/json",
+    )
+    assert resp.status_code == 409
     # Nothing was written: no audit rows, groups untouched.
     assert not AnswerGroupEdit.objects.filter(run=run).exists()
     assert AnswerGroup.objects.filter(run=run).count() == 2
@@ -799,6 +944,7 @@ def test_group_edit_endpoints_authz(
     urls = [
         (_groups_url(course, assignment, run), "post"),
         (_group_url(course, assignment, run, group), "patch"),
+        (_group_url(course, assignment, run, group), "delete"),
         (_groups_url(course, assignment, run) + "merge/", "post"),
         (_group_url(course, assignment, run, group, "split/"), "post"),
         (_answers_url(course, assignment, run) + "move/", "post"),

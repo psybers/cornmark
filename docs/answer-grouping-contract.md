@@ -155,8 +155,12 @@ Staleness rules:
 ## 6. Permissions
 
 - **Instructors and course TAs** may start analyses, view the Answer
-  groups view, and edit groups (merge, split, move, label), including
-  creating manual groups with no machine suggestion.
+  groups view, and edit groups (merge, split, move, label, delete),
+  including creating manual groups with no machine suggestion.
+  Deleting a group returns its members to `ungrouped`; per-answer
+  grading results are untouched. An explicit move may place even a
+  non-comparable answer (blank/unreadable/unsupported/failed) into a
+  group — the reviewer can override the machine outcome.
 - All authorization is server-side per PLAN.md §4: every run action,
   crop/thumbnail request, recognition-evidence read, and group edit is
   course-scoped. TAs have no setup/membership/export privileges; this
@@ -166,10 +170,10 @@ Staleness rules:
 
 ## 7. Manual-edit concurrency
 
-- Group edits (create/merge/split/move/label, membership changes) use
-  **revision-checked saves**: each edit carries the revision it was
-  based on; a stale revision returns a conflict and never silently
-  overwrites another editor's or run's changes.
+- Group edits (create/merge/split/move/label/delete, membership
+  changes) use **revision-checked saves**: each edit carries the
+  revision it was based on; a stale revision returns a conflict and
+  never silently overwrites another editor's or run's changes.
 - On conflict the client preserves local input for explicit
   resolution — same semantics as grading-result saves.
 - Manual groups are first-class: a reviewer can group entirely by hand
