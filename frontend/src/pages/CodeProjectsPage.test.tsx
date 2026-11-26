@@ -174,6 +174,21 @@ describe("CodeProjectsPage", () => {
     expect(await screen.findByText("Project detail")).toBeInTheDocument();
   });
 
+  it("keeps Create project disabled until a language is picked", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    const submit = screen.getByRole("button", { name: "Create project" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+      target: { value: "6" },
+    });
+    expect(submit).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Language"), { target: { value: "python" } });
+    expect(submit).toBeEnabled();
+  });
+
   it("disables already-linked assignments in the selector", async () => {
     stubFetch();
     renderPage();

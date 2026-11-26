@@ -417,7 +417,7 @@ function CreateProjectForm({
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={submitting || !assignmentId || languages.length === 0}
+          disabled={submitting || !language || !assignmentId || languages.length === 0}
           className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Creating…" : "Create project"}
