@@ -94,7 +94,7 @@ export function CodeProjectsPage() {
           ) : null}
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          Python projects linked to existing Canvas assignments. Instructors and TAs can
+          Code projects linked to existing Canvas assignments. Instructors and TAs can
           configure tests, criteria, and publishing.
         </p>
       </div>

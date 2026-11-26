@@ -119,6 +119,44 @@ def test_create_project_rejects_foreign_assignment(course: Course, assignment: A
         services.create_project(course=course, assignment=assignment)
 
 
+def test_create_project_language_defaults_and_rejects_unknown(
+    course: Course, assignment: Assignment
+) -> None:
+    project = services.create_project(course=course, assignment=assignment)
+    assert project.language == "python"
+    other = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p2",
+        name="Project 2",
+        points_possible=Decimal("10"),
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.create_project(course=course, assignment=other, language="cobol")
+
+
+def test_project_language_is_immutable(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """``language`` is fixed at creation; update payloads cannot change it."""
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course),
+        data=json.dumps({"assignment_id": assignment.id}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["language"] == "python"
+    project_id = resp.json()["id"]
+    resp = client.patch(
+        f"{_url(course)}{project_id}/",
+        data=json.dumps({"language": "cobol", "expected_revision": resp.json()["revision"]}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["language"] == "python"
+    assert CodeProject.objects.get(pk=project_id).language == "python"
+
+
 def test_create_project_validates_schedule_and_packages(
     course: Course, assignment: Assignment
 ) -> None:
@@ -289,7 +327,8 @@ def test_publish_creates_immutable_snapshot(project: CodeProject, owner: User) -
         ManualCriterion.objects.get(project=project).stable_key
     )
     assert snapshot["totals"]["combined_total"] == "10.00"
-    assert snapshot["environment"]["python_version"]
+    assert snapshot["environment"]["runtime_version"]
+    assert snapshot["language"] == "python"
     canonical = json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
     assert version.checksum == hashlib.sha256(canonical.encode()).hexdigest()
 

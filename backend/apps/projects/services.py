@@ -30,7 +30,8 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.lms.models import Assignment
-from apps.projects import case_validation
+from apps.projects import case_validation, languages
+from apps.projects.languages import ProjectLanguage
 from apps.projects.models import (
     CodeProject,
     ManualCriterion,
@@ -100,15 +101,18 @@ def _validate_packages(packages: Any) -> list[str]:
     return clean
 
 
-def _environment_info() -> dict[str, Any]:
+def _environment_info(project: CodeProject) -> dict[str, Any]:
     """Operator environment snapshot recorded into every published version.
 
     Phase 16 pins execution details (runner, approved package index);
     these bounds are the authoring-side environment contract available
-    now.
+    now. ``language``/``runtime_version`` come from the project's
+    registered language adapter.
     """
+    lang = languages.get_language(project.language)
     return {
-        "python_version": settings.CODE_PROJECT_PYTHON_VERSION,
+        "language": lang.name,
+        "runtime_version": lang.runtime_version(),
         "default_test_timeout_seconds": settings.CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS,
         "max_test_timeout_seconds": settings.CODE_PROJECT_MAX_TEST_TIMEOUT_SECONDS,
         "max_tests": settings.CODE_PROJECT_MAX_TESTS,
@@ -124,6 +128,7 @@ def create_project(
     *,
     course: Course,
     assignment: Assignment,
+    language: str | None = None,
     open_at: Any = None,
     due_at: Any = None,
     attempt_limit: int | None = None,
@@ -131,6 +136,7 @@ def create_project(
     required_packages: Any = None,
 ) -> CodeProject:
     """Create a draft code project linked to an existing course assignment."""
+    lang = languages.get_language(language)
     _validate_schedule(open_at, due_at)
     packages = _validate_packages(required_packages)
     if attempt_limit is not None and attempt_limit < 1:
@@ -145,6 +151,7 @@ def create_project(
         return CodeProject.objects.create(
             course=course,
             assignment=assignment,
+            language=lang.name,
             open_at=open_at,
             due_at=due_at,
             attempt_limit=attempt_limit,
@@ -246,6 +253,7 @@ def _validate_revealed_fields(kind: str, value: Any) -> list[str]:
 
 def _validate_test_fields(
     *,
+    lang: ProjectLanguage,
     name: str,
     kind: str,
     points: Any,
@@ -291,8 +299,9 @@ def _validate_test_fields(
         cases = case_validation.validate_cases(kind, cases)
     if kind == ProjectTest.Kind.FUNCTION:
         # PLAN.md §3: function tests name a target function discovered
-        # across submitted files; the name must be a Python identifier.
-        if not target_function.strip() or not target_function.strip().isidentifier():
+        # across submitted files; the language adapter defines what a
+        # valid target name looks like (a Python identifier today).
+        if not lang.is_valid_target_function(target_function):
             raise exceptions.ValidationError(
                 {"target_function": "Function tests require a valid target function name."}
             )
@@ -325,6 +334,7 @@ def create_test(
 ) -> ProjectTest:
     """Create a draft test under the project lock; bumps project revision."""
     clean_points, clean_cases, clean_revealed = _validate_test_fields(
+        lang=languages.get_language(project.language),
         name=name,
         kind=kind,
         points=points,
@@ -396,7 +406,9 @@ def update_test(
             ),
             "revealed_fields": (revealed_fields if revealed_fields_set else test.revealed_fields),
         }
-        clean_points, clean_cases, clean_revealed = _validate_test_fields(**eff)
+        clean_points, clean_cases, clean_revealed = _validate_test_fields(
+            lang=languages.get_language(project.language), **eff
+        )
         test.name = eff["name"].strip()
         test.kind = eff["kind"]
         test.points = clean_points
@@ -642,6 +654,7 @@ def configuration_snapshot(project: CodeProject) -> dict[str, Any]:
         "project_id": project.id,
         "course_id": project.course_id,
         "assignment_id": project.assignment_id,
+        "language": languages.get_language(project.language).name,
         "configuration": {
             "open_at": project.open_at.isoformat() if project.open_at else None,
             "due_at": project.due_at.isoformat() if project.due_at else None,
@@ -652,7 +665,7 @@ def configuration_snapshot(project: CodeProject) -> dict[str, Any]:
         "tests": [_test_snapshot(t) for t in project.tests.all()],
         "manual_criteria": [_criterion_snapshot(c) for c in project.manual_criteria.all()],
         "totals": totals,
-        "environment": _environment_info(),
+        "environment": _environment_info(project),
     }
 
 

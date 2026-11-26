@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import type { CodeProjectTest } from "../api/client";
+import { getLanguageUi, type LanguageUi } from "../lib/languages";
 import {
   convertCaseForm,
   emptyCaseForm,
@@ -23,6 +24,8 @@ export interface ProjectTestFormProps {
   /** Existing test to edit, or null/undefined for a new test. */
   test?: CodeProjectTest | null;
   defaultKind?: TestKind;
+  /** Project language; selects language-specific field hints. */
+  language?: string | null;
   revision?: number;
   submitting: boolean;
   error: string | null;
@@ -38,6 +41,7 @@ export interface ProjectTestFormProps {
 export function ProjectTestForm({
   test,
   defaultKind = "unit_test",
+  language,
   revision,
   submitting,
   error,
@@ -47,6 +51,7 @@ export function ProjectTestForm({
   const [form, setForm] = useState<TestFormState>(() =>
     test ? testToForm(test) : emptyTestForm(defaultKind),
   );
+  const lang = getLanguageUi(language);
 
   function patch(p: Partial<TestFormState>) {
     setForm((f) => ({ ...f, ...p }));
@@ -116,7 +121,7 @@ export function ProjectTestForm({
             onChange={(e) => changeKind(e.target.value as TestKind)}
             className={inputClass}
           >
-            <option value="unit_test">Unit test (pytest source)</option>
+            <option value="unit_test">Unit test ({lang.unitTestRunner} source)</option>
             <option value="cli">CLI (argv/stdin → stdout/exit)</option>
             <option value="function">Function (typed args → result)</option>
           </select>
@@ -179,7 +184,7 @@ export function ProjectTestForm({
       {form.kind === "unit_test" ? (
         <div>
           <label htmlFor="pt-source" className={labelClass}>
-            Unit-test source (pytest module)
+            Unit-test source ({lang.unitTestRunner} module)
           </label>
           <textarea
             id="pt-source"
@@ -245,9 +250,15 @@ export function ProjectTestForm({
               className={inputClass}
             />
             <p className="mt-1 text-xs text-slate-500">
-              Discovered across submitted Python files at run time: exactly one matching file
-              is used; ties resolve to the file with an <code>if __name__ == '__main__':</code>{" "}
-              guard.
+              Discovered across submitted {lang.label} files at run time: exactly one matching
+              file is used
+              {lang.entrypointGuard ? (
+                <>
+                  ; ties resolve to the file with an <code>{lang.entrypointGuard}</code> guard
+                </>
+              ) : (
+                "."
+              )}
             </p>
           </div>
         </div>
@@ -264,6 +275,7 @@ export function ProjectTestForm({
               index={index}
               kind={form.kind as Exclude<TestKind, "unit_test">}
               caseForm={caseForm}
+              lang={lang}
               onChange={(next) => patchCase(index, next)}
               onRemove={() =>
                 patch({ cases: form.cases.filter((_, i) => i !== index) })
@@ -312,12 +324,13 @@ interface CaseEditorProps {
   index: number;
   kind: Exclude<TestKind, "unit_test">;
   caseForm: CaseForm;
+  lang: LanguageUi;
   onChange: (next: CaseForm) => void;
   onRemove: () => void;
   canRemove: boolean;
 }
 
-function CaseEditor({ index, kind, caseForm, onChange, onRemove, canRemove }: CaseEditorProps) {
+function CaseEditor({ index, kind, caseForm, lang, onChange, onRemove, canRemove }: CaseEditorProps) {
   const title = `Case ${index + 1}`;
   return (
     <div className="space-y-3 rounded border border-slate-200 bg-slate-50 p-3">
@@ -349,7 +362,7 @@ function CaseEditor({ index, kind, caseForm, onChange, onRemove, canRemove }: Ca
         <CliCaseFields index={index} form={caseForm} onChange={onChange} />
       ) : null}
       {kind === "function" && caseForm.shape === "function" ? (
-        <FunctionCaseFields index={index} form={caseForm} onChange={onChange} />
+        <FunctionCaseFields index={index} form={caseForm} lang={lang} onChange={onChange} />
       ) : null}
     </div>
   );
@@ -436,10 +449,12 @@ function CliCaseFields({
 function FunctionCaseFields({
   index,
   form,
+  lang,
   onChange,
 }: {
   index: number;
   form: FunctionCaseForm;
+  lang: LanguageUi;
   onChange: (next: CaseForm) => void;
 }) {
   const patch = (p: Partial<FunctionCaseForm>) => onChange({ ...form, ...p });
@@ -481,8 +496,7 @@ function FunctionCaseFields({
           Add argument
         </button>
         <p className="mt-1 text-xs text-slate-500">
-          Each argument is a Python literal (strings quoted) or a JSON value; validated
-          server-side.
+          {lang.argumentHint}
         </p>
       </fieldset>
       <fieldset>
@@ -534,13 +548,7 @@ function FunctionCaseFields({
               placeholder={"e.g. re.match(r'[0-9]+', $result)"}
               className={`${inputClass} mt-0 font-mono`}
             />
-            <p className="mt-1 text-xs text-slate-500">
-              Safe Python expression evaluated with <code>$result</code> bound to the
-              return value; passes when truthy. Allowed: literals, arithmetic/boolean
-              operators, subscripting, conditionals, and calls to approved builtins plus{" "}
-              <code>re</code>, <code>math</code>, <code>json</code> — no imports, lambdas,
-              or comprehensions.
-            </p>
+            <p className="mt-1 text-xs text-slate-500">{lang.matcherHint}</p>
           </div>
         )}
       </fieldset>

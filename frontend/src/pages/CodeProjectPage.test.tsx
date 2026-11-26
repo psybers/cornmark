@@ -27,6 +27,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     external_assignment_id: "ext-5",
     points_possible: "10.00",
     state: "draft",
+    language: "python",
     open_at: null,
     due_at: null,
     attempt_limit: null,
