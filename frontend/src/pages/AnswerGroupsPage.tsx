@@ -1147,7 +1147,7 @@ function GroupCard({
         </span>
         {group.machine_key ? (
           <span className="text-xs text-slate-400" title="Machine comparison key">
-            key {group.machine_key.slice(0, 24)}
+            key {formatComparisonKey(group.machine_key).slice(0, 24)}
             {group.machine_key.length > 24 ? "…" : ""}
           </span>
         ) : null}
@@ -1398,6 +1398,13 @@ function AnswerRow({
   );
 }
 
+/** Display form for a comparison key: ``math:`` values are exact
+ * num/den rationals, so integers (``math:2/1``) render as ``math:2``. */
+function formatComparisonKey(key: string): string {
+  const m = /^math:(-?\d+)\/1$/.exec(key);
+  return m ? `math:${m[1]}` : key;
+}
+
 function EvidenceLine({ recognition }: { recognition: AnswerRecognition | undefined }) {
   if (!recognition) {
     return <p className="mt-1 text-xs text-slate-400">No recognition record.</p>;
@@ -1405,7 +1412,7 @@ function EvidenceLine({ recognition }: { recognition: AnswerRecognition | undefi
   const bits: string[] = [];
   if (recognition.normalized_text) bits.push(`“${recognition.normalized_text}”`);
   else if (recognition.raw_text) bits.push(`raw “${recognition.raw_text}”`);
-  if (recognition.comparison_key) bits.push(`key ${recognition.comparison_key}`);
+  if (recognition.comparison_key) bits.push(`key ${formatComparisonKey(recognition.comparison_key)}`);
   if (recognition.confidence !== null && recognition.confidence !== undefined) {
     bits.push(`confidence ${Math.round(recognition.confidence * 100)}%`);
   }

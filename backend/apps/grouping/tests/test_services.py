@@ -468,6 +468,15 @@ def test_persist_outcome_exactly_once_and_grouping(
     assert AnswerGroupMember.objects.filter(run=run).count() == 2
 
 
+def test_suggested_group_label_simplifies_integer_math_keys() -> None:
+    assert services._suggested_group_label("math:2/1") == "2"
+    assert services._suggested_group_label("math:-3/1") == "-3"
+    assert services._suggested_group_label("math:1/2") == "1/2"
+    assert services._suggested_group_label("text:hello") == "hello"
+    assert services._suggested_group_label("mc:A") == "A"
+    assert services._suggested_group_label("sha256:abc") == ""
+
+
 @pytest.mark.django_db
 def test_persist_outcome_non_comparable_states(
     assignment: Assignment,

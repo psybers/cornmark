@@ -308,6 +308,26 @@ describe("AnswerGroupsPage", () => {
     expect(screen.getByText(/Not comparable \(2\)/)).toBeInTheDocument();
   });
 
+  it("simplifies integer math keys in group headers", async () => {
+    stubApi({
+      groups: {
+        results: [
+          {
+            ...GROUPS.results[0],
+            id: 103,
+            machine_key: "math:2/1",
+            label: "2",
+            members: [member(7, 507, "Gus")],
+          },
+        ],
+      },
+    });
+    renderApp();
+
+    expect(await screen.findByText("key math:2")).toBeInTheDocument();
+    expect(screen.queryByText(/math:2\/1/)).not.toBeInTheDocument();
+  });
+
   it("shows the answer configuration before the first analysis run", async () => {
     stubApi({ emptyRuns: true });
     renderApp();
