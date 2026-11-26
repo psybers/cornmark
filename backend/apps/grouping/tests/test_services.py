@@ -1149,6 +1149,7 @@ def test_evaluate_answer_stated_answer_keys_on_post_equals(
     assert outcome["status"] == AnswerStatus.UNGROUPED
     assert outcome["comparison_key"] == "math:1/1"
     assert outcome["normalized_text"] == "1"
+    assert outcome["raw_text"] == "1/2+1/2 = 1"
 
 
 @pytest.mark.django_db
@@ -1171,8 +1172,9 @@ def test_evaluate_answer_stated_answer_gated_to_v4(
     _stub_pipeline(monkeypatch, texts=["1/2+1/2 = 1"], mask_png=b"MASK")
     outcome = services._evaluate_answer(run, version)
     assert outcome["status"] == AnswerStatus.UNGROUPED
-    assert outcome["comparison_key"] is not None
-    assert outcome["comparison_key"].startswith("text:")
+    assert outcome["comparison_key"] == "text:1/2+1/2 = 1"
+    assert outcome["normalized_text"] == "1/2+1/2 = 1"
+    assert outcome["raw_text"] == "1/2+1/2 = 1"
 
 
 @pytest.mark.django_db
