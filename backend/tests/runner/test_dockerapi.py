@@ -48,6 +48,24 @@ def test_image_exists_other_error_raises() -> None:
         docker.image_exists("x")
 
 
+def test_inspect_image() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1.43/images/img/json"
+        return httpx.Response(200, json={"Id": "sha256:x"})
+
+    docker = client_for(handler)
+    assert docker.inspect_image("img")["Id"] == "sha256:x"
+
+
+def test_inspect_network() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1.43/networks/gradely-runner-pkg"
+        return httpx.Response(200, json={"Name": "gradely-runner-pkg", "Containers": {}})
+
+    docker = client_for(handler)
+    assert docker.inspect_network("gradely-runner-pkg")["Name"] == "gradely-runner-pkg"
+
+
 def test_create_container_returns_id_and_sends_config() -> None:
     seen: dict[str, Any] = {}
 

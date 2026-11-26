@@ -26,6 +26,7 @@ Isolation posture (fail closed, never degraded):
 """
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -231,6 +232,20 @@ def _parse_size(value: str) -> int:
     unit = match.group(2)
     multiplier = {"": 1, "k": 1024, "m": 1024**2, "g": 1024**3, "b": 1}[unit]
     return int(number * multiplier)
+
+
+def _is_ip_literal(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host.strip())
+    except ValueError:
+        return False
+    return True
+
+
+def _endpoint_names(endpoint: dict[str, Any]) -> set[str]:
+    names = set(endpoint.get("Aliases") or [])
+    names.update(endpoint.get("DNSNames") or [])
+    return {str(name) for name in names}
 
 
 class RunnerService:
@@ -723,7 +738,9 @@ class RunnerService:
             for f in workdir.iterdir():
                 if f.is_file():
                     f.chmod(0o644)
-            pkg_env = proxy_env(cfg.proxy_port, cfg.package_index_url, proxy_host=cfg.proxy_host)
+            pkg_env = proxy_env(
+                cfg.proxy_port, cfg.package_index_url, proxy_host=self._package_proxy_host()
+            )
             env = [f"{k}={v}" for k, v in pkg_env.items()]
             env += ["PATH=/usr/local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE=1"]
             try:
@@ -828,6 +845,49 @@ class RunnerService:
             return 503, contract.error_response("", "infrastructure", f"docker error: {exc}")
         return 200, {"status": "ok", "removed": removed}
 
+    def _package_proxy_host(self) -> str:
+        """Resolve the package proxy to an address usable from runsc.
+
+        gVisor cannot reach Docker's embedded DNS server (``127.0.0.11``)
+        on user-defined networks, so install containers must not rely on
+        service names/aliases for the proxy hop. When the configured
+        ``proxy_host`` is not already an IP literal, look up the matching
+        endpoint on ``package_network`` through the Engine API and use its
+        IPv4 address. If Docker cannot answer (older fakes, unusual
+        deployments), keep the configured host — runc/dev environments
+        still resolve it through Docker DNS.
+        """
+        host = self.config.proxy_host.strip()
+        if not host or _is_ip_literal(host):
+            return host
+        try:
+            network = self._docker.inspect_network(self.config.package_network)
+        except (DockerError, AttributeError):
+            return host
+        containers = network.get("Containers") or {}
+        if not isinstance(containers, dict):
+            return host
+        for container_id, endpoint_info in containers.items():
+            try:
+                doc = self._docker.inspect_container(str(container_id))
+            except (DockerError, AttributeError):
+                continue
+            networks = (doc.get("NetworkSettings") or {}).get("Networks") or {}
+            endpoint = networks.get(self.config.package_network) or {}
+            if not isinstance(endpoint, dict):
+                continue
+            names = _endpoint_names(endpoint)
+            endpoint_name = (
+                str(endpoint_info.get("Name") or "") if isinstance(endpoint_info, dict) else ""
+            )
+            container_name = str(doc.get("Name") or "").lstrip("/")
+            if host not in names and endpoint_name != host and container_name != host:
+                continue
+            ip = str(endpoint.get("IPAddress") or "").strip()
+            if ip:
+                return ip
+        return host
+
     def _image_younger_than_grace(self, image: dict[str, Any]) -> bool:
         """True when the image's ``Created`` is inside the prune grace window.
 
@@ -887,7 +947,9 @@ class RunnerService:
                 f' && /work/venv/bin/pip install --no-cache-dir "pytest=={cfg.pytest_version}"'
             )
         cmd = ["sh", "-c", install_cmd]
-        pkg_env = proxy_env(cfg.proxy_port, cfg.package_index_url, proxy_host=cfg.proxy_host)
+        pkg_env = proxy_env(
+            cfg.proxy_port, cfg.package_index_url, proxy_host=self._package_proxy_host()
+        )
         env = [f"{k}={v}" for k, v in pkg_env.items()]
         env += ["PATH=/usr/local/bin:/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE=1"]
         started = time.monotonic()
