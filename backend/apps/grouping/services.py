@@ -76,12 +76,19 @@ KIND_GROUPING_RUN = "grouping.answer_run"
 # v3: short-answer recognition uses the student-ink-masked crop in
 # recognition-only mode (ADR 0052) instead of the plain crop +
 # detect/classify/recognize pipeline.
-GROUPING_PIPELINE_VERSION = "grouping-v3"
+# v4: short-answer comparison keys derive from the stated result after
+# a trailing "=" (ADR 0055) so "work = answer" reads group with plain
+# answers of the same value.
+GROUPING_PIPELINE_VERSION = "grouping-v4"
 
 # Pipeline versions that recognize short answers from masked
 # recognition-only crops. Runs pinned to older versions keep the
 # plain-crop full-pipeline behavior their pin records.
-_MASKED_LINE_VERSIONS = frozenset({"grouping-v3"})
+_MASKED_LINE_VERSIONS = frozenset({"grouping-v3", "grouping-v4"})
+
+# Pipeline versions that key short answers on the stated post-"="
+# result when it parses as math.
+_STATED_ANSWER_VERSIONS = frozenset({"grouping-v4"})
 
 # Cache-key version for the per-region print-noise probe.
 _ANSWER_NOISE_PROBE_VERSION = "answer-noise-v1"
@@ -780,9 +787,15 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
             region=region,
             page=page,
         )
+    key_source = clean_text
+    if (
+        answer_kind == AnswerKind.SHORT_ANSWER
+        and str(pins.get("processing_version") or "") in _STATED_ANSWER_VERSIONS
+    ):
+        key_source = compare.stated_answer_text(clean_text)
     key, normalized = compare.comparison_key_for(
         answer_kind=answer_kind,
-        text=clean_text,
+        text=key_source,
         options=list(pins.get("options") or []),
         allow_multiple=bool(pins.get("allow_multiple")),
         case_policy=str(pins.get("case_policy") or CasePolicy.FOLD),
