@@ -576,7 +576,7 @@ def test_manual_scores_carry_only_for_unchanged_criteria(
     assert totals["complete"] is False  # style v2 ungraded
 
     # Student view hides the stale score entirely.
-    student_doc = results.student_results_document(attempt)
+    student_doc = results.student_results_document(attempt, released=True)
     manual = {m["name"]: m for m in student_doc["manual"]}
     assert manual["style v2"]["score"] is None
     assert manual["style v2"]["comment"] == ""

@@ -46,6 +46,40 @@ const FAILURE_COPY: Record<string, string> = {
     "Grading infrastructure failed; this attempt did not count against your limit — you can submit again.",
 };
 
+const FIELD_LABELS: Record<string, string> = {
+  arguments: "Arguments",
+  stdin: "stdin",
+  stdout: "stdout",
+  stderr: "stderr",
+  exit_code: "Exit code",
+  expected_exit_code: "Expected exit code",
+  expected: "Expected",
+  expected_stdout: "Expected stdout",
+  expected_stderr: "Expected stderr",
+  actual: "Actual result",
+  output: "Output",
+  source: "Test source",
+};
+
+/** Keys that are case metadata, not instructor-revealed detail fields. */
+const CASE_META_KEYS = new Set(["index", "status", "error_code"]);
+
+function renderValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  return JSON.stringify(value, null, 2) ?? String(value);
+}
+
+function FieldBlock({ label, value }: { label: string; value: unknown }) {
+  return (
+    <div>
+      <p className="font-semibold text-slate-600">{FIELD_LABELS[label] ?? label}</p>
+      <pre className="mt-1 max-h-48 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
+        {renderValue(value)}
+      </pre>
+    </div>
+  );
+}
+
 function AttemptResults({
   results,
 }: {
@@ -58,20 +92,30 @@ function AttemptResults({
         <span>
           Automated: <strong>{results.automated_total}</strong>
         </span>
-        <span>
-          Manual: <strong>{results.manual_total}</strong>
-        </span>
-        <span>
-          Combined: <strong>{results.combined_total}</strong>
-        </span>
-        {!results.complete ? (
-          <span className="text-amber-700">Some criteria are still ungraded.</span>
-        ) : null}
-        {results.selected_attempt_id === results.attempt_id ? (
+        {results.released ? (
+          <>
+            <span>
+              Manual: <strong>{results.manual_total}</strong>
+            </span>
+            <span>
+              Combined: <strong>{results.combined_total}</strong>
+            </span>
+            {!results.complete ? (
+              <span className="text-amber-700">
+                Some criteria are still ungraded.
+              </span>
+            ) : null}
+          </>
+        ) : (
+          <span className="text-slate-500">
+            Final scores and instructor feedback are released after grading.
+          </span>
+        )}
+        {results.released && results.selected_attempt_id === results.attempt_id ? (
           <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">
             Best attempt — selected for your grade
           </span>
-        ) : results.selected_attempt_id !== null ? (
+        ) : results.released && results.selected_attempt_id !== null ? (
           <span className="text-xs text-slate-500">
             Another attempt scored higher and is selected.
           </span>
@@ -79,63 +123,90 @@ function AttemptResults({
       </div>
       {results.tests.length > 0 ? (
         <ul className="space-y-2">
-          {results.tests.map((t, i) => (
-            <li key={i} className="rounded border border-slate-200">
-              <button
-                type="button"
-                onClick={() => setOpenRun(openRun === i ? null : i)}
-                className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm"
-                aria-expanded={openRun === i}
-              >
-                <span className="font-medium">{t.name}</span>
-                <span className="text-xs text-slate-600">
-                  <span
-                    className={`mr-2 rounded px-1.5 py-0.5 font-medium ${
-                      t.passed
-                        ? "bg-emerald-100 text-emerald-800"
-                        : "bg-red-100 text-red-800"
-                    }`}
-                  >
-                    {t.passed ? "passed" : "failed"}
+          {results.tests.map((t, i) => {
+            const testRecord = t as Record<string, unknown>;
+            const topLevelFields = Object.entries(testRecord).filter(
+              ([key]) =>
+                ![
+                  "name",
+                  "kind",
+                  "points",
+                  "status",
+                  "score",
+                  "passed",
+                  "cases",
+                ].includes(key),
+            );
+            const cases = (t.cases ?? []) as Record<string, unknown>[];
+            return (
+              <li key={i} className="rounded border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setOpenRun(openRun === i ? null : i)}
+                  className="flex w-full flex-wrap items-center justify-between gap-2 px-3 py-2 text-left text-sm"
+                  aria-expanded={openRun === i}
+                >
+                  <span className="font-medium">{t.name}</span>
+                  <span className="text-xs text-slate-600">
+                    <span
+                      className={`mr-2 rounded px-1.5 py-0.5 font-medium ${
+                        t.passed
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-red-100 text-red-800"
+                      }`}
+                    >
+                      {t.passed ? "passed" : "failed"}
+                    </span>
+                    {t.score}
+                    {t.points ? ` / ${t.points}` : ""}
                   </span>
-                  {t.score}
-                  {/* Hidden tests omit points/kind/cases entirely; only
-                      name/score/passed are guaranteed by the API. */}
-                  {t.points ? ` / ${t.points}` : ""}
-                </span>
-              </button>
-              {openRun === i ? (
-                <div className="space-y-2 border-t border-slate-100 px-3 py-2 text-xs">
-                  {t.stdout ? (
-                    <div>
-                      <p className="font-semibold text-slate-600">stdout</p>
-                      <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
-                        {t.stdout}
-                      </pre>
-                    </div>
-                  ) : null}
-                  {t.stderr ? (
-                    <div>
-                      <p className="font-semibold text-slate-600">stderr</p>
-                      <pre className="mt-1 max-h-40 overflow-auto rounded bg-slate-50 p-2 whitespace-pre-wrap">
-                        {t.stderr}
-                      </pre>
-                    </div>
-                  ) : null}
-                  {(t.cases ?? []).length > 0 ? (
-                    <div>
-                      <p className="font-semibold text-slate-600">cases</p>
-                      <ul className="mt-1 list-disc pl-5">
-                        {(t.cases ?? []).map((c, j) => (
-                          <li key={j}>{typeof c === "string" ? c : JSON.stringify(c)}</li>
-                        ))}
+                </button>
+                {openRun === i ? (
+                  <div className="space-y-2 border-t border-slate-100 px-3 py-2 text-xs">
+                    {t.status ? (
+                      <p className="text-slate-600">Status: {t.status}</p>
+                    ) : null}
+                    {topLevelFields.map(([key, value]) => (
+                      <FieldBlock key={key} label={key} value={value} />
+                    ))}
+                    {cases.length > 0 ? (
+                      <ul className="space-y-2">
+                        {cases.map((c, j) => {
+                          const meta = [
+                            typeof c.index === "number" ? `Case ${c.index + 1}` : null,
+                            typeof c.status === "string" ? c.status : null,
+                            typeof c.error_code === "string" && c.error_code
+                              ? c.error_code
+                              : null,
+                          ].filter(Boolean);
+                          const fields = Object.entries(c).filter(
+                            ([key]) => !CASE_META_KEYS.has(key),
+                          );
+                          return (
+                            <li
+                              key={j}
+                              className="rounded bg-slate-50 p-2"
+                            >
+                              {meta.length > 0 ? (
+                                <p className="mb-1 font-semibold text-slate-600">
+                                  {meta.join(" · ")}
+                                </p>
+                              ) : null}
+                              <div className="space-y-2">
+                                {fields.map(([key, value]) => (
+                                  <FieldBlock key={key} label={key} value={value} />
+                                ))}
+                              </div>
+                            </li>
+                          );
+                        })}
                       </ul>
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-            </li>
-          ))}
+                    ) : null}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
         </ul>
       ) : null}
       {results.manual.length > 0 ? (

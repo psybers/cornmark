@@ -37,6 +37,9 @@ export interface FunctionCaseForm {
   expectedMode: "literal" | "matcher";
   expectedLiteral: string;
   expectedMatcher: string;
+  /** Optional exact stream assertions; blank = not asserted. */
+  expectedStdout: string;
+  expectedStderr: string;
 }
 
 export type CaseForm = CliCaseForm | FunctionCaseForm;
@@ -49,11 +52,40 @@ export interface TestFormState {
   timeoutSeconds: string;
   source: string;
   targetFunction: string;
-  showArguments: boolean;
-  showExpected: boolean;
-  showActual: boolean;
+  /** Detail fields revealed to students when visibility is "visible". */
+  revealedFields: string[];
   cases: CaseForm[];
 }
+
+/** Revealable detail fields per test kind (ADR 0046). */
+export const REVEALED_FIELD_OPTIONS: Record<
+  TestKind,
+  { value: string; label: string }[]
+> = {
+  unit_test: [
+    { value: "output", label: "Captured stdout/stderr and exit code" },
+    { value: "source", label: "The test source itself" },
+  ],
+  cli: [
+    { value: "arguments", label: "Arguments (argv)" },
+    { value: "stdin", label: "stdin" },
+    { value: "stdout", label: "Observed stdout" },
+    { value: "stderr", label: "Observed stderr" },
+    { value: "exit_code", label: "Observed exit code" },
+    { value: "expected_stdout", label: "Expected stdout" },
+    { value: "expected_stderr", label: "Expected stderr" },
+    { value: "expected_exit_code", label: "Expected exit code" },
+  ],
+  function: [
+    { value: "arguments", label: "Supplied arguments" },
+    { value: "expected", label: "Expected return value / matcher" },
+    { value: "actual", label: "Actual return value" },
+    { value: "stdout", label: "Observed stdout" },
+    { value: "stderr", label: "Observed stderr" },
+    { value: "expected_stdout", label: "Expected stdout" },
+    { value: "expected_stderr", label: "Expected stderr" },
+  ],
+};
 
 export function emptyCaseForm(kind: Exclude<TestKind, "unit_test">): CaseForm {
   if (kind === "cli") {
@@ -74,6 +106,8 @@ export function emptyCaseForm(kind: Exclude<TestKind, "unit_test">): CaseForm {
     expectedMode: "literal",
     expectedLiteral: "",
     expectedMatcher: "",
+    expectedStdout: "",
+    expectedStderr: "",
   };
 }
 
@@ -95,9 +129,7 @@ export function emptyTestForm(kind: TestKind = "unit_test"): TestFormState {
     timeoutSeconds: "60",
     source: "",
     targetFunction: "",
-    showArguments: false,
-    showExpected: false,
-    showActual: false,
+    revealedFields: [],
     cases: kind === "unit_test" ? [] : [emptyCaseForm(kind)],
   };
 }
@@ -177,6 +209,10 @@ function storedCaseToForm(kind: Exclude<TestKind, "unit_test">, value: unknown):
     expectedMode: matcherText !== null ? "matcher" : "literal",
     expectedLiteral: matcherText !== null ? "" : storedLiteralToText(stored.expected),
     expectedMatcher: matcherText ?? "",
+    expectedStdout:
+      typeof stored.expected_stdout === "string" ? stored.expected_stdout : "",
+    expectedStderr:
+      typeof stored.expected_stderr === "string" ? stored.expected_stderr : "",
   };
 }
 
@@ -190,9 +226,9 @@ export function testToForm(test: CodeProjectTest): TestFormState {
     timeoutSeconds: String(test.timeout_seconds),
     source: test.source,
     targetFunction: test.target_function,
-    showArguments: test.show_arguments,
-    showExpected: test.show_expected,
-    showActual: test.show_actual,
+    revealedFields: Array.isArray(test.revealed_fields)
+      ? test.revealed_fields.filter((f): f is string => typeof f === "string")
+      : [],
     cases:
       test.kind === "unit_test"
         ? []
@@ -223,6 +259,11 @@ function caseToPayload(form: CaseForm): Record<string, unknown> {
         ? { matcher: form.expectedMatcher }
         : literalFieldToPayload(form.expectedLiteral),
   };
+  // Stream assertions are opt-in: omit blank fields so "" never
+  // silently asserts empty output (case_validation stores keys only
+  // when supplied).
+  if (form.expectedStdout !== "") payload.expected_stdout = form.expectedStdout;
+  if (form.expectedStderr !== "") payload.expected_stderr = form.expectedStderr;
   if (form.name.trim().length > 0) payload.name = form.name.trim();
   return payload;
 }
@@ -236,14 +277,14 @@ export interface TestPayload {
   source: string;
   cases: unknown[];
   target_function: string;
-  show_arguments: boolean;
-  show_expected: boolean;
-  show_actual: boolean;
+  revealed_fields: string[];
   expected_revision?: number;
 }
 
 export function formToPayload(form: TestFormState, revision?: number): TestPayload {
-  const isFunction = form.kind === "function";
+  const valid = new Set(
+    REVEALED_FIELD_OPTIONS[form.kind].map((o) => o.value),
+  );
   return {
     name: form.name.trim(),
     kind: form.kind,
@@ -252,10 +293,8 @@ export function formToPayload(form: TestFormState, revision?: number): TestPaylo
     timeout_seconds: form.timeoutSeconds.trim() === "" ? 60 : Number(form.timeoutSeconds),
     source: form.kind === "unit_test" ? form.source : "",
     cases: form.kind === "unit_test" ? [] : form.cases.map(caseToPayload),
-    target_function: isFunction ? form.targetFunction.trim() : "",
-    show_arguments: isFunction && form.showArguments,
-    show_expected: isFunction && form.showExpected,
-    show_actual: isFunction && form.showActual,
+    target_function: form.kind === "function" ? form.targetFunction.trim() : "",
+    revealed_fields: form.revealedFields.filter((f) => valid.has(f)),
     expected_revision: revision,
   };
 }

@@ -16,9 +16,11 @@ side of the code-project workflow —
   mutation is audited.
 - Result documents: per-test status/score plus computed totals for one
   ``ProjectVersion``. Staff see full run details; students get the
-  visibility-filtered view (hidden tests expose only name/score/
-  pass-fail; visible tests expose bounded output honoring the
-  per-test I/O flags) and only after release.
+  visibility-filtered view (hidden tests expose only a positional
+  "Hidden N" label, points, and pass/fail; visible tests expose the
+  per-kind fields listed in ``revealed_fields``) with the automated
+  total available pre-release and manual feedback added at release
+  (ADR 0046).
 
 Best-attempt selection, publish-triggered regrades, and Canvas export
 are P17-02 scope; the totals computed here are the inputs it consumes.
@@ -308,37 +310,70 @@ def attempt_results_document(
     }
 
 
-# --- Student documents (post-release, visibility-filtered) ---
+# --- Student documents (visibility-filtered, pre- and post-release) ---
 
 
-def _student_test_dict(run: TestRun, spec: dict[str, Any] | None) -> dict[str, Any] | None:
+def _hidden_test_labels(version: ProjectVersion) -> dict[str, str]:
+    """``test_ref`` → positional "Hidden N" label for non-visible tests.
+
+    Numbered sequentially in published-version (position) order so the
+    label is deterministic per version and never derives from the real
+    name — hidden test names must not reach students (ADR 0046).
+    """
+    snapshot = version.snapshot if isinstance(version.snapshot, dict) else {}
+    labels: dict[str, str] = {}
+    count = 0
+    for spec in snapshot.get("tests") or []:
+        if not isinstance(spec, dict):
+            continue
+        if spec.get("visibility") == "visible":
+            continue
+        count += 1
+        labels[str(spec.get("id"))] = f"Hidden {count}"
+    return labels
+
+
+def _student_test_dict(
+    run: TestRun, spec: dict[str, Any] | None, *, label: str | None
+) -> dict[str, Any] | None:
     """Visibility-filtered per-test result for students.
 
-    Hidden tests expose only name, score, and pass/fail — never status
-    detail, output, or diagnostics. Visible tests expose bounded
-    stdout/stderr/case outcomes; the function-test I/O flags gate
-    arguments/expected/actual fields if the runner ever emits them.
+    Hidden tests (and runs without a visible spec) expose only the
+    positional label, points, score, and pass/fail — never the real
+    name, kind, status detail, output, or diagnostics. Visible tests
+    expose their name plus exactly the fields listed in the spec's
+    ``revealed_fields`` (ADR 0046); per-case entries carry index/status
+    plus flagged fields only.
     """
     spec = spec or {}
     base = {
-        "name": run.name or str(run.test_ref),
         "score": _decimal_str(run.score) or "0.00",
+        "passed": run.status == TestRun.Status.PASSED,
     }
     if spec.get("visibility") != "visible":
-        return {**base, "passed": run.status == TestRun.Status.PASSED}
+        return {
+            "name": label or "Hidden",
+            "points": _decimal_str(run.points),
+            **base,
+        }
 
+    revealed = set(spec.get("revealed_fields") or [])
     doc: dict[str, Any] = {
-        **base,
+        "name": run.name or str(run.test_ref),
         "kind": run.kind,
         "points": _decimal_str(run.points),
         "status": run.status,
+        **base,
     }
     details = run.details if isinstance(run.details, dict) else {}
     if run.kind == "unit_test":
-        doc["exit_code"] = details.get("exit_code")
-        doc["stdout"] = details.get("stdout", "")
-        doc["stderr"] = details.get("stderr", "")
-        doc["truncated"] = bool(details.get("truncated"))
+        if "output" in revealed:
+            doc["exit_code"] = details.get("exit_code")
+            doc["stdout"] = details.get("stdout", "")
+            doc["stderr"] = details.get("stderr", "")
+            doc["truncated"] = bool(details.get("truncated"))
+        if "source" in revealed:
+            doc["source"] = str(spec.get("source") or "")
     elif run.kind in ("cli", "function"):
         cases = []
         for case in details.get("cases") or []:
@@ -348,18 +383,33 @@ def _student_test_dict(run: TestRun, spec: dict[str, Any] | None) -> dict[str, A
                 "index": case.get("index"),
                 "status": case.get("status"),
             }
+            if case.get("error_code"):
+                entry["error_code"] = case["error_code"]
             if run.kind == "cli":
-                entry["exit_code"] = case.get("exit_code")
-                if case.get("mismatched"):
-                    entry["mismatched"] = case["mismatched"]
+                for field in (
+                    "arguments",
+                    "stdin",
+                    "stdout",
+                    "stderr",
+                    "exit_code",
+                    "expected_stdout",
+                    "expected_stderr",
+                    "expected_exit_code",
+                ):
+                    if field in revealed and field in case:
+                        entry[field] = case[field]
             else:
-                # Function I/O flags reveal author-controlled fields only.
-                if spec.get("show_arguments") and "arguments" in case:
-                    entry["arguments"] = case["arguments"]
-                if spec.get("show_expected") and "expected" in case:
-                    entry["expected"] = case["expected"]
-                if spec.get("show_actual") and "actual" in case:
-                    entry["actual"] = case["actual"]
+                for field in (
+                    "arguments",
+                    "expected",
+                    "actual",
+                    "stdout",
+                    "stderr",
+                    "expected_stdout",
+                    "expected_stderr",
+                ):
+                    if field in revealed and field in case:
+                        entry[field] = case[field]
             cases.append(entry)
         doc["cases"] = cases
     return doc
@@ -378,42 +428,62 @@ def _student_manual_entry(criterion: dict[str, Any], score: ManualScore | None) 
     }
 
 
-def student_results_document(attempt: CodeAttempt) -> dict[str, Any]:
-    """Post-release per-attempt results for the owning learner.
+def student_results_document(attempt: CodeAttempt, *, released: bool) -> dict[str, Any]:
+    """Per-attempt results for the owning learner, visibility-filtered.
 
-    Callers MUST verify ``is_released(project)`` first — this function
-    performs no release check itself so staff tooling can reuse the
-    filtering logic. Only the current-version runs and criteria are
-    exposed; hidden-test internals never appear.
+    ``released`` comes from ``is_released(project)`` — callers MUST pass
+    it explicitly. Pre-release the document carries only the
+    visibility-filtered per-test outcomes and the automated total: no
+    manual scores, comments, combined totals, or best-attempt selection
+    (ADR 0046). Post-release it adds manual criteria and totals.
+    Hidden-test internals never appear on either path.
     """
     project = attempt.project
     version = results_version(project, attempt)
     runs = _runs_for_version(attempt, version)
     specs = _version_tests(version)
+    hidden_labels = _hidden_test_labels(version)
     scores = _manual_scores_for(attempt)
     tests = [
-        doc for run in runs if (doc := _student_test_dict(run, specs.get(run.test_ref))) is not None
-    ]
-    manual = [
-        _student_manual_entry(c, scores.get(str(c["stable_key"])))
-        for c in _version_criteria(version)
+        entry
+        for run in runs
+        if (
+            entry := _student_test_dict(
+                run, specs.get(run.test_ref), label=hidden_labels.get(run.test_ref)
+            )
+        )
+        is not None
     ]
     totals = _totals(version, runs, scores)
-    return {
+    doc: dict[str, Any] = {
         "attempt_id": attempt.id,
         "attempt_number": attempt.attempt_number,
         "state": attempt.state,
         "failure_kind": attempt.failure_kind,
         "version": version.version,
+        "released": released,
         "tests": tests,
-        "manual": manual,
+        "manual": [],
         "automated_total": totals["automated_total"],
-        "manual_total": totals["manual_total"],
-        "combined_total": totals["combined_total"],
-        "complete": totals["complete"],
+        "manual_total": None,
+        "combined_total": None,
+        "complete": None,
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
     }
+    if released:
+        doc.update(
+            {
+                "manual": [
+                    _student_manual_entry(c, scores.get(str(c["stable_key"])))
+                    for c in _version_criteria(version)
+                ],
+                "manual_total": totals["manual_total"],
+                "combined_total": totals["combined_total"],
+                "complete": totals["complete"],
+            }
+        )
+    return doc
 
 
 # --- Manual scores ---

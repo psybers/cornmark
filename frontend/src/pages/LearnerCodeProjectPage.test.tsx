@@ -74,6 +74,7 @@ const RESULTS = {
   manual_total: "8.00",
   combined_total: "20.00",
   complete: true,
+  released: true,
   selected_attempt_id: 42,
   submitted_at: "2026-11-20T10:00:00Z",
   finished_at: "2026-11-20T10:05:00Z",

@@ -2534,7 +2534,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET own attempt's post-release results (visibility-filtered). */
+        /**
+         * @description GET own attempt's visibility-filtered results.
+         *
+         *     Available before release (automated outcomes + automated total
+         *     only); release adds manual scores, combined totals, and the
+         *     best-attempt marker (ADR 0046).
+         */
         get: operations["learner_courses_code_projects_submissions_results_retrieve"];
         put?: never;
         post?: never;
@@ -4139,8 +4145,8 @@ export interface components {
             /** Format: decimal */
             points?: string | null;
             /**
-             * @description * `visible` - Visible after release
-             *     * `hidden` - Hidden after release
+             * @description * `visible` - Visible to students
+             *     * `hidden` - Hidden from students
              * @enum {string}
              */
             visibility?: "visible" | "hidden";
@@ -4148,9 +4154,7 @@ export interface components {
             source?: string;
             cases?: unknown;
             target_function?: string;
-            show_arguments?: boolean;
-            show_expected?: boolean;
-            show_actual?: boolean;
+            revealed_fields?: string[];
             expected_revision?: number;
         };
         /**
@@ -4263,8 +4267,8 @@ export interface components {
             readonly kind: "unit_test" | "cli" | "function";
             readonly points: string;
             /**
-             * @description * `visible` - Visible after release
-             *     * `hidden` - Hidden after release
+             * @description * `visible` - Visible to students
+             *     * `hidden` - Hidden from students
              * @enum {string}
              */
             readonly visibility: "visible" | "hidden";
@@ -4272,9 +4276,7 @@ export interface components {
             readonly source: string;
             readonly cases: unknown;
             readonly target_function: string;
-            readonly show_arguments: boolean;
-            readonly show_expected: boolean;
-            readonly show_actual: boolean;
+            revealed_fields?: string[];
             readonly position: number;
         };
         ProjectTotals: {
@@ -4748,12 +4750,13 @@ export interface components {
              */
             readonly failure_kind: "invalid_source" | "dependency_resolution" | "student_runtime" | "infrastructure" | null;
             readonly version: number;
+            readonly released: boolean;
             readonly tests: components["schemas"]["StudentTestResult"][];
             readonly manual: components["schemas"]["StudentManualEntry"][];
             readonly automated_total: string;
-            readonly manual_total: string;
-            readonly combined_total: string;
-            readonly complete: boolean;
+            readonly manual_total: string | null;
+            readonly combined_total: string | null;
+            readonly complete: boolean | null;
             readonly selected_attempt_id: number | null;
             /** Format: date-time */
             readonly submitted_at: string;
@@ -4791,6 +4794,7 @@ export interface components {
             readonly stdout: string;
             readonly stderr: string;
             readonly truncated: boolean;
+            readonly source: string;
             readonly cases: unknown[];
         };
         /** @description Exclude a submission; a recorded reason is required. */
@@ -4817,8 +4821,8 @@ export interface components {
             /** Format: decimal */
             points: string;
             /**
-             * @description * `visible` - Visible after release
-             *     * `hidden` - Hidden after release
+             * @description * `visible` - Visible to students
+             *     * `hidden` - Hidden from students
              * @enum {string}
              */
             visibility?: "visible" | "hidden";
@@ -4828,12 +4832,7 @@ export interface components {
             cases?: unknown;
             /** @default  */
             target_function: string;
-            /** @default false */
-            show_arguments: boolean;
-            /** @default false */
-            show_expected: boolean;
-            /** @default false */
-            show_actual: boolean;
+            revealed_fields?: string[];
             expected_revision?: number;
         };
         TestRun: {

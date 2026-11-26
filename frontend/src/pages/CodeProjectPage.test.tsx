@@ -45,9 +45,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
         source: "def test_x(): pass",
         cases: [],
         target_function: "",
-        show_arguments: false,
-        show_expected: false,
-        show_actual: false,
+        revealed_fields: [],
         position: 0,
       },
     ],
@@ -229,9 +227,7 @@ describe("CodeProjectPage", () => {
             source: "",
             cases: [],
             target_function: "add",
-            show_arguments: false,
-            show_expected: false,
-            show_actual: false,
+            revealed_fields: [],
             position: 1,
           });
           return jsonResponse(project, 201);

@@ -106,9 +106,9 @@ class ProjectTestSerializer(serializers.Serializer[dict[str, Any]]):
     source = serializers.CharField(read_only=True)  # type: ignore[assignment]
     cases = serializers.JSONField(read_only=True)
     target_function = serializers.CharField(read_only=True)
-    show_arguments = serializers.BooleanField(read_only=True)
-    show_expected = serializers.BooleanField(read_only=True)
-    show_actual = serializers.BooleanField(read_only=True)
+    revealed_fields = serializers.ListField(
+        child=serializers.CharField(max_length=40), required=False
+    )
     position = serializers.IntegerField(read_only=True)
 
 
@@ -220,9 +220,9 @@ class TestCreateSerializer(serializers.Serializer[dict[str, Any]]):
     target_function = serializers.CharField(
         max_length=200, allow_blank=True, required=False, default=""
     )
-    show_arguments = serializers.BooleanField(required=False, default=False)
-    show_expected = serializers.BooleanField(required=False, default=False)
-    show_actual = serializers.BooleanField(required=False, default=False)
+    revealed_fields = serializers.ListField(
+        child=serializers.CharField(max_length=40), required=False
+    )
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -237,9 +237,9 @@ class TestUpdateSerializer(serializers.Serializer[dict[str, Any]]):
     source = serializers.CharField(allow_blank=True, required=False)  # type: ignore[assignment]
     cases = serializers.JSONField(required=False)
     target_function = serializers.CharField(max_length=200, allow_blank=True, required=False)
-    show_arguments = serializers.BooleanField(required=False)
-    show_expected = serializers.BooleanField(required=False)
-    show_actual = serializers.BooleanField(required=False)
+    revealed_fields = serializers.ListField(
+        child=serializers.CharField(max_length=40), required=False
+    )
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -289,9 +289,7 @@ def _test_dict(test: ProjectTest) -> dict[str, Any]:
         "source": test.source,
         "cases": test.cases,
         "target_function": test.target_function,
-        "show_arguments": test.show_arguments,
-        "show_expected": test.show_expected,
-        "show_actual": test.show_actual,
+        "revealed_fields": test.revealed_fields,
         "position": test.position,
     }
 
@@ -526,9 +524,7 @@ class TestCreateView(APIView):
             source=data.get("source", ""),
             cases=data.get("cases"),
             target_function=data.get("target_function", ""),
-            show_arguments=data.get("show_arguments", False),
-            show_expected=data.get("show_expected", False),
-            show_actual=data.get("show_actual", False),
+            revealed_fields=data.get("revealed_fields"),
         )
         return Response(
             project_document(services.project_for(project.course, project.id)),
@@ -562,9 +558,8 @@ class TestDetailView(APIView):
             cases_set="cases" in data,
             target_function=data.get("target_function"),
             target_function_set="target_function" in data,
-            show_arguments=data.get("show_arguments"),
-            show_expected=data.get("show_expected"),
-            show_actual=data.get("show_actual"),
+            revealed_fields=data.get("revealed_fields"),
+            revealed_fields_set="revealed_fields" in data,
         )
         return Response(
             project_document(services.project_for(test.project.course, test.project_id))

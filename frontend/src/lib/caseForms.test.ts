@@ -104,7 +104,7 @@ describe("formToPayload", () => {
   it("builds function literal and matcher expectations", () => {
     const form = emptyTestForm("function");
     form.targetFunction = "add";
-    form.showArguments = true;
+    form.revealedFields = ["arguments"];
     const literalCase: FunctionCaseForm = {
       shape: "function",
       name: "",
@@ -112,6 +112,8 @@ describe("formToPayload", () => {
       expectedMode: "literal",
       expectedLiteral: "[1, 2]",
       expectedMatcher: "",
+      expectedStdout: "",
+      expectedStderr: "",
     };
     const matcherCase: FunctionCaseForm = {
       shape: "function",
@@ -120,11 +122,13 @@ describe("formToPayload", () => {
       expectedMode: "matcher",
       expectedLiteral: "",
       expectedMatcher: "re.match(r'[a-z]+', $result)",
+      expectedStdout: "",
+      expectedStderr: "",
     };
     form.cases = [literalCase, matcherCase];
     const payload = formToPayload(form);
     expect(payload.target_function).toBe("add");
-    expect(payload.show_arguments).toBe(true);
+    expect(payload.revealed_fields).toEqual(["arguments"]);
     expect(payload.cases).toEqual([
       {
         arguments: [1, { literal: "(2, 3)" }, { literal: "None" }],
@@ -161,15 +165,13 @@ describe("testToForm round-trip", () => {
         },
       ],
       target_function: "add",
-      show_arguments: true,
-      show_expected: false,
-      show_actual: true,
+      revealed_fields: ["arguments", "actual"],
       position: 0,
     };
     const form = testToForm(stored);
     expect(form.kind).toBe("function");
     expect(form.targetFunction).toBe("add");
-    expect(form.showArguments).toBe(true);
+    expect(form.revealedFields).toEqual(["arguments", "actual"]);
     expect(form.cases).toHaveLength(2);
     const first = form.cases[0];
     expect(first.shape).toBe("function");
@@ -218,9 +220,7 @@ describe("testToForm round-trip", () => {
         },
       ],
       target_function: "",
-      show_arguments: false,
-      show_expected: false,
-      show_actual: false,
+      revealed_fields: [],
       position: 0,
     };
     const form = testToForm(stored);
