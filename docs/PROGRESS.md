@@ -2151,3 +2151,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Contract** — `docs/answer-grouping-contract.md` §6/§7 updated (delete semantics, non-comparable move override).
 - **Verification** — `pytest apps/grouping` → 144 passed (new `test_delete_group_*`, `test_move_non_comparable_answer_into_group`); frontend vitest page suite → 12 passed incl. delete-confirm and move-select coverage; tsc/ESLint/ruff/mypy clean; OpenAPI + `schema.d.ts` regenerated.
 - **Deploy note** — migration `grouping.0004`; rebuild `web` + workers.
+
+### Bulk "Move selected to" for answer groups (main)
+
+- **Scope** — per-group and ungrouped bulk moves on the Answer Groups page: each group card gains a "Move selected to" dropdown next to "Split selected into new group" (enabled when ≥1 member is checked), and the "Other answers" section gets a matching row below its header. Selecting a target moves all checked answers from that group in one edit.
+- **Backend** — `services.move_answers` performs an atomic bulk move: dedupes ids, skips no-op stays, checks the CAS revision of every touched group via `_check_group_revisions`, marks moved members `GroupOrigin.MANUAL`, deletes source groups emptied by the move, resyncs grouped/ungrouped statuses, and writes a single `MOVE` audit entry listing the moved submission versions and target group. `AnswerGroupMoveSerializer` accepts exactly one of `submission_version_id`/`submission_version_ids`; the existing `answers/move/` view dispatches to single or bulk.
+- **Frontend** — shared stateless `BulkMoveSelect` ("Move selected to" label + target-group select with `(proposal)` suffix and optional "— Ungrouped —"); `GroupCard` toolbar placement beside Split, and a new row under the Other answers header (`includeUngrouped={false}`); member split-checkbox aria-labels simplified to `Select {name}`; selection cleared after a successful move.
+- **Contract** — `docs/answer-grouping-contract.md` §6/§7 updated (bulk move atomicity + CAS across touched groups).
+- **Verification** — `pytest apps/grouping` → 145 passed (new `test_move_answers_bulk_between_groups`); frontend vitest page suite → 15 passed (new group-header and ungrouped bulk-move tests); tsc/ESLint/ruff/mypy clean; OpenAPI + `schema.d.ts` regenerated, drift check clean.
+- **Deploy note** — API/service change only, no migration; rebuild `web` + workers.

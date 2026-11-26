@@ -1148,8 +1148,7 @@
                                 "$ref": "#/components/schemas/AnswerGroupMove"
                             }
                         }
-                    },
-                    "required": true
+                    }
                 },
                 "security": [
                     {
@@ -21893,11 +21892,18 @@
             },
             "AnswerGroupMove": {
                 "type": "object",
-                "description": "Move one answer into a group or back to ungrouped.",
+                "description": "Move one answer or a selected set into a group or back to ungrouped.",
                 "properties": {
                     "submission_version_id": {
                         "type": "integer",
                         "minimum": 1
+                    },
+                    "submission_version_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
                     },
                     "target_group_id": {
                         "type": "integer",
@@ -21911,10 +21917,7 @@
                             "minimum": 1
                         }
                     }
-                },
-                "required": [
-                    "submission_version_id"
-                ]
+                }
             },
             "AnswerGroupRun": {
                 "type": "object",
