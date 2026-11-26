@@ -417,15 +417,16 @@ def test_student_results_visibility_rules(
     assert "hidden func" not in json.dumps(doc)
 
     # Visible unit test: "output" reveal exposes bounded stdout, and
-    # per-case pytest outcomes are structural — shown without a flag.
+    # per-case pytest outcomes are structural — index/status shown
+    # without a flag, but case names require the "source" reveal.
     unit = tests["visible unit"]
     assert unit["status"] == "passed"
     assert unit["stdout"] == "visible-out"
     assert unit["score"] == "5.00"
     assert unit["source"] == ""  # "source" not revealed
     assert unit["cases"] == [
-        {"name": "test_ok", "status": "passed"},
-        {"name": "test_bad", "status": "failed"},
+        {"index": 0, "status": "passed"},
+        {"index": 1, "status": "failed"},
     ]
 
     # Visible function test: revealed_fields=["arguments","actual"] —
@@ -439,6 +440,67 @@ def test_student_results_visibility_rules(
     assert "hidden-detail" not in json.dumps(doc)
     assert "hidden-out" not in json.dumps(doc)
     assert "hidden-expected" not in json.dumps(doc)
+    # Unit case names derive from instructor test source — hidden here.
+    assert "test_ok" not in json.dumps(doc)
+    assert "test_bad" not in json.dumps(doc)
+
+
+def test_unit_case_names_require_source_reveal(
+    private_root: Path,
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    learner: Any,
+    instructor: User,
+    members: None,
+) -> None:
+    """Pytest case names derive from the instructor's test source, so
+    they are only emitted to students when ``source`` is revealed;
+    otherwise cases carry positional index/status only."""
+    project = services.create_project(course=course, assignment=assignment)
+    services.create_test(
+        project=project,
+        name="unit src",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("5.00"),
+        visibility=ProjectTest.Visibility.VISIBLE,
+        revealed_fields=["output", "source"],
+        source="def test_secret_name(): pass",
+    )
+    services.create_criterion(project=project, name="style", max_points=Decimal("15.00"))
+    publisher = User.objects.create_user(email="pub2@example.com", password="pw")
+    services.publish_project(project=project, actor=publisher)
+    project.refresh_from_db()
+    user, _e = learner
+    attempt = _submit(project, user)
+    test = project.tests.get()
+    TestRun.objects.create(
+        attempt=attempt,
+        project_version=attempt.project_version,
+        test_ref=str(test.id),
+        name=test.name,
+        kind="unit_test",
+        points=Decimal("5.00"),
+        status=TestRun.Status.PASSED,
+        score=Decimal("5.00"),
+        details={
+            "exit_code": 0,
+            "stdout": "",
+            "stderr": "",
+            "truncated": False,
+            "cases": [{"name": "test_secret_name", "status": "passed"}],
+        },
+    )
+    CodeAttempt.objects.filter(pk=attempt.pk).update(
+        state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
+    )
+    attempt.refresh_from_db()
+    results.release_project(project=project, actor=instructor)
+    _staff(client, user)
+    resp = client.get(_learner_urls(course, project)["results"].format(attempt=attempt.pk))
+    assert resp.status_code == 200
+    unit = resp.json()["tests"][0]
+    assert unit["cases"] == [{"index": 0, "name": "test_secret_name", "status": "passed"}]
 
 
 def test_student_results_legacy_snapshot_keeps_old_reveal_rules(
