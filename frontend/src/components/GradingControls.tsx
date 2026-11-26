@@ -284,26 +284,31 @@ export function GradingControls({
         body,
       );
       if (!mountedRef.current) return;
-      const own = res.results.find((r) => r.submission_version_id === versionId) ?? null;
+      const byVersion = new Map(
+        res.results.map((r) => [r.submission_version_id, r]),
+      );
+      const own = byVersion.get(versionId) ?? null;
       if (own !== null) {
         const saved = own as unknown as VersionResult;
         setResult(saved);
         resultRef.current = saved;
         onSaved?.(saved);
-        // Reflect this member's new result in the group member list.
-        setGradingGroup((g) =>
-          g === null
-            ? g
-            : {
-                ...g,
-                members: g.members.map((m) =>
-                  m.submission_version_id === versionId
-                    ? { ...m, result: own as GradingGroup["members"][number]["result"] }
-                    : m,
-                ),
-              },
-        );
       }
+      // Reflect every member's new result in the group member list —
+      // the apply response carries each member's saved result.
+      setGradingGroup((g) =>
+        g === null
+          ? g
+          : {
+              ...g,
+              members: g.members.map((m) => {
+                const r = byVersion.get(m.submission_version_id);
+                return r === undefined
+                  ? m
+                  : { ...m, result: r as GradingGroup["members"][number]["result"] };
+              }),
+            },
+      );
       setGroupConfirmOpen(false);
       setGroupPreview(null);
       setGroupMessage(

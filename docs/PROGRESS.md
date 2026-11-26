@@ -2255,3 +2255,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `GradingControls.test.tsx` asserts each member name renders exactly once and no "was X" lines appear; `answer-groups.spec.ts` comment updated (member names still asserted via the single panel list).
 - **Verification** — `pnpm vitest run src/components/GradingControls.test.tsx` → 32 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Group-grade apply refreshes every member's score in the panel (branch `fix/group-grade-member-refresh`)
+
+- **Scope** — user report: after "Apply to group", the panel's member list still showed other members as "ungraded" — only the current answer's row was patched from the response.
+- **Frontend** — `GradingControls.tsx` `applyGradeToGroup` now maps the apply response's per-member `GradingResult` docs by `submission_version_id` and updates every member row in `gradingGroup.members`, not just the viewed answer. The response is authoritative post-write state, so no refetch is needed.
+- **Tests** — `GradingControls.test.tsx` group-apply test now asserts "ungraded" disappears and the other member's row shows the new score after apply.
+- **Verification** — `pnpm vitest run src/components/GradingControls.test.tsx` → 32 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
