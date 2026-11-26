@@ -92,11 +92,13 @@ interface StubOptions {
   attempts?: unknown[];
   resultsStatus?: number;
   project?: Record<string, unknown>;
+  files?: unknown;
 }
 
 function stubFetch(opts: StubOptions = {}) {
   const attempts = opts.attempts ?? [ATTEMPT];
   const project = opts.project ?? PROJECT;
+  const files = opts.files ?? FILES;
   const requests: { url: string; method: string; body: unknown }[] = [];
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     if (url === "/api/v1/auth/csrf/") {
@@ -135,7 +137,7 @@ function stubFetch(opts: StubOptions = {}) {
       );
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/files/") {
-      return Promise.resolve(jsonResponse(FILES));
+      return Promise.resolve(jsonResponse(files));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -307,5 +309,25 @@ describe("LearnerCodeProjectPage", () => {
     const uploaded = (post?.body as FormData).get("file") as File;
     const entries = unzipSync(new Uint8Array(await uploaded.arrayBuffer()));
     expect(Object.keys(entries).sort()).toEqual(["main.py", "util.py"]);
+  });
+
+  it("renders nested source paths as a directory tree", async () => {
+    stubFetch({
+      files: {
+        files: [
+          { path: "pkg/util.py", size: 26, text: "def helper():\n    return 2\n" },
+          { path: "main.py", size: 24, text: "def main():\n    return 1\n" },
+        ],
+      },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    // Directory row + basenames; full path stays in the title attribute.
+    expect(await screen.findByText("pkg/")).toBeInTheDocument();
+    const utilButton = screen.getByRole("button", { name: /util\.py/ });
+    expect(utilButton).toHaveAttribute("title", "pkg/util.py");
+    // Expanding a nested file shows its contents inline.
+    await userEvent.click(utilButton);
+    expect(await screen.findByText(/def helper/)).toBeInTheDocument();
   });
 });
