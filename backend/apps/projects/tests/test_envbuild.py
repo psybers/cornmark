@@ -14,7 +14,8 @@ from typing import Any
 import pytest
 from django.utils import timezone
 
-from apps.accounts.models import StudentRegistration, User
+from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course
 from apps.jobs.models import Job, JobItem
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
@@ -55,14 +56,7 @@ def learner(db: None, course: Course) -> tuple[User, Enrollment]:
     )
     enrollment = Enrollment.objects.create(course=course, student=student)
     user = User.objects.create_user(email="learner@example.com", password="pw")
-    StudentRegistration.objects.create(
-        email="learner@example.com",
-        name="Learner",
-        password_hash="x",
-        status=StudentRegistration.Status.APPROVED,
-        user=user,
-        enrollment=enrollment,
-    )
+    approved_learner_link(user=user, enrollment=enrollment)
     return user, enrollment
 
 
