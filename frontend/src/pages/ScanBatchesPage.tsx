@@ -18,6 +18,7 @@ import {
   type ScanBatch,
   type ScanBatchDetail,
 } from "../api/client";
+import { FilePicker } from "../components/FilePicker";
 import { InkToggle } from "../components/InkToggle";
 import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
@@ -168,11 +169,12 @@ function ScanBatchesPanel({
       ) : null}
       {canEdit ? (
         <div className="mt-3 flex items-center gap-2">
-          <input
-            type="file"
+          <FilePicker
             accept="application/pdf"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            aria-label="Scanned exam batch PDF"
+            ariaLabel="Scanned exam batch PDF"
+            label="Choose scan PDF"
+            fileName={file?.name}
+            onChange={setFile}
           />
           <button
             type="button"
