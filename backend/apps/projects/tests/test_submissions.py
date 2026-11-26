@@ -1364,6 +1364,7 @@ def _terminal_attempt(private_root: Path, project: CodeProject, user: Any) -> Co
     CodeAttempt.objects.filter(pk=attempt.pk).update(
         state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
     )
+    assert attempt.job_id is not None
     Job.objects.filter(pk=attempt.job_id).update(status=Job.Status.SUCCEEDED)
     attempt.refresh_from_db()
     return attempt
