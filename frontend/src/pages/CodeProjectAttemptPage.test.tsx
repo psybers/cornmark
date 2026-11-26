@@ -419,11 +419,11 @@ describe("CodeProjectAttemptPage", () => {
     expect(screen.queryByRole("button", { name: "Retry attempt" })).not.toBeInTheDocument();
   });
 
-  it("opens the sandbox debug dialog with stage, timing and logs", async () => {
+  it("opens the debug dialog with stage, timing and logs", async () => {
     stubFetch();
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Debug" }));
-    const dialog = await screen.findByRole("dialog", { name: /Sandbox debug/ });
+    const dialog = await screen.findByRole("dialog", { name: /Debug — attempt/ });
     expect(dialog).toBeInTheDocument();
     // Fetch hit the staff debug endpoint for this attempt.
     expect(
@@ -453,9 +453,9 @@ describe("CodeProjectAttemptPage", () => {
     stubFetch(ATTEMPT, null);
     renderPage();
     await userEvent.click(await screen.findByRole("button", { name: "Debug" }));
-    const dialog = await screen.findByRole("dialog", { name: /Sandbox debug/ });
+    const dialog = await screen.findByRole("dialog", { name: /Debug — attempt/ });
     expect(
-      await within(dialog).findByText(/No sandbox debug record is available/),
+      await within(dialog).findByText(/No debug record is available/),
     ).toBeInTheDocument();
   });
 
