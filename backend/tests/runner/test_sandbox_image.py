@@ -39,6 +39,5 @@ def test_every_registered_language_declares_an_existing_dockerfile() -> None:
     for name in languages.language_names():
         path = REPO_ROOT / languages.get_language(name).sandbox_dockerfile()
         assert path.is_file(), (
-            f"language {name!r} declares sandbox dockerfile "
-            f"{path} which does not exist"
+            f"language {name!r} declares sandbox dockerfile {path} which does not exist"
         )
