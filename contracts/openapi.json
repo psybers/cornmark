@@ -24625,6 +24625,11 @@
                     "published": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
                     }
                 },
                 "required": [
@@ -24638,7 +24643,8 @@
                     "id",
                     "open_at",
                     "published",
-                    "state"
+                    "state",
+                    "time_zone"
                 ]
             },
             "LearnerRegistration": {

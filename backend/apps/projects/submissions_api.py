@@ -123,6 +123,9 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     attempts_remaining = serializers.IntegerField(allow_null=True, read_only=True)
     cooldown_until = serializers.DateTimeField(allow_null=True, read_only=True)
     published = serializers.BooleanField(read_only=True)
+    # Course (LMS) timezone for displaying open/due instants, matching
+    # the zone Canvas uses for the linked assignment.
+    time_zone = serializers.CharField(allow_null=True, read_only=True)
 
 
 class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
@@ -318,6 +321,7 @@ def _learner_project_dict(
         "cooldown_until": cooldown_until,
         "published": project.state == CodeProject.State.PUBLISHED
         and project.active_version_id is not None,
+        "time_zone": project.course.lms_time_zone,
     }
 
 
@@ -337,7 +341,7 @@ def _learner_project(
     if enrollment is None:
         raise Http404
     project = get_object_or_404(
-        CodeProject.objects.select_related("assignment", "active_version"),
+        CodeProject.objects.select_related("assignment", "active_version", "course"),
         pk=project_id,
         course=course,
     )
@@ -361,7 +365,7 @@ class LearnerProjectListView(APIView):
             raise Http404
         projects = list(
             CodeProject.objects.filter(course=course)
-            .select_related("assignment", "active_version")
+            .select_related("assignment", "active_version", "course")
             .order_by("id")
         )
         usage = submissions.attempt_usage_by_project(projects, enrollment)
