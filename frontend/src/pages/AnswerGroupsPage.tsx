@@ -1441,6 +1441,9 @@ function answerRegionRect(region: unknown): [number, number, number, number] | n
  * question region, the crop becomes a zoom affordance: clicking opens
  * the full-screen packet PDF on that page with the answer region
  * outlined (rotation stays fixed so the frame stays accurate).
+ * ``canZoom`` is false for stale runs — their pinned page/region may
+ * no longer match the current packet layout, so the crop stays a
+ * plain image rather than opening on the wrong page.
  */
 function AnswerCrop({
   courseId,
@@ -1453,6 +1456,7 @@ function AnswerCrop({
   packetId,
   studentName,
   ink,
+  canZoom,
 }: {
   courseId: string;
   aid: number;
@@ -1464,6 +1468,7 @@ function AnswerCrop({
   packetId: number | null;
   studentName: string | null;
   ink: InkVariant;
+  canZoom: boolean;
 }) {
   const [viewerOpen, setViewerOpen] = useState(false);
   const name = studentName ?? "student";
@@ -1477,7 +1482,9 @@ function AnswerCrop({
   // ``page`` is the 0-based packet page index; the dialog wants 1-based.
   const rect = answerRegionRect(region);
   const zoomPage =
-    packetId !== null && page !== null && rect !== null ? page + 1 : null;
+    canZoom && packetId !== null && page !== null && rect !== null
+      ? page + 1
+      : null;
   const img = (
     <img
       src={answerCropUrl(courseId, aid, runId, versionId, ink)}
@@ -1568,6 +1575,7 @@ function MemberRow({
         packetId={recognition?.packet_id ?? null}
         studentName={member.student_name}
         ink={ink}
+        canZoom={!run.stale}
       />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
@@ -1649,6 +1657,7 @@ function AnswerRow({
         packetId={answer.packet_id}
         studentName={answer.student_name}
         ink={ink}
+        canZoom={!run.stale}
       />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">

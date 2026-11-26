@@ -684,7 +684,15 @@ describe("AnswerGroupsPage", () => {
               page: 1,
               region: { kind: "question", page: 1, rect: [0.1, 0.2, 0.3, 0.4] },
             }
-          : a,
+          : a.submission_version_id === 502
+            ? {
+                ...a,
+                // Pinned location but an out-of-bounds rect → no zoom.
+                packet_id: 55,
+                page: 0,
+                region: { kind: "question", page: 0, rect: [0.9, 0.9, 0.5, 0.5] },
+              }
+            : a,
       ),
     };
     stubApi({ answers: zoomed });
@@ -692,7 +700,7 @@ describe("AnswerGroupsPage", () => {
     renderApp();
 
     await screen.findByRole("article", { name: "Group Hand grouped" });
-    // Crops without a pinned page/region stay plain images.
+    // Crops without a usable pinned page/region stay plain images.
     expect(
       screen.queryByRole("button", { name: "View full submission PDF for Bo" }),
     ).not.toBeInTheDocument();
@@ -718,6 +726,34 @@ describe("AnswerGroupsPage", () => {
     expect(
       within(dialog).getByRole("button", { name: "Zoom in" }),
     ).toBeEnabled();
+  });
+
+  it("keeps crops non-zoomable on stale runs", async () => {
+    const zoomed = {
+      ...ANSWERS,
+      results: ANSWERS.results.map((a) =>
+        a.submission_version_id === 501
+          ? {
+              ...a,
+              packet_id: 55,
+              page: 1,
+              region: { kind: "question", page: 1, rect: [0.1, 0.2, 0.3, 0.4] },
+            }
+          : a,
+      ),
+    };
+    stubApi({ answers: zoomed, stale: true });
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    // A stale run's pinned page/region may no longer match the packet
+    // layout, so the crop stays a plain image.
+    expect(
+      screen.queryByRole("button", { name: "View full submission PDF for Ada" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Answer crop for Ada" }),
+    ).toBeInTheDocument();
   });
 
   it("is operable by keyboard: tab reaches controls and Enter/Space activate", async () => {

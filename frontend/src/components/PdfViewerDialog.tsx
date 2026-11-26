@@ -40,8 +40,9 @@ export interface PdfViewerDialogProps {
   label?: string;
   /**
    * Optional normalized page-space rectangle (``[x, y, w, h]`` in
-   * unrotated page coordinates, 0..1) outlined while ``page`` matches
-   * ``highlight.page`` — used to frame a specific answer region.
+   * unrotated page coordinates, 0..1) outlined while the displayed
+   * page equals ``highlight.page`` — a 1-based page number like
+   * ``initialPage``. Used to frame a specific answer region.
    */
   highlight?: {
     page: number;
