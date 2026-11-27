@@ -2640,3 +2640,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run src/pages` → 216 passed. Frontend-only; no API/contract drift.
 - **Deploy note** — frontend-only; rebuild `web`.
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### Copy toast on the course overview invite buttons (branch `feat/copy-toast`)
+
+- **Scope** — user follow-up: clicking either invite copy button on the course overview should show a toast confirming what was copied.
+- **Frontend** — `CourseOverviewPage.tsx`: `CopyIconButton` gains an `onCopied` callback fired after `navigator.clipboard.writeText` resolves (silent no-op when the Clipboard API is unavailable or the write rejects). The page holds a `toast` string auto-cleared after 2s and renders it as a fixed bottom-center `role="status"` pill — "Invite code copied to clipboard" / "Join link copied to clipboard".
+- **Tests** — `CoursesPage.test.tsx` stubs `navigator.clipboard.writeText` and asserts the toast text and copied payload for both buttons.
+- **Verification** — `pnpm vitest run` → 413 passed; `pnpm typecheck`/`pnpm lint` clean. Frontend-only; no API/contract drift.
+- **Deploy note** — frontend-only; rebuild `web`.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
