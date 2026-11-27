@@ -9,12 +9,12 @@ function-name rules, and the runtime version recorded into published
 snapshots.
 
 Execution-side concerns (sandbox images, install scripts, the in-sandbox
-harness) live in ``gradely_runner.languages`` — the runner service's own
+harness) live in ``cornmark_runner.languages`` — the runner service's own
 registry — so each side owns its layer while sharing the low-level
-primitives in ``gradely_runner`` (``archive``, ``requirements``).
+primitives in ``cornmark_runner`` (``archive``, ``requirements``).
 
 ``python`` and ``java`` are registered; adding a language means adding one
-adapter here plus one ``gradely_runner.languages`` runtime and a
+adapter here plus one ``cornmark_runner.languages`` runtime and a
 ``CodeProject.language`` value — no schema or API-shape change beyond
 the language identifier itself.
 """
@@ -29,8 +29,8 @@ from typing import Any, Protocol, runtime_checkable
 from django.conf import settings
 from rest_framework import exceptions
 
-from gradely_runner import maven as runner_maven
-from gradely_runner import requirements as runner_requirements
+from cornmark_runner import maven as runner_maven
+from cornmark_runner import requirements as runner_requirements
 
 DEFAULT_LANGUAGE = "python"
 

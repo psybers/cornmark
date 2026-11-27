@@ -126,7 +126,7 @@ export function CodeProjectsPage() {
           title="No code projects yet"
           description={
             isStaff
-              ? "Create a project to link a Canvas assignment to Gradely test authoring."
+              ? "Create a project to link a Canvas assignment to CornMark test authoring."
               : "No code projects have been configured for this course."
           }
         />
@@ -337,7 +337,7 @@ function CreateProjectForm({
             })}
           </select>
           <p className="mt-1 text-xs text-slate-500">
-            Projects link to an existing LMS assignment; Gradely never creates assignments.
+            Projects link to an existing LMS assignment; CornMark never creates assignments.
             An assignment worth 0 points cannot be published with scored tests.
             Canvas dates are shown in the course timezone.
           </p>

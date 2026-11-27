@@ -2,18 +2,18 @@
 
 Covers LMS provider tokens (``LmsConnection.credentials_encrypted``) and
 course join invite codes (``CourseInvite.token_encrypted``, ADR 0059) —
-both are Fernet ciphertexts under ``GRADELY_LMS_TOKEN_KEY``.
+both are Fernet ciphertexts under ``CORNMARK_LMS_TOKEN_KEY``.
 
 Key rotation procedure (see apps/lms/crypto.py and DEVELOPMENT.md):
 
-1. Generate a new Fernet key and set ``GRADELY_LMS_TOKEN_KEY`` to
+1. Generate a new Fernet key and set ``CORNMARK_LMS_TOKEN_KEY`` to
    ``<new-key>,<old-key>`` (new key first) and deploy.
 2. Run ``manage.py reencrypt_lms_tokens`` — every row whose ciphertext
    decrypts under any configured key is rewritten under the newest key.
    Connections also get their ``key_version`` rewrite counter
    incremented (operational metadata, not a decryption input).
 3. Once the command reports no remaining old-key rows, set
-   ``GRADELY_LMS_TOKEN_KEY`` to ``<new-key>`` alone and deploy again.
+   ``CORNMARK_LMS_TOKEN_KEY`` to ``<new-key>`` alone and deploy again.
 
 The application stays live during rotation, so each rewrite is a
 conditional update: it only lands if the stored ciphertext is still the
@@ -36,7 +36,7 @@ from apps.lms.models import LmsConnection
 class Command(BaseCommand):
     help = (
         "Re-encrypt LMS provider tokens and course invite codes under the "
-        "current GRADELY_LMS_TOKEN_KEY."
+        "current CORNMARK_LMS_TOKEN_KEY."
     )
 
     def handle(self, *args: object, **options: object) -> None:
@@ -113,5 +113,5 @@ class Command(BaseCommand):
         if failed:
             raise CommandError(
                 f"{failed} secret(s) could not be decrypted; restore the previous "
-                "GRADELY_LMS_TOKEN_KEY before removing it."
+                "CORNMARK_LMS_TOKEN_KEY before removing it."
             )

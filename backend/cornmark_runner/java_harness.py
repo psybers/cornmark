@@ -1,6 +1,6 @@
 """In-sandbox harness for Java (JVM) submissions.
 
-Mirrors :mod:`gradely_runner.harness` (the CPython harness) but drives
+Mirrors :mod:`cornmark_runner.harness` (the CPython harness) but drives
 the JDK toolchain instead of the Python interpreter:
 
 - ``unit_test`` — the submitted JUnit source is compiled with ``javac``
@@ -10,16 +10,16 @@ the JDK toolchain instead of the Python interpreter:
 - ``cli`` — the entrypoint is a fully-qualified class name with
   ``public static void main(String[])``; each case is a fresh
   ``java -cp … <class> <args>`` subprocess (discovered via the
-  ``Gradely index`` helper when the spec omits ``entrypoint``).
+  ``CornMark index`` helper when the spec omits ``entrypoint``).
 - ``function`` — a unique class declaring a compatible static method is
-  located via the index, then each case is a ``Gradely worker``
+  located via the index, then each case is a ``CornMark worker``
   subprocess that parses the Python-literal argument sources, invokes
   the method reflectively, and emits the shared
-  ``__GRADELY_RESULT__`` marker protocol.
+  ``__CORNMARK_RESULT__`` marker protocol.
 
 The classpath is fixed by the sandbox contract (see
 ``languages/java.py``): ``/work/build`` (compile-stage output, read-only),
-``/work/libs/*`` (per-run Maven-resolved jars), ``/opt/gradely-libs/*``
+``/work/libs/*`` (per-run Maven-resolved jars), ``/opt/cornmark-libs/*``
 (prebuilt env-image jars), and the baked JUnit standalone jar.
 
 Student code only ever runs as ``java``/``javac``/``mvn`` child
@@ -38,12 +38,12 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from gradely_runner import harness as _h
-from gradely_runner.languages.java import CLASSPATH as CLASSPATH
+from cornmark_runner import harness as _h
+from cornmark_runner.languages.java import CLASSPATH as CLASSPATH
 
 DEFAULT_MAX_OUTPUT = _h.DEFAULT_MAX_OUTPUT
 MAX_JUNIT_XML_BYTES = 4 * 1024 * 1024
-GRADELY_CP = "/opt/gradely-harness"
+CORNMARK_CP = "/opt/cornmark-harness"
 JAVA_BIN = "java"
 JAVAC_BIN = "javac"
 
@@ -53,7 +53,7 @@ _CLASS_RE = re.compile(r"\b(?:class|interface|enum|record)\s+([A-Za-z_$][\w$]*)"
 
 def _java_env(spec: dict[str, Any]) -> dict[str, str]:
     # Same PYTHONPATH discipline as the CPython harness: the trusted
-    # /opt/gradely path only; nothing student-controlled.
+    # /opt/cornmark path only; nothing student-controlled.
     return _h._worker_env(spec)
 
 
@@ -75,7 +75,7 @@ def _run(
 
 
 def _index_classes(spec: dict[str, Any], timeout: float = 120.0) -> dict[str, Any] | None:
-    """Run ``Gradely index`` once; cache on the spec dict."""
+    """Run ``CornMark index`` once; cache on the spec dict."""
     cached = spec.get("_java_index")
     if isinstance(cached, dict):
         index: dict[str, Any] = cached
@@ -87,8 +87,8 @@ def _index_classes(spec: dict[str, Any], timeout: float = 120.0) -> dict[str, An
         [
             JAVA_BIN,
             "-cp",
-            f"{GRADELY_CP}:{CLASSPATH}",
-            "gradely.harness.Gradely",
+            f"{CORNMARK_CP}:{CLASSPATH}",
+            "cornmark.harness.CornMark",
             "index",
             build_dir,
         ],
@@ -305,8 +305,8 @@ def _freeze_requirements_java(spec: dict[str, Any]) -> str | None:
         [
             "sh",
             "-c",
-            "ls /work/libs/*.jar /opt/gradely-libs/*.jar "
-            "/opt/gradely-java/junit-standalone.jar 2>/dev/null "
+            "ls /work/libs/*.jar /opt/cornmark-libs/*.jar "
+            "/opt/cornmark-java/junit-standalone.jar 2>/dev/null "
             "| xargs -n1 basename 2>/dev/null | sort -u",
         ],
         stdin=None,
@@ -502,8 +502,8 @@ def run(spec_path: str) -> dict[str, Any]:
                             [
                                 JAVA_BIN,
                                 "-cp",
-                                f"{GRADELY_CP}:{CLASSPATH}",
-                                "gradely.harness.Gradely",
+                                f"{CORNMARK_CP}:{CLASSPATH}",
+                                "cornmark.harness.CornMark",
                                 "worker",
                             ],
                             stdin=worker_spec,

@@ -122,7 +122,7 @@ def _assert_public_destination(host: str) -> None:
 def validate_base_url(base_url: str) -> str:
     """Return a normalized Canvas base URL or raise LMSProviderError.
 
-    Requires https, a host present in ``GRADELY_LMS_ALLOWED_HOSTS``, and
+    Requires https, a host present in ``CORNMARK_LMS_ALLOWED_HOSTS``, and
     a destination that resolves only to public addresses.
     """
     parsed = urlparse(base_url.strip())

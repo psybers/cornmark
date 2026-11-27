@@ -8,7 +8,7 @@ import { useEffect } from "react";
 export function usePageTitle(title: string) {
   useEffect(() => {
     const previous = document.title;
-    document.title = `Gradely — ${title}`;
+    document.title = `CornMark — ${title}`;
     return () => {
       document.title = previous;
     };

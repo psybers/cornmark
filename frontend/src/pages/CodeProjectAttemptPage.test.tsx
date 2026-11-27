@@ -152,7 +152,7 @@ const DEBUG = {
   runtime_version: "3.13",
   recorded_at: "2026-11-21T10:04:00Z",
   status: "ok",
-  image: "gradely-runner-sandbox:py3.13",
+  image: "cornmark-runner-sandbox:py3.13",
   runtime: "runsc",
   resolved_requirements: "requests==2.31.0\n",
   timing: { package_seconds: 1.5, execution_seconds: 0.25 },
@@ -162,8 +162,8 @@ const DEBUG = {
   containers: [
     {
       stage: "exec",
-      name: "gradely-exec-abc123",
-      image: "gradely-runner-sandbox:py3.13",
+      name: "cornmark-exec-abc123",
+      image: "cornmark-runner-sandbox:py3.13",
       exit_code: 0,
       timed_out: false,
       duration_seconds: 0.24,

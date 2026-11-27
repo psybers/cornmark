@@ -1,4 +1,4 @@
-"""Gradely Django project package.
+"""CornMark Django project package.
 
 Importing the package exposes the Celery app so ``celery -A config``
 can locate it (standard Django+Celery layout).

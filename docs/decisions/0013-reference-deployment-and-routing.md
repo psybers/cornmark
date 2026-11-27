@@ -1,7 +1,7 @@
 # ADR 0013: Reference deployment topology and same-origin serving
 
 - Status: Accepted; Compose stack and broker smoke verified locally, not yet through the Phase 0 gate.
-- Source: [PLAN.md](../../PLAN.md) Phase 0 and sections 2/8; issue [#4 (P00-04)](https://github.com/psybers/gradely/issues/4); [ADR 0008](0008-deployment.md), [ADR 0009](0009-celery-rabbitmq.md).
+- Source: [PLAN.md](../../PLAN.md) Phase 0 and sections 2/8; issue [#4 (P00-04)](https://github.com/psybers/cornmark/issues/4); [ADR 0008](0008-deployment.md), [ADR 0009](0009-celery-rabbitmq.md).
 - Affected phases: 0; 2 (worker routing/reliability builds on this entry point); 10 (production hardening).
 - Supersedes: None.
 - Superseded by: None.

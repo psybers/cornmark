@@ -2,30 +2,30 @@ import { expect, test } from "@playwright/test";
 
 /**
  * React↔Django login/logout verification against a live seeded demo
- * backend (Phase 1 gate evidence). Skipped unless GRADELY_E2E_LIVE=1 is
- * set and a demo backend is serving on GRADELY_API_ORIGIN (default
+ * backend (Phase 1 gate evidence). Skipped unless CORNMARK_E2E_LIVE=1 is
+ * set and a demo backend is serving on CORNMARK_API_ORIGIN (default
  * http://localhost:8000) with `seed_demo` data present.
  *
  * Run:
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
- *   cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/demo-login.spec.ts
+ *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/demo-login.spec.ts
  */
 
-const LIVE = Boolean(process.env.GRADELY_E2E_LIVE);
+const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const USERS = [
-  { email: "instructor@demo.gradely.test", name: "Ada Instructor", role: "instructor" },
-  { email: "ta@demo.gradely.test", name: "Terry Assistant", role: "ta" },
+  { email: "instructor@demo.cornmark.com", name: "Ada Instructor", role: "instructor" },
+  { email: "ta@demo.cornmark.com", name: "Terry Assistant", role: "ta" },
 ] as const;
 
 test.describe("demo login/logout against live Django", () => {
-  test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
+  test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
 
   for (const user of USERS) {
     test(`${user.role} can log in and out through the React UI`, async ({ page }) => {
       await page.goto("/login");
       await page.getByLabel("Email address").fill(user.email);
-      await page.getByLabel("Password").fill("gradely-demo");
+      await page.getByLabel("Password").fill("cornmark-demo");
       await page.getByRole("button", { name: "Log in" }).click();
 
       // Successful login navigates home and the account menu shows the user.
@@ -51,7 +51,7 @@ test.describe("demo login/logout against live Django", () => {
 
   test("invalid credentials show an error and stay on /login", async ({ page }) => {
     await page.goto("/login");
-    await page.getByLabel("Email address").fill("instructor@demo.gradely.test");
+    await page.getByLabel("Email address").fill("instructor@demo.cornmark.com");
     await page.getByLabel("Password").fill("wrong-password");
     await page.getByRole("button", { name: "Log in" }).click();
     await expect(page.getByRole("alert")).toBeVisible();

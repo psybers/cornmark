@@ -4,7 +4,7 @@ Students submit a single source file or a ZIP project. The archive is
 untrusted: it is validated *before* anything touches the filesystem —
 member count, per-file and total uncompressed sizes, path safety,
 symlinks, encryption, and a required source entry (which files count is
-the language runtime's call — see ``gradely_runner.languages``) — then
+the language runtime's call — see ``cornmark_runner.languages``) — then
 extracted with every resolved path re-checked to stay inside the
 destination. Archive bombs are bounded by the declared uncompressed
 sizes (checked up front) plus a counted streaming copy that aborts if a

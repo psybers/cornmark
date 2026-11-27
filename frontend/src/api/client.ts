@@ -1,5 +1,5 @@
 /**
- * Typed API client for the Gradely REST API.
+ * Typed API client for the CornMark REST API.
  *
  * Types are generated from contracts/openapi.json (see `pnpm api:types`);
  * regenerate them whenever the backend contract changes and run the drift
@@ -95,7 +95,7 @@ export async function apiFetch<T>(path: string, init?: RequestInit, retried = fa
       !path.startsWith("/api/v1/auth/") &&
       typeof window !== "undefined"
     ) {
-      window.dispatchEvent(new CustomEvent("gradely:unauthenticated"));
+      window.dispatchEvent(new CustomEvent("cornmark:unauthenticated"));
     }
     const errorBody = body as Partial<ApiErrorBody> | null;
     // A stale CSRF token (e.g. after session rotation) gets one retry.

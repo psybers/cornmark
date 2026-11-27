@@ -1,7 +1,7 @@
 # ADR 0032: Active-attempt eligibility, acknowledgment, exclusion, and progress (P06-03)
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §3 (submission/version rules, concurrency-and-progress) and Phase 6; issue #38 (P06-03); interactive implementation decisions recorded in [issue #38 comment](https://github.com/psybers/gradely/issues/38#issuecomment-7031243394) (active-version model, pending-replacement grading, mutation scope, non-active saves) and implemented in the phase PR.
+- Source: [PLAN.md](../../PLAN.md) §3 (submission/version rules, concurrency-and-progress) and Phase 6; issue #38 (P06-03); interactive implementation decisions recorded in [issue #38 comment](https://github.com/psybers/cornmark/issues/38#issuecomment-7031243394) (active-version model, pending-replacement grading, mutation scope, non-active saves) and implemented in the phase PR.
 - Affected phases: 6 (grading engine), 7 (grading UI), 8 (coordination), 9 (review/export).
 - Supersedes: None.
 - Superseded by: None.

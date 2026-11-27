@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from gradely_runner import contract
+from cornmark_runner import contract
 
 # Per-stream log tail cap (~64 KiB) and a hard bound on the metadata
 # JSON itself. Log files are capped at the same bound in bytes; a

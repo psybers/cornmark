@@ -1,4 +1,4 @@
-"""Django settings for Gradely.
+"""Django settings for CornMark.
 
 Environment variables are documented in the repository-root .env.example.
 Never commit real secrets; development defaults exist only for local use.
@@ -140,16 +140,16 @@ _database_url = os.environ.get("DATABASE_URL")
 if not _database_url and os.environ.get("DB_HOST"):
     _database_url = _service_url(
         "postgres",
-        os.environ.get("DB_USER", "gradely"),
+        os.environ.get("DB_USER", "cornmark"),
         os.environ.get("DB_PASSWORD", ""),
         os.environ["DB_HOST"],
         os.environ.get("DB_PORT", "5432"),
-        f"/{quote(os.environ.get('DB_NAME', 'gradely'), safe='')}",
+        f"/{quote(os.environ.get('DB_NAME', 'cornmark'), safe='')}",
     )
 
 DATABASES = {
     "default": dj_database_url.parse(
-        _database_url or "postgres://gradely:gradely@localhost:5432/gradely"
+        _database_url or "postgres://cornmark:cornmark@localhost:5432/cornmark"
     )
 }
 DATABASES["default"]["ATOMIC_REQUESTS"] = False
@@ -288,7 +288,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Django REST Framework: session auth + CSRF, authenticated by default.
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
-        "config.authentication.GradelySessionAuthentication",
+        "config.authentication.CornMarkSessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
@@ -311,8 +311,8 @@ REST_FRAMEWORK = {
 CSRF_FAILURE_VIEW = "config.views.csrf_failure"
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Gradely API",
-    "DESCRIPTION": "Gradely grading application API",
+    "TITLE": "CornMark API",
+    "DESCRIPTION": "CornMark grading application API",
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "POSTPROCESSING_HOOKS": [
@@ -336,22 +336,22 @@ SESSION_SAVE_EVERY_REQUEST = True
 # cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
 # Required for credentialed (Canvas) connections and for course join
 # invites; the fake provider needs none.
-LMS_TOKEN_KEY = _env_str("GRADELY_LMS_TOKEN_KEY", "")
+LMS_TOKEN_KEY = _env_str("CORNMARK_LMS_TOKEN_KEY", "")
 # Comma-separated approved LMS API hosts. A connection's base_url and any
 # file-download URL must resolve to one of these hosts over https.
 LMS_ALLOWED_HOSTS = [
     host.strip()
-    for host in os.environ.get("GRADELY_LMS_ALLOWED_HOSTS", "").split(",")
+    for host in os.environ.get("CORNMARK_LMS_ALLOWED_HOSTS", "").split(",")
     if host.strip()
 ]
 # Cached LMS metadata older than this is flagged stale in the UI (P02-03).
-LMS_SYNC_STALE_SECONDS = _env_int("GRADELY_LMS_SYNC_STALE_SECONDS", 24 * 60 * 60)
+LMS_SYNC_STALE_SECONDS = _env_int("CORNMARK_LMS_SYNC_STALE_SECONDS", 24 * 60 * 60)
 # Imported submission-PDF limits enforced by the file-import job (P02-06).
 # The byte cap bounds download buffering; the page cap bounds downstream
 # PDF/OCR processing. Both are configurable because scanned exam packets
 # vary widely by institution.
-LMS_MAX_FILE_BYTES = _env_int("GRADELY_LMS_MAX_FILE_BYTES", 50 * 1024 * 1024)
-LMS_MAX_FILE_PAGES = _env_int("GRADELY_LMS_MAX_FILE_PAGES", 200)
+LMS_MAX_FILE_BYTES = _env_int("CORNMARK_LMS_MAX_FILE_BYTES", 50 * 1024 * 1024)
+LMS_MAX_FILE_PAGES = _env_int("CORNMARK_LMS_MAX_FILE_PAGES", 200)
 # PDF parsing runs in a resource-limited subprocess (apps/lms/pdf_sandbox)
 # so pathological files cannot exhaust the worker: the parent polls the
 # child's RSS against LMS_PDF_MAX_MEMORY_BYTES and kills it past the
@@ -360,8 +360,8 @@ LMS_MAX_FILE_PAGES = _env_int("GRADELY_LMS_MAX_FILE_PAGES", 200)
 # and the parent enforces LMS_PDF_TIMEOUT_SECONDS wall-clock. The memory
 # figure covers the child's whole resident set (interpreter + pypdf +
 # parsed structures).
-LMS_PDF_MAX_MEMORY_BYTES = _env_int("GRADELY_LMS_PDF_MAX_MEMORY_BYTES", 1024 * 1024 * 1024)
-LMS_PDF_TIMEOUT_SECONDS = _env_int("GRADELY_LMS_PDF_TIMEOUT_SECONDS", 60)
+LMS_PDF_MAX_MEMORY_BYTES = _env_int("CORNMARK_LMS_PDF_MAX_MEMORY_BYTES", 1024 * 1024 * 1024)
+LMS_PDF_TIMEOUT_SECONDS = _env_int("CORNMARK_LMS_PDF_TIMEOUT_SECONDS", 60)
 
 # PDFium page rendering/crop extraction runs in a resource-limited
 # subprocess (apps/exams/render_sandbox) with the same dual enforcement
@@ -371,16 +371,16 @@ LMS_PDF_TIMEOUT_SECONDS = _env_int("GRADELY_LMS_PDF_TIMEOUT_SECONDS", 60)
 # the parent enforces EXAM_RENDER_TIMEOUT_SECONDS wall-clock. Rendered
 # output is additionally capped at 4 MP inside the sandbox
 # (apps/exams/render_core).
-EXAM_RENDER_MAX_MEMORY_BYTES = _env_int("GRADELY_EXAM_RENDER_MAX_MEMORY_BYTES", 1024 * 1024 * 1024)
-EXAM_RENDER_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_RENDER_TIMEOUT_SECONDS", 60)
+EXAM_RENDER_MAX_MEMORY_BYTES = _env_int("CORNMARK_EXAM_RENDER_MAX_MEMORY_BYTES", 1024 * 1024 * 1024)
+EXAM_RENDER_TIMEOUT_SECONDS = _env_int("CORNMARK_EXAM_RENDER_TIMEOUT_SECONDS", 60)
 
 # OCR inference bounds (P03-05): the sandbox child applies RLIMIT_CPU
 # plus best-effort address-space rlimits; the parent polls RSS and
 # enforces EXAM_OCR_TIMEOUT_SECONDS wall-clock, mirroring the render
 # sandbox. Sized for RapidOCR/PP-OCRv6 ONNX models (~31 MB) plus
 # onnxruntime working set per packet's crop set.
-EXAM_OCR_MAX_MEMORY_BYTES = _env_int("GRADELY_EXAM_OCR_MAX_MEMORY_BYTES", 1536 * 1024 * 1024)
-EXAM_OCR_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_OCR_TIMEOUT_SECONDS", 120)
+EXAM_OCR_MAX_MEMORY_BYTES = _env_int("CORNMARK_EXAM_OCR_MAX_MEMORY_BYTES", 1536 * 1024 * 1024)
+EXAM_OCR_TIMEOUT_SECONDS = _env_int("CORNMARK_EXAM_OCR_TIMEOUT_SECONDS", 120)
 
 # Answer-grouping mark analysis bounds (ADR 0050): option-box detection
 # on the blank template region and per-option mark measurement on
@@ -390,32 +390,32 @@ EXAM_OCR_TIMEOUT_SECONDS = _env_int("GRADELY_EXAM_OCR_TIMEOUT_SECONDS", 120)
 # GROUPING_MARKS_TIMEOUT_SECONDS wall-clock. numpy/PIL only; no model
 # inference, so the bounds are tighter than OCR's.
 GROUPING_MARKS_MAX_MEMORY_BYTES = _env_int(
-    "GRADELY_GROUPING_MARKS_MAX_MEMORY_BYTES", 1024 * 1024 * 1024
+    "CORNMARK_GROUPING_MARKS_MAX_MEMORY_BYTES", 1024 * 1024 * 1024
 )
-GROUPING_MARKS_TIMEOUT_SECONDS = _env_int("GRADELY_GROUPING_MARKS_TIMEOUT_SECONDS", 60)
+GROUPING_MARKS_TIMEOUT_SECONDS = _env_int("CORNMARK_GROUPING_MARKS_TIMEOUT_SECONDS", 60)
 
 # Code projects (M5, Phase 15+): operator-set bounds recorded into each
 # published ProjectVersion's environment snapshot and enforced by the
 # authoring/execution phases that follow.
-CODE_PROJECT_PYTHON_VERSION = _env_str("GRADELY_CODE_PROJECT_PYTHON_VERSION", "3.13")
+CODE_PROJECT_PYTHON_VERSION = _env_str("CORNMARK_CODE_PROJECT_PYTHON_VERSION", "3.13")
 # JDK feature release for Java code projects (eclipse-temurin:{ver}-jdk).
-CODE_PROJECT_JAVA_VERSION = _env_str("GRADELY_CODE_PROJECT_JAVA_VERSION", "25")
+CODE_PROJECT_JAVA_VERSION = _env_str("CORNMARK_CODE_PROJECT_JAVA_VERSION", "25")
 CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS = _env_int(
-    "GRADELY_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
+    "CORNMARK_CODE_PROJECT_DEFAULT_TEST_TIMEOUT_SECONDS", 60
 )
 CODE_PROJECT_MAX_TEST_TIMEOUT_SECONDS = _env_int(
-    "GRADELY_CODE_PROJECT_MAX_TEST_TIMEOUT_SECONDS", 600
+    "CORNMARK_CODE_PROJECT_MAX_TEST_TIMEOUT_SECONDS", 600
 )
-CODE_PROJECT_MAX_TESTS = _env_int("GRADELY_CODE_PROJECT_MAX_TESTS", 200)
-CODE_PROJECT_MAX_CRITERIA = _env_int("GRADELY_CODE_PROJECT_MAX_CRITERIA", 100)
+CODE_PROJECT_MAX_TESTS = _env_int("CORNMARK_CODE_PROJECT_MAX_TESTS", 200)
+CODE_PROJECT_MAX_CRITERIA = _env_int("CORNMARK_CODE_PROJECT_MAX_CRITERIA", 100)
 CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS = _env_int(
-    "GRADELY_CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS", 50
+    "CORNMARK_CODE_PROJECT_MAX_PACKAGE_REQUIREMENTS", 50
 )
-CODE_PROJECT_MAX_TEST_CASES = _env_int("GRADELY_CODE_PROJECT_MAX_TEST_CASES", 100)
+CODE_PROJECT_MAX_TEST_CASES = _env_int("CORNMARK_CODE_PROJECT_MAX_TEST_CASES", 100)
 # Whole-upload cap for student submissions (P16-02); must not exceed the
 # runner's decoded-archive bound (RUNNER_MAX_ARCHIVE_BYTES, 8 MiB).
 CODE_PROJECT_MAX_SUBMISSION_BYTES = _env_int(
-    "GRADELY_CODE_PROJECT_MAX_SUBMISSION_BYTES", 8 * 1024 * 1024
+    "CORNMARK_CODE_PROJECT_MAX_SUBMISSION_BYTES", 8 * 1024 * 1024
 )
 
 # Isolated code runner (M5, Phase 16, ADR 0039): the application reaches
@@ -426,21 +426,21 @@ CODE_PROJECT_MAX_SUBMISSION_BYTES = _env_int(
 # (Compose service name ``runner`` by default; set a remote host URL for
 # the separate-host topology). ``CODE_RUNNER_TOKEN`` must match the
 # runner's RUNNER_AUTH_TOKEN when the operator enables it.
-CODE_RUNNER_URL = _env_str("GRADELY_CODE_RUNNER_URL", "http://runner:8080")
-CODE_RUNNER_TOKEN = _env_str("GRADELY_CODE_RUNNER_TOKEN", "")
+CODE_RUNNER_URL = _env_str("CORNMARK_CODE_RUNNER_URL", "http://runner:8080")
+CODE_RUNNER_TOKEN = _env_str("CORNMARK_CODE_RUNNER_TOKEN", "")
 # HTTP timeout must exceed the runner's own worst-case wall clock
 # (RUNNER_MAX_RUN_SECONDS + RUNNER_PACKAGE_TIMEOUT_SECONDS) plus slack.
-CODE_RUNNER_TIMEOUT_SECONDS = _env_int("GRADELY_CODE_RUNNER_TIMEOUT_SECONDS", 2500)
+CODE_RUNNER_TIMEOUT_SECONDS = _env_int("CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS", 2500)
 # HTTP timeout for env-image builds (ADR 0044); must exceed the
 # runner's RUNNER_ENV_BUILD_TIMEOUT_SECONDS plus slack.
 CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS = _env_int(
-    "GRADELY_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS", 1900
+    "CORNMARK_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS", 1900
 )
 
 # Demo mode (PLAN.md Phase 1): enables the guarded demo seed/reset commands
 # and marks the deployment as offline-only. Off by default; must never be
 # enabled where live LMS writes are possible.
-DEMO_MODE = _env_flag("GRADELY_DEMO_MODE")
+DEMO_MODE = _env_flag("CORNMARK_DEMO_MODE")
 
 SECURE_SSL_REDIRECT = _env_flag("DJANGO_SECURE_SSL_REDIRECT", default=not DEBUG)
 if not DEBUG:

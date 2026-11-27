@@ -427,7 +427,7 @@ def test_seeded_records_resolve_for_members(
     expected) would still 404 for non-members and the audit would be
     vacuous. The demo instructor gets course membership from the seed.
     """
-    instructor = get_user_model().objects.get(email="instructor@demo.gradely.test")
+    instructor = get_user_model().objects.get(email="instructor@demo.cornmark.com")
     client.force_login(instructor)
 
     p = seeded["lms"]

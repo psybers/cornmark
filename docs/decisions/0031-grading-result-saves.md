@@ -1,7 +1,7 @@
 # ADR 0031: Grading result saves — CAS, audit, and the first-save lock (P06-02)
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §3 invariants 4–8 and Phase 6; issue #37 (P06-02); interactive implementation decisions recorded in [issue #37 comment](https://github.com/psybers/gradely/issues/37#issuecomment-7029771872) (API shape, status mapping, save-guard scope) and implemented in PR #100.
+- Source: [PLAN.md](../../PLAN.md) §3 invariants 4–8 and Phase 6; issue #37 (P06-02); interactive implementation decisions recorded in [issue #37 comment](https://github.com/psybers/cornmark/issues/37#issuecomment-7029771872) (API shape, status mapping, save-guard scope) and implemented in PR #100.
 - Affected phases: 6 (grading engine), 7 (grading UI), 8 (coordination), 9 (review/export).
 - Supersedes: None.
 - Superseded by: None.

@@ -20,7 +20,7 @@ _UNSAFE_METHOD_EXTRA_CODES = ("400", "409", "413")
 _ALL_ERROR_CODES = _SAFE_METHOD_ERROR_CODES + _UNSAFE_METHOD_EXTRA_CODES
 
 _ERROR_RESPONSE_DESCRIPTION = (
-    "Standard Gradely error envelope: {code, detail, field_errors?, request_id}."
+    "Standard CornMark error envelope: {code, detail, field_errors?, request_id}."
 )
 
 

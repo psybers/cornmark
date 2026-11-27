@@ -1,7 +1,7 @@
 # ADR 0026: Minimal outline publication guard ahead of P05-03
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §3 publish rule ("a published outline has at least one positive-point leaf … a leaf total equal to the LMS assignment maximum; a mismatch blocks publishing/export"), Phase 4 gate ("an LMS-total mismatch is visible and cannot be published"), Phase 5 tasks; issue [#31 (P04-GATE)](https://github.com/psybers/gradely/issues/31) deadlock resolution.
+- Source: [PLAN.md](../../PLAN.md) §3 publish rule ("a published outline has at least one positive-point leaf … a leaf total equal to the LMS assignment maximum; a mismatch blocks publishing/export"), Phase 4 gate ("an LMS-total mismatch is visible and cannot be published"), Phase 5 tasks; issue [#31 (P04-GATE)](https://github.com/psybers/cornmark/issues/31) deadlock resolution.
 - Affected phases: 4 (gate criterion); 5 builds the full publication model on top.
 - Supersedes: None (narrows the deferral recorded in ADR 0025).
 - Superseded by: None.

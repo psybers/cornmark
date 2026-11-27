@@ -1,14 +1,14 @@
 # ADR 0015: Upstream point precision beyond two decimals
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §3 (decimal points, two-decimal inputs/rounding) and Phase 2; [ARCHITECTURE.md](../../ARCHITECTURE.md) open decisions ("Numeric storage" — upstream provider precision); issue [#13 (P02-01)](https://github.com/psybers/gradely/issues/13); builds on [ADR 0014](0014-decimal-point-capacity.md).
+- Source: [PLAN.md](../../PLAN.md) §3 (decimal points, two-decimal inputs/rounding) and Phase 2; [ARCHITECTURE.md](../../ARCHITECTURE.md) open decisions ("Numeric storage" — upstream provider precision); issue [#13 (P02-01)](https://github.com/psybers/cornmark/issues/13); builds on [ADR 0014](0014-decimal-point-capacity.md).
 - Affected phases: 2 (assignment/submission import); 4–6 inherit the same persisted capacity.
 - Supersedes: None (resolves the remaining half of the numeric-storage open decision left open by ADR 0014).
 - Superseded by: None.
 
 ## Context and problem
 
-ADR 0014 fixed persisted point fields at `DecimalField(max_digits=8, decimal_places=2)`, matching PLAN.md's two-decimal input/rounding rule. Canvas can return point values with more fractional precision (e.g. `10.005`), and silently rounding them would corrupt the authoritative score Gradely exports back.
+ADR 0014 fixed persisted point fields at `DecimalField(max_digits=8, decimal_places=2)`, matching PLAN.md's two-decimal input/rounding rule. Canvas can return point values with more fractional precision (e.g. `10.005`), and silently rounding them would corrupt the authoritative score CornMark exports back.
 
 ## Options considered
 
@@ -22,7 +22,7 @@ Provider point values with more than two decimal places are rejected, not rounde
 
 ## Rationale
 
-Gradely's score is authoritative only after instructor review; a provider value that cannot be represented exactly must become a visible error an instructor can resolve, not a hidden mutation. Rejecting at the normalization boundary keeps the rule in one place for every provider.
+CornMark's score is authoritative only after instructor review; a provider value that cannot be represented exactly must become a visible error an instructor can resolve, not a hidden mutation. Rejecting at the normalization boundary keeps the rule in one place for every provider.
 
 ## Consequences and tradeoffs
 

@@ -9,7 +9,7 @@ in-test ``CELERY_TASK_ALWAYS_EAGER`` setting is disabled so ``.delay()``
 truly traverses RabbitMQ.
 
 Skipped automatically when the configured broker is unreachable.
-``GRADELY_BROKER_CONTAINER`` names a docker container to restart for
+``CORNMARK_BROKER_CONTAINER`` names a docker container to restart for
 the broker-outage scenario (optional).
 """
 
@@ -239,7 +239,7 @@ def broker(tmp_path_factory: pytest.TempPathFactory, django_db_setup: None) -> A
             "DATABASE_URL": _test_db_url(),
             "CELERY_BROKER_URL": settings.CELERY_BROKER_URL,
             "PYTHONPATH": str(BACKEND_ROOT),
-            "GRADELY_FAKE_LMS_FAULTS": str(faults),
+            "CORNMARK_FAKE_LMS_FAULTS": str(faults),
             "DJANGO_PRIVATE_FILE_ROOT": str(private_root),
         }
     )
@@ -422,13 +422,13 @@ class TestBrokerLifecycle:
         assert item.attempts == 1
 
     @pytest.mark.skipif(
-        not os.environ.get("GRADELY_BROKER_CONTAINER"),
-        reason="GRADELY_BROKER_CONTAINER not set",
+        not os.environ.get("CORNMARK_BROKER_CONTAINER"),
+        reason="CORNMARK_BROKER_CONTAINER not set",
     )
     def test_broker_restart_recovers_queued_dispatch(self, broker: _Broker) -> None:
         """A job created while the broker is down keeps dispatch_pending;
         after the broker returns, the sweeper delivers it."""
-        container = os.environ["GRADELY_BROKER_CONTAINER"]
+        container = os.environ["CORNMARK_BROKER_CONTAINER"]
         subprocess.run(["docker", "stop", container], check=True, timeout=120)
         try:
             assert not _broker_reachable(timeout=5)
@@ -903,7 +903,7 @@ class _StubRunnerService:
                         {
                             "request_id": payload.get("request_id", ""),
                             "status": "ok",
-                            "image": (f"gradely-runner-env:stub-{payload.get('request_id', 'x')}"),
+                            "image": (f"cornmark-runner-env:stub-{payload.get('request_id', 'x')}"),
                             "cached": False,
                             "resolved_requirements": "pytest==9.2.0\n",
                         },
@@ -980,9 +980,9 @@ def runner_worker(
     broker: _Broker, runner_stub: _StubRunnerService, tmp_path: Path
 ) -> Iterator[_Worker]:
     """A real ``celery worker`` consuming only the ``runner`` queue,
-    with ``GRADELY_CODE_RUNNER_URL`` pointed at the stub service."""
+    with ``CORNMARK_CODE_RUNNER_URL`` pointed at the stub service."""
     env = dict(broker.env)
-    env["GRADELY_CODE_RUNNER_URL"] = runner_stub.url
+    env["CORNMARK_CODE_RUNNER_URL"] = runner_stub.url
     worker = _Worker(env, tmp_path / "runner-worker.log")
     worker.start("runner", nodename="runner-e2e@%h")
     try:

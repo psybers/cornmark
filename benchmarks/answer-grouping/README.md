@@ -24,7 +24,7 @@ review to per-group review without correctness loss.
 ## Corpus inventory (what actually exists)
 
 Surveyed 2025-11 (local corpus `~/Downloads/scans`, 155 files; app DB
-course "Gradely Test" / assignment "Exam 1", uploaded-scans mode):
+course "CornMark Test" / assignment "Exam 1", uploaded-scans mode):
 
 - `scan1.pdf` … `scan72.pdf` — 72 scanned exam packets, each a 12-page
   PDF (612×792 pt), scanned images with no text layer.

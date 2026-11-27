@@ -15,8 +15,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN pip install --no-cache-dir "httpx==0.28.1"
 
 WORKDIR /app
-COPY backend/gradely_runner ./gradely_runner
+COPY backend/cornmark_runner ./cornmark_runner
 ENV PYTHONPATH=/app
 
 EXPOSE 8080 8899
-CMD ["python", "-m", "gradely_runner.server"]
+CMD ["python", "-m", "cornmark_runner.server"]

@@ -1,7 +1,7 @@
 """Shared guard for demo management commands.
 
 Demo seed/reset only run when the deployment explicitly enables demo mode
-(``GRADELY_DEMO_MODE=1`` → ``settings.DEMO_MODE``), is not a production
+(``CORNMARK_DEMO_MODE=1`` → ``settings.DEMO_MODE``), is not a production
 configuration (``settings.DEBUG`` off means production posture: mandatory
 secret key, secure cookies, SSL redirect), *and* targets a local database.
 Demo mode is off by default and must never be enabled where live LMS
@@ -23,7 +23,7 @@ _LOCAL_DB_HOSTS = {"", "localhost", "127.0.0.1", "::1"}
 class DemoCommand(BaseCommand):
     help = (
         "Base class for demo seed/reset commands; requires "
-        "GRADELY_DEMO_MODE=1, DEBUG, and a local database."
+        "CORNMARK_DEMO_MODE=1, DEBUG, and a local database."
     )
 
     def add_arguments(self, parser: CommandParser) -> None:
@@ -36,7 +36,7 @@ class DemoCommand(BaseCommand):
     def _require_demo_mode(self) -> None:
         if not settings.DEMO_MODE:
             raise CommandError(
-                "Demo mode is disabled. Set GRADELY_DEMO_MODE=1 to run demo "
+                "Demo mode is disabled. Set CORNMARK_DEMO_MODE=1 to run demo "
                 "commands; never enable it where live LMS writes are possible."
             )
         if not settings.DEBUG:

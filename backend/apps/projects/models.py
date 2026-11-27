@@ -3,7 +3,7 @@
 M5 course-scoped Python projects: staff (instructors *and* TAs — the
 deliberate TA broadening recorded in ADR 0038's scope) configure a
 ``CodeProject`` linked to an existing ``lms.Assignment`` (Canvas
-assignment; Gradely never creates assignments). ``ProjectTest`` and
+assignment; CornMark never creates assignments). ``ProjectTest`` and
 ``ManualCriterion`` rows are the mutable draft configuration; publishing
 appends an immutable ``ProjectVersion`` JSON snapshot — the same
 draft/publish pattern as the outline's ``ConfigurationRevision``

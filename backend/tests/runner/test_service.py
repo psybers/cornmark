@@ -15,8 +15,8 @@ from typing import Any
 
 import httpx
 
-from gradely_runner import contract, languages, literals, service
-from gradely_runner.languages.python import PythonRuntime
+from cornmark_runner import contract, languages, literals, service
+from cornmark_runner.languages.python import PythonRuntime
 
 
 def make_zip(files: dict[str, str]) -> bytes:
@@ -226,7 +226,7 @@ def test_runsc_missing_fails_closed() -> None:
 def test_docker_unreachable_fails_closed() -> None:
     class DeadDocker(FakeDocker):
         def info(self) -> dict[str, Any]:
-            from gradely_runner.dockerapi import DockerError
+            from cornmark_runner.dockerapi import DockerError
 
             raise DockerError("socket gone")
 
@@ -263,7 +263,7 @@ def test_allow_runc_uses_runc_when_runsc_missing() -> None:
     status, body = svc.handle("POST", "/v1/runs", body=run_request())
     assert status == 200
     assert body["tests"][0]["status"] == "passed"
-    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    exec_cfg = _find_container(docker, "cornmark_runner.harness")
     assert exec_cfg is not None
     host = exec_cfg["config"]["HostConfig"]
     assert host["Runtime"] == "runc"
@@ -281,7 +281,7 @@ def test_allow_runc_prefers_runsc_when_present() -> None:
     svc = make_service(docker, allow_runc=True)
     status, _body = svc.handle("POST", "/v1/runs", body=run_request())
     assert status == 200
-    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    exec_cfg = _find_container(docker, "cornmark_runner.harness")
     assert exec_cfg is not None
     assert exec_cfg["config"]["HostConfig"]["Runtime"] == "runsc"
 
@@ -375,7 +375,7 @@ def test_exec_container_is_sandboxed() -> None:
     svc = make_service(docker)
     status, _body = svc.handle("POST", "/v1/runs", body=run_request())
     assert status == 200
-    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    exec_cfg = _find_container(docker, "cornmark_runner.harness")
     assert exec_cfg is not None
     host = exec_cfg["config"]["HostConfig"]
     assert host["Runtime"] == "runsc"
@@ -478,7 +478,7 @@ def _function_stream_stdout(student_stdout: str) -> bytes:
     """Harness doc: worker returned the literal 3 and printed
     ``student_stdout`` (marker line interleaved as in production)."""
     encoded = literals.encode_result(3)
-    marker = "__GRADELY_RESULT__ " + json.dumps({"ok": True, "result": encoded})
+    marker = "__CORNMARK_RESULT__ " + json.dumps({"ok": True, "result": encoded})
     return harness_stdout(
         tests=[
             {
@@ -687,7 +687,7 @@ def test_package_stage_uses_internal_network_and_proxy() -> None:
     assert pkg is not None
     host = pkg["config"]["HostConfig"]
     assert host["Runtime"] == "runsc"
-    assert host["NetworkMode"] == "gradely-runner-pkg"
+    assert host["NetworkMode"] == "cornmark-runner-pkg"
     # Package scratch must be executable: pip build isolation dlopen()s
     # build backends (e.g. Cython) from TMPDIR, and Docker tmpfs defaults
     # to noexec (enforced by runc). It also gets the larger
@@ -706,17 +706,17 @@ def test_package_proxy_host_resolves_to_package_network_ip() -> None:
 
     class ProxyDocker(FakeDocker):
         def inspect_network(self, name: str) -> dict[str, Any]:
-            return {"Containers": {"proxycid": {"Name": "gradely-runner-proxy-1"}}}
+            return {"Containers": {"proxycid": {"Name": "cornmark-runner-proxy-1"}}}
 
         def inspect_container(self, container_id: str) -> dict[str, Any]:
             if container_id == "proxycid":
                 return {
-                    "Name": "/gradely-runner-proxy-1",
+                    "Name": "/cornmark-runner-proxy-1",
                     "NetworkSettings": {
                         "Networks": {
-                            "gradely-runner-pkg": {
-                                "Aliases": ["gradely-runner-proxy-1", "runner-proxy"],
-                                "DNSNames": ["gradely-runner-proxy-1", "runner-proxy"],
+                            "cornmark-runner-pkg": {
+                                "Aliases": ["cornmark-runner-proxy-1", "runner-proxy"],
+                                "DNSNames": ["cornmark-runner-proxy-1", "runner-proxy"],
                                 "IPAddress": "172.20.0.2",
                             }
                         }
@@ -742,7 +742,7 @@ def test_package_failure_is_dependency_resolution() -> None:
     assert status == 200
     assert body["error"]["code"] == "dependency_resolution"
     # Exec stage must not have run.
-    assert _find_container(docker, "gradely_runner.harness") is None
+    assert _find_container(docker, "cornmark_runner.harness") is None
 
 
 def test_prepare_returns_frozen_versions() -> None:
@@ -812,7 +812,7 @@ def _base_image(svc: service.RunnerService) -> str:
 
 def test_env_build_commits_derived_image() -> None:
     # The images set contains the base image but not the env tag.
-    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
+    docker = FakeDocker(images={"cornmark-runner-sandbox:py3.13"})
     svc = make_service(docker)
     expected_tag = languages.get_language("python").environment_image_tag(
         svc.config, "3.13", ["requests"], "sha256:fakebaseimage"
@@ -853,7 +853,7 @@ def test_env_build_cache_hit_skips_install() -> None:
 
 
 def test_env_build_pip_failure_is_dependency_resolution() -> None:
-    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"}, pkg_exit=1, pkg_log=b"boom")
+    docker = FakeDocker(images={"cornmark-runner-sandbox:py3.13"}, pkg_exit=1, pkg_log=b"boom")
     svc = make_service(docker)
     status, body = svc.handle("POST", "/v1/environments", body=env_request())
     assert status == 200
@@ -890,9 +890,9 @@ def test_env_prune_keeps_listed_and_young_images() -> None:
     young = now.isoformat().replace("+00:00", "Z")
     docker = FakeDocker(
         image_list=[
-            _image_doc("gradely-runner-env:py3.13-keep", old),
-            _image_doc("gradely-runner-env:py3.13-drop", old),
-            _image_doc("gradely-runner-env:py3.13-new", young),
+            _image_doc("cornmark-runner-env:py3.13-keep", old),
+            _image_doc("cornmark-runner-env:py3.13-drop", old),
+            _image_doc("cornmark-runner-env:py3.13-new", young),
             _image_doc("other/image:latest", old),
         ]
     )
@@ -900,12 +900,12 @@ def test_env_prune_keeps_listed_and_young_images() -> None:
     status, body = svc.handle(
         "POST",
         "/v1/environments/prune",
-        body=json.dumps({"keep": ["gradely-runner-env:py3.13-keep"]}).encode(),
+        body=json.dumps({"keep": ["cornmark-runner-env:py3.13-keep"]}).encode(),
     )
     assert status == 200
     assert body["status"] == "ok"
-    assert sorted(body["removed"]) == ["gradely-runner-env:py3.13-drop"]
-    assert docker.removed_images == ["gradely-runner-env:py3.13-drop"]
+    assert sorted(body["removed"]) == ["cornmark-runner-env:py3.13-drop"]
+    assert docker.removed_images == ["cornmark-runner-env:py3.13-drop"]
 
 
 def test_run_with_env_image_skips_package_stage() -> None:
@@ -921,7 +921,7 @@ def test_run_with_env_image_skips_package_stage() -> None:
     )
     docker = FakeDocker(exec_stdout=stdout)
     svc = make_service(docker)
-    env_image = "gradely-runner-env:py3.13-deadbeef"
+    env_image = "cornmark-runner-env:py3.13-deadbeef"
     status, _body = svc.handle(
         "POST",
         "/v1/runs",
@@ -932,7 +932,7 @@ def test_run_with_env_image_skips_package_stage() -> None:
     assert all(
         "pip install" not in " ".join(str(c) for c in c_["config"]["Cmd"]) for c_ in docker.created
     )
-    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    exec_cfg = _find_container(docker, "cornmark_runner.harness")
     assert exec_cfg is not None
     assert exec_cfg["config"]["Image"] == env_image
 
@@ -950,7 +950,7 @@ def test_run_with_env_image_installs_only_student_reqs() -> None:
     )
     docker = FakeDocker(exec_stdout=stdout)
     svc = make_service(docker)
-    env_image = "gradely-runner-env:py3.13-deadbeef"
+    env_image = "cornmark-runner-env:py3.13-deadbeef"
     status, _body = svc.handle(
         "POST",
         "/v1/runs",
@@ -968,7 +968,7 @@ def test_run_with_env_image_installs_only_student_reqs() -> None:
 
 
 def test_env_build_and_prune_bounded_by_env_semaphore() -> None:
-    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
+    docker = FakeDocker(images={"cornmark-runner-sandbox:py3.13"})
     svc = make_service(docker)
     svc._env_semaphore.acquire()
     try:
@@ -986,7 +986,7 @@ def test_env_build_and_prune_bounded_by_env_semaphore() -> None:
 
 
 def test_env_build_timeout_is_retryable_503() -> None:
-    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"}, pkg_timeout=True)
+    docker = FakeDocker(images={"cornmark-runner-sandbox:py3.13"}, pkg_timeout=True)
     svc = make_service(docker)
     status, body = svc.handle("POST", "/v1/environments", body=env_request())
     # 503 (not a 200 contract error) so the app records a retryable
@@ -998,7 +998,7 @@ def test_env_build_timeout_is_retryable_503() -> None:
 
 
 def test_env_build_fails_closed_without_base_image_id() -> None:
-    docker = FakeDocker(images={"gradely-runner-sandbox:py3.13"})
+    docker = FakeDocker(images={"cornmark-runner-sandbox:py3.13"})
     docker.inspect_image = lambda name: {}  # type: ignore[method-assign]
     svc = make_service(docker)
     status, body = svc.handle("POST", "/v1/environments", body=env_request())
@@ -1042,7 +1042,7 @@ def test_compile_stage_runs_before_exec_and_exposes_build_dir() -> None:
     assert status == 200, body
     assert body["status"] == "ok"
     compile_cfg = _find_container(docker, "fake-compile")
-    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    exec_cfg = _find_container(docker, "cornmark_runner.harness")
     assert compile_cfg is not None and exec_cfg is not None
     # Compile ran first, then the test-execution stage.
     assert docker.created.index(compile_cfg) < docker.created.index(exec_cfg)
@@ -1072,7 +1072,7 @@ def test_compile_failure_returns_compile_error_and_skips_exec(tmp_path: Path) ->
     assert "compilation failed (exit 1)" in body["error"]["message"]
     assert "compiler says no" in body["error"]["message"]
     # The execution stage never ran — compilation gates the run.
-    assert _find_container(docker, "gradely_runner.harness") is None
+    assert _find_container(docker, "cornmark_runner.harness") is None
     # The compile container is still recorded for the staff debug view.
     record_dir = tmp_path / "debug" / "r1"
     record = json.loads((record_dir / "record.json").read_text())
@@ -1097,7 +1097,7 @@ def test_python_runs_have_no_compile_stage() -> None:
     status, _body = svc.handle("POST", "/v1/runs", body=run_request())
     assert status == 200
     assert _find_container(docker, "fake-compile") is None
-    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    exec_cfg = _find_container(docker, "cornmark_runner.harness")
     assert exec_cfg is not None
     assert not any(b.endswith(":/work/build:ro") for b in exec_cfg["config"]["HostConfig"]["Binds"])
 
@@ -1115,7 +1115,7 @@ def test_compile_stage_runs_after_package_install() -> None:
     assert status == 200, body
     pkg_cfg = _find_container(docker, "venv")
     compile_cfg = _find_container(docker, "fake-compile")
-    exec_cfg = _find_container(docker, "gradely_runner.harness")
+    exec_cfg = _find_container(docker, "cornmark_runner.harness")
     assert pkg_cfg is not None and compile_cfg is not None and exec_cfg is not None
     order = [docker.created.index(c) for c in (pkg_cfg, compile_cfg, exec_cfg)]
     assert order == sorted(order)

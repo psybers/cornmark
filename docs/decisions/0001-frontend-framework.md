@@ -8,7 +8,7 @@
 
 ## Context and problem
 
-Gradely needs interactive PDF navigation, rubric editing, autosave, keyboard controls, and conflict resolution.
+CornMark needs interactive PDF navigation, rubric editing, autosave, keyboard controls, and conflict resolution.
 
 ## Options considered
 

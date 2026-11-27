@@ -1,4 +1,4 @@
-"""WSGI entry point for Gradely."""
+"""WSGI entry point for CornMark."""
 
 import os
 

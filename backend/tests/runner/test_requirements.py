@@ -2,7 +2,7 @@
 
 import pytest
 
-from gradely_runner import requirements
+from cornmark_runner import requirements
 
 
 def ok(text: str | None) -> list[str]:

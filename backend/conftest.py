@@ -13,7 +13,7 @@ def _secret_encryption_key() -> Iterator[None]:
     """Ensure a Fernet key for tests that encrypt stored secrets.
 
     ``apps.lms.crypto`` reads ``settings.LMS_TOKEN_KEY`` at call time;
-    CI does not set ``GRADELY_LMS_TOKEN_KEY``, so provide a throwaway
+    CI does not set ``CORNMARK_LMS_TOKEN_KEY``, so provide a throwaway
     session key when the environment leaves it blank. Tests needing a
     specific key still use ``override_settings``.
     """

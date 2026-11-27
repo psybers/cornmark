@@ -1,4 +1,4 @@
-"""ASGI entry point for Gradely."""
+"""ASGI entry point for CornMark."""
 
 import os
 

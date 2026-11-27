@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/logo.svg" alt="Gradely logo" width="220" /></p>
+<p align="center"><img src="docs/logo.svg" alt="CornMark logo" width="220" /></p>
 
-# Gradely
+# CornMark
 
 PDF exam grading for instructors and TAs: connect a course roster from Canvas, import or scan-match exam submissions, build a rubric, grade, review, and export scores back to Canvas.
 
@@ -27,13 +27,13 @@ DJANGO_DEBUG=1 uv run python manage.py runserver   # http://localhost:8000
 cd frontend && pnpm install && pnpm dev             # http://localhost:5173, proxies /api
 ```
 
-`set -a; . ../.env; set +a` exports every variable in `.env` for the current shell; `uv run` inherits them. The documented commands also work without exporting `.env`: settings fall back to a dev-only secret key when `DJANGO_DEBUG=1`, and `DATABASE_URL` defaults to `postgres://gradely:gradely@localhost:5432/gradely`. Export `.env` whenever you change values such as `DJANGO_SECRET_KEY`, `DATABASE_URL`, or `DJANGO_ALLOWED_HOSTS`.
+`set -a; . ../.env; set +a` exports every variable in `.env` for the current shell; `uv run` inherits them. The documented commands also work without exporting `.env`: settings fall back to a dev-only secret key when `DJANGO_DEBUG=1`, and `DATABASE_URL` defaults to `postgres://cornmark:cornmark@localhost:5432/cornmark`. Export `.env` whenever you change values such as `DJANGO_SECRET_KEY`, `DATABASE_URL`, or `DJANGO_ALLOWED_HOSTS`.
 
 A PostgreSQL database is required (`DATABASE_URL`); a throwaway container works:
 
 ```bash
-docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gradely \
-  -e POSTGRES_DB=gradely -p 5432:5432 postgres:17-alpine
+docker run -d --name cornmark-pg -e POSTGRES_USER=cornmark -e POSTGRES_PASSWORD=cornmark \
+  -e POSTGRES_DB=cornmark -p 5432:5432 postgres:17-alpine
 ```
 
 ### Demo data
@@ -41,13 +41,13 @@ docker run -d --name gradely-pg -e POSTGRES_USER=gradely -e POSTGRES_PASSWORD=gr
 With demo mode enabled, seed the deterministic offline dataset (fixture accounts, fake-LMS courses/roster/submissions, and private PDF fixtures — no network access):
 
 ```bash
-DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py seed_demo
-# log in at /login as instructor@demo.gradely.test or ta@demo.gradely.test
-# password: gradely-demo  (override with --password)
-DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo   # delete demo rows + reseed
+DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py seed_demo
+# log in at /login as instructor@demo.cornmark.com or ta@demo.cornmark.com
+# password: cornmark-demo  (override with --password)
+DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo   # delete demo rows + reseed
 ```
 
-Demo mode is off by default; the commands refuse to run without `GRADELY_DEMO_MODE=1`, and demo mode must never be enabled where live LMS writes are possible.
+Demo mode is off by default; the commands refuse to run without `CORNMARK_DEMO_MODE=1`, and demo mode must never be enabled where live LMS writes are possible.
 
 ## Quick start — full stack (production-style routing)
 
@@ -64,7 +64,7 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for the full command register, test prerequ
 
 ### macOS notes (Apple Silicon)
 
-Everything except student-code execution runs natively. For code projects, `runsc` (gVisor) cannot run on Docker Desktop for Mac, so set `RUNNER_ALLOW_RUNC=1` in `.env` (dev-only — see the warning in `.env.example`). To also run the sandbox image as `linux/amd64` under Rosetta — needed when a package only publishes `manylinux_x86_64` wheels, e.g. `z3-solver` — enable Rosetta in Docker Desktop settings, then set `SANDBOX_PLATFORM=linux/amd64` and `SANDBOX_TAG_SUFFIX=-amd64` in `.env` before `docker compose --profile sandbox build sandbox-image` — the tag's Python version comes from `GRADELY_CODE_PROJECT_PYTHON_VERSION` and the runner picks up the suffix automatically. Full setup and caveats: [DEVELOPMENT.md — Code runner on macOS](DEVELOPMENT.md#code-runner-on-macos-apple-silicon).
+Everything except student-code execution runs natively. For code projects, `runsc` (gVisor) cannot run on Docker Desktop for Mac, so set `RUNNER_ALLOW_RUNC=1` in `.env` (dev-only — see the warning in `.env.example`). To also run the sandbox image as `linux/amd64` under Rosetta — needed when a package only publishes `manylinux_x86_64` wheels, e.g. `z3-solver` — enable Rosetta in Docker Desktop settings, then set `SANDBOX_PLATFORM=linux/amd64` and `SANDBOX_TAG_SUFFIX=-amd64` in `.env` before `docker compose --profile sandbox build sandbox-image` — the tag's Python version comes from `CORNMARK_CODE_PROJECT_PYTHON_VERSION` and the runner picks up the suffix automatically. Full setup and caveats: [DEVELOPMENT.md — Code runner on macOS](DEVELOPMENT.md#code-runner-on-macos-apple-silicon).
 
 ## Checks
 

@@ -86,7 +86,7 @@ robust to the dominant noise source (student ink) by construction.
 
 ## Consequences and tradeoffs
 
-- Real packet scans (72-packet "Gradely Test"/"Exam 1" corpus) estimate
+- Real packet scans (72-packet "CornMark Test"/"Exam 1" corpus) estimate
   with confidence 0.55–0.88 and transforms of ~5–15 px translation
   (~1–2.5 mm at 150 dpi) plus occasional ≤0.8° rotation — the minimal
   fixes intended; already-aligned pages return identity.

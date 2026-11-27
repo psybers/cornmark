@@ -718,7 +718,7 @@ def test_java_language_adapter_rules() -> None:
     assert lang.validate_dependencies("com.google.guava:guava:33.4.8-jre") == [
         "com.google.guava:guava:33.4.8-jre"
     ]
-    from gradely_runner.requirements import RequirementsError
+    from cornmark_runner.requirements import RequirementsError
 
     with pytest.raises(RequirementsError):
         lang.validate_dependencies("com.google.guava:guava")

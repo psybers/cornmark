@@ -1,4 +1,4 @@
-# Gradely agent instructions
+# CornMark agent instructions
 
 These repository instructions apply to Codex, Devin, GitHub Copilot, and other coding agents. Phase 0 foundation code exists (`backend/`, `frontend/`, `contracts/`, `docker-compose.yml`); do not assume later-phase modules, commands, or services exist — check `docs/PROGRESS.md` and the tree first.
 
@@ -24,7 +24,7 @@ If documents conflict, PLAN.md governs product intent. Surface material contradi
 
 Always do repository work in a dedicated git worktree, never directly in the primary checkout. This keeps sessions isolated from each other and from uncommitted user changes.
 
-- Start with `git fetch origin`, then `git worktree add /tmp/gradely-<slug> -b <branch> origin/main`, choosing a short unique `<slug>` for the task. Do all work inside that worktree only — never edit files in the primary checkout or in any other worktree.
+- Start with `git fetch origin`, then `git worktree add /tmp/cornmark-<slug> -b <branch> origin/main`, choosing a short unique `<slug>` for the task. Do all work inside that worktree only — never edit files in the primary checkout or in any other worktree.
 - Treat the primary checkout as shared and read-only. Never stash, reset, commit, or otherwise disturb changes you did not make there.
 - A worktree does not share ignored local state. Copy `.env` (or set the documented env vars) and run `cd backend && uv sync` / `cd frontend && pnpm install` inside the worktree before running commands; never commit `.env` or other secrets.
 - Worktrees share the same configured services (PostgreSQL, RabbitMQ, and the Docker Compose stack via `.env`). Tests use their own test database, but be careful with shared dev state: do not run `reset_demo`, destructive migrations, or stack-wide restarts.
@@ -32,7 +32,7 @@ Always do repository work in a dedicated git worktree, never directly in the pri
 - Land the work as follows:
   - Small changes: run the relevant checks, then commit and push directly.
   - Larger changes: run the relevant tests locally first to catch issues, push the branch, and open a PR; have a subagent review the PR, fix any necessary changes it finds, wait for CI to complete, then merge the PR.
-- After the work is merged or pushed, clean up: `git worktree remove /tmp/gradely-<slug>` and delete the local task branch. Then, if the change affects the running app, rebuild/redeploy as needed — e.g. `docker compose up -d --build`, `docker compose exec web python manage.py migrate`, and `cd frontend && pnpm build` when built frontend assets are served by the stack. Do not run destructive cleanup such as `docker compose down -v`.
+- After the work is merged or pushed, clean up: `git worktree remove /tmp/cornmark-<slug>` and delete the local task branch. Then, if the change affects the running app, rebuild/redeploy as needed — e.g. `docker compose up -d --build`, `docker compose exec web python manage.py migrate`, and `cd frontend && pnpm build` when built frontend assets are served by the stack. Do not run destructive cleanup such as `docker compose down -v`.
 - Always redeploy after pushing to `main` (user directive): pull `main` in the primary checkout, then `docker compose up -d --build` so the running stack matches `origin/main`.
 
 ## Architecture guardrails

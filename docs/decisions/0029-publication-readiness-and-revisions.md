@@ -1,7 +1,7 @@
 # ADR 0029: Publication readiness and immutable configuration revisions (P05-03)
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §3 publish rule ("published configuration is immutable; unpublishing is allowed only before grading exists; serialize configuration changes against the first save"), Phase 5 tasks and gate; issue [#34 (P05-03)](https://github.com/psybers/gradely/issues/34); supersedes the deferral notes in ADR 0026.
+- Source: [PLAN.md](../../PLAN.md) §3 publish rule ("published configuration is immutable; unpublishing is allowed only before grading exists; serialize configuration changes against the first save"), Phase 5 tasks and gate; issue [#34 (P05-03)](https://github.com/psybers/cornmark/issues/34); supersedes the deferral notes in ADR 0026.
 - Affected phases: 5 (publication), 6 (grading consumes revisions; first-save locking).
 - Supersedes: the "immutable revisions remain P05-03" deferral in ADR 0025/0026 (those ADRs stay valid for the minimal-guard history).
 - Superseded by: None.
@@ -114,7 +114,7 @@ grading-aware rule honest without a fake model.
 
 ## References
 
-- [PLAN.md](../../PLAN.md) §3, Phase 5; issue [#34](https://github.com/psybers/gradely/issues/34).
+- [PLAN.md](../../PLAN.md) §3, Phase 5; issue [#34](https://github.com/psybers/cornmark/issues/34).
 - ADR 0026 (minimal guard this supersedes), ADR 0027 (rubric model),
   ADR 0028 (copy semantics).
 - `backend/apps/assignments/{models,services,api}.py`,

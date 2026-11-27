@@ -7,7 +7,7 @@ apps.exams.matching.compute_packet_suggestion (replicated against the
 plain roster from ground-truth.csv) and reports suggestion outcomes.
 
 Inputs: scan*.pdf files plus ground-truth.csv in
-$GRADELY_OCR_EVAL_DIR or argv[1] (required — fixtures are private). Run with:
+$CORNMARK_OCR_EVAL_DIR or argv[1] (required — fixtures are private). Run with:
 
     cd backend && uv run python ../scripts/ocr-eval/eval_match.py
 """
@@ -27,9 +27,9 @@ sys.path.insert(0, str(_BACKEND))
 from apps.exams import ocr  # noqa: E402
 from apps.exams import ocr_core  # noqa: E402
 
-_fixture = os.environ.get("GRADELY_OCR_EVAL_DIR") or (sys.argv[1] if len(sys.argv) > 1 else "")
+_fixture = os.environ.get("CORNMARK_OCR_EVAL_DIR") or (sys.argv[1] if len(sys.argv) > 1 else "")
 if not _fixture:
-    sys.exit("Set GRADELY_OCR_EVAL_DIR or pass the fixture directory as argv[1].")
+    sys.exit("Set CORNMARK_OCR_EVAL_DIR or pass the fixture directory as argv[1].")
 SCANS = Path(_fixture)
 SCALE = 3.0
 ID_BOX = (1304, 180, 1836, 380)

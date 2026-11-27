@@ -260,7 +260,7 @@ def proxy_env(proxy_port: int, index_url: str, *, proxy_host: str = "runner") ->
 
 
 def main() -> None:
-    """Standalone proxy service entry point (``python -m gradely_runner.proxy``).
+    """Standalone proxy service entry point (``python -m cornmark_runner.proxy``).
 
     The proxy runs as its own container attached to the internal package
     network AND the default egress network. Keeping it out of the runner

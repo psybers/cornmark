@@ -467,7 +467,7 @@ function VersionMetaPanel({
       </div>
       <p className="text-xs text-slate-500">
         The marker region (marked below, kind “marker”) plus this text let
-        Gradely suggest the version when a scan batch is uploaded. Markers
+        CornMark suggest the version when a scan batch is uploaded. Markers
         are required once the exam has more than one version.
       </p>
       {leafQuestions.length > 0 ? (

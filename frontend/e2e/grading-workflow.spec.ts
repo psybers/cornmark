@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * Phase 7 grading-workspace walkthrough against a live seeded demo
  * backend (P07-GATE browser evidence). Requires the demo dataset seeded
- * with GRADELY_DEMO_MODE=1 — "Exam 1 - Written" in Biology 101 has
+ * with CORNMARK_DEMO_MODE=1 — "Exam 1 - Written" in Biology 101 has
  * gradable fixture submissions (multi-page, multi-file, graded-zero,
  * replacement attempt).
  *
@@ -15,18 +15,18 @@ import { expect, test, type Page } from "@playwright/test";
  * is operable by keyboard alone.
  *
  * Run:
- *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
+ *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
- *   cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/grading-workflow.spec.ts
+ *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/grading-workflow.spec.ts
  */
 
-const LIVE = Boolean(process.env.GRADELY_E2E_LIVE);
+const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const INSTRUCTOR = {
-  email: "instructor@demo.gradely.test",
-  password: "gradely-demo",
+  email: "instructor@demo.cornmark.com",
+  password: "cornmark-demo",
 };
-const TA = { email: "ta@demo.gradely.test", password: "gradely-demo" };
+const TA = { email: "ta@demo.cornmark.com", password: "cornmark-demo" };
 
 const LEAF_A_TITLE = "Gate Part A";
 const LEAF_B_TITLE = "Gate Part B";
@@ -202,7 +202,7 @@ function gradingUrl(versionId: number, questionId: number) {
 }
 
 test.describe("grading workflow", () => {
-  test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
+  test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
   test.describe.configure({ mode: "serial" });
 
   test.beforeEach(async ({ browser }) => {

@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from gradely_runner import proxy
+from cornmark_runner import proxy
 
 
 @pytest.mark.parametrize(

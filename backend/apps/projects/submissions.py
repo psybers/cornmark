@@ -4,7 +4,7 @@ Intake validates the untrusted upload *before* any database write:
 single source files (per the project's language adapter —
 ``apps.projects.languages``) are wrapped into a canonical ZIP, ZIPs go
 through the same member/path/link/bomb rules the runner enforces
-(``gradely_runner.archive``), wrapper directory prefixes shared by
+(``cornmark_runner.archive``), wrapper directory prefixes shared by
 every member are stripped by the language's ``normalize_archive``, and
 the language's dependency manifest goes through its package-fetch policy
 validator plus the instructor-mandate conflict check. Only validated
@@ -62,8 +62,8 @@ from apps.runner import services as runner_services
 from apps.runner.client import RunnerClient, RunnerError, RunnerUnavailable
 from apps.storage import UnsafeObjectKeyError, default_store
 from config.exceptions import ConflictError
-from gradely_runner import archive as runner_archive
-from gradely_runner import requirements as runner_requirements
+from cornmark_runner import archive as runner_archive
+from cornmark_runner import requirements as runner_requirements
 
 logger = logging.getLogger(__name__)
 
