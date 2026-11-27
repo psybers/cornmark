@@ -2613,3 +2613,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 31 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 407 passed; `pnpm build` clean. Frontend-only change; no API/contract artifact drift.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### Student homepage course list (branch `feat/student-homepage`)
+
+- **Scope** — user request: the logged-in student homepage showed the "Code project registration" status box above the LMS-linked course list (which students never populate — they don't link an LMS). Replaced the student view: no status box, a course-card grid of their join-request links styled like the staff course list, and the "Joining another course? Enter its invite code." prompt moved below the list.
+- **Frontend** — `HomePage` now keeps the `getMe` result and renders `LearnerCourses` when `user.is_learner` (staff/unrelated accounts keep `CoursesPage` unchanged). New `components/LearnerCourses.tsx` fetches `GET /learner/registration/` and renders every `course_links` entry as a card: course name, status badge (Pending/Approved/Rejected/Revoked), roster student name, and "(roster inactive)" for approved links whose enrollment is inactive. Approved + active links navigate to `/learner/courses/{id}/code-projects`; all other statuses render as plain text. Empty link lists get an EmptyState pointing at the invite prompt; 404 stays hidden, other failures get an ErrorState with retry. `LearnerStatus.tsx` and its test are removed (its only consumer was the homepage).
+- **Tests** — new `LearnerCourses.test.tsx` (6 cases): mixed pending/approved badges and link gating, inactive-roster rendering, invite prompt placement, empty state, 404 silence, error/retry.
+- **Verification** — `pnpm vitest run` → 49 files / 412 tests passed; `pnpm typecheck` + `pnpm lint` clean. Frontend-only change; no API/contract artifact drift.
+- **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only; no migration).

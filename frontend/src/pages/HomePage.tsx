@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
 
-import { ApiError, getMe } from "../api/client";
+import { ApiError, getMe, type CurrentUser } from "../api/client";
 import logoUrl from "../assets/logo.svg";
+import { LearnerCourses } from "../components/LearnerCourses";
 import { HelpLink } from "../components/HelpLink";
-import { LearnerStatus } from "../components/LearnerStatus";
 import { CoursesPage } from "./CoursesPage";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -198,13 +198,16 @@ export function HomePage() {
   // null = session probe in flight; true = anonymous (401); false = signed
   // in or a transient probe failure — CoursesPage surfaces its own errors.
   const [anonymous, setAnonymous] = useState<boolean | null>(null);
+  const [user, setUser] = useState<CurrentUser | null>(null);
   usePageTitle(anonymous === true ? "Exam & code project grading" : "Courses");
 
   useEffect(() => {
     let cancelled = false;
     getMe()
-      .then(() => {
-        if (!cancelled) setAnonymous(false);
+      .then((me) => {
+        if (cancelled) return;
+        setAnonymous(false);
+        setUser(me);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -233,11 +236,10 @@ export function HomePage() {
           matched to students before grading.
         </p>
       </section>
-      {anonymous === null ? null : (
-        <>
-          <LearnerStatus />
-          <CoursesPage />
-        </>
+      {anonymous === null ? null : user?.is_learner ? (
+        <LearnerCourses />
+      ) : (
+        <CoursesPage />
       )}
     </div>
   );
