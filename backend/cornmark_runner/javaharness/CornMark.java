@@ -19,14 +19,15 @@ import java.util.*;
  * </pre>
  *
  * The index reports each top-level class's fully-qualified name, whether
- * it declares {@code public static void main(String[])}, and its static
- * method names — enough for the Python side to do unique/ambiguous
- * discovery exactly like the CPython harness does over source files.
+ * it declares {@code public static void main(String[])}, and its method
+ * names — enough for the Python side to do unique/ambiguous discovery
+ * exactly like the CPython harness does over source files.
  *
  * The worker reads a JSON spec on stdin
  * ({@code build_dir, class_name, method, arguments:[literal-src,…]}),
- * parses Python-literal-syntax arguments, invokes the named static
- * method, and prints {@code __CORNMARK_RESULT__ {json}} on stdout.
+ * parses Python-literal-syntax arguments, invokes the named static or
+ * instance method (instance methods run on a fresh no-arg-constructed
+ * receiver per case), and prints {@code __CORNMARK_RESULT__ {json}} on stdout.
  *
  * Deliberately self-contained: no external dependencies so it compiles
  * with plain {@code javac} at image build time.
@@ -78,11 +79,20 @@ public final class CornMark {
             } catch (Throwable t) {
                 continue; // unloadable class cannot be a target
             }
+            // Anonymous, local, and non-static member classes are
+            // implementation details of other classes: they can never
+            // be constructed for an instance call, so indexing their
+            // methods would only produce phantom ambiguous_function
+            // matches (e.g. an anonymous Comparator's compare).
+            if (c.isAnonymousClass() || c.isLocalClass()
+                    || (c.isMemberClass() && !Modifier.isStatic(c.getModifiers()))) {
+                continue;
+            }
             boolean hasMain = false;
             TreeSet<String> methods = new TreeSet<>();
             for (Method m : c.getDeclaredMethods()) {
                 if (m.isSynthetic() || m.isBridge()) continue;
-                if (Modifier.isStatic(m.getModifiers())) methods.add(m.getName());
+                methods.add(m.getName());
                 if (m.getName().equals("main")
                         && Modifier.isPublic(m.getModifiers())
                         && Modifier.isStatic(m.getModifiers())
@@ -130,12 +140,12 @@ public final class CornMark {
             List<Method> candidates = new ArrayList<>();
             for (Method m : cls.getDeclaredMethods()) {
                 if (m.isSynthetic() || m.isBridge()) continue;
-                if (m.getName().equals(method) && Modifier.isStatic(m.getModifiers())) {
+                if (m.getName().equals(method)) {
                     candidates.add(m);
                 }
             }
             if (candidates.isEmpty()) {
-                fail("MissingFunction", "no static method '" + method + "' on " + className);
+                fail("MissingFunction", "no method '" + method + "' on " + className);
                 return;
             }
             // Parse literals first so a bad argument reports BadLiteral even
@@ -150,12 +160,13 @@ public final class CornMark {
             // Overload resolution: score every arity-compatible candidate
             // by how literally its parameters match the argument values
             // (exact type < widening reference < numeric/char coercion <
-            // collection element coercion). The best score wins; a tie
-            // between distinct signatures is genuine ambiguity.
-            Method chosen = null;
-            Object[] coerced = null;
+            // collection element coercion). Only candidates at the best
+            // score that actually coerce are viable — a range-limited
+            // coercion failure (e.g. a huge literal into int) must not
+            // poison a wider viable overload, and ambiguity is judged
+            // among viable signatures only.
             int bestScore = Integer.MAX_VALUE;
-            boolean ambiguous = false;
+            List<Method> viable = new ArrayList<>();
             for (Method m : candidates) {
                 if (m.getParameterCount() != literals.size()) continue;
                 java.lang.reflect.Type[] ptypes = m.getGenericParameterTypes();
@@ -166,22 +177,32 @@ public final class CornMark {
                     if (c < 0) { ok = false; break; }
                     score += c;
                 }
-                if (!ok) continue;
+                if (!ok || score > bestScore) continue;
                 if (score < bestScore) {
                     bestScore = score;
-                    try {
-                        coerced = coerce(ptypes, literals);
-                        chosen = m;
-                        ambiguous = false;
-                    } catch (IllegalArgumentException ignored) {
-                        chosen = null;
-                    }
-                } else if (score == bestScore && chosen != null
-                        && !signatureEquals(chosen, m)) {
-                    ambiguous = true;
+                    viable.clear();
+                }
+                try {
+                    coerce(ptypes, literals);
+                    viable.add(m);
+                } catch (IllegalArgumentException ignored) {
+                    // Not callable with these arguments after all.
                 }
             }
-            if (ambiguous) {
+            Method chosen = null;
+            Object[] coerced = null;
+            if (viable.size() == 1) {
+                chosen = viable.get(0);
+                try {
+                    coerced = coerce(
+                            chosen.getGenericParameterTypes(), literals);
+                } catch (IllegalArgumentException e) {
+                    chosen = null;
+                }
+            } else if (viable.size() > 1) {
+                // More than one distinct signature at the best score —
+                // genuine ambiguity (same-signature duplicates cannot
+                // exist, so every entry is a distinct overload).
                 fail("AmbiguousFunction",
                         "ambiguous overloads for '" + method + "' on " + className);
                 return;
@@ -195,7 +216,22 @@ public final class CornMark {
                 return;
             }
             chosen.setAccessible(true);
-            Object result = chosen.invoke(null, coerced);
+            Object receiver = null;
+            if (!Modifier.isStatic(chosen.getModifiers())) {
+                try {
+                    receiver = newInstance(cls);
+                } catch (NoSuchMethodException | InstantiationException
+                        | IllegalArgumentException e) {
+                    // No usable no-arg constructor: none declared
+                    // (NoSuchMethod), abstract class (Instantiation), or
+                    // enum (IllegalArgument). A constructor that throws
+                    // is InvocationTargetException — handled below as a
+                    // student error, not a signature problem.
+                    fail("TypeError", "no no-arg constructor for " + className);
+                    return;
+                }
+            }
+            Object result = chosen.invoke(receiver, coerced);
             Object encoded = encode(result);
             printResult("{\"ok\":true,\"result\":" + Json.write(encoded) + "}");
         } catch (InvocationTargetException e) {
@@ -215,8 +251,10 @@ public final class CornMark {
         }
     }
 
-    private static boolean signatureEquals(Method a, Method b) {
-        return Arrays.equals(a.getParameterTypes(), b.getParameterTypes());
+    private static Object newInstance(Class<?> cls) throws Exception {
+        Constructor<?> ctor = cls.getDeclaredConstructor();
+        ctor.setAccessible(true);
+        return ctor.newInstance();
     }
 
     private static void fail(String type, String message) {
