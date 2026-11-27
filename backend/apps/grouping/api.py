@@ -512,9 +512,11 @@ class AnswerQuestionConfigView(APIView):
 
 
 class AnswerOptionRegionsDetectSerializer(serializers.Serializer[dict[str, Any]]):
-    """Auto-detected option mark-region suggestions (template-side only)."""
+    """Auto-detected option mark-region and identifier suggestions."""
 
     regions = serializers.ListField(child=serializers.DictField())
+    options = serializers.ListField(child=serializers.CharField())
+    detected_options = serializers.IntegerField()
 
 
 class AnswerQuestionRegionPreviewView(APIView):
@@ -544,10 +546,12 @@ class AnswerQuestionRegionPreviewView(APIView):
 
 
 class AnswerOptionRegionsDetectView(APIView):
-    """POST auto-detect candidate option mark-regions on the template region.
+    """POST auto-detect option regions and suggest option identifiers.
 
     Returns suggestions only — nothing is persisted; the instructor
-    reviews/edits and saves regions via the config PUT (contract §8).
+    reviews/edits and saves via the config PUT (contract §8). Option
+    identifiers come from OCR on the blank template's label strips when
+    available, with generated placeholders filling any gaps.
     """
 
     @extend_schema(
@@ -561,8 +565,9 @@ class AnswerOptionRegionsDetectView(APIView):
             request, course_id, assignment_id
         )
         question = _question_for(assignment, question_id)
-        regions = services.detect_option_regions(assignment=assignment, question=question)
-        return Response({"regions": regions})
+        return Response(
+            services.detect_option_suggestions(assignment=assignment, question=question)
+        )
 
 
 # --- Runs ------------------------------------------------------------------------

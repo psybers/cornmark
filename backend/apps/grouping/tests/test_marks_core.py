@@ -148,6 +148,22 @@ def test_measure_marks_ink_variant_used_when_present() -> None:
     assert res["scores"][5]["red"] > res["scores"][5]["excess"]
 
 
+def test_run_request_detect_options_returns_aligned_label_crops() -> None:
+    tpl = _template()
+    result = marks_core.run_request(
+        {"op": "detect_options", "image_b64": base64.b64encode(_png(tpl)).decode()}
+    )
+    regions = result["regions"]
+    crops = result["label_crops"]
+    assert len(regions) == 8
+    assert len(crops) == len(regions)
+    # Every detected box gets a decodable PNG strip to its right.
+    for crop in crops:
+        assert isinstance(crop, str) and crop
+        img = Image.open(io.BytesIO(base64.b64decode(crop)))
+        assert img.size[0] > 0 and img.size[1] > 0
+
+
 def test_run_request_detect_and_measure_roundtrip() -> None:
     tpl = _template()
     stu = _mark_x(tpl, col=0, row=1)

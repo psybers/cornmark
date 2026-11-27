@@ -383,10 +383,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description POST auto-detect candidate option mark-regions on the template region.
+         * @description POST auto-detect option regions and suggest option identifiers.
          *
          *     Returns suggestions only — nothing is persisted; the instructor
-         *     reviews/edits and saves regions via the config PUT (contract §8).
+         *     reviews/edits and saves via the config PUT (contract §8). Option
+         *     identifiers come from OCR on the blank template's label strips when
+         *     available, with generated placeholders filling any gaps.
          */
         post: operations["courses_assignments_answer_questions_detect_option_regions_create"];
         delete?: never;
@@ -3111,11 +3113,13 @@ export interface components {
             /** @default  */
             label: string;
         };
-        /** @description Auto-detected option mark-region suggestions (template-side only). */
+        /** @description Auto-detected option mark-region and identifier suggestions. */
         AnswerOptionRegionsDetect: {
             regions: {
                 [key: string]: unknown;
             }[];
+            options: string[];
+            detected_options: number;
         };
         /** @description Effective per-question configuration (defaults when unconfigured). */
         AnswerQuestionConfig: {

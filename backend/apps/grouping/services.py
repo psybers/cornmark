@@ -41,7 +41,7 @@ from apps.exams.render import DEFAULT_DPI, extract_crops
 from apps.grading import services as grading_services
 from apps.grading.models import GradingResult
 from apps.grading.services import active_version
-from apps.grouping import compare, marks, marks_core
+from apps.grouping import compare, marks, marks_core, option_labels
 from apps.grouping.models import (
     AnswerGroup,
     AnswerGroupEdit,
@@ -591,17 +591,58 @@ def question_region_png(
     return revision, region, template_region_png(revision, region, dpi=dpi)
 
 
-def detect_option_regions(*, assignment: Assignment, question: Question) -> list[dict[str, Any]]:
-    """Auto-detect candidate option mark-regions on the template region.
+def _option_label_identifiers(label_crops: list[bytes | None]) -> list[str | None]:
+    """Best-effort OCR identifiers from template label strips.
 
-    Returns ``[{"rect": [x, y, w, h]}, ...]`` normalized within the
-    question region, in reading order (= ``options`` order). A
-    suggestion only — the instructor reviews and saves via the config
-    endpoint; nothing is persisted here.
+    ``label_crops`` is aligned with the detected regions; ``None`` marks
+    a region with no usable strip. An OCR sandbox failure degrades to
+    all-``None`` so region detection still succeeds with generated
+    identifiers. Per-crop engine errors surface as empty text and are
+    handled by ``option_labels.option_identifier`` like any other miss.
+    """
+    detected: list[str | None] = [None] * len(label_crops)
+    indexed = [(index, crop) for index, crop in enumerate(label_crops) if crop]
+    if not indexed:
+        return detected
+    try:
+        results = ocr.recognize_crops(
+            [crop for _index, crop in indexed],
+            tag="option-labels",
+            mode="line",
+        )
+    except ocr.OcrError:
+        logger.warning("Option-label OCR failed; falling back to generated identifiers")
+        return detected
+    for position, (index, _crop) in enumerate(indexed):
+        if position >= len(results):
+            break
+        result = results[position]
+        detected[index] = option_labels.option_identifier(str(result.get("text") or ""))
+    return detected
+
+
+def detect_option_suggestions(*, assignment: Assignment, question: Question) -> dict[str, Any]:
+    """Auto-detect option mark-regions and suggest option identifiers.
+
+    Returns ``{"regions": [{"rect": [x, y, w, h]}, ...], "options":
+    [...], "detected_options": n}`` normalized within the question
+    region, in reading order (= ``options`` order). Region rects and a
+    complete identifier list are always returned — OCR only fills
+    ``options`` where a label strip produced a plausible identifier;
+    remaining slots get generated placeholders. A suggestion only —
+    the instructor reviews and saves via the config endpoint; nothing
+    is persisted here.
     """
     _revision, _region, png = question_region_png(assignment=assignment, question=question)
-    rects = marks.detect_regions(png)
-    return [{"rect": [round(v, 6) for v in rect]} for rect in rects]
+    layout = marks.detect_option_layout(png)
+    regions = [{"rect": [round(float(v), 6) for v in rect]} for rect in layout["regions"]]
+    detected = _option_label_identifiers(layout["label_crops"])
+    options, detected_count = option_labels.complete_option_identifiers(detected, len(regions))
+    return {
+        "regions": regions,
+        "options": options,
+        "detected_options": detected_count,
+    }
 
 
 def _answer_noise_tokens(*, revision: TemplateRevision, region: dict[str, Any]) -> frozenset[str]:

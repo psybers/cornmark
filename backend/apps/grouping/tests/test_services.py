@@ -1563,7 +1563,7 @@ def test_evaluate_answer_mc_blank_before_marks(
 
 
 @pytest.mark.django_db
-def test_detect_option_regions_uses_template_region(
+def test_detect_option_suggestions_uses_template_region_and_label_ocr(
     assignment: Assignment,
     question: Question,
     instructor: User,
@@ -1571,32 +1571,81 @@ def test_detect_option_regions_uses_template_region(
     stored_files: None,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Detection renders the blank template region and returns rects."""
+    """Detection renders the blank template region, finds boxes, OCRs labels."""
     seen: dict[str, Any] = {}
 
     def fake_png(rev: TemplateRevision, region: dict[str, Any], *, dpi: float = 150.0) -> bytes:
         seen["region"] = region
         return b"REGION-PNG"
 
-    def fake_detect(png: bytes) -> list[list[float]]:
+    def fake_layout(png: bytes) -> dict[str, Any]:
         seen["png"] = png
-        return [[0.1, 0.2, 0.08, 0.08]]
+        return {
+            "regions": [[0.1, 0.2, 0.08, 0.08], [0.3, 0.2, 0.08, 0.08]],
+            "label_crops": [b"LABEL-1", b"LABEL-2"],
+        }
+
+    def fake_ocr(
+        pngs: list[bytes], *, tag: str = "identity", mode: str = "full"
+    ) -> list[dict[str, Any]]:
+        seen["ocr"] = {"pngs": pngs, "tag": tag, "mode": mode}
+        return [{"text": "A. First"}, {"text": "B. Second"}]
 
     monkeypatch.setattr(services, "template_region_png", fake_png)
-    monkeypatch.setattr("apps.grouping.marks.detect_regions", fake_detect)
-    regions = services.detect_option_regions(assignment=assignment, question=question)
-    assert regions == [{"rect": [0.1, 0.2, 0.08, 0.08]}]
+    monkeypatch.setattr("apps.grouping.marks.detect_option_layout", fake_layout)
+    monkeypatch.setattr("apps.exams.ocr.recognize_crops", fake_ocr)
+    result = services.detect_option_suggestions(assignment=assignment, question=question)
+    assert result == {
+        "regions": [
+            {"rect": [0.1, 0.2, 0.08, 0.08]},
+            {"rect": [0.3, 0.2, 0.08, 0.08]},
+        ],
+        "options": ["A", "B"],
+        "detected_options": 2,
+    }
     assert seen["png"] == b"REGION-PNG"
     assert seen["region"]["question_id"] == question.pk
+    assert seen["ocr"] == {
+        "pngs": [b"LABEL-1", b"LABEL-2"],
+        "tag": "option-labels",
+        "mode": "line",
+    }
 
 
 @pytest.mark.django_db
-def test_detect_option_regions_requires_marked_region(
+def test_detect_option_suggestions_falls_back_when_label_ocr_fails(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    revision: TemplateRevision,
+    stored_files: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(services, "template_region_png", lambda *a, **kw: b"REGION-PNG")
+    monkeypatch.setattr(
+        "apps.grouping.marks.detect_option_layout",
+        lambda png: {
+            "regions": [[0.1, 0.2, 0.08, 0.08], [0.3, 0.2, 0.08, 0.08]],
+            "label_crops": [b"LABEL-1", b"LABEL-2"],
+        },
+    )
+
+    def fail_ocr(*args: Any, **kwargs: Any) -> list[dict[str, Any]]:
+        raise exam_ocr.OcrError("engine unavailable")
+
+    monkeypatch.setattr("apps.exams.ocr.recognize_crops", fail_ocr)
+    result = services.detect_option_suggestions(assignment=assignment, question=question)
+    assert result["options"] == ["A", "B"]
+    assert result["detected_options"] == 0
+
+
+@pytest.mark.django_db
+def test_detect_option_suggestions_requires_marked_region(
     assignment: Assignment, question: Question
 ) -> None:
     """No template/region → ValidationError (API maps to 400)."""
     with pytest.raises(exceptions.ValidationError):
-        services.detect_option_regions(assignment=assignment, question=question)
+        services.detect_option_suggestions(assignment=assignment, question=question)
 
 
 @pytest.mark.django_db

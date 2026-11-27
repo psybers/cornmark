@@ -51,7 +51,8 @@ Exactly two answer kinds are supported initially; every other kind is
    boxes are detected once on the blank template's marked question
    region (instructor-reviewable, ADR 0050); per answer, each
    configured option sub-region is scored for student ink and the
-   marked set resolves to option identifiers — no OCR runs for MC.
+   marked set resolves to option identifiers — no answer OCR runs for
+   MC (configuration-time template-label OCR is suggestion-only, §8).
    The semantic is the set of selected option identifiers. A response
    selecting zero options is blank; a response with ink but no marked
    option, or multiple marks on a single-choice question, is
@@ -216,10 +217,12 @@ Staleness rules:
   (never-saved) configuration the Answer groups page runs this
   detection on first load (at most once per question per page view)
   and, if a plausible option set is found (2–26 boxes), saves it
-  directly as the multiple-choice configuration with generated option
-  identifiers; the result remains fully instructor-editable, detection
-  failure or an implausible count leaves the defaults untouched, and
-  concurrent config writes resolve through the normal CAS.
+  directly as the multiple-choice configuration with option
+  identifiers suggested by OCR on the blank template's label strips
+  (generated letters fill any gaps); the result remains fully
+  instructor-editable, detection failure or an implausible count leaves
+  the defaults untouched, and concurrent config writes resolve through
+  the normal CAS.
 - Recognizers run **locally** — no external model APIs and no runtime
   model downloads of student data (PLAN.md §3). The recognizer bake-off
   and selection are Phase 11 deliverables recorded in a numbered ADR.

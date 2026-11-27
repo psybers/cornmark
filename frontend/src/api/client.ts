@@ -2420,6 +2420,8 @@ export interface AnswerOptionRegion {
 
 export interface AnswerOptionRegionsDetectResponse {
   regions: AnswerOptionRegion[];
+  options: string[];
+  detected_options: number;
 }
 
 /** Blank-template question-region render backing the MC region editor. */
@@ -2431,7 +2433,7 @@ export function answerRegionPreviewUrl(
   return `${answerQuestionBase(courseId, assignmentId, questionId)}/region-preview/`;
 }
 
-/** Auto-detect candidate option mark-regions (suggestions only). */
+/** Auto-detect candidate option mark-regions and identifiers (suggestions only). */
 export function detectAnswerOptionRegions(
   courseId: string,
   assignmentId: number,
