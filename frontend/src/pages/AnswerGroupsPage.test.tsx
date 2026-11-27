@@ -459,6 +459,7 @@ describe("AnswerGroupsPage", () => {
     // without any run having been created.
     const summary = await screen.findByText("Answer configuration");
     expect(summary).toBeInTheDocument();
+    expect(summary).not.toHaveTextContent("revision");
     expect(summary.closest("details")).not.toHaveAttribute("open");
   });
 

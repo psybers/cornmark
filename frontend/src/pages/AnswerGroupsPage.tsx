@@ -1301,7 +1301,7 @@ function ConfigSection({
         Answer configuration
         <span className="ml-2 text-xs font-normal text-slate-500">
           {config.answer_kind === "multiple_choice" ? "Multiple choice" : "Short answer"}
-          {config.configured ? "" : " (defaults)"} · revision {config.revision}
+          {config.configured ? "" : " (defaults)"}
         </span>
       </summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
