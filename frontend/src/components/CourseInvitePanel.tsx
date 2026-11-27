@@ -7,7 +7,6 @@ import {
   rotateCourseInvite,
   updateCourseInvite,
   type CourseInvite,
-  type CourseInviteWithToken,
 } from "../api/client";
 import { LoadingState } from "./states";
 
@@ -22,14 +21,14 @@ function describeError(err: unknown): string {
 
 /**
  * Instructor-only join-invite management for the course roster page
- * (ADR 0038 amendment). The raw join code is shown exactly once — right
- * after creation or rotation — because the API stores only its hash.
+ * (ADR 0038 amendment, ADR 0059). The API returns the current code on
+ * every read — it is stored Fernet-encrypted server-side — so the panel
+ * always shows the live join link/code, not just once after creation.
  * Rendered only for instructors; the API independently enforces that.
  */
 export function CourseInvitePanel({ courseId }: { courseId: string }) {
   const [invite, setInvite] = useState<CourseInvite | null>(null);
   const [exists, setExists] = useState<boolean | null>(null);
-  const [freshToken, setFreshToken] = useState<CourseInviteWithToken | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmRotate, setConfirmRotate] = useState(false);
@@ -70,7 +69,6 @@ export function CourseInvitePanel({ courseId }: { courseId: string }) {
   function onCreate(mode: "manual" | "auto") {
     void run(async () => {
       const created = await createCourseInvite(courseId, mode);
-      setFreshToken(created);
       setInvite(created);
       setExists(true);
     });
@@ -79,9 +77,8 @@ export function CourseInvitePanel({ courseId }: { courseId: string }) {
   function onRotate() {
     void run(async () => {
       const rotated = await rotateCourseInvite(courseId);
-      setFreshToken(rotated);
+      setInvite(rotated);
       setConfirmRotate(false);
-      await load();
     });
   }
 
@@ -93,10 +90,6 @@ export function CourseInvitePanel({ courseId }: { courseId: string }) {
         active: enabling,
       });
       setInvite(updated);
-      // A disabled code is invalid — stop offering its one-time link.
-      if (!enabling) {
-        setFreshToken(null);
-      }
     });
   }
 
@@ -114,9 +107,10 @@ export function CourseInvitePanel({ courseId }: { courseId: string }) {
     return <LoadingState label="Loading invite…" />;
   }
 
-  const joinUrl = freshToken
-    ? `${window.location.origin}${freshToken.invite_path}`
-    : null;
+  const joinUrl =
+    invite?.invite_path && invite.token
+      ? `${window.location.origin}${invite.invite_path}`
+      : null;
 
   return (
     <section
@@ -136,24 +130,6 @@ export function CourseInvitePanel({ courseId }: { courseId: string }) {
         <p role="alert" className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-800">
           {error}
         </p>
-      ) : null}
-
-      {freshToken && joinUrl && invite?.active !== false ? (
-        <div className="mt-4 rounded border border-emerald-200 bg-emerald-50 p-4">
-          <p className="text-sm font-medium text-emerald-900">
-            New join link — shown only once. Copy it now.
-          </p>
-          <p className="mt-2 break-all rounded bg-white px-3 py-2 font-mono text-sm">
-            {joinUrl}
-          </p>
-          <button
-            type="button"
-            onClick={() => void navigator.clipboard?.writeText(joinUrl)}
-            className="mt-2 rounded bg-emerald-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-800"
-          >
-            Copy link
-          </button>
-        </div>
       ) : null}
 
       {!exists ? (
@@ -182,6 +158,35 @@ export function CourseInvitePanel({ courseId }: { courseId: string }) {
         </div>
       ) : invite ? (
         <div className="mt-4 space-y-4">
+          {joinUrl && invite.token ? (
+            <div className="rounded border border-slate-200 bg-slate-50 p-4">
+              <p className="text-sm font-medium text-slate-700">Current join code</p>
+              <p className="mt-2 break-all rounded bg-white px-3 py-2 font-mono text-sm">
+                {invite.token}
+              </p>
+              <p className="mt-2 break-all rounded bg-white px-3 py-2 font-mono text-xs text-slate-600">
+                {joinUrl}
+              </p>
+              <button
+                type="button"
+                onClick={() => void navigator.clipboard?.writeText(joinUrl)}
+                className="mt-2 rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
+              >
+                Copy link
+              </button>
+              {invite.active === false ? (
+                <p className="mt-2 text-xs text-slate-500">
+                  This code is disabled and will not accept join requests
+                  until re-enabled.
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              The current code can&apos;t be displayed — the stored code could
+              not be decrypted. Rotate the code to generate a new one.
+            </p>
+          )}
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
               <dt className="font-medium text-slate-700">Status</dt>

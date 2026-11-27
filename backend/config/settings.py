@@ -331,10 +331,11 @@ SESSION_COOKIE_AGE = _env_int("DJANGO_SESSION_COOKIE_AGE", 60 * 60 * 24)
 # Slide the expiry forward on each request so active users stay signed in.
 SESSION_SAVE_EVERY_REQUEST = True
 
-# LMS connections (Phase 2). Fernet key encrypting provider tokens at
-# rest — generate with `uv run python -c "from cryptography.fernet import
-# Fernet; print(Fernet.generate_key().decode())"`. Only needed when a
-# credentialed (Canvas) connection is used; the fake provider needs none.
+# Fernet key encrypting secrets at rest — LMS provider tokens and course
+# join invite codes (ADR 0059). Generate with `uv run python -c "from
+# cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
+# Required for credentialed (Canvas) connections and for course join
+# invites; the fake provider needs none.
 LMS_TOKEN_KEY = _env_str("GRADELY_LMS_TOKEN_KEY", "")
 # Comma-separated approved LMS API hosts. A connection's base_url and any
 # file-download URL must resolve to one of these hosts over https.

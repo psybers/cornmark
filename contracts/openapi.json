@@ -18506,7 +18506,7 @@
         "/api/v1/courses/{course_id}/invite/rotate/": {
             "post": {
                 "operationId": "courses_invite_rotate_create",
-                "description": "Rotate the join code: the old token stops working immediately and\nthe new raw token is returned exactly once.",
+                "description": "Rotate the join code: the old token stops working immediately and\nthe new code is returned (and remains retrievable via GET, ADR 0059).",
                 "parameters": [
                     {
                         "in": "path",
@@ -18537,8 +18537,7 @@
                                 "$ref": "#/components/schemas/CourseInviteToken"
                             }
                         }
-                    },
-                    "required": true
+                    }
                 },
                 "security": [
                     {
@@ -23909,7 +23908,7 @@
             },
             "CourseInvite": {
                 "type": "object",
-                "description": "Invite metadata for instructors. The raw token is never serialized —\nit is returned exactly once by the create/rotate responses.",
+                "description": "Invite metadata for instructors, including the current join code.\n\n``token``/``invite_path`` are decrypted from ``token_encrypted`` on\nevery read (ADR 0059) — this endpoint is already instructor-scoped,\nand the code is the capability students present to join. A missing or\nundecryptable ciphertext yields ``null`` rather than a 500.",
                 "properties": {
                     "active": {
                         "type": "boolean"
@@ -23927,10 +23926,22 @@
                         "type": "string",
                         "format": "date-time",
                         "readOnly": true
+                    },
+                    "token": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "invite_path": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
                     }
                 },
                 "required": [
-                    "created_at"
+                    "created_at",
+                    "invite_path",
+                    "token"
                 ]
             },
             "CourseInviteCreate": {
@@ -23950,7 +23961,7 @@
             },
             "CourseInviteToken": {
                 "type": "object",
-                "description": "Create/rotate response: invite metadata plus the one-time raw token.\n\n``token``/``invite_path`` appear only here — the stored\n``token_hash`` can never reconstruct them, so these fields exist\nsolely in this response schema.",
+                "description": "Create/rotate response: the same invite shape as the detail read.\n\nKept as a distinct schema component so the contract documents that\nthese writes return the freshly rotated code alongside the metadata.",
                 "properties": {
                     "active": {
                         "type": "boolean"
@@ -23966,18 +23977,21 @@
                     },
                     "created_at": {
                         "type": "string",
-                        "format": "date-time"
-                    },
-                    "invite_path": {
-                        "type": "string"
+                        "format": "date-time",
+                        "readOnly": true
                     },
                     "token": {
-                        "type": "string"
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
+                    },
+                    "invite_path": {
+                        "type": "string",
+                        "nullable": true,
+                        "readOnly": true
                     }
                 },
                 "required": [
-                    "active",
-                    "approval_mode",
                     "created_at",
                     "invite_path",
                     "token"
