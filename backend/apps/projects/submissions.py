@@ -55,6 +55,7 @@ from apps.projects.languages import ProjectLanguage
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
+    ProjectGroup,
     ProjectVersion,
     TestRun,
 )
@@ -305,7 +306,25 @@ def _consuming_attempts_qs(attempts: QuerySet[CodeAttempt]) -> QuerySet[CodeAtte
     )
 
 
-def _consuming_attempts(project: CodeProject, enrollment: Enrollment) -> QuerySet[CodeAttempt]:
+def _scope_attempts(
+    project: CodeProject, enrollment: Enrollment, group: ProjectGroup | None
+) -> QuerySet[CodeAttempt]:
+    """Attempts belonging to the submission scope (ADR 0064).
+
+    A learner in a project group submits *as the group*: limit, cooldown,
+    numbering, and idempotency all count the group's shared attempt
+    history. Learners without a group keep the per-enrollment scope —
+    and only their individual (``group``-null) attempts count there, so
+    leaving a group never merges the two histories.
+    """
+    if group is not None:
+        return CodeAttempt.objects.filter(project=project, group=group)
+    return CodeAttempt.objects.filter(project=project, enrollment=enrollment, group__isnull=True)
+
+
+def _consuming_attempts(
+    project: CodeProject, enrollment: Enrollment, group: ProjectGroup | None = None
+) -> QuerySet[CodeAttempt]:
     """Attempts that count toward the limit/cooldown.
 
     ``cancelled`` attempts, ``failed`` attempts whose ``failure_kind``
@@ -317,9 +336,22 @@ def _consuming_attempts(project: CodeProject, enrollment: Enrollment) -> QuerySe
     keeps the refund permanently so the instructor's action never
     affects the learner's remaining attempts.
     """
-    return _consuming_attempts_qs(
-        CodeAttempt.objects.filter(project=project, enrollment=enrollment)
-    )
+    if group is None:
+        group = _submission_group(project, enrollment)
+    return _consuming_attempts_qs(_scope_attempts(project, enrollment, group))
+
+
+def _submission_group(project: CodeProject, enrollment: Enrollment) -> ProjectGroup | None:
+    """The learner's current group for submission scoping, if any.
+
+    Disabling ``group_submissions`` returns everyone to individual
+    submissions; existing groups and their attempt history are retained.
+    """
+    if not project.group_submissions:
+        return None
+    from apps.projects import groups
+
+    return groups.group_for(project, enrollment)
 
 
 def attempt_usage_by_project(
@@ -328,24 +360,42 @@ def attempt_usage_by_project(
     """Per-project ``(consuming_count, latest_submitted_at)`` for one learner.
 
     Powers the learner-facing remaining-attempts/cooldown display; uses the
-    same consuming rule as ``check_eligibility`` so the UI cannot disagree
-    with enforcement.
+    same consuming rule and submission scope (group vs individual) as
+    ``check_eligibility`` so the UI cannot disagree with enforcement.
     """
+    from apps.projects.models import ProjectGroupMember
+
+    memberships = {
+        row["project_id"]: row["group_id"]
+        for row in ProjectGroupMember.objects.filter(
+            project__in=[p for p in projects if p.group_submissions],
+            enrollment=enrollment,
+        ).values("project_id", "group_id")
+    }
+    scope_q = Q()
+    for project in projects:
+        group_id = memberships.get(project.pk)
+        if group_id is not None:
+            scope_q |= Q(project=project, group_id=group_id)
+        else:
+            scope_q |= Q(project=project, enrollment=enrollment, group__isnull=True)
     rows = (
-        _consuming_attempts_qs(
-            CodeAttempt.objects.filter(project__in=projects, enrollment=enrollment)
-        )
+        _consuming_attempts_qs(CodeAttempt.objects.filter(scope_q))
         .values("project_id")
         .annotate(used=Count("id"), last=Max("submitted_at"))
     )
     return {row["project_id"]: (row["used"], row["last"]) for row in rows}
 
 
-def check_eligibility(project: CodeProject, enrollment: Enrollment) -> None:
+def check_eligibility(
+    project: CodeProject, enrollment: Enrollment, group: ProjectGroup | None = None
+) -> None:
     """Enforce publish/open/due state, attempt limit, and cooldown.
 
     Called inside the project row lock so simultaneous submissions see a
-    consistent attempt history. Raises ``ConflictError`` (409) — the
+    consistent attempt history. Attempt limit and cooldown apply to the
+    submission scope — the learner's group when grouped, otherwise their
+    individual attempts (ADR 0064). Raises ``ConflictError`` (409) — the
     submission is well-formed but not currently permitted.
     """
     now = timezone.now()
@@ -355,7 +405,7 @@ def check_eligibility(project: CodeProject, enrollment: Enrollment) -> None:
         raise ConflictError("Submissions for this project have not opened yet.")
     if project.due_at is not None and now > project.due_at:
         raise ConflictError("The submission deadline for this project has passed.")
-    attempts = _consuming_attempts(project, enrollment)
+    attempts = _consuming_attempts(project, enrollment, group)
     if project.attempt_limit is not None and attempts.count() >= project.attempt_limit:
         raise ConflictError("The attempt limit for this project has been reached.")
     if project.cooldown is not None:
@@ -369,9 +419,11 @@ def check_eligibility(project: CodeProject, enrollment: Enrollment) -> None:
 # --- Intake ---
 
 
-def _next_attempt_number(project: CodeProject, enrollment: Enrollment) -> int:
+def _next_attempt_number(
+    project: CodeProject, enrollment: Enrollment, group: ProjectGroup | None
+) -> int:
     top = (
-        CodeAttempt.objects.filter(project=project, enrollment=enrollment)
+        _scope_attempts(project, enrollment, group)
         .aggregate(Max("attempt_number"))
         .get("attempt_number__max")
     )
@@ -379,18 +431,23 @@ def _next_attempt_number(project: CodeProject, enrollment: Enrollment) -> int:
 
 
 def _find_duplicate(
-    project: CodeProject, enrollment: Enrollment, prepared: PreparedSubmission, key: str
+    project: CodeProject,
+    enrollment: Enrollment,
+    group: ProjectGroup | None,
+    prepared: PreparedSubmission,
+    key: str,
 ) -> CodeAttempt | None:
     """Locate the attempt an idempotent/conflicting submission maps to."""
+    scope = _scope_attempts(project, enrollment, group)
     if key:
-        existing = CodeAttempt.objects.filter(
-            project=project, enrollment=enrollment, submission_key=key
-        ).first()
+        existing = scope.filter(submission_key=key).first()
         if existing is not None:
+            # Mirror the pre-insert replay check: a reused key with
+            # different content is a conflict, not an idempotent replay.
+            if existing.archive_checksum and existing.archive_checksum != prepared.checksum:
+                raise ConflictError("This submission key was already used with different content.")
             return existing
-    return CodeAttempt.objects.filter(
-        project=project,
-        enrollment=enrollment,
+    return scope.filter(
         state=CodeAttempt.State.PENDING,
         archive_checksum=prepared.checksum,
     ).first()
@@ -432,15 +489,17 @@ def submit_attempt(
     key = (submission_key or "").strip()[:128]
     with transaction.atomic():
         locked = CodeProject.objects.select_for_update().get(pk=project.pk)
+        # Resolve the submission scope under the project lock: membership
+        # mutations take the same lock, so the group cannot change between
+        # this read and the attempt insert (ADR 0064).
+        group = _submission_group(locked, enrollment)
 
         # Idempotent replay is checked before eligibility: retrying the
         # same submission key must return the original attempt even when
         # a cooldown or the attempt limit would now reject a *new*
         # submission.
         if key:
-            replay = CodeAttempt.objects.filter(
-                project=locked, enrollment=enrollment, submission_key=key
-            ).first()
+            replay = _scope_attempts(locked, enrollment, group).filter(submission_key=key).first()
             if replay is not None:
                 if replay.archive_checksum and replay.archive_checksum != prepared.checksum:
                     raise ConflictError(
@@ -448,7 +507,7 @@ def submit_attempt(
                     )
                 return replay, False
 
-        check_eligibility(locked, enrollment)
+        check_eligibility(locked, enrollment, group)
         assert locked.active_version_id is not None  # check_eligibility guarantees
         version = ProjectVersion.objects.get(pk=locked.active_version_id)
 
@@ -458,9 +517,10 @@ def submit_attempt(
                 attempt = CodeAttempt.objects.create(
                     project=locked,
                     enrollment=enrollment,
+                    group=group,
                     submitted_by=user,
                     project_version=version,
-                    attempt_number=_next_attempt_number(locked, enrollment),
+                    attempt_number=_next_attempt_number(locked, enrollment, group),
                     submission_key=key,
                     archive_object_key=object_key,
                     archive_checksum=prepared.checksum,
@@ -473,7 +533,7 @@ def submit_attempt(
             # dedup index: return the winning attempt instead of a second
             # submission. The just-written archive object is orphaned —
             # private-store cleanup owns stray objects.
-            existing = _find_duplicate(locked, enrollment, prepared, key)
+            existing = _find_duplicate(locked, enrollment, group, prepared, key)
             if existing is not None:
                 return existing, False
             raise

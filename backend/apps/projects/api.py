@@ -142,6 +142,8 @@ class ProjectListItemSerializer(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
     revision = serializers.IntegerField(read_only=True)
+    group_submissions = serializers.BooleanField(read_only=True)
+    group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
     combined_total = serializers.CharField(read_only=True)
     points_match = serializers.BooleanField(read_only=True)
@@ -182,6 +184,8 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
     required_packages = serializers.ListField(child=serializers.CharField(), read_only=True)
     description = serializers.CharField(read_only=True)
+    group_submissions = serializers.BooleanField(read_only=True)
+    group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
@@ -213,6 +217,8 @@ class _ProjectFieldsMixin(serializers.Serializer[dict[str, Any]]):
         child=serializers.CharField(max_length=200), required=False
     )
     description = serializers.CharField(allow_blank=True, required=False)
+    group_submissions = serializers.BooleanField(required=False)
+    group_max_size = serializers.IntegerField(min_value=2, allow_null=True, required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -343,6 +349,8 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "cooldown": project.cooldown,
         "required_packages": project.required_packages,
         "description": project.description,
+        "group_submissions": project.group_submissions,
+        "group_max_size": project.group_max_size,
         "revision": project.revision,
         "can_delete": not project.attempts.exists(),
         "active_version": _version_ref(project.active_version),
@@ -368,6 +376,8 @@ def _project_list_item(
         "open_at": project.open_at,
         "due_at": project.due_at,
         "attempt_limit": project.attempt_limit,
+        "group_submissions": project.group_submissions,
+        "group_max_size": project.group_max_size,
         "revision": project.revision,
         "active_version": _version_ref(project.active_version),
         "combined_total": totals["combined_total"],
@@ -429,6 +439,8 @@ class ProjectListCreateView(APIView):
             cooldown=data.get("cooldown"),
             required_packages=data.get("required_packages"),
             description=data.get("description"),
+            group_submissions=bool(data.get("group_submissions") or False),
+            group_max_size=data.get("group_max_size"),
         )
         project = services.project_for(course, project.id)
         return Response(project_document(project), status=status.HTTP_201_CREATED)
@@ -480,6 +492,10 @@ class ProjectDetailView(APIView):
             required_packages_set="required_packages" in data,
             description=data.get("description"),
             description_set="description" in data,
+            group_submissions=data.get("group_submissions"),
+            group_submissions_set="group_submissions" in data,
+            group_max_size=data.get("group_max_size"),
+            group_max_size_set="group_max_size" in data,
         )
         return Response(project_document(services.project_for(project.course, project.id)))
 

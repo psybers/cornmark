@@ -16,6 +16,14 @@ from apps.projects.api import (
     TestDetailView,
     TestReorderView,
 )
+from apps.projects.groups_api import (
+    LearnerGroupMemberAddView,
+    LearnerGroupMemberRemoveView,
+    LearnerProjectGroupView,
+    StaffGroupDetailView,
+    StaffGroupListCreateView,
+    StaffGroupMembersView,
+)
 from apps.projects.results_api import (
     LearnerAttemptAnnotationsView,
     LearnerAttemptFilesView,
@@ -189,6 +197,22 @@ urlpatterns = [
         StaffAttemptFilesView.as_view(),
         name="code-project-attempt-files",
     ),
+    # ADR 0064: project group membership (staff correction path).
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/groups/",
+        StaffGroupListCreateView.as_view(),
+        name="code-project-group-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/groups/<int:group_id>/",
+        StaffGroupDetailView.as_view(),
+        name="code-project-group-detail",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/groups/<int:group_id>/members/",
+        StaffGroupMembersView.as_view(),
+        name="code-project-group-members",
+    ),
     # P17-02: best-attempt review approval, regrade trigger, Canvas export.
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/review/",
@@ -240,6 +264,22 @@ urlpatterns = [
         "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/",
         LearnerAttemptDetailView.as_view(),
         name="learner-code-project-attempt-detail",
+    ),
+    # ADR 0064: learner group state + membership management.
+    path(
+        "learner/courses/<str:course_id>/code-projects/<int:project_id>/group/",
+        LearnerProjectGroupView.as_view(),
+        name="learner-code-project-group",
+    ),
+    path(
+        "learner/courses/<str:course_id>/code-projects/<int:project_id>/group/members/",
+        LearnerGroupMemberAddView.as_view(),
+        name="learner-code-project-group-member-add",
+    ),
+    path(
+        "learner/courses/<str:course_id>/code-projects/<int:project_id>/group/members/<int:enrollment_id>/",
+        LearnerGroupMemberRemoveView.as_view(),
+        name="learner-code-project-group-member-remove",
     ),
     # P17-01: post-release learner results/annotations (release-gated).
     path(

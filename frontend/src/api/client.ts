@@ -2360,6 +2360,100 @@ export function getLearnerAttemptFiles(
   );
 }
 
+// --- Project groups (ADR 0064) ----------------------------------------------
+
+export type LearnerGroupDocument = components["schemas"]["LearnerGroupDocument"];
+export type LearnerGroup = components["schemas"]["LearnerGroup"];
+export type GroupCandidate = components["schemas"]["GroupCandidate"];
+export type StaffGroupsDocument = components["schemas"]["StaffGroupsDocument"];
+export type StaffStudent = components["schemas"]["StaffStudent"];
+export type AttemptGroup = components["schemas"]["AttemptGroup"];
+
+function projectGroupsBase(courseId: string, projectId: number): string {
+  return `${projectsBase(courseId)}/${projectId}/groups`;
+}
+
+function learnerGroupBase(courseId: string, projectId: number): string {
+  return `${learnerProjectsBase(courseId)}/${projectId}/group`;
+}
+
+/** Learner group state + add-member candidates (404 when groups are off
+ * or the caller has no approved enrollment). */
+export function getLearnerProjectGroup(
+  courseId: string,
+  projectId: number,
+): Promise<LearnerGroupDocument> {
+  return apiFetch<LearnerGroupDocument>(`${learnerGroupBase(courseId, projectId)}/`);
+}
+
+/** Add a roster student to the caller's group (auto-creates it). */
+export function addLearnerGroupMember(
+  courseId: string,
+  projectId: number,
+  enrollmentId: number,
+): Promise<LearnerGroupDocument> {
+  return apiFetch<LearnerGroupDocument>(`${learnerGroupBase(courseId, projectId)}/members/`, {
+    method: "POST",
+    body: JSON.stringify({ enrollment_id: enrollmentId }),
+  });
+}
+
+/** Remove a member (self included) from the caller's group. */
+export function removeLearnerGroupMember(
+  courseId: string,
+  projectId: number,
+  enrollmentId: number,
+): Promise<LearnerGroupDocument> {
+  return apiFetch<LearnerGroupDocument>(
+    `${learnerGroupBase(courseId, projectId)}/members/${enrollmentId}/`,
+    { method: "DELETE" },
+  );
+}
+
+/** Staff: all project groups plus the active roster with group_id. */
+export function getProjectGroups(
+  courseId: string,
+  projectId: number,
+): Promise<StaffGroupsDocument> {
+  return apiFetch<StaffGroupsDocument>(`${projectGroupsBase(courseId, projectId)}/`);
+}
+
+/** Staff: create a group with an explicit member roster. */
+export function createProjectGroup(
+  courseId: string,
+  projectId: number,
+  memberEnrollmentIds: number[],
+): Promise<LearnerGroup> {
+  return apiFetch<LearnerGroup>(`${projectGroupsBase(courseId, projectId)}/`, {
+    method: "POST",
+    body: JSON.stringify({ member_enrollment_ids: memberEnrollmentIds }),
+  });
+}
+
+/** Staff: replace a group's member roster (empty roster allowed). */
+export function setProjectGroupMembers(
+  courseId: string,
+  projectId: number,
+  groupId: number,
+  memberEnrollmentIds: number[],
+): Promise<LearnerGroup> {
+  return apiFetch<LearnerGroup>(`${projectGroupsBase(courseId, projectId)}/${groupId}/members/`, {
+    method: "PUT",
+    body: JSON.stringify({ member_enrollment_ids: memberEnrollmentIds }),
+  });
+}
+
+/** Staff: delete a group that has no attempts. */
+export function deleteProjectGroup(
+  courseId: string,
+  projectId: number,
+  groupId: number,
+): Promise<void> {
+  return apiFetch<void>(`${projectGroupsBase(courseId, projectId)}/${groupId}/`, {
+    method: "DELETE",
+  });
+}
+
 // --- Similar-answer grouping (P12-02) --------------------------------------
 
 const answerQuestionBase = (courseId: string, assignmentId: number, questionId: number) =>
