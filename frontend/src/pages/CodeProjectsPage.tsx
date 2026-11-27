@@ -12,6 +12,7 @@ import {
   type CodeLanguage,
   type CodeProjectListItem,
 } from "../api/client";
+import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -82,26 +83,21 @@ export function CodeProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link to={`/courses/${courseId}`} className="text-sm text-sky-700 hover:underline">
-          ← {courseName || "Course"}
-        </Link>
-        <div className="mt-2 flex items-center justify-between">
-          <h1 className="text-2xl font-bold">Code projects</h1>
-          {isStaff && !showCreate ? (
-            <button
-              type="button"
-              onClick={() => setShowCreate(true)}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-            >
-              New project
-            </button>
-          ) : null}
-        </div>
-        <p className="mt-1 text-sm text-slate-600">
+      <CourseTabs courseName={courseName} active="code-projects" />
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-slate-600">
           Code projects linked to existing Canvas assignments. Instructors and TAs can
           configure tests, criteria, and publishing.
         </p>
+        {isStaff && !showCreate ? (
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            New project
+          </button>
+        ) : null}
       </div>
 
       {error ? (

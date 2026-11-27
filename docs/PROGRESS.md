@@ -2377,3 +2377,44 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `ExamTemplatePage` gains a version picker, per-version settings panel (label, expected marker text, applicable-question checklist), tri-modal "Add version" wizard, and a "marker" region kind in the region editor. `ScanBatchesPage` gains a version picker + "Detect version" OCR suggestion on upload, version badges on batches, and a pre-split version change control. `VerifyMatchesPage` shows version badges; `GradingMatrixPage` renders `n/a` cells read-only with applicable-aware progress denominators; `GradingPage` marks inapplicable questions N/A and skips them in question navigation.
 - **Tests** — `apps/exams/tests/test_versions.py` (12 tests: default version, marker requirement, reorder remap, permutation/copy/blank creation, CAS question updates, batch version rules, API surface) and `apps/grading/tests/test_version_applicability.py` (6 tests: save rejection, matrix `n/a`, progress denominators, review dataset/CSV `n/a`). Frontend mocks updated for the `versions` payload; matrix title copy updated.
 - **Verification** — `ruff check`/`ruff format` clean; `mypy` clean (256 files); `manage.py check` clean; focused pytest runs green; `pnpm typecheck`/`eslint` clean; `pnpm vitest run` on touched pages → 59 passed. OpenAPI + `schema.d.ts` regenerated (drift check passes once committed). Full backend suite run recorded below.
+
+### Answer-group question template crop (branch `answer-template-crop`)
+
+- **Scope** — user request: on Answer groups, show the selected question's template crop so reviewers can see what the problem was while choosing from the question dropdown.
+- **Frontend** — `AnswerGroupsPage.tsx` renders a compact "Template crop" panel under the question/run controls for the effective leaf question. It reuses the existing authorized `answer-questions/{id}/region-preview/` endpoint (current template revision's single marked question region) and swaps the image whenever the dropdown selection changes. Questions without a usable marked region/template render a "No template crop is available" fallback instead of a broken image.
+- **Tests** — `AnswerGroupsPage.test.tsx` +1: a two-leaf outline asserts the crop image URL follows the selected question (`5` → `6`). `stubApi` gained an `outline` override and default question-6 config/run responses.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm test` → 353 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Answer configuration summary cleanup (branch `config-revision-label`)
+
+- **Scope** — user request: drop the `revision X` text from the collapsed Answer configuration summary on Answer groups.
+- **Frontend** — `AnswerGroupsPage.tsx` `ConfigSection` summary now shows only the answer kind and `(defaults)` when unconfigured; the internal CAS `config.revision` remains unchanged and is still sent on saves.
+- **Tests** — `AnswerGroupsPage.test.tsx` asserts the configuration summary does not contain "revision".
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm test` → 353 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Answer-group card revision cleanup (branch `group-revision-label`)
+
+- **Scope** — user request: drop the visible `revision N` text from group cards on Answer groups.
+- **Frontend** — `AnswerGroupsPage.tsx` `GroupCard` header now shows only the member count beside the group badges; `group.revision` remains unchanged and is still sent as `expected_revision`/`expected_revisions` for conflict-checked edits.
+- **Tests** — `AnswerGroupsPage.test.tsx` asserts both rendered group cards show the member count without "revision" text.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm test` → 353 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Hide code-project assignments from course assignment table (branch `course-unmapped-assignments`)
+
+- **Scope** — user request: on the course page's assignment list, hide assignments already mapped to a code project.
+- **Backend** — `CourseAssignmentListView` now annotates each cached assignment with `has_code_project` via the existing one-to-one `CodeProject.assignment` relation; `AssignmentSerializer` exposes the flag. The shared endpoint still returns every assignment so project creation and rubric consumers keep their existing behavior. `contracts/openapi.json` and `frontend/src/api/schema.d.ts` regenerated.
+- **Frontend** — `CourseDetailPage.tsx` filters `has_code_project` rows out of the assignment table and shows a distinct empty state when every synced assignment is project-mapped.
+- **Tests** — `test_projects.py` covers the new API flag for linked/unlinked assignments; `CoursesPage.test.tsx` covers hiding a mapped assignment while keeping unmapped rows visible.
+- **Verification** — `pytest apps/projects/tests/test_projects.py` → 34 passed against a throwaway PostgreSQL container; `ruff check`/`ruff format --check`/`mypy` clean on touched backend files; `manage.py check` clean; `pnpm vitest run src/pages/CoursesPage.test.tsx` → 10 passed; `pnpm test` → 354 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean; API artifacts regenerated.
+- **Deploy note** — backend + frontend; `docker compose up -d --build` required (no migrations).
+
+### Course section tabs (branch `course-tabs`)
+
+- **Scope** — user request: combine the course assignment page, roster page, and code-project listing page into three tabs under the course name, with each page linking back to Courses.
+- **Frontend** — added `CourseTabs`, a shared course header with a `← Courses` link, course-name heading, and Assignments/Roster/Code projects navigation. `CourseDetailPage`, `RosterPage`, and `CodeProjectsPage` now use it; roster/code-project pages changed their back links from the course page to Courses, and the assignment page's old roster/code-project links were removed. Page-specific actions and content remain unchanged.
+- **Tests** — `CoursesPage.test.tsx`, `RosterPage.test.tsx`, and `CodeProjectsPage.test.tsx` cover the course-name heading, Courses back link, tab hrefs, and active-tab state.
+- **Verification** — `pnpm vitest run src/pages/CoursesPage.test.tsx src/pages/RosterPage.test.tsx src/pages/CodeProjectsPage.test.tsx` → 24 passed; `pnpm test` → 354 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.

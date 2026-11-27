@@ -10,6 +10,8 @@ RUN corepack enable
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY frontend/ ./
+# frontend/src/assets/logo.svg symlinks to docs/logo.svg (README logo source).
+COPY docs/logo.svg /build/docs/logo.svg
 RUN pnpm build
 
 FROM python:3.13-slim AS backend

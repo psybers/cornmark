@@ -61,6 +61,7 @@ function stubApi(overrides: Record<string, unknown> = {}) {
           has_batches: true,
           has_confirmed_matches: true,
           has_grades: true,
+          has_code_project: false,
         },
       ],
     },
@@ -251,6 +252,60 @@ describe("CourseDetailPage", () => {
     expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Published" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster",
+    );
+    expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
+      "href",
+      "/courses/c1/code-projects",
+    );
+  });
+
+  it("hides assignments already mapped to a code project", async () => {
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "11",
+            name: "Quiz 1",
+            points_possible: "10.00",
+            published: true,
+            external_assignment_id: "ext-1",
+            has_template: true,
+            has_batches: true,
+            has_confirmed_matches: true,
+            has_grades: true,
+            has_code_project: false,
+          },
+          {
+            id: "12",
+            name: "Build a parser",
+            points_possible: "20.00",
+            published: true,
+            external_assignment_id: "ext-2",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: true,
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1");
+
+    expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "Build a parser" })).not.toBeInTheDocument();
   });
 
   it("disables phase links until the previous phase has data", async () => {
@@ -270,6 +325,7 @@ describe("CourseDetailPage", () => {
             has_batches: false,
             has_confirmed_matches: false,
             has_grades: false,
+            has_code_project: false,
           },
         ],
       },

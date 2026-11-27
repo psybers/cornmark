@@ -180,6 +180,26 @@ def test_create_project_validates_schedule_and_packages(
         services.create_project(course=course, assignment=assignment, attempt_limit=0)
 
 
+def test_assignment_list_marks_code_project_linked_assignment(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    other = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p2",
+        name="Exam 1",
+        points_possible=Decimal("10"),
+    )
+    services.create_project(course=course, assignment=assignment)
+    client.force_login(instructor)
+
+    resp = client.get(f"/api/v1/courses/{course.pk}/assignments/")
+
+    assert resp.status_code == 200, resp.content
+    rows = {row["id"]: row for row in resp.json()["results"]}
+    assert rows[str(assignment.pk)]["has_code_project"] is True
+    assert rows[str(other.pk)]["has_code_project"] is False
+
+
 # --- tests and criteria draft rules ---
 
 
