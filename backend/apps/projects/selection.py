@@ -12,9 +12,13 @@ Selection scopes (ADR 0063): a group submission's scope is its
 the score fans out to each member's export row. An individual
 submission's scope is the learner's own ``group``-null attempts. A
 scope's export rows cover the group's *current* members unioned with
-the enrollments that actually submitted its attempts, so a member who
-left after submitting still receives the group's grade while a member
-who never participated does not.
+the enrollments that actually submitted its attempts, so someone who
+joined after all submissions still shares the grade while a member who
+left after submitting keeps it. A learner can hold completed attempts
+in more than one scope (solo plus group, or two groups over time);
+``selection_students`` collapses those to one row per enrollment —
+review approval and export need exactly one ``ProjectExportItem`` per
+learner.
 
 Selection waits for relevant regrades: any eligible attempt lacking
 complete current-version ``TestRun`` coverage puts the scope in
@@ -179,8 +183,40 @@ def selection_students(project: CodeProject, version: ProjectVersion) -> list[di
                     **selection,
                 }
             )
+    students = _dedupe_students_by_enrollment(students)
     students.sort(key=lambda s: (s["student_name"].lower(), s["enrollment_id"]))
     return students
+
+
+# One row per enrollment across scopes: blocking states outrank
+# exportable ones (an incomplete or regrade-pending scope must still
+# stop approval), and among ``complete`` rows the highest combined
+# total wins — the same best-score rule selection applies within a
+# scope. ``combined_total`` serializes as a decimal string.
+_STATE_PRIORITY = {"regrade_pending": 0, "incomplete": 1, "complete": 2}
+
+
+def _row_priority(row: dict[str, Any]) -> tuple[Any, ...]:
+    rank = _STATE_PRIORITY[row["state"]]
+    total = row["combined_total"]
+    neg_total = -Decimal(str(total)) if rank == 2 and total is not None else ZERO
+    return (rank, neg_total, row["selected_attempt_id"] or 0, row["group_id"] or 0)
+
+
+def _dedupe_students_by_enrollment(students: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse multi-scope rows to one per enrollment (ADR 0063).
+
+    Each scope selects independently, so a learner with completed
+    attempts in both a solo scope and a group scope (or in groups they
+    have since left) would otherwise produce duplicate review rows and
+    duplicate export items — two Canvas writes for one learner.
+    """
+    best: dict[int, dict[str, Any]] = {}
+    for row in students:
+        current = best.get(row["enrollment_id"])
+        if current is None or _row_priority(row) < _row_priority(current):
+            best[row["enrollment_id"]] = row
+    return list(best.values())
 
 
 def selection_counts(students: list[dict[str, Any]]) -> dict[str, int]:

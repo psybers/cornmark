@@ -21,7 +21,7 @@ from typing import Any, cast
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
-from rest_framework import exceptions, serializers, status
+from rest_framework import serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -218,23 +218,7 @@ class StaffGroupDetailView(APIView):
 
     @extend_schema(responses={204: None})
     def delete(self, request: Request, course_id: str, project_id: int, group_id: int) -> Response:
-        from django.db import transaction
-
-        from apps.projects.models import CodeAttempt
-
         _course, project, _membership = _project(request, course_id, project_id)
         group = _group_or_404(project, group_id)
-        with transaction.atomic():
-            locked_group = ProjectGroup.objects.select_for_update().get(pk=group.pk)
-            if CodeAttempt.objects.filter(group=locked_group).exists():
-                raise exceptions.ValidationError(
-                    {
-                        "detail": (
-                            "Groups with submissions cannot be deleted; "
-                            "empty the member list instead."
-                        )
-                    }
-                )
-            locked_group.members.all().delete()
-            locked_group.delete()
+        groups.staff_delete_group(project=project, group=group)
         return Response(status=status.HTTP_204_NO_CONTENT)

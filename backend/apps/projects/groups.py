@@ -151,11 +151,15 @@ def learner_group_document(project: CodeProject, enrollment: Enrollment) -> dict
 
 
 def staff_groups_document(project: CodeProject) -> dict[str, Any]:
-    """All project groups plus the full roster for staff editing."""
+    """All project groups plus the full roster for staff editing.
+
+    Empty groups are listed too: a group emptied by staff (or created
+    empty) still exists — attempts may pin it — and staff need its id
+    to delete or re-populate it.
+    """
     groups = list(
-        ProjectGroup.objects.filter(project=project, members__isnull=False)
+        ProjectGroup.objects.filter(project=project)
         .prefetch_related("members__enrollment__student")
-        .distinct()
         .order_by("id")
     )
     grouped = {
@@ -301,3 +305,32 @@ def _set_members_locked(
     ProjectGroupMember.objects.bulk_create(
         [ProjectGroupMember(group=group, project=project, enrollment=enrollments[i]) for i in ids]
     )
+
+
+def staff_delete_group(*, project: CodeProject, group: ProjectGroup) -> None:
+    """Delete a group that has no attempts (staff correction path).
+
+    Runs under the ``CodeProject`` row lock shared with submission
+    intake — the same invariant as every other membership mutation —
+    so a submit cannot resolve this group mid-delete. Groups referenced
+    by attempts are refused: their history must stay attributable, so
+    staff empty the roster instead. Unlike the other mutations this
+    stays available after ``group_submissions`` is switched off —
+    deleting stale groups is cleanup, not group management.
+    """
+    from apps.projects.models import CodeAttempt
+
+    with transaction.atomic():
+        locked = _lock_project(project)
+        locked_group = ProjectGroup.objects.select_for_update().get(pk=group.pk, project=locked)
+        if CodeAttempt.objects.filter(group=locked_group).exists():
+            raise exceptions.ValidationError(
+                {
+                    "detail": (
+                        "Groups with submissions cannot be deleted; empty the member list instead."
+                    )
+                }
+            )
+        locked_group.members.all().delete()
+        locked_group.delete()
+        _touch(locked)

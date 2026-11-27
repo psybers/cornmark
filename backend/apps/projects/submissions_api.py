@@ -264,25 +264,35 @@ def _learner_failure_detail(detail: str) -> str:
     return detail[idx + len(_STDERR_MARKER) :].lstrip("\r\n")
 
 
-def _attempt_group_summary(attempt: CodeAttempt) -> dict[str, Any] | None:
+def _attempt_group_summary(
+    attempt: CodeAttempt, *, viewer_enrollment: Any = None
+) -> dict[str, Any] | None:
     """Group id + current member roster for an attempt (ADR 0063).
 
     Membership is live: members added after the attempt still appear, and
     members removed no longer do — the attempt's pinned ``group`` keeps
-    the history while the roster reflects who the group is now.
+    the history while the roster reflects who the group is now. Learner
+    payloads pass ``viewer_enrollment``: a viewer who is no longer a
+    member — e.g. they left the group but keep their own submitted
+    attempts — gets the group id without the current roster.
     """
     group = attempt.group
     if group is None:
         return None
-    rows: list[dict[str, Any]] = [
-        {"enrollment_id": m.enrollment_id, "name": m.enrollment.student.name}
-        for m in group.members.all()
-    ]
+    members = list(group.members.all())
+    is_member = viewer_enrollment is None or any(
+        m.enrollment_id == viewer_enrollment.pk for m in members
+    )
+    rows: list[dict[str, Any]] = (
+        [{"enrollment_id": m.enrollment_id, "name": m.enrollment.student.name} for m in members]
+        if is_member
+        else []
+    )
     rows.sort(key=lambda r: (str(r["name"]).lower(), int(r["enrollment_id"])))
     return {"id": group.pk, "members": rows}
 
 
-def _learner_attempt_dict(attempt: CodeAttempt) -> dict[str, Any]:
+def _learner_attempt_dict(attempt: CodeAttempt, enrollment: Any) -> dict[str, Any]:
     return {
         "id": attempt.id,
         "attempt_number": attempt.attempt_number,
@@ -297,7 +307,7 @@ def _learner_attempt_dict(attempt: CodeAttempt) -> dict[str, Any]:
             )
             else ""
         ),
-        "group": _attempt_group_summary(attempt),
+        "group": _attempt_group_summary(attempt, viewer_enrollment=enrollment),
         "submitted_by_name": attempt.enrollment.student.name,
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
@@ -472,12 +482,13 @@ class LearnerSubmissionListCreateView(APIView):
         course, project = _learner_project(request, course_id, project_id)
         enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
         attempts = _learner_attempts_qs(project, enrollment).order_by("-submitted_at", "-id")
-        return Response([_learner_attempt_dict(a) for a in attempts])
+        return Response([_learner_attempt_dict(a, enrollment) for a in attempts])
 
     @extend_schema(request=_MULTIPART_SCHEMA, responses={201: LearnerAttemptSerializer})
     def post(self, request: Request, course_id: str, project_id: int) -> Response:
         _reject_oversized_upload_request(request)
-        _course, project = _learner_project(request, course_id, project_id)
+        course, project = _learner_project(request, course_id, project_id)
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
         upload = request.FILES.get("file")
         lang = languages.get_language(project.language)
         if upload is None:
@@ -507,7 +518,7 @@ class LearnerSubmissionListCreateView(APIView):
             submission_key=key or "",
         )
         http_status = status.HTTP_201_CREATED if created else status.HTTP_200_OK
-        return Response(_learner_attempt_dict(attempt), status=http_status)
+        return Response(_learner_attempt_dict(attempt, enrollment), status=http_status)
 
 
 class LearnerAttemptDetailView(APIView):
@@ -523,7 +534,7 @@ class LearnerAttemptDetailView(APIView):
             _learner_attempts_qs(project, enrollment),
             pk=attempt_id,
         )
-        return Response(_learner_attempt_dict(attempt))
+        return Response(_learner_attempt_dict(attempt, enrollment))
 
 
 # --- Staff views ---

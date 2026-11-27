@@ -26,7 +26,7 @@ from apps.projects.models import (
     ProjectTest,
     TestRun,
 )
-from apps.projects.submissions_api import _learner_attempts_qs
+from apps.projects.submissions_api import _learner_attempt_dict, _learner_attempts_qs
 from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/code-projects"
@@ -664,3 +664,116 @@ def test_selection_fans_group_score_to_members(
     assert enroll_c.pk not in by_enrollment
     assert enroll_a.pk in by_enrollment
     assert enroll_b.pk not in by_enrollment
+
+
+def test_selection_dedupes_mixed_solo_and_group_scopes(
+    private_root: Path,
+    course: Course,
+    connection: LmsConnection,
+    assignment: Assignment,
+    owner: User,
+    members: None,
+) -> None:
+    """A learner with completed attempts in two scopes gets one row.
+
+    Solo-then-group history would otherwise emit two review rows and
+    two export items for the same enrollment — two Canvas writes.
+    """
+    user_a, enroll_a = _learner(course, connection, "a", "Ada")
+    user_b, enroll_b = _learner(course, connection, "b", "Ben")
+    project = _group_project(course, assignment, owner)
+    # A submits solo first, then joins a group that also submits.
+    solo, _ = submissions.submit_attempt(user=user_a, project=project, prepared=_prepare(project))
+    _completed_attempt(solo)
+    groups.learner_add_member(
+        project=project,
+        enrollment=enroll_a,
+        actor=user_a,
+        target_enrollment_id=enroll_b.pk,
+    )
+    group_attempt, _ = submissions.submit_attempt(
+        user=user_b, project=project, prepared=_prepare(project, "b.py", b"y=2\n")
+    )
+    _completed_attempt(group_attempt)
+
+    students = selection.selection_students(project, project.active_version)  # type: ignore[arg-type]
+    a_rows = [s for s in students if s["enrollment_id"] == enroll_a.pk]
+    assert len(a_rows) == 1
+    assert {s["enrollment_id"] for s in students} == {enroll_a.pk, enroll_b.pk}
+    counts = selection.selection_counts(students)
+    assert counts["total"] == 2
+
+
+def test_leaver_sees_group_id_without_current_roster(
+    private_root: Path,
+    course: Course,
+    connection: LmsConnection,
+    assignment: Assignment,
+    owner: User,
+    members: None,
+) -> None:
+    """A member who leaves keeps their own group attempts but loses the
+    group's current roster — members who joined after they left must
+    not leak to them."""
+    user_a, enroll_a = _learner(course, connection, "a", "Ada")
+    user_b, enroll_b = _learner(course, connection, "b", "Ben")
+    _uc, enroll_c = _learner(course, connection, "c", "Cid")
+    project = _group_project(course, assignment, owner)
+    groups.learner_add_member(
+        project=project,
+        enrollment=enroll_a,
+        actor=user_a,
+        target_enrollment_id=enroll_b.pk,
+    )
+    attempt, _ = submissions.submit_attempt(
+        user=user_b, project=project, prepared=_prepare(project, "b.py", b"y=2\n")
+    )
+    # B leaves; C joins the group afterwards.
+    groups.learner_remove_member(
+        project=project, enrollment=enroll_b, target_enrollment_id=enroll_b.pk
+    )
+    groups.staff_set_members(
+        project=project,
+        group=groups.group_for(project, enroll_a),  # type: ignore[arg-type]
+        member_enrollment_ids=[enroll_a.pk, enroll_c.pk],
+    )
+    # B still sees their own group attempt (enrollment=B) but with an
+    # empty roster; A, a current member, sees the live roster.
+    leaver_doc = _learner_attempt_dict(attempt, enroll_b)
+    assert leaver_doc["group"] == {"id": attempt.group_id, "members": []}
+    member_doc = _learner_attempt_dict(attempt, enroll_a)
+    assert {m["enrollment_id"] for m in member_doc["group"]["members"]} == {
+        enroll_a.pk,
+        enroll_c.pk,
+    }
+
+
+def test_staff_groups_document_includes_empty_groups(
+    private_root: Path,
+    course: Course,
+    connection: LmsConnection,
+    assignment: Assignment,
+    owner: User,
+    members: None,
+) -> None:
+    """Empty groups stay listed so staff can delete or re-populate them."""
+    _ua, enroll_a = _learner(course, connection, "a", "Ada")
+    project = _group_project(course, assignment, owner)
+    assert groups.staff_groups_document(project)["groups"] == []
+    created = groups.staff_create_group(project=project, member_enrollment_ids=[])
+    group_id = created["group"]["id"]
+    doc = groups.staff_groups_document(project)
+    assert [g["id"] for g in doc["groups"]] == [group_id]
+    assert doc["groups"][0]["members"] == []
+    # Populating then emptying keeps the group visible too.
+    groups.staff_set_members(
+        project=project,
+        group=ProjectGroup.objects.get(pk=group_id),
+        member_enrollment_ids=[enroll_a.pk],
+    )
+    groups.staff_set_members(
+        project=project,
+        group=ProjectGroup.objects.get(pk=group_id),
+        member_enrollment_ids=[],
+    )
+    assert [g["id"] for g in groups.staff_groups_document(project)["groups"]] == [group_id]
