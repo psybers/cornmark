@@ -22,7 +22,7 @@ from pypdf import PdfReader
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.exams import align_core, ink_core, render_core, services
-from apps.exams.models import ExamPacket, ExamTemplate
+from apps.exams.models import ExamPacket, ExamTemplate, TemplateVersion
 from apps.exams.render import (
     RenderError,
     extract_crops,
@@ -955,6 +955,7 @@ def test_ink_warm_skips_packets_without_revision(
     """
     tpl, packet = packet_setup
     ExamTemplate.objects.filter(pk=tpl.pk).update(current_revision=None)
+    TemplateVersion.objects.filter(template=tpl).update(current_revision=None)
     item = _ink_warm_items(packet.assignment.course)[0]
     services.warm_packet_ink_pdf(item, item.job)  # returns early, no raise
     assert _enhanced_cache_files(private_root) == []
@@ -1117,6 +1118,7 @@ def test_page_warm_without_revision_warms_plain_only(
     """
     tpl, packet = packet_setup
     ExamTemplate.objects.filter(pk=tpl.pk).update(current_revision=None)
+    TemplateVersion.objects.filter(template=tpl).update(current_revision=None)
     for item in _page_warm_items(packet.assignment.course):
         services.warm_scan_pages(item, item.job)
     # 3 pages x plain only per object → 3 files under each prefix.

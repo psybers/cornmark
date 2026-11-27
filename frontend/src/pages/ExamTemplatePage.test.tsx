@@ -38,19 +38,36 @@ const COURSE = {
   sync_stale: false,
 };
 
+const REVISION = {
+  id: 30,
+  version: 1,
+  revision: 1,
+  page_count: 2,
+  page_dimensions: null,
+  regions: [{ kind: "name", page: 0, rect: [0.1, 0.1, 0.5, 0.1] }],
+  settings: { rotation_degrees: 0 },
+  processing_version: "test",
+  created_at: "2026-01-01T00:00:00Z",
+};
+
 const TEMPLATE = {
   id: 3,
   assignment_id: 7,
-  current_revision: {
-    id: 30,
-    revision: 1,
-    page_count: 2,
-    page_dimensions: null,
-    regions: [{ kind: "name", page: 0, rect: [0.1, 0.1, 0.5, 0.1] }],
-    settings: { rotation_degrees: 0 },
-    processing_version: "test",
-    created_at: "2026-01-01T00:00:00Z",
-  },
+  current_revision: REVISION,
+  versions: [
+    {
+      id: 11,
+      label: "A",
+      position: 0,
+      revision: 1,
+      applicable_questions: [],
+      marker_text: "",
+      has_marker: false,
+      current_revision: REVISION,
+      created_at: "2026-01-01T00:00:00Z",
+      updated_at: "2026-01-01T00:00:00Z",
+    },
+  ],
   created_at: "2026-01-01T00:00:00Z",
   updated_at: "2026-01-01T00:00:00Z",
 };

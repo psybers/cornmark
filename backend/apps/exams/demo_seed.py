@@ -25,6 +25,7 @@ from apps.exams.models import (
     RegionKind,
     ScanBatch,
     TemplateRevision,
+    TemplateVersion,
 )
 from apps.lms.models import Assignment, Enrollment
 from apps.lms.pdf_fixtures import PdfPage, build_pdf
@@ -262,12 +263,20 @@ def seed_exam_demo(*, course: Course, assignment: Assignment, actor: Any) -> dic
     template, _ = ExamTemplate.objects.get_or_create(
         assignment=assignment, defaults={"created_by": actor}
     )
+    # Every template owns at least one TemplateVersion (ADR 0058); demo
+    # data seeds a single default "A" version.
+    version = template.versions.order_by("position", "id").first()
+    if version is None:
+        version = TemplateVersion.objects.create(
+            template=template, label="A", position=0, created_by=actor
+        )
     if template.current_revision_id is None:
         blank = _blank_template_pdf()
         key = f"demo/exam-templates/{course.pk}/{assignment.pk}/blank-answer-sheet.pdf"
         digest, _size = _put_demo_pdf(key, blank)
         revision = TemplateRevision.objects.create(
             template=template,
+            version=version,
             revision=1,
             object_key=key,
             sha256=digest,
@@ -277,6 +286,13 @@ def seed_exam_demo(*, course: Course, assignment: Assignment, actor: Any) -> dic
             settings={"rotation_degrees": 0.0},
             created_by=actor,
         )
+        version.current_revision = revision
+        version.save(update_fields=["current_revision", "updated_at"])
+        # The demo version administers every leaf question.
+        from apps.exams import services as exam_services
+
+        version.applicable_questions = exam_services._leaf_question_ids(assignment)
+        version.save(update_fields=["applicable_questions"])
         template.current_revision = revision
         template.save(update_fields=["current_revision", "updated_at"])
         Assignment.objects.filter(pk=assignment.pk).update(ingestion_mode="uploaded_scans")
@@ -303,6 +319,7 @@ def seed_exam_demo(*, course: Course, assignment: Assignment, actor: Any) -> dic
                 "status": BatchStatus.READY,
                 "packet_size": PACKET_PAGE_COUNT,
                 "split_revision": current,
+                "version": version,
             },
         )
         _put_demo_pdf(batch_key, batch_bytes)
@@ -319,6 +336,7 @@ def seed_exam_demo(*, course: Course, assignment: Assignment, actor: Any) -> dic
                 packet_index=packet_index,
                 defaults={
                     "template": template,
+                    "version": version,
                     "assignment": assignment,
                     "page_map": [
                         packet_index * PACKET_PAGE_COUNT + i for i in range(PACKET_PAGE_COUNT)

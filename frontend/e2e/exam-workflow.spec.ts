@@ -105,7 +105,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     // The scan batches page lists both READY batches with packets.
     await expect(page.getByText("batch-a.pdf")).toBeVisible();
     await expect(page.getByText("batch-b.pdf")).toBeVisible();
-    await expect(page.getByText(/2 packets, ready/).first()).toBeVisible();
+    await expect(page.getByText(/2 packets,.*ready/).first()).toBeVisible();
 
     await page.getByRole("link", { name: "Verify matches →" }).click();
     await expect(page).toHaveURL(
@@ -336,7 +336,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       )
       .toBe(true);
     await page.reload();
-    await expect(page.getByText(/2 packets, ready/)).toBeVisible();
+    await expect(page.getByText(/2 packets,.*ready/)).toBeVisible();
 
     // Verify Matches: two candidates from the UI-uploaded batch.
     await page.getByRole("link", { name: "Verify matches →" }).click();
