@@ -116,8 +116,14 @@ export function GradingPage() {
   // leaf), so a navigation blocked by the unsaved-changes guard never
   // diverges local state from the address bar.
   const requestedQuestion = Number(searchParams.get("question"));
+  // Prefer questions applicable to this student's exam version so the
+  // default selection is never an N/A dead-end (ADR 0058).
+  const applicableIds = workspace?.applicable_question_ids;
+  const isApplicable = (id: number) =>
+    applicableIds == null || applicableIds.includes(id);
   const questionId =
-    leafQuestions.find((q) => q.id === requestedQuestion)?.id ??
+    leafQuestions.find((q) => q.id === requestedQuestion && isApplicable(q.id))?.id ??
+    leafQuestions.find((q) => isApplicable(q.id))?.id ??
     leafQuestions[0]?.id ??
     null;
   const [loading, setLoading] = useState(true);

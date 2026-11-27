@@ -761,7 +761,7 @@ class ScanBatchListCreateView(APIView):
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
-        batches = ScanBatch.objects.filter(template=template).prefetch_related("packets")
+        batches = ScanBatch.objects.filter(template=template).prefetch_related("packets", "version")
         return Response({"results": ScanBatchSerializer(batches, many=True).data})
 
     @extend_schema(
