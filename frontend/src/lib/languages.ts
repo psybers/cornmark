@@ -38,6 +38,8 @@ export interface LanguageUi {
    * the runner discovers call targets (or that it does not).
    */
   unitTestSourceHint: string;
+  /** Example source shown in the unit-test textarea placeholder. */
+  unitTestSourcePlaceholder: string;
 }
 
 const PYTHON: LanguageUi = {
@@ -52,6 +54,7 @@ const PYTHON: LanguageUi = {
   unitTestRunner: "pytest",
   unitTestSourceHint:
     "Functions your test calls but never defines or imports are auto-discovered in the student's files (same lookup as function tests); ambiguous or missing names fail with NameError.",
+  unitTestSourcePlaceholder: "def test_add():\n    assert add(1, 2) == 3",
 };
 
 const JAVA: LanguageUi = {
@@ -69,6 +72,8 @@ const JAVA: LanguageUi = {
   unitTestRunner: "JUnit",
   unitTestSourceHint:
     "Write a JUnit test class (org.junit.jupiter.api.Test). It is compiled with javac and run through the JUnit console launcher; dependencies come from the project's Maven coordinates.",
+  unitTestSourcePlaceholder:
+    "import static org.junit.jupiter.api.Assertions.assertEquals;\n\nimport org.junit.jupiter.api.Test;\n\npublic class CalculatorTest {\n    @Test\n    public void adds() {\n        assertEquals(3, Calculator.add(1, 2));\n    }\n}",
 };
 
 const REGISTRY: Record<string, LanguageUi> = {

@@ -2490,6 +2490,15 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Deploy notes** — breaking change: replace old-prefixed env vars with `CORNMARK_*`; rebuild all images (`docker compose up -d --build`) including sandbox/env images; existing Postgres/RabbitMQ volumes need the `cornmark` role/database/vhost created in place; run `manage.py migrate` to apply the data migration (it resets built `ProjectVersion.environment` docs so env images rebuild automatically); rebuild sandbox images (`cornmark-runner-sandbox:py*`/`java*`) before code projects run again. The Git remote URL and primary checkout directory name may still contain the former name until renamed on GitHub/local disk.
 - **Next task** — PR review/CI/merge; then update the primary checkout `.env`, create/verify local DB objects, pull `main`, and redeploy the stack.
 
+### Language-specific code-project unit-test placeholder (branch `fix/code-project-test-placeholder`)
+
+- **Scope** — user report: adding a unit test on a Java code project still showed the Python pytest snippet as the textarea placeholder.
+- **Frontend** — `LanguageUi` gained `unitTestSourcePlaceholder`; Python keeps the existing pytest example and Java now shows a JUnit `org.junit.jupiter.api.Test`/`Assertions.assertEquals` class example. `ProjectTestForm` renders the selected project's language placeholder instead of the hardcoded Python source.
+- **Tests** — `CodeProjectPage.test.tsx` parameterizes Python and Java projects and asserts the unit-test textarea placeholder for each language.
+- **Verification** — `pnpm vitest run src/pages/CodeProjectPage.test.tsx` → 9 passed; `pnpm test` → 364 passed (42 files); `pnpm typecheck`, `pnpm lint`, `pnpm build`, and `git diff --check` clean. Backend/API checks not run: frontend-only UI metadata change with no contract or behavior changes.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+- **Next task** — PR review/CI/merge; redeploy stack after merge.
+
 ### Code-project language-support guide (branch `docs/code-language-support`)
 
 - **Scope** — user request: document every step needed to add a new programming language to CornMark code projects, covering backend, runner contract/sandbox, and frontend.
