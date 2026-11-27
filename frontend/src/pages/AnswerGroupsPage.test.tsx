@@ -238,7 +238,9 @@ interface StubOptions {
   answers?: unknown;
   nextUngraded?: unknown;
   detectRegions?: { rect: number[] }[];
+  detectOptions?: string[];
   detectStatus?: number;
+  configQ6?: unknown;
 }
 
 function stubApi(opts: StubOptions = {}) {
@@ -312,7 +314,15 @@ function stubApi(opts: StubOptions = {}) {
       if (url === "/api/v1/courses/c1/assignments/7/answer-questions/6/config/") {
         if (method === "PUT") return Promise.resolve(jsonResponse(MC_CONFIG_Q6));
         return Promise.resolve(
-          jsonResponse({ ...CONFIG, id: null, question_id: 6, configured: false, revision: 0 }),
+          jsonResponse(
+            opts.configQ6 ?? {
+              ...CONFIG,
+              id: null,
+              question_id: 6,
+              configured: false,
+              revision: 0,
+            },
+          ),
         );
       }
       if (
@@ -322,7 +332,16 @@ function stubApi(opts: StubOptions = {}) {
         if ((opts.detectStatus ?? 200) !== 200) {
           return Promise.resolve(errorResponse("no_marked_region", opts.detectStatus ?? 400));
         }
-        return Promise.resolve(jsonResponse({ regions: opts.detectRegions ?? [] }));
+        const regions = opts.detectRegions ?? [];
+        const options =
+          opts.detectOptions ?? regions.map((_, i) => String.fromCharCode(65 + i));
+        return Promise.resolve(
+          jsonResponse({
+            regions,
+            options,
+            detected_options: opts.detectOptions?.length ?? 0,
+          }),
+        );
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-questions/6/runs/") {
         return Promise.resolve(jsonResponse({ results: [] }));
@@ -534,6 +553,80 @@ describe("AnswerGroupsPage", () => {
     });
     expect(summary.closest("details")).toHaveAttribute("open");
     expect(summary.closest("details")).not.toHaveTextContent("(defaults)");
+  });
+
+  it("uses OCR-detected option identifiers when available", async () => {
+    const calls = stubApi({
+      outline: TWO_QUESTION_OUTLINE,
+      detectRegions: [
+        { rect: [0.1, 0.1, 0.05, 0.05] },
+        { rect: [0.3, 0.1, 0.05, 0.05] },
+      ],
+      detectOptions: ["1", "2"],
+    });
+    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+
+    expect(await screen.findByText(/Detected 2 option boxes/)).toBeInTheDocument();
+    const put = calls.find(
+      (c) => c.method === "PUT" && c.url.endsWith("/answer-questions/6/config/"),
+    );
+    expect(put?.body).toMatchObject({ options: ["1", "2"] });
+  });
+
+  it("fills option identifiers from the manual detect button", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      outline: TWO_QUESTION_OUTLINE,
+      configQ6: MC_CONFIG_Q6,
+      detectRegions: [
+        { rect: [0.1, 0.1, 0.05, 0.05] },
+        { rect: [0.3, 0.1, 0.05, 0.05] },
+      ],
+      detectOptions: ["1", "2"],
+    });
+    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+
+    await user.click(await screen.findByText("Answer configuration"));
+    await user.click(await screen.findByRole("button", { name: "Auto-detect regions" }));
+    expect(screen.getByPlaceholderText("A, B, C, D")).toHaveValue("1, 2");
+  });
+
+  it("keeps instructor-edited option identifiers on manual detect", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      outline: TWO_QUESTION_OUTLINE,
+      configQ6: MC_CONFIG_Q6,
+      detectRegions: [
+        { rect: [0.1, 0.1, 0.05, 0.05] },
+        { rect: [0.3, 0.1, 0.05, 0.05] },
+      ],
+      detectOptions: ["1", "2"],
+    });
+    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+
+    await user.click(await screen.findByText("Answer configuration"));
+    const input = screen.getByPlaceholderText("A, B, C, D");
+    await user.clear(input);
+    await user.type(input, "X, Y");
+    await user.click(screen.getByRole("button", { name: "Auto-detect regions" }));
+    expect(screen.getByPlaceholderText("A, B, C, D")).toHaveValue("X, Y");
+  });
+
+  it("leaves option identifiers untouched when detect finds no labels", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      outline: TWO_QUESTION_OUTLINE,
+      configQ6: MC_CONFIG_Q6,
+      detectRegions: [
+        { rect: [0.1, 0.1, 0.05, 0.05] },
+        { rect: [0.3, 0.1, 0.05, 0.05] },
+      ],
+    });
+    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+
+    await user.click(await screen.findByText("Answer configuration"));
+    await user.click(await screen.findByRole("button", { name: "Auto-detect regions" }));
+    expect(screen.getByPlaceholderText("A, B, C, D")).toHaveValue("A, B");
   });
 
   it("keeps the default config when detection finds too few option boxes", async () => {
