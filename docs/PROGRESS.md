@@ -2623,3 +2623,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 31 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 407 passed; `pnpm build` clean. Frontend-only change; no API/contract artifact drift.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### Auto-open answer config after MC auto-detection (branch `feat/mc-config-autodetect-open`)
+
+- **Scope** — user follow-up on the MC auto-configuration: expand the "Answer configuration" section when detection auto-applies so the reviewer can immediately verify the option identifiers/regions.
+- **Frontend** — `ConfigSection` gains an `open` prop rendered on its `<details>`; the page passes it while the auto-detect note is shown for the viewed question, and a successful manual config save clears the note so the section does not reopen after save.
+- **Tests** — the auto-configure case now asserts the `<details>` carries `open`.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 31 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web`.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
