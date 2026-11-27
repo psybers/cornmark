@@ -235,9 +235,7 @@ def learner_remove_member(
         if caller_group is None:
             raise exceptions.NotFound()
         if target_enrollment_id == enrollment.pk:
-            raise exceptions.ValidationError(
-                {"enrollment_id": "You cannot remove yourself from the group."}
-            )
+            raise exceptions.ValidationError("You cannot remove yourself from the group.")
         row = ProjectGroupMember.objects.filter(
             group=caller_group, enrollment_id=target_enrollment_id
         ).first()

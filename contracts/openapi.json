@@ -21610,7 +21610,7 @@
         "/api/v1/learner/courses/{course_id}/code-projects/{project_id}/group/members/{enrollment_id}/": {
             "delete": {
                 "operationId": "learner_courses_code_projects_group_members_destroy",
-                "description": "DELETE remove a member (self included) from the caller's group.",
+                "description": "DELETE remove another member from the caller's group (no self-removal).",
                 "parameters": [
                     {
                         "in": "path",
