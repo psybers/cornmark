@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 
 import { ApiError, getMe, logout } from "../api/client";
 import type { CurrentUser } from "../api/client";
@@ -54,9 +54,12 @@ export function AccountMenu() {
   }
   if (!user) {
     return (
-      <Link to="/login" className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
-        Log in
-      </Link>
+      <div className="flex items-center gap-1">
+        <Link to="/login" className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">
+          Log in
+        </Link>
+        <HelpNavLink />
+      </div>
     );
   }
   const displayName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email;
@@ -73,6 +76,7 @@ export function AccountMenu() {
           Settings
         </Link>
       ) : null}
+      <HelpNavLink />
       <button
         type="button"
         onClick={onLogout}
@@ -81,5 +85,20 @@ export function AccountMenu() {
         Log out
       </button>
     </div>
+  );
+}
+
+function HelpNavLink() {
+  return (
+    <NavLink
+      to="/help"
+      className={({ isActive }) =>
+        `rounded px-3 py-2 text-sm font-medium ${
+          isActive ? "bg-slate-100 text-slate-900" : "text-slate-700 hover:bg-slate-100"
+        }`
+      }
+    >
+      Help
+    </NavLink>
   );
 }
