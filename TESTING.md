@@ -1,4 +1,4 @@
-# Gradely testing
+# CornMark testing
 
 ## Purpose and status
 

@@ -1,6 +1,6 @@
 """Real-execution tests for the in-sandbox harness.
 
-These run ``gradely_runner.harness`` as a genuine subprocess (no mocks,
+These run ``cornmark_runner.harness`` as a genuine subprocess (no mocks,
 no Docker): they verify function discovery, the ``__main__`` tiebreak,
 literal argument passing, CLI execution, pytest unit tests, per-test
 timeouts with process-group kill, output bounds, and spec hygiene. The
@@ -50,7 +50,7 @@ def _harness_proc(
     env = dict(os.environ)
     env["PYTHONPATH"] = str(BACKEND_DIR) + os.pathsep + env.get("PYTHONPATH", "")
     proc = subprocess.run(
-        [sys.executable, "-m", "gradely_runner.harness", str(spec_path)],
+        [sys.executable, "-m", "cornmark_runner.harness", str(spec_path)],
         capture_output=True,
         text=True,
         timeout=timeout,
@@ -618,7 +618,7 @@ def test_trace_function_case_shows_call_return_and_output(tmp_path: Path) -> Non
     assert "returned 3" in err
     assert "adding 1 2" in err
     # The worker's result-marker protocol line is plumbing, not output.
-    assert "GRADELY_RESULT" not in err
+    assert "CORNMARK_RESULT" not in err
     # Trace lines must never leak into the result document on stdout.
     result = json.loads(proc.stdout.strip().splitlines()[-1])
     assert result["tests"][0]["cases"][0]["worker"]["ok"] is True
@@ -671,7 +671,7 @@ def test_trace_unit_test_dumps_sources_and_generated_file(tmp_path: Path) -> Non
     src_at = err.index("[trace] unit_test u1 src calc.py")
     assert "def add(a, b):" in err[src_at:]
     gen_at = err.index("[trace] unit_test u1 generated u1.py")
-    assert "gradely_student_calc" in err[gen_at:]
+    assert "cornmark_student_calc" in err[gen_at:]
     assert "assert add(1, 2) == 3" in err[gen_at:]
     pytest_at = err.index("[trace] unit_test u1: pytest u1.py")
     assert src_at < gen_at < pytest_at

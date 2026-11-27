@@ -1,7 +1,7 @@
 # ADR 0011: Frontend toolchain and dependency versions
 
 - Status: Accepted; versions verified locally via lint/typecheck/test/build, not yet through the Phase 0 gate.
-- Source: [PLAN.md](../../PLAN.md) section 2 stack table and section 6 Phase 0; issue [#2 (P00-02)](https://github.com/psybers/gradely/issues/2).
+- Source: [PLAN.md](../../PLAN.md) section 2 stack table and section 6 Phase 0; issue [#2 (P00-02)](https://github.com/psybers/cornmark/issues/2).
 - Affected phases: 0 onward; revisited when later-phase frontend dependencies are added.
 - Supersedes: None.
 - Superseded by: None.
@@ -28,6 +28,6 @@ Versions were resolved with pnpm and verified by `pnpm typecheck`, `pnpm lint`, 
 ## Consequences and tradeoffs
 
 - `frontend/pnpm-lock.yaml` and `frontend/package.json` `packageManager` must stay in sync; pnpm is a required tool (Corepack is not bundled with current Node releases).
-- The Vite dev server proxies `/api` to `GRADELY_API_ORIGIN` (default `http://localhost:8000`); production same-origin routing and SPA fallback preserving API errors remain P00-04/P00-GATE work.
+- The Vite dev server proxies `/api` to `CORNMARK_API_ORIGIN` (default `http://localhost:8000`); production same-origin routing and SPA fallback preserving API errors remain P00-04/P00-GATE work.
 - No API client, secrets, or authoritative score logic exists in the frontend yet; the typed client arrives with P00-03.
 - ESLint/Type-Script/Vitest entry points exist now; CI wiring is P00-05.

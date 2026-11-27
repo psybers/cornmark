@@ -1,4 +1,4 @@
-"""Tests for the shared matcher whitelist (gradely_runner.matchers).
+"""Tests for the shared matcher whitelist (cornmark_runner.matchers).
 
 The same module now backs authoring-side validation
 (``apps.projects.case_validation``); these tests pin the whitelist and
@@ -7,7 +7,7 @@ the evaluation semantics the runner relies on.
 
 import pytest
 
-from gradely_runner import matchers
+from cornmark_runner import matchers
 
 
 def test_valid_matcher_evaluates() -> None:

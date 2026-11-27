@@ -42,14 +42,14 @@ describe("AppShell", () => {
         name: "Grade exams and code projects without the spreadsheet gymnastics",
       }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Gradely" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "CornMark" })).toBeInTheDocument();
     expect(screen.getByRole("main")).toBeInTheDocument();
   });
 
   it("shows a static overview instead of course errors when logged out", async () => {
     renderAt("/");
     expect(
-      await screen.findByRole("heading", { name: "How Gradely works" }),
+      await screen.findByRole("heading", { name: "How CornMark works" }),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("link", { name: "Log in" }).length,
@@ -88,20 +88,20 @@ describe("AppShell", () => {
 
   it("sets a descriptive document title per page", () => {
     renderAt("/login");
-    expect(document.title).toBe("Gradely — Log in");
+    expect(document.title).toBe("CornMark — Log in");
   });
 
   it("moves focus to the main landmark on route changes", async () => {
     renderAt("/login");
     const main = screen.getByRole("main");
-    fireEvent.click(screen.getByRole("link", { name: "Gradely" }));
+    fireEvent.click(screen.getByRole("link", { name: "CornMark" }));
     expect(
       await screen.findByRole("heading", {
         name: "Grade exams and code projects without the spreadsheet gymnastics",
       }),
     ).toBeInTheDocument();
     expect(document.activeElement).toBe(main);
-    expect(document.title).toBe("Gradely — Exam & code project grading");
+    expect(document.title).toBe("CornMark — Exam & code project grading");
   });
 
   it("shows a recognizable offline banner on offline/online events", () => {

@@ -2,12 +2,12 @@
 
 Everything Java-specific on the execution path lives here: ``.java``
 source detection, dotted-class-name entrypoints, Maven-coordinate
-dependency policy (delegated to :mod:`gradely_runner.maven`),
+dependency policy (delegated to :mod:`cornmark_runner.maven`),
 ``java<version>`` sandbox/env image naming, ``javac`` compilation into
 ``/work/build`` (the language's first consumer of the compile stage),
 Maven-based jar resolution into ``/work/libs`` (per-run) and
-``/opt/gradely-libs`` (prebuilt env images), and the
-``gradely_runner.java_harness`` in-sandbox entry point.
+``/opt/cornmark-libs`` (prebuilt env images), and the
+``cornmark_runner.java_harness`` in-sandbox entry point.
 """
 
 from __future__ import annotations
@@ -17,26 +17,26 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from gradely_runner import maven as _maven
-from gradely_runner.languages.base import LanguageError, LanguageRuntime
-from gradely_runner.requirements import RequirementsError
+from cornmark_runner import maven as _maven
+from cornmark_runner.languages.base import LanguageError, LanguageRuntime
+from cornmark_runner.requirements import RequirementsError
 
 if TYPE_CHECKING:
-    from gradely_runner.service import RunnerConfig
+    from cornmark_runner.service import RunnerConfig
 
 _JAVA_VERSION = re.compile(r"^\d+$")
 # Maven coordinates for the test framework. JUnit ships inside the
-# sandbox image's baked /opt/gradely-java directory (fetched at image
+# sandbox image's baked /opt/cornmark-java directory (fetched at image
 # build), so — unlike pytest for Python — no per-run install is needed
 # and ``test_runner_requirement`` stays None.
 _JAVA_DEPS_DIR = "/work/libs"
-_ENV_DEPS_DIR = "/opt/gradely-libs"
+_ENV_DEPS_DIR = "/opt/cornmark-libs"
 
 # Shared classpath fragment used by compile/exec stages and the harness:
 # compiled student classes, per-run dep jars, env-image dep jars, and the
 # baked JUnit console-standalone jar (unit tests).
 CLASSPATH = (
-    f"/work/build:{_JAVA_DEPS_DIR}/*:{_ENV_DEPS_DIR}/*:/opt/gradely-java/junit-standalone.jar"
+    f"/work/build:{_JAVA_DEPS_DIR}/*:{_ENV_DEPS_DIR}/*:/opt/cornmark-java/junit-standalone.jar"
 )
 
 # The package/env-build stages replace PATH with a minimal toolchain
@@ -63,11 +63,11 @@ _COMPILE_SCRIPT = (
 _SETTINGS_A = (
     '<?xml version="1.0" encoding="UTF-8"?>'
     '<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"><proxies>'
-    "<proxy><id>gradely-http</id><active>true</active><protocol>http</protocol><host>"
+    "<proxy><id>cornmark-http</id><active>true</active><protocol>http</protocol><host>"
 )
 _SETTINGS_B = "</host><port>"
 _SETTINGS_C1 = "</port></proxy>"
-_SETTINGS_C2 = "<proxy><id>gradely-https</id><active>true</active><protocol>https</protocol><host>"
+_SETTINGS_C2 = "<proxy><id>cornmark-https</id><active>true</active><protocol>https</protocol><host>"
 _SETTINGS_C = _SETTINGS_C1 + _SETTINGS_C2
 _SETTINGS_D = "</host><port>"
 _SETTINGS_E = "</port></proxy></proxies></settings>"
@@ -92,7 +92,7 @@ _POM_PREFIX = (
     '<?xml version="1.0" encoding="UTF-8"?>'
     '<project xmlns="http://maven.apache.org/POM/4.0.0">'
     "<modelVersion>4.0.0</modelVersion>"
-    "<groupId>gradely</groupId><artifactId>deps</artifactId>"
+    "<groupId>cornmark</groupId><artifactId>deps</artifactId>"
     "<version>1</version><packaging>jar</packaging><dependencies>"
 )
 _POM_SUFFIX = "</dependencies></project>"
@@ -218,7 +218,7 @@ class JavaRuntime(LanguageRuntime):
         extra_requirements: list[str],
     ) -> str:
         # ``system_site`` has no JVM analog: env-image deps sit in
-        # /opt/gradely-libs and per-run deps always land in /work/libs;
+        # /opt/cornmark-libs and per-run deps always land in /work/libs;
         # the classpath wildcard covers both either way.
         del system_site, extra_requirements, config
         return self._maven_resolve_script(_JAVA_DEPS_DIR)
@@ -238,7 +238,7 @@ class JavaRuntime(LanguageRuntime):
     def exec_argv(self) -> list[str]:
         return [
             "python3",
-            "/opt/gradely/gradely_runner/java_harness.py",
+            "/opt/cornmark/cornmark_runner/java_harness.py",
             "/work/spec.json",
         ]
 
@@ -253,7 +253,7 @@ class JavaRuntime(LanguageRuntime):
             f"PATH={_TOOLCHAIN_PATH}",
             "PYTHONDONTWRITEBYTECODE=1",
             "PYTHONUNBUFFERED=1",
-            "PYTHONPATH=/opt/gradely",
+            "PYTHONPATH=/opt/cornmark",
         ]
 
     def run_env_interpreter(self, workdir: Path) -> str | None:

@@ -13,7 +13,7 @@ a Linux runsc host) so the image contract cannot silently regress.
 import re
 from pathlib import Path
 
-from gradely_runner import languages
+from cornmark_runner import languages
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DOCKERFILE = REPO_ROOT / languages.get_language("python").sandbox_dockerfile()

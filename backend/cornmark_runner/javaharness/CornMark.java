@@ -1,4 +1,4 @@
-package gradely.harness;
+package cornmark.harness;
 
 import java.io.*;
 import java.lang.reflect.*;
@@ -10,12 +10,12 @@ import java.nio.file.*;
 import java.util.*;
 
 /**
- * Gradely JVM harness helper. Two modes, both invoked by
+ * CornMark JVM harness helper. Two modes, both invoked by
  * {@code java_harness.py} inside the sandbox:
  *
  * <pre>
- *   Gradely index &lt;build-dir&gt;            scan compiled classes → JSON index on stdout
- *   Gradely worker                      stdin spec → invoke method → marker JSON on stdout
+ *   CornMark index &lt;build-dir&gt;            scan compiled classes → JSON index on stdout
+ *   CornMark worker                      stdin spec → invoke method → marker JSON on stdout
  * </pre>
  *
  * The index reports each top-level class's fully-qualified name, whether
@@ -26,18 +26,18 @@ import java.util.*;
  * The worker reads a JSON spec on stdin
  * ({@code build_dir, class_name, method, arguments:[literal-src,…]}),
  * parses Python-literal-syntax arguments, invokes the named static
- * method, and prints {@code __GRADELY_RESULT__ {json}} on stdout.
+ * method, and prints {@code __CORNMARK_RESULT__ {json}} on stdout.
  *
  * Deliberately self-contained: no external dependencies so it compiles
  * with plain {@code javac} at image build time.
  */
-public final class Gradely {
+public final class CornMark {
 
-    private Gradely() {}
+    private CornMark() {}
 
     public static void main(String[] args) throws Exception {
         if (args.length == 0) {
-            System.err.println("usage: Gradely index <build-dir> | Gradely worker");
+            System.err.println("usage: CornMark index <build-dir> | CornMark worker");
             System.exit(2);
         }
         switch (args[0]) {
@@ -65,7 +65,7 @@ public final class Gradely {
         }
         classes.sort(Comparator.comparing(Path::toString));
         URLClassLoader loader = new URLClassLoader(
-                new URL[]{buildDir.toUri().toURL()}, Gradely.class.getClassLoader());
+                new URL[]{buildDir.toUri().toURL()}, CornMark.class.getClassLoader());
         StringBuilder out = new StringBuilder("{\"classes\":[");
         boolean first = true;
         for (Path cls : classes) {
@@ -123,7 +123,7 @@ public final class Gradely {
 
         URLClassLoader loader = new URLClassLoader(
                 new URL[]{Paths.get(buildDir).toUri().toURL()},
-                Gradely.class.getClassLoader());
+                CornMark.class.getClassLoader());
         try {
             Class<?> cls = Class.forName(className, true, loader);
             List<Object> args = new ArrayList<>();
@@ -225,7 +225,7 @@ public final class Gradely {
     }
 
     private static void printResult(String json) {
-        System.out.println("__GRADELY_RESULT__ " + json);
+        System.out.println("__CORNMARK_RESULT__ " + json);
     }
 
     // ------------------------------------------------------------------
@@ -357,7 +357,7 @@ public final class Gradely {
     }
 
     // ------------------------------------------------------------------
-    // result → tagged JSON (mirrors gradely_runner/literals.py)
+    // result → tagged JSON (mirrors cornmark_runner/literals.py)
     // ------------------------------------------------------------------
 
     private static Object encode(Object value) {

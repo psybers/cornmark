@@ -99,18 +99,18 @@ def test_component_credentials_are_percent_encoded() -> None:
     db_password, _, broker_url = _run_url_probe(
         {
             "DB_HOST": "db",
-            "DB_USER": "gradely",
+            "DB_USER": "cornmark",
             "DB_PASSWORD": nasty,
-            "DB_NAME": "gradely",
+            "DB_NAME": "cornmark",
             "AMQP_HOST": "rabbitmq",
-            "AMQP_USER": "gradely",
+            "AMQP_USER": "cornmark",
             "AMQP_PASSWORD": nasty,
-            "AMQP_VHOST": "gradely",
+            "AMQP_VHOST": "cornmark",
         }
     ).partition("|")
     # dj_database_url decodes the URL back into components; assert round-trip.
     assert db_password == nasty
-    assert broker_url == ("amqp://gradely:p%40ss%2Fw%23rd%3Fx%3Ay@rabbitmq:5672/gradely")
+    assert broker_url == ("amqp://cornmark:p%40ss%2Fw%23rd%3Fx%3Ay@rabbitmq:5672/cornmark")
 
 
 def test_explicit_urls_win_over_components() -> None:

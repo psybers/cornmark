@@ -1,10 +1,10 @@
-"""Tests for the safe typed literal encoding (gradely_runner.literals)."""
+"""Tests for the safe typed literal encoding (cornmark_runner.literals)."""
 
 from typing import Any
 
 import pytest
 
-from gradely_runner import literals
+from cornmark_runner import literals
 
 
 def test_round_trip_scalars() -> None:

@@ -222,7 +222,7 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Gradely generated output
+# CornMark generated output
 staticfiles/
 media/
 private-files/

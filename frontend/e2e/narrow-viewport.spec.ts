@@ -5,10 +5,10 @@ import { expect, test, type Page } from "@playwright/test";
  * usable on small screens). Requires a live seeded demo backend, same
  * setup as review-export.spec.ts:
  *
- *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
+ *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
  *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker -Q sync,celery --pool=solo
- *   cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/narrow-viewport.spec.ts
+ *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/narrow-viewport.spec.ts
  *
  * Logs in once as the demo instructor at a 375px-wide viewport and walks
  * every primary route, asserting the document never scrolls horizontally
@@ -16,15 +16,15 @@ import { expect, test, type Page } from "@playwright/test";
  * page's main landmark and heading render.
  */
 
-const LIVE = Boolean(process.env.GRADELY_E2E_LIVE);
+const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const VIEWPORT = { width: 375, height: 800 };
 
 async function login(page: Page) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     await page.goto("/login");
-    await page.getByLabel("Email address").fill("instructor@demo.gradely.test");
-    await page.getByLabel("Password").fill("gradely-demo");
+    await page.getByLabel("Email address").fill("instructor@demo.cornmark.com");
+    await page.getByLabel("Password").fill("cornmark-demo");
     await page.getByRole("button", { name: "Log in" }).click();
     try {
       await expect(page).toHaveURL("/", { timeout: 5_000 });
@@ -49,7 +49,7 @@ async function expectNoHorizontalOverflow(page: Page, route: string) {
 }
 
 test.describe("narrow viewport (375px) core flows", () => {
-  test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
+  test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
 
   test("primary routes render without horizontal overflow", async ({ page }) => {
     test.setTimeout(240_000);

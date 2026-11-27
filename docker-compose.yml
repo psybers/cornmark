@@ -1,4 +1,4 @@
-# Gradely reference deployment (ADR 0008/0013, issue P00-04).
+# CornMark reference deployment (ADR 0008/0013, issue P00-04).
 #
 # Self-contained development/reference stack: Django web, Celery worker,
 # PostgreSQL, and RabbitMQ with persistent volumes. This is NOT the
@@ -15,14 +15,14 @@ x-backend-env: &backend-env
   # characters except `$` (Compose interpolation — see .env.example).
   DB_HOST: db
   DB_PORT: "5432"
-  DB_NAME: ${POSTGRES_DB:-gradely}
-  DB_USER: ${POSTGRES_USER:-gradely}
+  DB_NAME: ${POSTGRES_DB:-cornmark}
+  DB_USER: ${POSTGRES_USER:-cornmark}
   DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
   AMQP_HOST: rabbitmq
   AMQP_PORT: "5672"
-  AMQP_USER: ${RABBITMQ_DEFAULT_USER:-gradely}
+  AMQP_USER: ${RABBITMQ_DEFAULT_USER:-cornmark}
   AMQP_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
-  AMQP_VHOST: ${RABBITMQ_DEFAULT_VHOST:-gradely}
+  AMQP_VHOST: ${RABBITMQ_DEFAULT_VHOST:-cornmark}
   DJANGO_FRONTEND_DIST: /app/frontend-dist
   DJANGO_PRIVATE_FILE_ROOT: /data/private-files
   # Optional backend knobs from .env; blank falls back to settings defaults.
@@ -31,29 +31,29 @@ x-backend-env: &backend-env
   DJANGO_LOGIN_THROTTLE_RATE: ${DJANGO_LOGIN_THROTTLE_RATE:-}
   DJANGO_SECURE_HSTS_SECONDS: ${DJANGO_SECURE_HSTS_SECONDS:-}
   CELERY_TASK_ALWAYS_EAGER: ${CELERY_TASK_ALWAYS_EAGER:-}
-  GRADELY_DEMO_MODE: ${GRADELY_DEMO_MODE:-}
-  GRADELY_LMS_TOKEN_KEY: ${GRADELY_LMS_TOKEN_KEY:-}
-  GRADELY_LMS_ALLOWED_HOSTS: ${GRADELY_LMS_ALLOWED_HOSTS:-}
-  GRADELY_LMS_SYNC_STALE_SECONDS: ${GRADELY_LMS_SYNC_STALE_SECONDS:-}
-  GRADELY_LMS_MAX_FILE_BYTES: ${GRADELY_LMS_MAX_FILE_BYTES:-}
-  GRADELY_LMS_MAX_FILE_PAGES: ${GRADELY_LMS_MAX_FILE_PAGES:-}
-  GRADELY_LMS_PDF_MAX_MEMORY_BYTES: ${GRADELY_LMS_PDF_MAX_MEMORY_BYTES:-}
-  GRADELY_LMS_PDF_TIMEOUT_SECONDS: ${GRADELY_LMS_PDF_TIMEOUT_SECONDS:-}
-  GRADELY_EXAM_RENDER_MAX_MEMORY_BYTES: ${GRADELY_EXAM_RENDER_MAX_MEMORY_BYTES:-}
-  GRADELY_EXAM_RENDER_TIMEOUT_SECONDS: ${GRADELY_EXAM_RENDER_TIMEOUT_SECONDS:-}
-  GRADELY_EXAM_OCR_MAX_MEMORY_BYTES: ${GRADELY_EXAM_OCR_MAX_MEMORY_BYTES:-}
-  GRADELY_EXAM_OCR_TIMEOUT_SECONDS: ${GRADELY_EXAM_OCR_TIMEOUT_SECONDS:-}
+  CORNMARK_DEMO_MODE: ${CORNMARK_DEMO_MODE:-}
+  CORNMARK_LMS_TOKEN_KEY: ${CORNMARK_LMS_TOKEN_KEY:-}
+  CORNMARK_LMS_ALLOWED_HOSTS: ${CORNMARK_LMS_ALLOWED_HOSTS:-}
+  CORNMARK_LMS_SYNC_STALE_SECONDS: ${CORNMARK_LMS_SYNC_STALE_SECONDS:-}
+  CORNMARK_LMS_MAX_FILE_BYTES: ${CORNMARK_LMS_MAX_FILE_BYTES:-}
+  CORNMARK_LMS_MAX_FILE_PAGES: ${CORNMARK_LMS_MAX_FILE_PAGES:-}
+  CORNMARK_LMS_PDF_MAX_MEMORY_BYTES: ${CORNMARK_LMS_PDF_MAX_MEMORY_BYTES:-}
+  CORNMARK_LMS_PDF_TIMEOUT_SECONDS: ${CORNMARK_LMS_PDF_TIMEOUT_SECONDS:-}
+  CORNMARK_EXAM_RENDER_MAX_MEMORY_BYTES: ${CORNMARK_EXAM_RENDER_MAX_MEMORY_BYTES:-}
+  CORNMARK_EXAM_RENDER_TIMEOUT_SECONDS: ${CORNMARK_EXAM_RENDER_TIMEOUT_SECONDS:-}
+  CORNMARK_EXAM_OCR_MAX_MEMORY_BYTES: ${CORNMARK_EXAM_OCR_MAX_MEMORY_BYTES:-}
+  CORNMARK_EXAM_OCR_TIMEOUT_SECONDS: ${CORNMARK_EXAM_OCR_TIMEOUT_SECONDS:-}
   # Isolated code runner (M5, ADR 0039): app-side contract endpoint and
   # optional shared token (must equal the runner service's
   # RUNNER_AUTH_TOKEN when set).
-  GRADELY_CODE_RUNNER_URL: ${GRADELY_CODE_RUNNER_URL:-http://runner:8080}
-  GRADELY_CODE_RUNNER_TOKEN: ${GRADELY_CODE_RUNNER_TOKEN:-}
-  GRADELY_CODE_RUNNER_TIMEOUT_SECONDS: ${GRADELY_CODE_RUNNER_TIMEOUT_SECONDS:-}
-  GRADELY_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS: ${GRADELY_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS:-}
+  CORNMARK_CODE_RUNNER_URL: ${CORNMARK_CODE_RUNNER_URL:-http://runner:8080}
+  CORNMARK_CODE_RUNNER_TOKEN: ${CORNMARK_CODE_RUNNER_TOKEN:-}
+  CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS: ${CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS:-}
+  CORNMARK_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS: ${CORNMARK_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS:-}
   # Single source for the sandbox Python version: stamped into
   # ProjectVersion snapshots AND used by the sandbox-image tag above.
-  GRADELY_CODE_PROJECT_PYTHON_VERSION: ${GRADELY_CODE_PROJECT_PYTHON_VERSION:-}
-  GRADELY_CODE_PROJECT_JAVA_VERSION: ${GRADELY_CODE_PROJECT_JAVA_VERSION:-}
+  CORNMARK_CODE_PROJECT_PYTHON_VERSION: ${CORNMARK_CODE_PROJECT_PYTHON_VERSION:-}
+  CORNMARK_CODE_PROJECT_JAVA_VERSION: ${CORNMARK_CODE_PROJECT_JAVA_VERSION:-}
   # Plain-HTTP localhost reference deployment: disable the production
   # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
   DJANGO_SESSION_COOKIE_SECURE: "0"
@@ -64,9 +64,9 @@ services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-gradely}
+      POSTGRES_USER: ${POSTGRES_USER:-cornmark}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ${POSTGRES_DB:-gradely}
+      POSTGRES_DB: ${POSTGRES_DB:-cornmark}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -78,9 +78,9 @@ services:
   rabbitmq:
     image: rabbitmq:3.13-management
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-gradely}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-cornmark}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Set RABBITMQ_DEFAULT_PASS in .env}
-      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST:-gradely}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST:-cornmark}
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     ports:
@@ -216,14 +216,14 @@ services:
       # SANDBOX_TAG_SUFFIX is folded in so the amd64 dev image resolves
       # without a separate template override; set RUNNER_IMAGE_TEMPLATE
       # explicitly only to escape this default.
-      RUNNER_IMAGE_TEMPLATE: ${RUNNER_IMAGE_TEMPLATE:-gradely-runner-sandbox:py{version}${SANDBOX_TAG_SUFFIX:-}}
-      RUNNER_JAVA_IMAGE_TEMPLATE: ${RUNNER_JAVA_IMAGE_TEMPLATE:-gradely-runner-sandbox:java{version}${SANDBOX_TAG_SUFFIX:-}}
+      RUNNER_IMAGE_TEMPLATE: ${RUNNER_IMAGE_TEMPLATE:-cornmark-runner-sandbox:py{version}${SANDBOX_TAG_SUFFIX:-}}
+      RUNNER_JAVA_IMAGE_TEMPLATE: ${RUNNER_JAVA_IMAGE_TEMPLATE:-cornmark-runner-sandbox:java{version}${SANDBOX_TAG_SUFFIX:-}}
       # Host path mounted into this container at the identical path so
       # per-request workspaces are visible to the Docker daemon when it
       # resolves bind-mount sources (see RUNNER_WORK_DIR in
-      # backend/gradely_runner/service.py). Must be a path the daemon
+      # backend/cornmark_runner/service.py). Must be a path the daemon
       # can see — on Docker Desktop pick a shared location.
-      RUNNER_WORK_DIR: ${RUNNER_WORK_DIR:-/var/lib/gradely/runner-work}
+      RUNNER_WORK_DIR: ${RUNNER_WORK_DIR:-/var/lib/cornmark/runner-work}
       RUNNER_PACKAGE_INDEX_URL: ${RUNNER_PACKAGE_INDEX_URL:-https://pypi.org/simple}
       RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org}
       # Package installs reach the allowlisting proxy on the dedicated
@@ -233,9 +233,9 @@ services:
       RUNNER_PROXY_HOST: runner-proxy
       # Docker network install containers join for package fetches.
       # Must equal the runner-pkg network's real name — the fixed
-      # `name:` below makes it gradely-runner-pkg; override both
+      # `name:` below makes it cornmark-runner-pkg; override both
       # together for a second stack on one host.
-      RUNNER_PACKAGE_NETWORK: ${RUNNER_PACKAGE_NETWORK:-gradely-runner-pkg}
+      RUNNER_PACKAGE_NETWORK: ${RUNNER_PACKAGE_NETWORK:-cornmark-runner-pkg}
       RUNNER_AUTH_TOKEN: ${RUNNER_AUTH_TOKEN:-}
       RUNNER_MAX_CONCURRENT: ${RUNNER_MAX_CONCURRENT:-2}
       RUNNER_CPU: ${RUNNER_CPU:-1.0}
@@ -256,7 +256,7 @@ services:
       RUNNER_MAX_ARCHIVE_BYTES: ${RUNNER_MAX_ARCHIVE_BYTES:-8388608}
       RUNNER_PYTEST_VERSION: ${RUNNER_PYTEST_VERSION:-9.2.0}
       # Prebuilt per-version environment images (ADR 0044).
-      RUNNER_ENV_IMAGE_PREFIX: ${RUNNER_ENV_IMAGE_PREFIX:-gradely-runner-env}
+      RUNNER_ENV_IMAGE_PREFIX: ${RUNNER_ENV_IMAGE_PREFIX:-cornmark-runner-env}
       RUNNER_ENV_BUILD_TIMEOUT_SECONDS: ${RUNNER_ENV_BUILD_TIMEOUT_SECONDS:-1800}
       RUNNER_ENV_MAX_CONCURRENT: ${RUNNER_ENV_MAX_CONCURRENT:-1}
       RUNNER_ENV_PRUNE_GRACE_SECONDS: ${RUNNER_ENV_PRUNE_GRACE_SECONDS:-3600}
@@ -271,7 +271,7 @@ services:
       # the container: the Docker daemon resolves bind sources on the
       # host, so workspaces created under RUNNER_WORK_DIR must exist at
       # an identical host path.
-      - ${RUNNER_WORK_DIR:-/var/lib/gradely/runner-work}:${RUNNER_WORK_DIR:-/var/lib/gradely/runner-work}
+      - ${RUNNER_WORK_DIR:-/var/lib/cornmark/runner-work}:${RUNNER_WORK_DIR:-/var/lib/cornmark/runner-work}
     networks:
       - default
     # NOTE: deliberately NOT on runner-pkg — hostile package-build code
@@ -279,7 +279,7 @@ services:
     # runner-proxy (below).
     # No published ports: reachable only inside the Compose network
     # (or configure a remote runner host and point
-    # GRADELY_CODE_RUNNER_URL at it instead).
+    # CORNMARK_CODE_RUNNER_URL at it instead).
 
   # Allowlisting egress proxy for the package-install stage. Attached to
   # the internal runner-pkg network (reachable by install containers)
@@ -290,7 +290,7 @@ services:
     build:
       context: .
       dockerfile: backend/runner_service.Dockerfile
-    command: ["python", "-m", "gradely_runner.proxy"]
+    command: ["python", "-m", "cornmark_runner.proxy"]
     environment:
       RUNNER_PROXY_PORT: ${RUNNER_PROXY_PORT:-8899}
       RUNNER_PACKAGE_ALLOWED_HOSTS: ${RUNNER_PACKAGE_ALLOWED_HOSTS:-pypi.org,files.pythonhosted.org,repo.maven.apache.org,repo1.maven.org}
@@ -331,16 +331,16 @@ services:
   # Build-only target for the student sandbox image. Not started by
   # `docker compose up`; build explicitly:
   #   docker compose --profile sandbox build sandbox-image
-  #   docker build -f backend/sandbox.python.Dockerfile -t gradely-runner-sandbox:py3.13 .
+  #   docker build -f backend/sandbox.python.Dockerfile -t cornmark-runner-sandbox:py3.13 .
   # SANDBOX_PLATFORM (e.g. linux/amd64 on Apple Silicon via Rosetta —
   # dev-only, see DEVELOPMENT.md) selects the build architecture;
   # SANDBOX_TAG_SUFFIX (e.g. -amd64) distinguishes the tag so a
   # non-native build does not clobber the native-arch image the
   # runner's RUNNER_IMAGE_TEMPLATE resolves. The Python version in the
-  # tag comes from GRADELY_CODE_PROJECT_PYTHON_VERSION — the same
+  # tag comes from CORNMARK_CODE_PROJECT_PYTHON_VERSION — the same
   # single setting the app stamps into ProjectVersion snapshots.
   # SANDBOX_DOCKERFILE selects the language's sandbox Dockerfile (each
-  # language runtime declares its own — see gradely_runner.languages);
+  # language runtime declares its own — see cornmark_runner.languages);
   # SANDBOX_IMAGE remains a full-tag override escape hatch. The build
   # args (PYTHON_VERSION/PYTEST_VERSION), image tag template, and
   # entrypoint below are Python-runtime-specific — a non-Python
@@ -352,12 +352,12 @@ services:
       dockerfile: ${SANDBOX_DOCKERFILE:-backend/sandbox.python.Dockerfile}
       args:
         # Must match the tag's py<version> segment below.
-        PYTHON_VERSION: ${GRADELY_CODE_PROJECT_PYTHON_VERSION:-3.13}
+        PYTHON_VERSION: ${CORNMARK_CODE_PROJECT_PYTHON_VERSION:-3.13}
         # Baked pytest pin; keep in step with the runner service's
         # RUNNER_PYTEST_VERSION below.
         PYTEST_VERSION: ${RUNNER_PYTEST_VERSION:-9.2.0}
     platform: ${SANDBOX_PLATFORM:-}
-    image: ${SANDBOX_IMAGE:-gradely-runner-sandbox:py${GRADELY_CODE_PROJECT_PYTHON_VERSION:-3.13}${SANDBOX_TAG_SUFFIX:-}}
+    image: ${SANDBOX_IMAGE:-cornmark-runner-sandbox:py${CORNMARK_CODE_PROJECT_PYTHON_VERSION:-3.13}${SANDBOX_TAG_SUFFIX:-}}
     profiles: ["sandbox"]
     entrypoint: ["python", "-c", "print('sandbox image ready')"]
 
@@ -369,10 +369,10 @@ volumes:
 networks:
   runner-pkg:
     # Fixed Docker network name (no project prefix) so it matches the
-    # runner's RUNNER_PACKAGE_NETWORK default (gradely-runner-pkg):
+    # runner's RUNNER_PACKAGE_NETWORK default (cornmark-runner-pkg):
     # install containers join this network by name via the Docker API.
-    # If another Gradely stack shares this host, override the name via
+    # If another CornMark stack shares this host, override the name via
     # a project-scoped override file AND set RUNNER_PACKAGE_NETWORK to
     # the same value.
-    name: gradely-runner-pkg
+    name: cornmark-runner-pkg
     internal: true

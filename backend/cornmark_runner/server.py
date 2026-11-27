@@ -15,8 +15,8 @@ from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
-from gradely_runner.proxy import PackageProxy
-from gradely_runner.service import RunnerConfig, RunnerService
+from cornmark_runner.proxy import PackageProxy
+from cornmark_runner.service import RunnerConfig, RunnerService
 
 MAX_BODY_BYTES = 32 * 1024 * 1024
 

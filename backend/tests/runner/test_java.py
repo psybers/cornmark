@@ -6,12 +6,12 @@ from pathlib import Path
 
 import pytest
 
-from gradely_runner import maven
-from gradely_runner.languages import get_language
-from gradely_runner.languages import java as java_module
-from gradely_runner.languages.base import LanguageError, LanguageRuntime
-from gradely_runner.requirements import RequirementsError
-from gradely_runner.service import RunnerConfig
+from cornmark_runner import maven
+from cornmark_runner.languages import get_language
+from cornmark_runner.languages import java as java_module
+from cornmark_runner.languages.base import LanguageError, LanguageRuntime
+from cornmark_runner.requirements import RequirementsError
+from cornmark_runner.service import RunnerConfig
 
 
 def _java() -> LanguageRuntime:
@@ -112,10 +112,10 @@ def test_java_requirements_delegate_to_maven() -> None:
 def test_java_images() -> None:
     rt = _java()
     cfg = RunnerConfig()
-    assert rt.sandbox_image(cfg, "25") == "gradely-runner-sandbox:java25"
+    assert rt.sandbox_image(cfg, "25") == "cornmark-runner-sandbox:java25"
     assert rt.sandbox_dockerfile() == "backend/sandbox.java.Dockerfile"
     tag = rt.environment_image_tag(cfg, "25", ["com.x:y:1"], "sha256:abc")
-    assert tag.startswith("gradely-runner-env:java25-")
+    assert tag.startswith("cornmark-runner-env:java25-")
     # Same inputs → same tag; different reqs → different tag.
     assert tag == rt.environment_image_tag(cfg, "25", ["com.x:y:1"], "sha256:abc")
     assert tag != rt.environment_image_tag(cfg, "25", ["com.x:y:2"], "sha256:abc")
@@ -134,7 +134,7 @@ def test_java_exec_argv_and_env() -> None:
     assert argv[0] == "python3"
     assert argv[1].endswith("java_harness.py")
     env = rt.exec_env()
-    assert any(e.startswith("PYTHONPATH=/opt/gradely") for e in env)
+    assert any(e.startswith("PYTHONPATH=/opt/cornmark") for e in env)
     # Env images bake the package stage's minimal PATH via docker
     # commit; the JDK toolchain must be re-asserted for java/javac.
     path = next(e for e in env if e.startswith("PATH="))
@@ -177,7 +177,7 @@ def test_java_proxy_fragment_writes_settings_xml(tmp_path: Path) -> None:
     assert s_value == f"S=-s {target}"
     xml = target.read_text()
     assert xml.count("<host>proxy.internal</host><port>3128</port>") == 2
-    assert "gradely-http" in xml and "gradely-https" in xml
+    assert "cornmark-http" in xml and "cornmark-https" in xml
 
 
 def test_java_proxy_fragment_no_proxy_env_skips_settings(tmp_path: Path) -> None:
@@ -188,7 +188,7 @@ def test_java_proxy_fragment_no_proxy_env_skips_settings(tmp_path: Path) -> None
 
 def test_java_env_build_script_outputs_opt_libs() -> None:
     script = _java().environment_build_script(RunnerConfig(), ["com.x:y:1"])
-    assert "/opt/gradely-libs" in script
+    assert "/opt/cornmark-libs" in script
     assert "freeze.txt" in script
 
 

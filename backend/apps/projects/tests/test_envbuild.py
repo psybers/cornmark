@@ -86,7 +86,7 @@ def _env_item(version: Any) -> JobItem:
     return JobItem.objects.get(job__kind=envbuild.KIND_ENV_BUILD, key=f"envbuild:{version.pk}")
 
 
-def _mark_built(version: Any, image: str = "gradely-runner-env:py3.13-abc") -> None:
+def _mark_built(version: Any, image: str = "cornmark-runner-env:py3.13-abc") -> None:
     from apps.projects.models import ProjectVersion
 
     ProjectVersion.objects.filter(pk=version.pk).update(
@@ -177,7 +177,7 @@ def test_env_build_item_success_records_image_and_enqueues_prune(
         calls.append(payload)
         return {
             "status": "ok",
-            "image": "gradely-runner-env:py3.13-fedcba",
+            "image": "cornmark-runner-env:py3.13-fedcba",
             "resolved_requirements": "pytest==9.2.0\nrequests==2.32.0\n",
         }
 
@@ -186,7 +186,7 @@ def test_env_build_item_success_records_image_and_enqueues_prune(
 
     version.refresh_from_db()
     assert version.environment["status"] == "built"
-    assert version.environment["image"] == "gradely-runner-env:py3.13-fedcba"
+    assert version.environment["image"] == "cornmark-runner-env:py3.13-fedcba"
     assert "pytest==9.2.0" in version.environment["resolved_requirements"]
     # Build request carried instructor requirements + language/runtime.
     assert calls[0]["language"] == "python"
@@ -316,9 +316,9 @@ def test_run_environment_returns_image_and_student_reqs(
     project = _published_project(course, assignment, owner)
     version = project.active_version
     assert version is not None
-    _mark_built(version, "gradely-runner-env:py3.13-img")
+    _mark_built(version, "cornmark-runner-env:py3.13-img")
     image, reqs = envbuild.run_environment(version, "six==1.16.0\n")
-    assert image == "gradely-runner-env:py3.13-img"
+    assert image == "cornmark-runner-env:py3.13-img"
     assert reqs == "six==1.16.0\n"
 
 
@@ -579,7 +579,7 @@ def test_successful_build_enqueues_deferred_regrade(
     def fake_build(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
         return {
             "status": "ok",
-            "image": "gradely-runner-env:py3.13-v2",
+            "image": "cornmark-runner-env:py3.13-v2",
             "resolved_requirements": "pytest==9.2.0\n",
         }
 

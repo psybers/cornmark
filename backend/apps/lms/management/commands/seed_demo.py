@@ -11,7 +11,7 @@ class Command(DemoCommand):
         "Seed the deterministic offline demo dataset (fixture users, fake "
         "LMS connection, courses, roster, submissions, private PDFs, and "
         "an uploaded-exam template/batches/packets). "
-        "Idempotent; requires GRADELY_DEMO_MODE=1."
+        "Idempotent; requires CORNMARK_DEMO_MODE=1."
     )
 
     def handle(self, *args: Any, **options: Any) -> None:

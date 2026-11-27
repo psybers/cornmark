@@ -1,7 +1,7 @@
 # ADR 0027: Per-leaf rubric configuration model and endpoints
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §3 invariants 4–6 (scoring modes, group semantics, manual scoring, bounds policies), Phase 5 tasks; issue [#32 (P05-01)](https://github.com/psybers/gradely/issues/32); user-approved choices (single `RubricEntry` tree; expandable per-leaf panel on the outline page).
+- Source: [PLAN.md](../../PLAN.md) §3 invariants 4–6 (scoring modes, group semantics, manual scoring, bounds policies), Phase 5 tasks; issue [#32 (P05-01)](https://github.com/psybers/cornmark/issues/32); user-approved choices (single `RubricEntry` tree; expandable per-leaf panel on the outline page).
 - Affected phases: 5 (rubric configuration; grading consumes this model in P05-02+).
 - Supersedes: None.
 - Superseded by: None.
@@ -114,7 +114,7 @@ loss convention.
   rubric mutations lock behind).
 - `backend/apps/assignments/{models,services,api}.py`,
   `frontend/src/components/RubricPanel.tsx`.
-- Issue [#32](https://github.com/psybers/gradely/issues/32).
+- Issue [#32](https://github.com/psybers/cornmark/issues/32).
 - Phase evidence: [docs/PROGRESS.md](../PROGRESS.md).
 - Status: implementation verified by automated tests; live gate
   evidence pending P05-GATE.

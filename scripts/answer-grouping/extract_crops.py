@@ -21,7 +21,7 @@ Produces, under the output dir:
 - ``manifest.csv`` — ``answer-crops-manifest.csv`` schema rows, all
   ``label_status=pending`` for the human labeling pass.
 
-Exam/version scope is hard-coded to the real "Gradely Test" / "Exam 1"
+Exam/version scope is hard-coded to the real "CornMark Test" / "Exam 1"
 uploaded-scans assignment surveyed for issue #127; Version A/C/D
 packet filtering happens on the host when the manifest is finalized
 (packets whose page-1 header does not read Version A/C/D are excluded).
@@ -47,7 +47,7 @@ from apps.exams import render  # noqa: E402
 from apps.exams.models import ExamPacket, TemplateRevision  # noqa: E402
 from apps.storage import default_store  # noqa: E402
 
-ASSIGNMENT_ID = 6  # "Exam 1" on course "Gradely Test"
+ASSIGNMENT_ID = 6  # "Exam 1" on course "CornMark Test"
 DATASET_VERSION = "v2025-11-unlabeled"
 OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else "/tmp/bench-out"
 
@@ -162,7 +162,7 @@ def main() -> None:
                     {
                         "dataset_version": DATASET_VERSION,
                         "crop_id": f"pkt{packet.pk}-q{qid}",
-                        "exam_id": "exam1-gradely-test",
+                        "exam_id": "exam1-cornmark-test",
                         "question_id": str(qid),
                         "question_title": question.title if question else "",
                         "writer_id": student.sis_user_id if student else "",

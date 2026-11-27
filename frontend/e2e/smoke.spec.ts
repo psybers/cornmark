@@ -3,9 +3,9 @@ import { expect, test } from "@playwright/test";
 test("app shell renders with accessible landmarks", async ({ page }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("heading", { name: "Welcome to Gradely" })
+    page.getByRole("heading", { name: "Welcome to CornMark" })
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "Gradely" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "CornMark" })).toBeVisible();
   await expect(page.getByRole("main")).toBeVisible();
 });
 

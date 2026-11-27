@@ -106,7 +106,7 @@ function SignedOutLanding() {
           Grade exams and code projects without the spreadsheet gymnastics
         </h1>
         <p className="mx-auto mt-4 max-w-2xl text-indigo-100">
-          Gradely connects to your Canvas course, turns PDFs and scanned
+          CornMark connects to your Canvas course, turns PDFs and scanned
           handwritten exams into student-matched submissions, and gives your
           grading team question-based rubrics, similar-answer grouping, and
           isolated code-project grading — all in one place.
@@ -133,7 +133,7 @@ function SignedOutLanding() {
             One tool for the whole grading workflow
           </h2>
           <p className="mx-auto mt-2 max-w-2xl text-slate-600">
-            From roster sync to published scores, Gradely covers the whole
+            From roster sync to published scores, CornMark covers the whole
             workflow for paper exams and programming assignments.
           </p>
         </div>
@@ -160,7 +160,7 @@ function SignedOutLanding() {
         className="rounded-xl border border-slate-200 bg-white p-6"
       >
         <h2 id="how-heading" className="text-xl font-semibold">
-          How Gradely works
+          How CornMark works
         </h2>
         <ol className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <li>
@@ -220,7 +220,7 @@ export function HomePage() {
     <div className="space-y-8">
       <section aria-labelledby="welcome-heading">
         <h1 id="welcome-heading" className="text-2xl font-bold">
-          Welcome to Gradely
+          Welcome to CornMark
         </h1>
         <p className="text-slate-600">
           Grade PDF exam submissions with question-based rubrics, and Python

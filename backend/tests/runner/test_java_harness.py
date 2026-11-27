@@ -1,4 +1,4 @@
-"""End-to-end tests for ``gradely_runner.java_harness``.
+"""End-to-end tests for ``cornmark_runner.java_harness``.
 
 These run the real JDK toolchain (javac/java + the JUnit console
 standalone jar), so they are skipped wherever no JDK is installed —
@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from gradely_runner import java_harness
+from cornmark_runner import java_harness
 
 pytestmark = pytest.mark.skipif(
     shutil.which("javac") is None or shutil.which("java") is None,
@@ -77,7 +77,7 @@ def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str
         check=True,
     )
     # Point the harness classpath at local stand-ins for /work/build,
-    # /work/libs, /opt/gradely-libs and the baked JUnit jar.
+    # /work/libs, /opt/cornmark-libs and the baked JUnit jar.
     if JUNIT_JAR.is_file():
         monkeypatch.setattr(
             java_harness,
@@ -86,12 +86,12 @@ def _workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str
         )
     else:
         monkeypatch.setattr(java_harness, "CLASSPATH", f"{build}:{tmp_path / 'libs'}/*")
-    monkeypatch.setattr(java_harness, "GRADELY_CP", str(_compile_gradely(tmp_path)))
+    monkeypatch.setattr(java_harness, "CORNMARK_CP", str(_compile_cornmark(tmp_path)))
     return {"src_dir": str(src), "work_dir": str(work), "build_dir": str(build)}
 
 
-def _compile_gradely(tmp_path: Path) -> Path:
-    out = tmp_path / "gradely-classes"
+def _compile_cornmark(tmp_path: Path) -> Path:
+    out = tmp_path / "cornmark-classes"
     out.mkdir(exist_ok=True)
     subprocess.run(
         [
@@ -99,7 +99,7 @@ def _compile_gradely(tmp_path: Path) -> Path:
             "-nowarn",
             "-d",
             str(out),
-            str(Path(java_harness.__file__).parent / "javaharness" / "Gradely.java"),
+            str(Path(java_harness.__file__).parent / "javaharness" / "CornMark.java"),
         ],
         check=True,
     )

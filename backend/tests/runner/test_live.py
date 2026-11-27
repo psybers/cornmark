@@ -9,7 +9,7 @@ rather than simulate. Run them on the Linux deployment host:
     RUNNER_LIVE=1 pytest tests/runner/test_live.py
 
 Prerequisites: docker with runsc installed, the sandbox image built
-(``docker build -f backend/sandbox.python.Dockerfile -t gradely-runner-sandbox:py3.13 .``),
+(``docker build -f backend/sandbox.python.Dockerfile -t cornmark-runner-sandbox:py3.13 .``),
 the internal package network created by Compose, and the allowlisting
 package proxy reachable at the configured proxy host on that network.
 """
@@ -24,7 +24,7 @@ import zipfile
 
 import pytest
 
-from gradely_runner import service
+from cornmark_runner import service
 
 
 def _have_docker() -> bool:
@@ -40,7 +40,7 @@ pytestmark = [
 ]
 
 
-IMAGE = "gradely-runner-sandbox:py3.13"
+IMAGE = "cornmark-runner-sandbox:py3.13"
 
 
 def _zip(files: dict[str, str]) -> str:

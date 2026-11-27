@@ -1,4 +1,4 @@
-"""Tests for submission archive validation/extraction (gradely_runner.archive)."""
+"""Tests for submission archive validation/extraction (cornmark_runner.archive)."""
 
 import io
 import stat
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from gradely_runner import archive
+from cornmark_runner import archive
 
 
 def make_zip(members: dict[str, bytes | str]) -> bytes:

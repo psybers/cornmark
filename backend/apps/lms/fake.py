@@ -8,7 +8,7 @@ mode can never contact a live LMS. Tests inject typed failures via
 ``fail_with``.
 
 Cross-process fault injection (broker-integration tests): when the
-``GRADELY_FAKE_LMS_FAULTS`` environment variable names a JSON file, every
+``CORNMARK_FAKE_LMS_FAULTS`` environment variable names a JSON file, every
 provider call re-reads it so a separate Celery worker can be driven
 without sharing memory::
 
@@ -63,7 +63,7 @@ _FAULT_KINDS: dict[str, type[Exception]] = {
 
 
 def _faults_path() -> str | None:
-    return os.environ.get("GRADELY_FAKE_LMS_FAULTS") or None
+    return os.environ.get("CORNMARK_FAKE_LMS_FAULTS") or None
 
 
 def _paginate[T](items: Sequence[T], page: int | str, per_page: int) -> ProviderPage[T]:

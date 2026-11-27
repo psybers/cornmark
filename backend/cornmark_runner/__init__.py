@@ -4,9 +4,9 @@ This package is shared by three consumers and must stay dependency-free
 (stdlib only) so it can be baked into both the runner service image and
 the student sandbox image:
 
-- ``gradely_runner.server``/``service``/``dockerapi``/``proxy`` — the
+- ``cornmark_runner.server``/``service``/``dockerapi``/``proxy`` — the
   runner control-plane service (adds ``httpx`` at the service layer).
-- ``gradely_runner.harness`` — the in-sandbox executor copied into the
+- ``cornmark_runner.harness`` — the in-sandbox executor copied into the
   sandbox image; it never sees expected outputs or matchers.
 - ``apps.runner`` (Django) — the application-side contract client.
 

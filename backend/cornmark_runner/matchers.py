@@ -16,7 +16,7 @@ time.
 
 Evaluation happens in the *runner control plane*, never inside the
 student sandbox: the sandbox returns the result via the typed encoding in
-``gradely_runner.literals`` and the evaluator binds the decoded value.
+``cornmark_runner.literals`` and the evaluator binds the decoded value.
 """
 
 import ast
@@ -24,7 +24,7 @@ import math
 import re
 from typing import Any
 
-__RESULT_NAME__ = "__gradely_result__"
+__RESULT_NAME__ = "__cornmark_result__"
 _RESULT_TOKEN = re.compile(r"\$result\b")
 
 ALLOWED_BUILTINS = frozenset(

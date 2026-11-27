@@ -1,4 +1,4 @@
-"""URL configuration for Gradely."""
+"""URL configuration for CornMark."""
 
 from django.contrib import admin
 from django.urls import include, path, re_path

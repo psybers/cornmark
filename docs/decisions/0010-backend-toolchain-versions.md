@@ -1,7 +1,7 @@
 # ADR 0010: Backend runtime and dependency versions
 
 - Status: Accepted; versions verified locally, not yet through the Phase 0 gate.
-- Source: [PLAN.md](../../PLAN.md) section 2 stack table and section 6 Phase 0; issue [#1 (P00-01)](https://github.com/psybers/gradely/issues/1).
+- Source: [PLAN.md](../../PLAN.md) section 2 stack table and section 6 Phase 0; issue [#1 (P00-01)](https://github.com/psybers/cornmark/issues/1).
 - Affected phases: 0 onward; revisited when later-phase dependencies are added.
 - Supersedes: None.
 - Superseded by: None.
