@@ -442,6 +442,10 @@ def _find_duplicate(
     if key:
         existing = scope.filter(submission_key=key).first()
         if existing is not None:
+            # Mirror the pre-insert replay check: a reused key with
+            # different content is a conflict, not an idempotent replay.
+            if existing.archive_checksum and existing.archive_checksum != prepared.checksum:
+                raise ConflictError("This submission key was already used with different content.")
             return existing
     return scope.filter(
         state=CodeAttempt.State.PENDING,
