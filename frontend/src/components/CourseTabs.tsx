@@ -29,10 +29,7 @@ export function CourseTabs({
 
   return (
     <div>
-      <Link to="/" className="text-sm text-sky-700 hover:underline">
-        ← Courses
-      </Link>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <h1 className="text-2xl font-bold">{courseName || "Course"}</h1>
         {helpSlug ? <HelpLink slug={helpSlug} /> : null}
       </div>
