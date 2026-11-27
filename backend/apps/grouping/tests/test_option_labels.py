@@ -18,6 +18,15 @@ def test_option_identifier_accepts_common_label_forms() -> None:
     assert option_labels.option_identifier("iv, fourth option") == "iv"
 
 
+def test_option_identifier_accepts_whole_line_word_labels() -> None:
+    # Word-style option labels are the entire strip content.
+    assert option_labels.option_identifier("tainted") == "tainted"
+    assert option_labels.option_identifier("untainted") == "untainted"
+    assert option_labels.option_identifier("untainted.") == "untainted"
+    assert option_labels.option_identifier("(True)") == "True"
+    assert option_labels.option_identifier("False") == "False"
+
+
 def test_option_identifier_rejects_answer_text_and_empty() -> None:
     assert option_labels.option_identifier("") is None
     assert option_labels.option_identifier("   ") is None
@@ -31,6 +40,9 @@ def test_option_identifier_rejects_answer_text_and_empty() -> None:
     # Comma alone does not make a bare word an identifier.
     assert option_labels.option_identifier("Paris, France") is None
     assert option_labels.option_identifier("The, uh, answer") is None
+    # Multiple words are not a single-word label.
+    assert option_labels.option_identifier("tainted untainted") is None
+    assert option_labels.option_identifier("True or false") is None
 
 
 def test_complete_option_identifiers_fills_gaps_without_collisions() -> None:
