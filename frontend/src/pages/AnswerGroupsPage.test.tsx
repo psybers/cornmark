@@ -375,9 +375,14 @@ describe("AnswerGroupsPage", () => {
     stubApi();
     renderApp();
 
-    expect(
-      await screen.findByRole("article", { name: "Group Hand grouped" }),
-    ).toBeInTheDocument();
+    const manualGroup = await screen.findByRole("article", {
+      name: "Group Hand grouped",
+    });
+    const machineGroup = screen.getByRole("article", { name: "Group 101" });
+    expect(manualGroup).toBeInTheDocument();
+    expect(within(machineGroup).getByText("2 answers")).toBeInTheDocument();
+    expect(machineGroup).not.toHaveTextContent("revision");
+    expect(manualGroup).not.toHaveTextContent("revision");
     expect(screen.getByText("Machine proposal")).toBeInTheDocument();
     expect(screen.getByText("Finalized")).toBeInTheDocument();
     // Member names + links into the grading workspace.

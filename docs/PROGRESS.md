@@ -2383,3 +2383,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `AnswerGroupsPage.test.tsx` asserts the configuration summary does not contain "revision".
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm test` → 353 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Answer-group card revision cleanup (branch `group-revision-label`)
+
+- **Scope** — user request: drop the visible `revision N` text from group cards on Answer groups.
+- **Frontend** — `AnswerGroupsPage.tsx` `GroupCard` header now shows only the member count beside the group badges; `group.revision` remains unchanged and is still sent as `expected_revision`/`expected_revisions` for conflict-checked edits.
+- **Tests** — `AnswerGroupsPage.test.tsx` asserts both rendered group cards show the member count without "revision" text.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm test` → 353 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
