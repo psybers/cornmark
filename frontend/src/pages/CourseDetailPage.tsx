@@ -9,6 +9,7 @@ import {
   type Assignment,
   type Job,
 } from "../api/client";
+import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -20,7 +21,6 @@ export function CourseDetailPage() {
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [canSync, setCanSync] = useState(false);
-  const [isCourseStaff, setIsCourseStaff] = useState(false);
   const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
@@ -35,7 +35,6 @@ export function CourseDetailPage() {
       setAssignments(a.results);
       setJobs(j.results);
       setCanSync(course.role === "instructor");
-      setIsCourseStaff(course.role === "instructor" || course.role === "ta");
       setCourseName(course.name);
       setError(null);
     } catch (e) {
@@ -77,42 +76,19 @@ export function CourseDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link to="/" className="text-sm text-sky-700 hover:underline">
-          ← Courses
-        </Link>
-        <div className="mt-2 flex items-center justify-between">
-          <h1 className="text-2xl font-bold">
-            {courseName ? `${courseName} Assignments` : "Assignments"}
-          </h1>
-          <span className="flex gap-4">
-            <Link
-              to={`/courses/${courseId}/roster`}
-              className="text-sm text-sky-700 hover:underline"
-            >
-              View roster →
-            </Link>
-            {isCourseStaff ? (
-              <Link
-                to={`/courses/${courseId}/code-projects`}
-                className="text-sm text-sky-700 hover:underline"
-              >
-                Code projects →
-              </Link>
-            ) : null}
-          </span>
-          {canSync ? (
-            <button
-              type="button"
-              disabled={Boolean(activeJob)}
-              onClick={() => void handleSync()}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-            >
-              {activeJob ? "Syncing…" : "Sync from LMS"}
-            </button>
-          ) : null}
+      <CourseTabs courseName={courseName} active="assignments" />
+      {canSync ? (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={Boolean(activeJob)}
+            onClick={() => void handleSync()}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            {activeJob ? "Syncing…" : "Sync from LMS"}
+          </button>
         </div>
-      </div>
+      ) : null}
 
       {activeJob ? (
         <p role="status" className="text-sm text-sky-700">

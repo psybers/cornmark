@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 
 import {
   getCourse,
@@ -9,6 +9,7 @@ import {
   type Job,
   type RosterEnrollment,
 } from "../api/client";
+import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { CourseInvitePanel } from "../components/CourseInvitePanel";
 import { StudentRegistrationQueue } from "../components/StudentRegistrationQueue";
@@ -30,6 +31,7 @@ export function RosterPage() {
   const [rows, setRows] = useState<RosterEnrollment[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [courseName, setCourseName] = useState("");
   const [lastRosterSync, setLastRosterSync] = useState<string | null>(null);
   const [syncError, setSyncError] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +47,7 @@ export function RosterPage() {
       setRows(allRows);
       setJobs(j.results);
       setIsInstructor(course.role === "instructor");
+      setCourseName(course.name);
       setLastRosterSync(course.last_roster_sync_at);
       setSyncError(course.last_sync_error ?? "");
       setError(null);
@@ -91,32 +94,25 @@ export function RosterPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link to={`/courses/${courseId}`} className="text-sm text-sky-700 hover:underline">
-          ← Course
-        </Link>
-        <div className="mt-2 flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold">Course roster</h1>
-            <p className="mt-1 text-sm text-slate-600">
-              {active.length} active · {inactive.length} inactive · {needsReview.length} need
-              review
-              {lastRosterSync
-                ? ` · Last synced ${new Date(lastRosterSync).toLocaleString()}`
-                : " · Never synced"}
-            </p>
-          </div>
-          {isInstructor ? (
-            <button
-              type="button"
-              disabled={Boolean(activeJob)}
-              onClick={() => void handleSync()}
-              className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-            >
-              {activeJob ? "Syncing…" : "Sync roster"}
-            </button>
-          ) : null}
-        </div>
+      <CourseTabs courseName={courseName} active="roster" />
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-slate-600">
+          {active.length} active · {inactive.length} inactive · {needsReview.length} need
+          review
+          {lastRosterSync
+            ? ` · Last synced ${new Date(lastRosterSync).toLocaleString()}`
+            : " · Never synced"}
+        </p>
+        {isInstructor ? (
+          <button
+            type="button"
+            disabled={Boolean(activeJob)}
+            onClick={() => void handleSync()}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            {activeJob ? "Syncing…" : "Sync roster"}
+          </button>
+        ) : null}
       </div>
 
       {activeJob ? (

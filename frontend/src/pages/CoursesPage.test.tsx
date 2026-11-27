@@ -252,6 +252,20 @@ describe("CourseDetailPage", () => {
     expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Published" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster",
+    );
+    expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
+      "href",
+      "/courses/c1/code-projects",
+    );
   });
 
   it("hides assignments already mapped to a code project", async () => {
