@@ -129,6 +129,7 @@ def approve_review(*, project: CodeProject, actor: User) -> ProjectReviewApprova
                 "attempt_id": s["selected_attempt_id"],
                 "student_name": s["student_name"],
                 "provider_user_id": s["provider_user_id"],
+                "group_id": s.get("group_id"),
                 "state": s["state"],
                 "total": s["combined_total"] if s["state"] == "complete" else None,
             }

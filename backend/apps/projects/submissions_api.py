@@ -21,6 +21,7 @@ Two scopes share this module:
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
+from django.db.models import Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -38,6 +39,7 @@ from apps.projects.api import _project
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
+    ProjectGroupMember,
     TestRun,
 )
 from apps.runner.client import RunnerClient, RunnerError, RunnerUnavailable
@@ -121,6 +123,8 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
+    group_submissions = serializers.BooleanField(read_only=True)
+    group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     description = serializers.CharField(read_only=True)
     attempts_used = serializers.IntegerField(read_only=True)
     attempts_remaining = serializers.IntegerField(allow_null=True, read_only=True)
@@ -131,12 +135,25 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     time_zone = serializers.CharField(allow_null=True, read_only=True)
 
 
+class GroupMemberSerializer(serializers.Serializer[dict[str, Any]]):
+    enrollment_id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+
+
+class AttemptGroupSerializer(serializers.Serializer[dict[str, Any]]):
+    """Group attribution on an attempt (ADR 0063); null for solo work."""
+
+    id = serializers.IntegerField(read_only=True)
+    members = GroupMemberSerializer(many=True, read_only=True)
+
+
 class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     """Student-visible attempt status — never test outcomes pre-release.
 
     ``failure_detail`` is populated only for ``dependency_resolution``
     and ``compile_error`` failures (see ``_learner_attempt_dict``); it
-    is empty otherwise.
+    is empty otherwise. ``group``/``submitted_by_name`` identify shared
+    group submissions (ADR 0063).
     """
 
     id = serializers.IntegerField(read_only=True)
@@ -146,6 +163,8 @@ class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
         choices=CodeAttempt.FailureKind.choices, allow_null=True, read_only=True
     )
     failure_detail = serializers.CharField(read_only=True, allow_blank=True)
+    group = AttemptGroupSerializer(allow_null=True, read_only=True)
+    submitted_by_name = serializers.CharField(read_only=True)
     submitted_at = serializers.DateTimeField(read_only=True)
     finished_at = serializers.DateTimeField(allow_null=True, read_only=True)
 
@@ -173,6 +192,7 @@ class StaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     failure_detail = serializers.CharField(read_only=True)
     student_name = serializers.CharField(read_only=True)
     submitted_by_email = serializers.CharField(allow_null=True, read_only=True)
+    group = AttemptGroupSerializer(allow_null=True, read_only=True)
     project_version = serializers.IntegerField(read_only=True)
     archive_checksum = serializers.CharField(read_only=True)
     archive_size = serializers.IntegerField(read_only=True)
@@ -244,6 +264,24 @@ def _learner_failure_detail(detail: str) -> str:
     return detail[idx + len(_STDERR_MARKER) :].lstrip("\r\n")
 
 
+def _attempt_group_summary(attempt: CodeAttempt) -> dict[str, Any] | None:
+    """Group id + current member roster for an attempt (ADR 0063).
+
+    Membership is live: members added after the attempt still appear, and
+    members removed no longer do — the attempt's pinned ``group`` keeps
+    the history while the roster reflects who the group is now.
+    """
+    group = attempt.group
+    if group is None:
+        return None
+    rows: list[dict[str, Any]] = [
+        {"enrollment_id": m.enrollment_id, "name": m.enrollment.student.name}
+        for m in group.members.all()
+    ]
+    rows.sort(key=lambda r: (str(r["name"]).lower(), int(r["enrollment_id"])))
+    return {"id": group.pk, "members": rows}
+
+
 def _learner_attempt_dict(attempt: CodeAttempt) -> dict[str, Any]:
     return {
         "id": attempt.id,
@@ -259,6 +297,8 @@ def _learner_attempt_dict(attempt: CodeAttempt) -> dict[str, Any]:
             )
             else ""
         ),
+        "group": _attempt_group_summary(attempt),
+        "submitted_by_name": attempt.enrollment.student.name,
         "submitted_at": attempt.submitted_at,
         "finished_at": attempt.finished_at,
     }
@@ -291,6 +331,7 @@ def _staff_attempt_dict(attempt: CodeAttempt, *, include_runs: bool) -> dict[str
         "failure_detail": attempt.failure_detail,
         "student_name": attempt.enrollment.student.name,
         "submitted_by_email": (attempt.submitted_by.email if attempt.submitted_by else None),
+        "group": _attempt_group_summary(attempt),
         "project_version": attempt.project_version.version,
         "archive_checksum": attempt.archive_checksum,
         "archive_size": attempt.archive_size,
@@ -327,6 +368,8 @@ def _learner_project_dict(
         "due_at": project.due_at,
         "attempt_limit": project.attempt_limit,
         "cooldown": project.cooldown,
+        "group_submissions": project.group_submissions,
+        "group_max_size": project.group_max_size,
         # Draft/unpublished projects keep their description staff-side;
         # students only see it once a version is in force.
         "description": project.description if published else "",
@@ -387,8 +430,28 @@ class LearnerProjectListView(APIView):
         return Response([_learner_project_dict(p, usage.get(p.id)) for p in projects])
 
 
+def _learner_attempts_qs(project: CodeProject, enrollment: Any) -> Any:
+    """Attempts visible to one learner: their own submissions plus every
+    attempt of a group they currently belong to (ADR 0063).
+
+    ``enrollment=`` covers attempts the learner submitted themselves —
+    including group attempts from a group they have since left, which
+    remain theirs. Group attempts submitted by *other* members are
+    visible only while the learner is still a member.
+    """
+    member_group_ids = ProjectGroupMember.objects.filter(
+        project=project, enrollment=enrollment
+    ).values("group_id")
+    return (
+        CodeAttempt.objects.filter(project=project)
+        .filter(Q(enrollment=enrollment) | Q(group_id__in=member_group_ids))
+        .select_related("project_version", "enrollment__student", "group")
+        .prefetch_related("group__members__enrollment__student")
+    )
+
+
 class LearnerSubmissionListCreateView(APIView):
-    """GET own attempts; POST a new submission (multipart ``file``)."""
+    """GET own + group attempts; POST a new submission (multipart ``file``)."""
 
     serializer_class = LearnerAttemptSerializer
 
@@ -406,13 +469,9 @@ class LearnerSubmissionListCreateView(APIView):
 
     @extend_schema(responses={200: LearnerAttemptSerializer(many=True)})
     def get(self, request: Request, course_id: str, project_id: int) -> Response:
-        _course, project = _learner_project(request, course_id, project_id)
-        enrollment = submissions.learner_enrollment_for(cast(User, request.user), _course)
-        attempts = (
-            CodeAttempt.objects.filter(project=project, enrollment=enrollment)
-            .select_related("project_version")
-            .order_by("-submitted_at", "-id")
-        )
+        course, project = _learner_project(request, course_id, project_id)
+        enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
+        attempts = _learner_attempts_qs(project, enrollment).order_by("-submitted_at", "-id")
         return Response([_learner_attempt_dict(a) for a in attempts])
 
     @extend_schema(request=_MULTIPART_SCHEMA, responses={201: LearnerAttemptSerializer})
@@ -461,10 +520,8 @@ class LearnerAttemptDetailView(APIView):
         course, project = _learner_project(request, course_id, project_id)
         enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
         attempt = get_object_or_404(
-            CodeAttempt.objects.select_related("project_version"),
+            _learner_attempts_qs(project, enrollment),
             pk=attempt_id,
-            project=project,
-            enrollment=enrollment,
         )
         return Response(_learner_attempt_dict(attempt))
 
@@ -478,8 +535,8 @@ def _attempt_or_404(
     _course, project, _membership = _project(request, course_id, project_id)
     attempt = get_object_or_404(
         CodeAttempt.objects.select_related(
-            "project_version", "enrollment__student", "submitted_by"
-        ).prefetch_related("runs"),
+            "project_version", "enrollment__student", "submitted_by", "group"
+        ).prefetch_related("runs", "group__members__enrollment__student"),
         pk=attempt_id,
         project=project,
     )
@@ -496,8 +553,8 @@ class StaffAttemptListView(APIView):
         _course, project, _membership = _project(request, course_id, project_id)
         attempts = (
             CodeAttempt.objects.filter(project=project)
-            .select_related("project_version", "enrollment__student", "submitted_by")
-            .prefetch_related("runs")
+            .select_related("project_version", "enrollment__student", "submitted_by", "group")
+            .prefetch_related("runs", "group__members__enrollment__student")
             .order_by("-submitted_at", "-id")
         )
         return Response([_staff_attempt_dict(a, include_runs=False) for a in attempts])
@@ -529,9 +586,9 @@ class StaffAttemptRetryView(APIView):
         submissions.retry_attempt(attempt=attempt)
         retried = (
             CodeAttempt.objects.select_related(
-                "project_version", "enrollment__student", "submitted_by"
+                "project_version", "enrollment__student", "submitted_by", "group"
             )
-            .prefetch_related("runs")
+            .prefetch_related("runs", "group__members__enrollment__student")
             .get(pk=attempt.pk)
         )
         return Response(_staff_attempt_dict(retried, include_runs=True))
