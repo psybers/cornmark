@@ -4481,6 +4481,8 @@ export interface components {
             readonly active_version: components["schemas"]["ProjectVersionRef"] | null;
             readonly combined_total: string;
             readonly points_match: boolean;
+            readonly submitted_count: number;
+            readonly enrolled_count: number;
         };
         ProjectTest: {
             readonly id: number;
