@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import {
+  ApiError,
   getCourse,
+  getCourseInvite,
   listAllAssignments,
   listAllCourseJoinRequests,
   listAllRoster,
@@ -10,6 +12,7 @@ import {
   type Assignment,
   type CodeProjectListItem,
   type CourseDetail,
+  type CourseInvite,
   type CourseJoinRequest,
   type RosterEnrollment,
 } from "../api/client";
@@ -50,6 +53,7 @@ export function CourseOverviewPage() {
   const [roster, setRoster] = useState<RosterEnrollment[] | null>(null);
   const [projects, setProjects] = useState<CodeProjectListItem[]>([]);
   const [joinRequests, setJoinRequests] = useState<CourseJoinRequest[] | null>(null);
+  const [invite, setInvite] = useState<CourseInvite | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -57,17 +61,24 @@ export function CourseOverviewPage() {
     try {
       const courseDetail = await getCourse(courseId);
       const isInstructor = courseDetail.role === "instructor";
-      const [a, r, p, j] = await Promise.all([
+      const [a, r, p, j, inv] = await Promise.all([
         listAllAssignments(courseId),
         listAllRoster(courseId),
         listCodeProjects(courseId),
         isInstructor ? listAllCourseJoinRequests(courseId) : Promise.resolve(null),
+        isInstructor
+          ? getCourseInvite(courseId).catch((e: unknown) => {
+              if (e instanceof ApiError && e.status === 404) return null;
+              throw e;
+            })
+          : Promise.resolve(null),
       ]);
       setCourse(courseDetail);
       setAssignments(a);
       setRoster(r);
       setProjects(p);
       setJoinRequests(j);
+      setInvite(inv);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load course overview.");
@@ -130,6 +141,52 @@ export function CourseOverviewPage() {
             : "Never"}
         </p>
       </section>
+
+      {invite?.token ? (
+        <section aria-labelledby="course-invite-heading" className="space-y-3">
+          <h2 id="course-invite-heading" className="text-lg font-semibold">
+            Student join invite
+          </h2>
+          <div className="rounded-lg border border-slate-200 bg-white p-4">
+            <p className="text-sm font-medium text-slate-700">Current join code</p>
+            <p className="mt-2 break-all rounded bg-slate-50 px-3 py-2 font-mono text-sm">
+              {invite.token}
+            </p>
+            {invite.invite_path ? (
+              <p className="mt-2 break-all rounded bg-slate-50 px-3 py-2 font-mono text-xs text-slate-600">
+                {`${window.location.origin}${invite.invite_path}`}
+              </p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              {invite.invite_path ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void navigator.clipboard?.writeText(
+                      `${window.location.origin}${invite.invite_path}`,
+                    )
+                  }
+                  className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800"
+                >
+                  Copy link
+                </button>
+              ) : null}
+              <Link
+                to={`/courses/${courseId}/roster`}
+                className="text-sm text-sky-700 hover:underline"
+              >
+                Manage invite on Roster →
+              </Link>
+            </div>
+            {invite.active === false ? (
+              <p className="mt-2 text-xs text-slate-500">
+                This code is disabled and will not accept join requests until
+                re-enabled.
+              </p>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       <section aria-labelledby="course-assignments-heading" className="space-y-3">
         <div className="flex items-center justify-between">

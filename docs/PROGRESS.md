@@ -2445,3 +2445,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `pytest apps/courses apps/accounts apps/lms/tests/test_reencrypt.py apps/lms/tests/test_crypto.py` → 107 passed against `admin-test-pg` (`DATABASE_URL=postgres://gradely:gradely@localhost:55432/gradely_test`); migration data path verified on scratch DB `gradely_migtest` (legacy hash-only invite → rotated, new code decrypts, old token 404s, new token resolves); `ruff check`/`ruff format` clean; strict `mypy` clean (47 files); `manage.py makemigrations --check` clean; frontend `pnpm vitest run` → 356 passed; `tsc --noEmit`/ESLint clean.
 - **Deploy notes** — set `GRADELY_LMS_TOKEN_KEY` BEFORE `manage.py migrate`: `courses/0010` encrypts rotated tokens during the data migration and aborts on a non-empty invite table without it (empty DBs unaffected; create/rotate without the key return 503 `invite_crypto_unavailable`). The migration rotates all existing invites so codes shared before upgrade must be re-copied from the roster page.
 - **Next task** — PR review/CI/merge; redeploy stack after merge.
+
+### Invite code on the course overview page (branch `overview-invite-code`)
+
+- **Scope** — user request: show the current invite code (if there is one) on the course overview page, complementing the roster page's join-invite section (ADR 0059).
+- **Frontend** — `CourseOverviewPage` now fetches `GET /courses/:id/invite/` alongside the other overview loads for instructors only (404 → no invite → section hidden; TAs never request it, same as join requests). When an invite with a decryptable `token` exists, a "Student join invite" section renders the code, the full join URL, a Copy link button, a disabled note when `active` is false, and a "Manage invite on Roster →" link. No invite or undecryptable code renders nothing.
+- **Tests** — `CoursesPage.test.tsx`: overview test stubs the invite endpoint and asserts the code/link/manage-link render; TA test asserts `/invite/` is never requested and the section is absent.
+- **Verification** — `pnpm vitest run` → 358 passed; `tsc --noEmit`/ESLint clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.

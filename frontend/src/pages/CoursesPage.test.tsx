@@ -486,6 +486,13 @@ describe("CourseOverviewPage", () => {
           },
         ],
       },
+      "/api/v1/courses/c1/invite/": {
+        active: true,
+        approval_mode: "manual",
+        created_at: "2026-01-01T00:00:00Z",
+        token: "join-code-123",
+        invite_path: "/join/join-code-123",
+      },
     });
     renderApp("/courses/c1");
 
@@ -516,6 +523,14 @@ describe("CourseOverviewPage", () => {
       "href",
       "/courses/c1/exams",
     );
+
+    expect(
+      screen.getByRole("heading", { name: "Student join invite" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("join-code-123")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Manage invite on Roster →" }),
+    ).toHaveAttribute("href", "/courses/c1/roster");
   });
 
   it("hides join-request stats from TAs and does not request them", async () => {
@@ -529,5 +544,9 @@ describe("CourseOverviewPage", () => {
     expect(screen.getByText("Joined").parentElement).toHaveTextContent("—");
     const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
     expect(called.some((u) => u.includes("/registrations/"))).toBe(false);
+    expect(called.some((u) => u.includes("/invite/"))).toBe(false);
+    expect(
+      screen.queryByRole("heading", { name: "Student join invite" }),
+    ).not.toBeInTheDocument();
   });
 });
