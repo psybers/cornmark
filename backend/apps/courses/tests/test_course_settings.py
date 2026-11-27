@@ -108,6 +108,7 @@ def test_settings_read_shows_lms_defaults_for_members(
         "lms_description": "Cells and genetics (from Canvas).",
         "lms_term": "fall",
         "lms_year": 2025,
+        "anonymous_grading": False,
     }
 
 
