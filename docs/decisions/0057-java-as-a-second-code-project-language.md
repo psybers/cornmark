@@ -91,9 +91,18 @@ package proxy.
 - Java projects get compile-error refunds for free via ADR 0053's
   `compile_error` path; `compile_argv` returning argv gates exec.
 - Function-test discovery is class-based (unique class declaring a
-  compatible static method) rather than file-based; overloads resolve
-  by arity/coercion inside the worker, true ambiguity across classes
-  reports `ambiguous_function`.
+  compatible method — static, or instance invoked on a fresh
+  no-arg-constructed receiver per case) rather than file-based;
+  overloads resolve by arity/coercion inside the worker, true
+  ambiguity across classes reports `ambiguous_function`. Amended
+  post-merge: instance methods are supported because students
+  naturally write `Calculator`-style classes; a target that only
+  exists as an instance method on a class without an accessible
+  no-arg constructor fails the case as `TypeError`, not a config
+  error. Anonymous, local, and non-static member classes are
+  excluded from the index — they can never be constructed for an
+  instance call, so their methods could only produce phantom
+  ambiguity.
 - Literal arguments support the Python-literal subset (strings, ints,
   floats, bool/None, list/tuple/dict/set); triple-quoted strings,
   bytes, and complex numbers are rejected as `BadLiteral`. Result
