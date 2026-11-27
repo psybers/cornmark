@@ -286,7 +286,7 @@ describe("GradingMatrixPage", () => {
     });
     expect(amy).toHaveAttribute("aria-valuenow", "50");
     expect(erin).toHaveAttribute("aria-valuenow", "100");
-    expect(amy).toHaveAttribute("title", "1/2 questions graded");
+    expect(amy).toHaveAttribute("title", "1/2 applicable questions graded");
     expect(
       screen.queryByRole("progressbar", {
         name: "Missing Mike graded progress",

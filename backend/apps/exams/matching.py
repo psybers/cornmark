@@ -418,7 +418,11 @@ def compute_packet_suggestion(*, packet: ExamPacket) -> dict[str, Any]:
     from apps.exams import ocr
 
     reads = list(packet.identity_reads.all())
-    revision = packet.template.current_revision
+    # Resolve through the packet's exam version (ADR 0058); lazy import
+    # avoids a circular dependency with apps.exams.services.
+    from apps.exams import services as exam_services
+
+    revision = exam_services.packet_current_revision(packet)
     # Only reads produced under the template's current revision are
     # evidence; reads from superseded revisions may still be present
     # (a re-run has not happened yet, or the packet is confirmed and

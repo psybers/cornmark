@@ -336,7 +336,7 @@ export type ExamTemplate =
 export type ExamTemplateRevision = ExamTemplate["current_revision"];
 
 export type ExamRegion = {
-  kind: "name" | "id" | "question";
+  kind: "name" | "id" | "question" | "marker";
   page: number;
   rect: [number, number, number, number];
   /** Leaf question id; present only on kind "question" regions. */
@@ -435,12 +435,152 @@ export function updateExamTemplateRevisionForm(
   );
 }
 
+// --- Exam template versions (ADR 0058) -----------------------------------
+
+export type TemplateVersion =
+  components["schemas"]["TemplateVersion"];
+
+export type TemplateVersionCreateResult = {
+  version: TemplateVersion;
+  warnings?: string[];
+};
+
+export type VersionMarkerCandidate = {
+  version_id: number;
+  label: string;
+  matched: boolean;
+  read: string;
+  note?: string;
+};
+
+export type VersionSuggestion = {
+  suggestion: VersionMarkerCandidate | null;
+  ambiguous: boolean;
+  candidates: VersionMarkerCandidate[];
+};
+
+export function listTemplateVersions(
+  courseId: string,
+  assignmentId: number,
+): Promise<TemplateVersion[]> {
+  return apiFetch<TemplateVersion[]>(`${examBase(courseId, assignmentId)}/versions/`);
+}
+
+/** Reorder-only version creation (JSON): regions auto-remap through the
+ * page permutation, so no PDF upload or re-marking is needed. */
+export function createReorderedTemplateVersion(
+  courseId: string,
+  assignmentId: number,
+  input: {
+    sourceVersionId: number;
+    pageOrder: number[];
+    label?: string;
+    markerText?: string;
+  },
+): Promise<TemplateVersionCreateResult> {
+  return apiFetch<TemplateVersionCreateResult>(
+    `${examBase(courseId, assignmentId)}/versions/`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        mode: "reorder",
+        source_version_id: input.sourceVersionId,
+        page_order: input.pageOrder,
+        label: input.label || undefined,
+        marker_text: input.markerText ?? "",
+      }),
+    },
+  );
+}
+
+/** Upload-based version creation. ``mode`` is ``blank`` (mark from
+ * scratch), ``index`` (copy regions by page index), or ``permutation``
+ * (copy regions remapped through ``pageOrder``). */
+export function createUploadedTemplateVersion(
+  courseId: string,
+  assignmentId: number,
+  file: File,
+  input: {
+    mode: "blank" | "index" | "permutation";
+    sourceVersionId?: number;
+    pageOrder?: number[];
+    label?: string;
+    markerText?: string;
+    applicableQuestionIds?: number[];
+  },
+): Promise<TemplateVersionCreateResult> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("mode", input.mode);
+  if (input.sourceVersionId !== undefined) {
+    form.append("source_version_id", String(input.sourceVersionId));
+  }
+  if (input.pageOrder) form.append("page_order", JSON.stringify(input.pageOrder));
+  if (input.label) form.append("label", input.label);
+  form.append("marker_text", input.markerText ?? "");
+  if (input.applicableQuestionIds) {
+    form.append(
+      "applicable_questions",
+      JSON.stringify(input.applicableQuestionIds),
+    );
+  }
+  return apiFetch<TemplateVersionCreateResult>(
+    `${examBase(courseId, assignmentId)}/versions/`,
+    { method: "POST", body: form },
+  );
+}
+
+export function updateTemplateVersion(
+  courseId: string,
+  assignmentId: number,
+  versionId: number,
+  body: {
+    label?: string;
+    markerText?: string;
+    expectedRevision?: number;
+  },
+): Promise<TemplateVersion> {
+  return apiFetch<TemplateVersion>(
+    `${examBase(courseId, assignmentId)}/versions/${versionId}/`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        label: body.label,
+        marker_text: body.markerText,
+        expected_revision: body.expectedRevision,
+      }),
+    },
+  );
+}
+
+/** CAS update of the version's applicable leaf-question set. */
+export function updateVersionQuestions(
+  courseId: string,
+  assignmentId: number,
+  versionId: number,
+  questionIds: number[],
+  expectedRevision: number,
+): Promise<TemplateVersion> {
+  return apiFetch<TemplateVersion>(
+    `${examBase(courseId, assignmentId)}/versions/${versionId}/questions/`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        question_ids: questionIds,
+        expected_revision: expectedRevision,
+      }),
+    },
+  );
+}
+
 // --- Scan batches and packets (P03-03) ----------------------------------
 
 export type ScanBatch = {
   id: number;
   packet_count: number;
   job_id: number | null;
+  version: number | null;
+  version_label: string;
   original_filename: string;
   page_count: number;
   status: string;
@@ -482,13 +622,42 @@ export function uploadScanBatch(
   courseId: string,
   assignmentId: number,
   file: File,
+  versionId?: number,
 ): Promise<ScanBatch> {
   const form = new FormData();
   form.append("file", file);
+  if (versionId !== undefined) form.append("version_id", String(versionId));
   return apiFetch<ScanBatch>(`${batchBase(courseId, assignmentId)}/`, {
     method: "POST",
     body: form,
   });
+}
+
+/** OCR the scan's marker regions and suggest an exam version (ADR 0058). */
+export function suggestScanBatchVersion(
+  courseId: string,
+  assignmentId: number,
+  file: File,
+): Promise<VersionSuggestion> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<VersionSuggestion>(
+    `${batchBase(courseId, assignmentId)}/version-suggest/`,
+    { method: "POST", body: form },
+  );
+}
+
+/** Reassign a batch's version while it has no packets yet. */
+export function setScanBatchVersion(
+  courseId: string,
+  assignmentId: number,
+  batchId: number,
+  versionId: number,
+): Promise<ScanBatch> {
+  return apiFetch<ScanBatch>(
+    `${batchBase(courseId, assignmentId)}/${batchId}/version/`,
+    { method: "PUT", body: JSON.stringify({ version_id: versionId }) },
+  );
 }
 
 export function getScanBatch(
@@ -586,6 +755,7 @@ export type ExamSuggestion = {
 export type ExamPacketMatch = {
   id: number;
   batch_id: number;
+  version_label: string | null;
   packet_index: number;
   page_map: number[];
   page_order_version: number;

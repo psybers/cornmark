@@ -43,6 +43,7 @@ const CELL_LABELS: Record<string, string> = {
   graded: "Graded",
   draft: "Draft",
   ungraded: "Ungraded",
+  "n/a": "N/A",
 };
 
 // Light tints so the matrix scans at a glance: graded work blue,
@@ -387,15 +388,16 @@ function MatrixRowView({
   if (row.import_error) badges.push("Import failed");
   if (row.pending_replacement) badges.push("Pending attempt");
 
-  // Per-student graded fraction over the scored leaf questions. Rows
-  // with no display version (e.g. missing) have no cells — no bar.
-  const gradedCount = Object.values(row.cells).filter(
-    (c) => c === "graded",
-  ).length;
-  const totalQuestions = questions.length;
-  const hasCells = Object.keys(row.cells).length > 0;
+  // Per-student graded fraction over the questions applicable to this
+  // student's exam version (ADR 0058): "n/a" cells are excluded from
+  // both numerator and denominator. Rows with no display version
+  // (e.g. missing) have no cells — no bar.
+  const cellValues = Object.values(row.cells);
+  const gradedCount = cellValues.filter((c) => c === "graded").length;
+  const applicableCount = cellValues.filter((c) => c !== "n/a").length;
+  const hasCells = cellValues.length > 0;
   const rowPct =
-    hasCells && totalQuestions > 0 ? (gradedCount / totalQuestions) * 100 : null;
+    hasCells && applicableCount > 0 ? (gradedCount / applicableCount) * 100 : null;
 
   return (
     <tr className="border-b border-slate-100 last:border-0 align-top">
@@ -409,7 +411,7 @@ function MatrixRowView({
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(rowPct)}
-              title={`${gradedCount}/${totalQuestions} questions graded`}
+              title={`${gradedCount}/${applicableCount} applicable questions graded`}
               className="block h-1.5 w-20 overflow-hidden rounded bg-slate-200"
             >
               <span
@@ -418,7 +420,7 @@ function MatrixRowView({
               />
             </span>
             <span className="text-[10px] tabular-nums text-slate-500">
-              {gradedCount}/{totalQuestions}
+              {gradedCount}/{applicableCount}
             </span>
           </span>
         ) : null}
@@ -477,11 +479,15 @@ function MatrixRowView({
       </td>
       {questions.map((q) => {
         const cell = row.cells[String(q.id)];
+        // "n/a" marks a question absent from this student's exam version
+        // (ADR 0058): rendered read-only, never linked into the workspace.
+        const isNA = cell === "n/a";
         // Preserved history (e.g. excluded rows) renders read-only;
         // only gradable rows link into the workspace.
         const hasHistory = cell !== undefined;
-        const linked = hasHistory && row.gradable && row.version_id !== null;
-        const tint = CELL_TINTS[cell ?? ""] ?? "";
+        const linked =
+          hasHistory && !isNA && row.gradable && row.version_id !== null;
+        const tint = isNA ? "text-slate-400" : (CELL_TINTS[cell ?? ""] ?? "");
         return (
           <td key={q.id} className="px-3 py-2 align-middle">
             {hasHistory ? (

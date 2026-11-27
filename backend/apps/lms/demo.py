@@ -313,12 +313,14 @@ def reset_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
     SubmissionVersion.objects.filter(submission__assignment__course_id__in=demo_course_ids).delete()
     Submission.objects.filter(assignment__course_id__in=demo_course_ids).delete()
     Enrollment.objects.filter(course_id__in=demo_course_ids).delete()
-    # Exam-template revisions are PROTECTed by ``current_revision``;
-    # clear the pointer before the assignment cascade can reach them.
-    from apps.exams.models import ExamTemplate, TemplateRevision
+    # Exam-template revisions are PROTECTed by ``current_revision`` on
+    # both the template and each TemplateVersion; clear both pointers
+    # before the assignment cascade can reach them.
+    from apps.exams.models import ExamTemplate, TemplateRevision, TemplateVersion
 
     exam_templates = ExamTemplate.objects.filter(assignment__course_id__in=demo_course_ids)
     ExamTemplate.objects.filter(pk__in=exam_templates).update(current_revision=None)
+    TemplateVersion.objects.filter(template__in=exam_templates).update(current_revision=None)
     TemplateRevision.objects.filter(template__in=exam_templates).delete()
     exam_templates.delete()
     Assignment.objects.filter(course_id__in=demo_course_ids).delete()

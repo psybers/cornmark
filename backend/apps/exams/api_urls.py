@@ -24,6 +24,11 @@ from apps.exams.api import (
     ScanBatchListCreateView,
     ScanBatchPageOrderView,
     ScanBatchPageRenderView,
+    ScanBatchVersionSuggestView,
+    ScanBatchVersionView,
+    TemplateVersionDetailView,
+    TemplateVersionListCreateView,
+    TemplateVersionQuestionsView,
 )
 
 urlpatterns = [
@@ -31,6 +36,21 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-template/",
         ExamTemplateDetailView.as_view(),
         name="exam-template-detail",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-template/versions/",
+        TemplateVersionListCreateView.as_view(),
+        name="exam-template-version-list",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-template/versions/<int:version_id>/",
+        TemplateVersionDetailView.as_view(),
+        name="exam-template-version-detail",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-template/versions/<int:version_id>/questions/",
+        TemplateVersionQuestionsView.as_view(),
+        name="exam-template-version-questions",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-template/revisions/<int:revision_id>/",
@@ -56,6 +76,16 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-batches/<int:batch_id>/",
         ScanBatchDetailView.as_view(),
         name="exam-batch-detail",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-batches/version-suggest/",
+        ScanBatchVersionSuggestView.as_view(),
+        name="exam-batch-version-suggest",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/exam-batches/<int:batch_id>/version/",
+        ScanBatchVersionView.as_view(),
+        name="exam-batch-version",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/exam-batches/<int:batch_id>/page-order/",

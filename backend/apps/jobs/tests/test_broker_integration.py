@@ -37,7 +37,6 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
-from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
 from apps.exams import matching as exam_matching
 from apps.exams import services as exam_services
@@ -787,9 +786,13 @@ class TestGroupingJobDelivery:
         course, assignment, instructor, packets = _exam_fixture(broker)
 
         # A leaf question plus its single marked region on a new
-        # template revision (regions are immutable per revision).
-        leaf = Question.objects.create(
-            assignment=assignment, title="Question 1", points=Decimal("5"), position=0
+        # template revision (regions are immutable per revision). Created
+        # through the outline service so the exam versions' applicable
+        # question sets pick it up (ADR 0058).
+        from apps.assignments import services as outline_services
+
+        leaf = outline_services.create_question(
+            assignment=assignment, title="Question 1", points=Decimal("5")
         )
         template = assignment.exam_template
         assert template is not None and template.current_revision is not None
