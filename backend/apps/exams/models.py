@@ -1,12 +1,16 @@
-"""Exam template models (P03-02, PLAN.md §3, ADR 0007).
+"""Exam template models (P03-02, PLAN.md §3, ADR 0007, ADR 0058).
 
 An ``ExamTemplate`` binds one ``Assignment`` to the uploaded-scan
-ingestion mode. ``TemplateRevision`` rows are immutable snapshots: the
-blank PDF object key, page geometry, instructor-marked identity
-regions, and processing settings are fixed at creation. Any change —
-new blank PDF, adjusted regions, or new rotation/alignment settings —
-creates the next revision; batches/candidates pin the revision they were
-split against (P03-03), and reprocessing proposals are P03-06.
+ingestion mode and owns one or more ``TemplateVersion`` rows — the
+coexisting printable forms (versions) of the exam (ADR 0058). Each
+version has its own ``current_revision`` pointer into its immutable
+``TemplateRevision`` chain: the blank PDF object key, page geometry,
+instructor-marked identity/question/version-marker regions, and
+processing settings are fixed at creation. Any change — new blank PDF,
+adjusted regions, or new rotation/alignment settings — creates the
+next revision *of that version*; batches/packets pin the version (and
+split revision) they were created against (P03-03), and reprocessing
+proposals are P03-06.
 """
 
 from django.conf import settings as django_settings
@@ -23,6 +27,10 @@ class RegionKind(models.TextChoices):
     # Per-question grading regions frame the workspace default view;
     # they carry a ``question_id`` and are never identity/OCR evidence.
     QUESTION = "question", _("Question")
+    # Version-marker regions identify which exam version a scan belongs
+    # to (ADR 0058). At most one per revision; never identity/OCR
+    # evidence and never a grading view.
+    MARKER = "marker", _("Version marker")
 
 
 class TemplateRevision(models.Model):
@@ -34,10 +42,21 @@ class TemplateRevision(models.Model):
     options (currently ``rotation_degrees`` for crop alignment).
     ``page_dimensions`` records each page's MediaBox size in points so
     normalized regions map to pixels deterministically.
+
+    ``version`` scopes the revision to one ``TemplateVersion`` (ADR
+    0058); ``template`` is kept as the denormalized exam-level parent.
+    Revision numbers are unique per version.
     """
 
     template = models.ForeignKey(
         "exams.ExamTemplate", on_delete=models.CASCADE, related_name="revisions"
+    )
+    version = models.ForeignKey(
+        "exams.TemplateVersion",
+        on_delete=models.CASCADE,
+        related_name="revisions",
+        null=True,
+        blank=True,
     )
     revision = models.PositiveIntegerField()
     object_key = models.CharField(max_length=512)
@@ -57,13 +76,63 @@ class TemplateRevision(models.Model):
     class Meta:
         ordering = ("-revision",)
         constraints = (
-            models.UniqueConstraint(
-                fields=("template", "revision"), name="unique_template_revision"
-            ),
+            # Revision numbers are unique per version (ADR 0058); the
+            # denormalized ``template`` parent is not part of the key.
+            models.UniqueConstraint(fields=("version", "revision"), name="unique_version_revision"),
         )
 
     def __str__(self) -> str:
         return f"{self.template} revision {self.revision}"
+
+
+class TemplateVersion(models.Model):
+    """One printable form of an exam (ADR 0058).
+
+    Versions coexist under one ``ExamTemplate``; each owns an
+    independent ``TemplateRevision`` chain via ``current_revision``.
+    ``applicable_questions`` is the explicit set of leaf ``Question``
+    IDs administered on this form — questions absent from the set are
+    not applicable to students who took this version and are excluded
+    from their grading denominator (PLAN.md §3). ``marker_text`` is
+    the normalized expected text inside the revision's marker region,
+    used for OCR version suggestion at batch upload; required once the
+    exam has more than one version.
+    """
+
+    template = models.ForeignKey(
+        "exams.ExamTemplate", on_delete=models.CASCADE, related_name="versions"
+    )
+    label = models.CharField(max_length=100)
+    position = models.PositiveIntegerField(default=0)
+    current_revision = models.ForeignKey(
+        TemplateRevision,
+        on_delete=models.PROTECT,
+        related_name="+",
+        null=True,
+        blank=True,
+    )
+    applicable_questions = models.JSONField(default=list)
+    # Normalized expected marker text (lowercase alphanumerics); blank
+    # disables OCR version suggestion for this version.
+    marker_text = models.CharField(max_length=200, blank=True)
+    # CAS counter for applicable-question-set edits.
+    revision = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(
+        django_settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("template", "label"), name="unique_version_label_per_template"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.template} version {self.label}"
 
 
 class ExamTemplate(models.Model):
@@ -72,6 +141,8 @@ class ExamTemplate(models.Model):
     assignment = models.OneToOneField(
         Assignment, on_delete=models.CASCADE, related_name="exam_template"
     )
+    # Legacy pointer kept in sync with the default (first) version's
+    # current revision so pre-version API consumers keep working.
     current_revision = models.ForeignKey(
         TemplateRevision,
         on_delete=models.PROTECT,
@@ -107,6 +178,17 @@ class ScanBatch(models.Model):
 
     template = models.ForeignKey(
         ExamTemplate, on_delete=models.CASCADE, related_name="scan_batches"
+    )
+    # The exam version this batch's packets belong to (ADR 0058).
+    # ``packet_size``/``split_revision`` pin that version's revision at
+    # upload; ``version`` stays the resolution path for regions and
+    # alignment even after the version's current revision advances.
+    version = models.ForeignKey(
+        "exams.TemplateVersion",
+        on_delete=models.CASCADE,
+        related_name="scan_batches",
+        null=True,
+        blank=True,
     )
     uploaded_by = models.ForeignKey(
         django_settings.AUTH_USER_MODEL,
@@ -151,7 +233,7 @@ class ScanBatch(models.Model):
         ordering = ("id",)
         constraints = (
             models.UniqueConstraint(
-                fields=("template", "sha256"), name="unique_batch_sha_per_template"
+                fields=("version", "sha256"), name="unique_batch_sha_per_version"
             ),
         )
 
@@ -189,6 +271,16 @@ class ExamPacket(models.Model):
 
     template = models.ForeignKey(
         ExamTemplate, on_delete=models.CASCADE, related_name="exam_packets"
+    )
+    # Denormalized from batch.version (ADR 0058): the exam form this
+    # packet's pages correspond to; regions/geometry resolve through
+    # ``version.current_revision``.
+    version = models.ForeignKey(
+        "exams.TemplateVersion",
+        on_delete=models.CASCADE,
+        related_name="exam_packets",
+        null=True,
+        blank=True,
     )
     # Denormalized from template.assignment: scopes match queries and
     # backs the partial unique constraint preventing two confirmed

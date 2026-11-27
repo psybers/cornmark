@@ -314,6 +314,11 @@ def _save_result(
         ineligibility = _version_ineligibility(version, submission)
         if ineligibility is not None:
             raise ConflictError(ineligibility)
+        applicable = _exam_version_applicable_ids(version)
+        if applicable is not None and question.pk not in applicable:
+            raise exceptions.ValidationError(
+                {"question": "This question is not on the student's exam version."}
+            )
 
         if create:
             if expected_revision != 0:
@@ -560,6 +565,26 @@ def active_version(submission: Submission) -> SubmissionVersion | None:
     return candidates[0]
 
 
+def _exam_version_applicable_ids(version: SubmissionVersion | None) -> set[int] | None:
+    """Leaf-question ids applicable on the exam version behind ``version``.
+
+    ``None`` means unrestricted: Canvas-imported submissions have no
+    exam packet, and versions whose template predates versioning resolve
+    to a default version that applies every leaf question (ADR 0058).
+    """
+    if version is None or version.exam_packet_id is None:
+        return None
+    packet = version.exam_packet
+    if packet is None:
+        return None
+    from apps.exams import services as exam_services
+
+    template_version = exam_services.packet_version(packet)
+    if template_version is None:
+        return None
+    return {int(q) for q in (template_version.applicable_questions or [])}
+
+
 def _version_ineligibility(version: SubmissionVersion, submission: Submission) -> str | None:
     """None when the version may receive grading results, else a reason.
 
@@ -746,6 +771,13 @@ def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
             .values_list("version_id", "question_id")
         ):
             graded.setdefault(version_id, []).append(question_id)
+    applicable_cache: dict[int, set[int] | None] = {}
+
+    def _applicable(version: SubmissionVersion) -> set[int] | None:
+        if version.pk not in applicable_cache:
+            applicable_cache[version.pk] = _exam_version_applicable_ids(version)
+        return applicable_cache[version.pk]
+
     return {
         "versions": [
             {
@@ -754,6 +786,12 @@ def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
                 "student_name": s.enrollment.student.name,
                 "attempt": v.attempt,
                 "graded_question_ids": graded.get(v.pk, []),
+                # ADR 0058: questions absent from the student's exam
+                # version are never "ungraded work" — ``None`` means
+                # unrestricted (Canvas imports / single-version exams).
+                "applicable_question_ids": (
+                    sorted(a) if (a := _applicable(v)) is not None else None
+                ),
             }
             for s, v in pairs
         ]
@@ -778,9 +816,21 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
     version_ids = [v.pk for v in eligible_versions]
     leaf_ids = [pk for pk, _ in leaves]
     counts = {"draft": 0, "graded": 0}
+    scored_leaf_ids = set(leaf_ids)
     per_question: dict[int, dict[str, Any]] = {
-        pk: {"draft": 0, "graded": 0, "first": set(), "last": set()} for pk in leaf_ids
+        pk: {"draft": 0, "graded": 0, "applicable": 0, "first": set(), "last": set()}
+        for pk in leaf_ids
     }
+    # Per-version applicable denominators (ADR 0058): a question absent
+    # from a student's exam version is not part of their grading total.
+    applicable_map: dict[int, set[int]] = {}
+    for v in eligible_versions:
+        applicable = _exam_version_applicable_ids(v)
+        applicable_map[v.pk] = (
+            scored_leaf_ids if applicable is None else applicable & scored_leaf_ids
+        )
+        for qid in applicable_map[v.pk]:
+            per_question[qid]["applicable"] += 1
     if version_ids and leaf_ids:
         rows = (
             GradingResult.objects.filter(version_id__in=version_ids, question_id__in=leaf_ids)
@@ -813,7 +863,7 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
                 per["first"].add(first_email)
             if last_email:
                 per["last"].add(last_email)
-    total_cells = len(version_ids) * len(leaf_ids)
+    total_cells = sum(len(applicable_map.get(v.pk, set())) for v in eligible_versions)
     ungraded = total_cells - counts["draft"] - counts["graded"]
     percent = (
         str(
@@ -839,6 +889,7 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
                 "title": title,
                 "draft": per_question[pk]["draft"],
                 "graded": per_question[pk]["graded"],
+                "applicable": per_question[pk]["applicable"],
                 "first_grader_emails": sorted(per_question[pk]["first"]),
                 "last_grader_emails": sorted(per_question[pk]["last"]),
             }
@@ -917,15 +968,21 @@ def _matrix_row(
     display_version: SubmissionVersion | None,
     gradable_version: SubmissionVersion | None,
     reason: str | None,
+    applicable: set[int] | None = None,
 ) -> dict[str, Any]:
     # Cells reflect the active acknowledged attempt whenever one exists —
     # including preserved results on excluded submissions — while
     # ``gradable`` marks whether new saves are accepted right now.
+    # Questions absent from the student's exam version render ``n/a``
+    # and never count toward completeness (ADR 0058).
     cells: dict[str, str] = {}
     first_ungraded: int | None = None
     if display_version is not None:
         per_question = status_map.get(display_version.pk, {})
         for qid in leaf_ids:
+            if applicable is not None and qid not in applicable:
+                cells[str(qid)] = "n/a"
+                continue
             cell = per_question.get(qid, "ungraded")
             cells[str(qid)] = cell
             if first_ungraded is None and cell != GradingResult.Status.GRADED:
@@ -950,15 +1007,15 @@ def _matrix_row(
 
 def _matches_result_filter(
     cells: dict[str, str],
-    leaf_ids: list[int],
+    applicable_ids: list[int],
     gradable: bool,
     result_status: str,
 ) -> bool:
     if result_status == "all":
         return True
-    if not gradable or not leaf_ids:
+    if not gradable or not applicable_ids:
         return False
-    statuses = [cells.get(str(qid), "ungraded") for qid in leaf_ids]
+    statuses = [cells.get(str(qid), "ungraded") for qid in applicable_ids]
     if result_status == "draft":
         return any(s == GradingResult.Status.DRAFT for s in statuses)
     if result_status == "graded":
@@ -1058,12 +1115,33 @@ def grading_matrix(
         if not _state_match(submission):
             continue
         gradable_version, reason, display_version = info[submission.pk]
+        applicable = _exam_version_applicable_ids(display_version)
+        applicable_ids = (
+            leaf_ids if applicable is None else [qid for qid in leaf_ids if qid in applicable]
+        )
         per_question = status_map.get(display_version.pk, {}) if display_version else {}
-        cells = {str(qid): per_question.get(qid, "ungraded") for qid in leaf_ids}
-        if not _matches_result_filter(cells, leaf_ids, gradable_version is not None, result_status):
+        cells = {
+            str(qid): (
+                "n/a"
+                if applicable is not None and qid not in applicable
+                else per_question.get(qid, "ungraded")
+            )
+            for qid in leaf_ids
+        }
+        if not _matches_result_filter(
+            cells, applicable_ids, gradable_version is not None, result_status
+        ):
             continue
         rows.append(
-            _matrix_row(submission, leaf_ids, status_map, display_version, gradable_version, reason)
+            _matrix_row(
+                submission,
+                leaf_ids,
+                status_map,
+                display_version,
+                gradable_version,
+                reason,
+                applicable,
+            )
         )
 
     total = len(rows)
@@ -1128,8 +1206,20 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
         ):
             graded_qids.setdefault(version_id, set()).add(qid)
 
+    applicable_cache: dict[int, set[int]] = {}
+
+    def _applicable(version: SubmissionVersion) -> set[int]:
+        if version.pk not in applicable_cache:
+            applicable = _exam_version_applicable_ids(version)
+            applicable_cache[version.pk] = (
+                set(leaf_ids) if applicable is None else applicable & set(leaf_ids)
+            )
+        return applicable_cache[version.pk]
+
     if question_id is not None:
         for index, (submission, version) in enumerate(pairs):
+            if question_id not in _applicable(version):
+                continue
             if question_id not in graded_qids.get(version.pk, set()):
                 return {
                     "exhausted": False,
@@ -1147,6 +1237,8 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
     for index, (submission, version) in enumerate(pairs):
         done = graded_qids.get(version.pk, set())
         for qid in leaf_ids:
+            if qid not in _applicable(version):
+                continue
             if qid not in done:
                 return {
                     "exhausted": False,
@@ -1278,17 +1370,27 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
 
     students: list[dict[str, Any]] = []
     complete_totals: list[Decimal] = []
+    applicable_cache: dict[int, set[int]] = {}
     for submission, version in pairs:
+        if version.pk not in applicable_cache:
+            applicable = _exam_version_applicable_ids(version)
+            applicable_cache[version.pk] = (
+                set(leaf_ids) if applicable is None else applicable & set(leaf_ids)
+            )
+        applicable_ids = applicable_cache[version.pk]
         per_q: dict[int, str] = {}
         complete = True
         for qid in leaf_ids:
+            if qid not in applicable_ids:
+                per_q[qid] = "n/a"
+                continue
             res = results.get((version.pk, qid))
             if res is not None and res.status == GradingResult.Status.GRADED:
                 per_q[qid] = _q2(res.score)
             else:
                 complete = False
         if complete:
-            total = sum((Decimal(per_q[qid]) for qid in leaf_ids), Decimal(0))
+            total = sum((Decimal(per_q[qid]) for qid in applicable_ids), Decimal(0))
             complete_totals.append(total)
             state_label = "complete"
         else:
@@ -1312,7 +1414,7 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
         vals = [
             Decimal(s["scores"][str(qid)])
             for s in students
-            if s["state"] == "complete" and s["scores"][str(qid)] is not None
+            if s["state"] == "complete" and s["scores"].get(str(qid)) not in (None, "n/a")
         ]
         questions.append(
             {
@@ -1470,6 +1572,46 @@ def approve_review(*, assignment: Assignment, actor: User) -> ReviewApproval:
         )
 
 
+def _per_version_point_totals(*, assignment: Assignment) -> list[dict[str, Any]]:
+    """Max points per exam version present among gradable submissions.
+
+    A question absent from a version is excluded from that version's
+    denominator, so versions can have different totals (ADR 0058). The
+    Canvas assignment has one fixed point value — exports send the raw
+    earned score, so differing totals are surfaced as a warning.
+    """
+    from apps.exams import services as exam_services
+
+    points = {pk: p for pk, _t, p in _scored_leaves(assignment)}
+    scored = set(points)
+    submissions = list(
+        Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
+    )
+    seen: set[int] = set()
+    out: list[dict[str, Any]] = []
+    for _s, version in _gradable_versions(submissions):
+        packet = version.exam_packet
+        if packet is None:
+            continue
+        template_version = exam_services.packet_version(packet)
+        if template_version is None or template_version.pk in seen:
+            continue
+        seen.add(template_version.pk)
+        applicable = _exam_version_applicable_ids(version)
+        applicable_ids = scored if applicable is None else applicable & scored
+        max_points = sum(
+            (p for q in applicable_ids if (p := points.get(q)) is not None),
+            Decimal(0),
+        )
+        out.append(
+            {
+                "version_label": template_version.label,
+                "max_points": _q2(max_points),
+            }
+        )
+    return out
+
+
 def export_preview(*, assignment: Assignment) -> dict[str, Any]:
     """Bound export preview: destination, score snapshot, blockers (P09-02).
 
@@ -1493,6 +1635,9 @@ def export_preview(*, assignment: Assignment) -> dict[str, Any]:
         if destination is not None:
             destination = {**destination, "name": locked.name}
         state = review_approval_state(assignment=locked)
+        version_totals = _per_version_point_totals(assignment=locked)
+        distinct_totals = {t["max_points"] for t in version_totals}
+        warnings = ["per_version_totals_differ"] if len(distinct_totals) > 1 else []
         return {
             "assignment_id": locked.pk,
             "grading_revision": state["grading_revision"],
@@ -1502,6 +1647,11 @@ def export_preview(*, assignment: Assignment) -> dict[str, Any]:
             "blockers": state["blockers"],
             "counts": dataset["counts"],
             "complete_count": dataset["complete_count"],
+            # Raw earned totals are exported unscaled; when exam versions
+            # have different point totals the LMS assignment total cannot
+            # represent them fairly — surface the caveat (ADR 0058).
+            "version_totals": version_totals,
+            "warnings": warnings,
             "students": [
                 {
                     "submission_id": s["submission_id"],
@@ -2126,7 +2276,9 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
     packet_id = packet.pk if packet is not None else None
     packet_page_count = len(packet.page_map) if packet is not None else None
     if packet is not None:
-        revision = packet.template.current_revision
+        from apps.exams import services as exam_services
+
+        revision = exam_services.packet_current_revision(packet)
         packet_pages = len(packet.page_map)
         for region in (revision.regions if revision else None) or []:
             if region.get("kind") != "question" or region.get("question_id") is None:
@@ -2139,6 +2291,7 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
             )
         for regions in question_regions.values():
             regions.sort(key=lambda r: r["page"])
+    applicable = _exam_version_applicable_ids(version)
     return {
         "version": {
             "id": version.pk,
@@ -2149,6 +2302,11 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
             "student_name": submission.enrollment.student.name,
             "state": submission.state,
         },
+        # Leaf question ids applicable on this student's exam version;
+        # ``None`` means unrestricted (Canvas imports / single-version
+        # exams where every leaf applies). The UI renders the rest as
+        # not-applicable rather than gradable cells (ADR 0058).
+        "applicable_question_ids": (sorted(applicable) if applicable is not None else None),
         "files": files,
         "question_regions": question_regions,
         # Packet-backed versions can offer the student-ink enhanced

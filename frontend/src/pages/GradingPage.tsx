@@ -468,14 +468,22 @@ export function GradingPage() {
   const stepQuestion = useCallback(
     (delta: 1 | -1) => {
       if (questionId === null || leafQuestions.length === 0) return;
-      const idx = leafQuestions.findIndex((q) => q.id === questionId);
-      const next = leafQuestions[(idx + delta + leafQuestions.length) % leafQuestions.length];
-      if (next && next.id !== questionId) {
-        pendingAnnounceRef.current = { label: `Question: ${next.title}`, questionId: next.id };
-        onQuestionChange(next.id);
+      // Skip questions not applicable to this student's exam version.
+      const applicableIds = workspace?.applicable_question_ids;
+      const isApplicable = (id: number) =>
+        applicableIds == null || applicableIds.includes(id);
+      let idx = leafQuestions.findIndex((q) => q.id === questionId);
+      for (let step = 0; step < leafQuestions.length; step += 1) {
+        idx = (idx + delta + leafQuestions.length) % leafQuestions.length;
+        const next = leafQuestions[idx];
+        if (next && next.id !== questionId && isApplicable(next.id)) {
+          pendingAnnounceRef.current = { label: `Question: ${next.title}`, questionId: next.id };
+          onQuestionChange(next.id);
+          return;
+        }
       }
     },
-    [questionId, leafQuestions, onQuestionChange],
+    [questionId, leafQuestions, onQuestionChange, workspace],
   );
 
   // Announce a pending navigation once the URL reflects the destination.
@@ -494,6 +502,12 @@ export function GradingPage() {
     const start = queueIndex >= 0 ? queueIndex : -1;
     for (let i = 1; i <= n; i += 1) {
       const v = queueVersions[(start + i + n) % n];
+      // Questions absent from a version's exam form are never owed
+      // (ADR 0058); ``null`` applicable ids means unrestricted.
+      const applicable = v.applicable_question_ids;
+      if (applicable !== null && applicable !== undefined && !applicable.includes(questionId)) {
+        continue;
+      }
       if (!v.graded_question_ids.includes(questionId)) {
         goToVersion(v.version_id, `Next ungraded: ${v.student_name}`);
         return;
@@ -975,6 +989,23 @@ export function GradingPage() {
         {leafQuestions.map((q) => {
           const status =
             workspace.results.find((r) => r.question_id === q.id)?.status ?? null;
+          // Questions absent from this student's exam version are not
+          // gradable (ADR 0058) — shown as N/A, never as work owed.
+          const applicable =
+            workspace.applicable_question_ids === null ||
+            workspace.applicable_question_ids === undefined ||
+            workspace.applicable_question_ids.includes(q.id);
+          if (!applicable) {
+            return (
+              <span
+                key={q.id}
+                className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-400"
+                title="Not on this student's exam version"
+              >
+                {q.title}: N/A
+              </span>
+            );
+          }
           const cls =
             status === "graded"
               ? "border-emerald-300 bg-emerald-50 text-emerald-800"

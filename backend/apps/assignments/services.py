@@ -263,6 +263,11 @@ def create_question(
         )
         nodes[node.id] = node
         _rewrite_positions([*siblings[:index], node, *siblings[index:]])
+        # ADR 0058: a new leaf applies to every existing exam version
+        # by default; instructors opt versions out afterwards.
+        from apps.exams.services import sync_applicable_question
+
+        sync_applicable_question(assignment=assignment, question_id=node.id, present=True)
     return node
 
 
@@ -393,9 +398,18 @@ def delete_question(*, question: Question, confirm_subtree: bool = False) -> int
                 }
             )
         parent_id = node.parent_id
+        # Leaf ids leaving the outline must leave every version's
+        # applicable set too (ADR 0058).
+        leaf_ids = [nid for nid in subtree | {node.id} if nid in nodes and not children.get(nid)]
         node.delete()
         nodes.pop(node.id, None)
         _rewrite_positions([s for s in children.get(parent_id, []) if s.id != node.id])
+        from apps.exams.services import sync_applicable_question
+
+        for leaf_id in leaf_ids:
+            sync_applicable_question(
+                assignment=question.assignment, question_id=leaf_id, present=False
+            )
     return len(subtree)
 
 

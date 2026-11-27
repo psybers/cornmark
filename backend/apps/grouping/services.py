@@ -155,6 +155,51 @@ def eligible_versions(*, assignment: Assignment) -> list[SubmissionVersion]:
     return versions
 
 
+def _question_applicable_to_version(version: SubmissionVersion, question_id: int) -> bool:
+    """Whether ``question_id`` is administered on the packet's exam
+    version (ADR 0058). Packet-less and unversioned packets apply every
+    question; an explicit applicable set excludes the rest from the
+    run universe entirely — they were never administered."""
+    packet = version.exam_packet
+    if packet is None:
+        return True
+    template_version = exam_services.packet_version(packet)
+    if template_version is None:
+        return True
+    return question_id in {int(q) for q in (template_version.applicable_questions or [])}
+
+
+def _run_versions(*, assignment: Assignment, question_id: int) -> list[SubmissionVersion]:
+    """Eligible answers for one run: universe minus inapplicable pairs."""
+    return [
+        v
+        for v in eligible_versions(assignment=assignment)
+        if _question_applicable_to_version(v, question_id)
+    ]
+
+
+def _version_region_pins(template: Any, question_id: int) -> dict[str, Any]:
+    """Per-version region pins for a run (ADR 0058).
+
+    Maps ``str(template_version_id)`` to the pinned revision id and
+    resolved question region (or the unsupported reason) so each
+    packet's answer resolves against its own exam version's layout.
+    """
+    pins: dict[str, Any] = {}
+    if template is None:
+        return pins
+    for tv in template.versions.select_related("current_revision"):
+        revision = tv.current_revision
+        region, region_error = _region_for_question(revision, question_id)
+        pins[str(tv.pk)] = {
+            "revision_id": revision.pk if revision is not None else None,
+            "region": region,
+            "region_error": region_error,
+            "processing_version": revision.processing_version if revision else "",
+        }
+    return pins
+
+
 def leaf_question(assignment: Assignment, question: Question) -> Question:
     leaf = (
         Question.objects.filter(assignment=assignment, pk=question.pk)
@@ -244,9 +289,12 @@ def create_run(*, assignment: Assignment, question: Question, actor: Any) -> Ans
     config = AnswerQuestionConfig.objects.filter(assignment=assignment, question=leaf).first()
     snapshot = _config_snapshot(config)
     template = exam_services.template_for_assignment(assignment)
-    revision = template.current_revision if template is not None else None
-    region, region_error = _region_for_question(revision, leaf.pk)
-    versions = eligible_versions(assignment=assignment)
+    default_revision = exam_services.default_current_revision(template)
+    region, region_error = _region_for_question(default_revision, leaf.pk)
+    # Per-version region pins (ADR 0058): each packet resolves the
+    # question region against its own exam version's current revision.
+    version_pins = _version_region_pins(template, leaf.pk)
+    versions = _run_versions(assignment=assignment, question_id=leaf.pk)
     pins = {
         "answer_kind": snapshot["answer_kind"],
         "options": snapshot["options"],
@@ -255,12 +303,16 @@ def create_run(*, assignment: Assignment, question: Question, actor: Any) -> Ans
         "case_policy": snapshot["case_policy"],
         "recognizer": snapshot["recognizer"],
         "config_revision": snapshot["config_revision"],
-        "template_revision_id": revision.pk if revision is not None else None,
+        # Legacy single-revision keys mirror the default version so
+        # pre-versioning consumers keep working; ``version_regions`` is
+        # authoritative for multi-version exams.
+        "template_revision_id": (default_revision.pk if default_revision is not None else None),
         "region": region,
         "region_error": region_error,
+        "version_regions": version_pins,
         "processing_version": GROUPING_PIPELINE_VERSION,
         "template_processing_version": (
-            revision.processing_version if revision is not None else ""
+            default_revision.processing_version if default_revision is not None else ""
         ),
     }
     now = timezone.now()
@@ -295,7 +347,7 @@ def _pending_keys_for_run(
         AnswerRecognition.objects.filter(run=run).values_list("submission_version_id", flat=True)
     )
     if versions is None:
-        versions = eligible_versions(assignment=run.assignment)
+        versions = _run_versions(assignment=run.assignment, question_id=run.question_id)
     return [f"{run.pk}:{version.pk}" for version in versions if version.pk not in done]
 
 
@@ -339,7 +391,9 @@ def enqueue_analysis(run: AnswerGroupRun, *, actor: Any) -> tuple[Job, bool]:
                 # creation: eligibility may have changed in between, and
                 # ``total_answers`` must equal the versions this job can
                 # actually account for or the run could never finish.
-                versions = eligible_versions(assignment=locked_run.assignment)
+                versions = _run_versions(
+                    assignment=locked_run.assignment, question_id=locked_run.question_id
+                )
                 locked_run.total_answers = len(versions)
                 if locked_run.status == RunStatus.QUEUED:
                     locked_run.status = RunStatus.RUNNING
@@ -519,7 +573,7 @@ def question_region_context(
     mark analysis impossible.
     """
     template = exam_services.template_for_assignment(assignment)
-    revision = template.current_revision if template is not None else None
+    revision = exam_services.default_current_revision(template)
     region, region_error = _region_for_question(revision, question.pk)
     if revision is None or region is None:
         raise exceptions.ValidationError({"detail": region_error or "no_marked_region"})
@@ -641,13 +695,28 @@ def _evaluate_answer(run: AnswerGroupRun, version: SubmissionVersion) -> dict[st
         return base(AnswerStatus.UNSUPPORTED, "no_exam_packet")
     if packet.status != PacketStatus.CONFIRMED:
         return base(AnswerStatus.UNSUPPORTED, "packet_not_confirmed")
-    region = pins.get("region")
-    region_error = pins.get("region_error") or ""
+    # Per-version resolution (ADR 0058): the packet's exam version pins
+    # its own revision + marked region. Runs created before versioning
+    # carry only the legacy single-revision keys.
+    template_version = exam_services.packet_version(packet)
+    version_pins = pins.get("version_regions") or {}
+    vp = version_pins.get(str(template_version.pk)) if template_version is not None else None
+    if version_pins and vp is None:
+        return base(AnswerStatus.UNSUPPORTED, "version_not_pinned")
+    if not _question_applicable_to_version(version, run.question_id):
+        return base(AnswerStatus.UNSUPPORTED, "question_not_applicable")
+    if vp is not None:
+        region = vp.get("region")
+        region_error = vp.get("region_error") or ""
+        revision = TemplateRevision.objects.filter(pk=int(vp.get("revision_id") or -1)).first()
+    else:
+        region = pins.get("region")
+        region_error = pins.get("region_error") or ""
+        revision = TemplateRevision.objects.filter(
+            pk=int(pins.get("template_revision_id") or -1)
+        ).first()
     if region_error or not isinstance(region, dict):
         return base(AnswerStatus.UNSUPPORTED, region_error or "no_marked_region")
-    revision = TemplateRevision.objects.filter(
-        pk=int(pins.get("template_revision_id") or -1)
-    ).first()
     if revision is None:
         return base(AnswerStatus.FAILED, "template_revision_missing")
     try:
@@ -1209,17 +1278,39 @@ def compute_stale_reasons(run: AnswerGroupRun) -> list[str]:
     # Template revision / marked region drift. A run pinned before any
     # template existed (``template_revision_id=None``) is only stale once
     # a revision actually appears — absence on both sides is not drift.
+    # Versioned runs (``version_regions``) compare every pinned version;
+    # legacy runs compare the default version's revision as before.
     template = exam_services.template_for_assignment(assignment)
-    revision = template.current_revision if template is not None else None
-    pinned_revision_id = pins.get("template_revision_id")
-    if revision is None and pinned_revision_id is None:
-        pass
-    elif revision is None or revision.pk != pinned_revision_id:
-        reasons.add("template_revision")
+    version_pins = pins.get("version_regions") or {}
+    if version_pins:
+        current_revisions = (
+            {tv.pk: tv.current_revision for tv in template.versions.all()}
+            if template is not None
+            else {}
+        )
+        for vid, vp in version_pins.items():
+            revision = current_revisions.get(int(vid))
+            pinned_revision_id = vp.get("revision_id")
+            if revision is None and pinned_revision_id is None:
+                continue
+            if revision is None or revision.pk != pinned_revision_id:
+                reasons.add("template_revision")
+                break
+            region, region_error = _region_for_question(revision, question.pk)
+            if region_error != (vp.get("region_error") or "") or region != vp.get("region"):
+                reasons.add("question_region")
+                break
     else:
-        region, region_error = _region_for_question(revision, question.pk)
-        if region_error or region != pins.get("region"):
-            reasons.add("question_region")
+        revision = exam_services.default_current_revision(template)
+        pinned_revision_id = pins.get("template_revision_id")
+        if revision is None and pinned_revision_id is None:
+            pass
+        elif revision is None or revision.pk != pinned_revision_id:
+            reasons.add("template_revision")
+        else:
+            region, region_error = _region_for_question(revision, question.pk)
+            if region_error or region != pins.get("region"):
+                reasons.add("question_region")
 
     # Per-answer provenance drift: packet bytes or active version.
     recognitions = list(
