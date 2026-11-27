@@ -236,10 +236,14 @@ export function HomePage() {
           matched to students before grading.
         </p>
       </section>
-      {anonymous === null ? null : user?.is_learner ? (
-        <LearnerCourses />
-      ) : (
-        <CoursesPage />
+      {anonymous === null ? null : (
+        <>
+          {/* A failed session probe leaves `user` null: show the learner
+              list too — it self-fetches and hides on 404 — so learners
+              aren't stranded on the staff empty state during the outage. */}
+          {user === null || user.is_learner ? <LearnerCourses /> : null}
+          {user?.is_learner ? null : <CoursesPage />}
+        </>
       )}
     </div>
   );
