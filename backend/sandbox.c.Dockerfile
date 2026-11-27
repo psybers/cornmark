@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Student-code sandbox image for C submissions (ADR 0061).
+# Student-code sandbox image for C and C++ submissions (ADR 0061, 0062).
 #
 # Same isolation contract as sandbox.python.Dockerfile: launched only
 # with --runtime=runsc, --network none for execution, an unprivileged
@@ -41,8 +41,9 @@ RUN apt-get update \
 # static archive with g++ directly (no cmake needed): student .cc test
 # sources link -lgtest against /opt/cornmark-c/lib and include
 # <gtest/gtest.h> from /opt/cornmark-c/gtest/include. gtest is a C++
-# framework; unit_test sources are therefore C++ (.cc) while project
-# sources stay C (.c) — see ADR 0061.
+# framework; C unit_test sources are C++ (.cc) while project sources
+# stay C (.c) — see ADR 0061. C++ projects share this image and use it
+# for both project and test sources — see ADR 0062.
 ARG GTEST_VERSION=1.17.0
 # SHA-256 of the v${GTEST_VERSION} release tarball; bump both together.
 ARG GTEST_SHA256=65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c

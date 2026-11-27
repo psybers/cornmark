@@ -79,6 +79,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0059](0059-retrievable-course-join-codes.md) | Retrievable course join codes via encrypted token storage | Accepted |
 | [0060](0060-cornmark-rename.md) | Product rename to CornMark | Accepted |
 | [0061](0061-c-as-a-third-code-project-language.md) | C as a third code-project language | Accepted |
+| [0062](0062-cpp-as-a-fourth-code-project-language.md) | C++ as a fourth code-project language | Accepted |
 
 ## Pending decisions
 
