@@ -36,9 +36,9 @@ class CourseMemberAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
 
 @admin.register(CourseInvite)
 class CourseInviteAdmin(admin.ModelAdmin):  # type: ignore[type-arg]
-    """Read-only invite metadata: the raw token is never stored, so there
-    is nothing secret to edit. Create/rotate/disable go through the
-    instructor API which returns the token exactly once."""
+    """Read-only invite metadata: the token is stored only as a hash plus
+    Fernet ciphertext, so there is nothing editable here. Create/rotate/
+    disable go through the instructor API (ADR 0059)."""
 
     list_display = ("course", "active", "approval_mode", "created_at")
     list_filter = ("active", "approval_mode")
