@@ -40,6 +40,7 @@ import {
   type AnswerGroupRun,
   type AnswerGroupRunListResponse,
   type AnswerOptionRegion,
+  type AnswerOptionRegionsDetectResponse,
   type AnswerQuestionConfig,
   type AnswerRecognition,
   type AnswerStatus,
@@ -166,7 +167,8 @@ export function AnswerGroupsPage() {
    * needs a single marked region and any failure (or a concurrent
    * config save, resolved by the config CAS) leaves the defaults in
    * place. The saved config stays fully editable; option identifiers
-   * are generated letters in detection (reading) order.
+   * come from template-label OCR when available, with generated
+   * letters filling any gaps.
    */
   const autoDetectMcConfig = useCallback(
     async (
@@ -177,8 +179,8 @@ export function AnswerGroupsPage() {
       seq: number,
     ) => {
       try {
-        const { regions } = await detectAnswerOptionRegions(cid, aidNum, qid);
-        const usable = regions.filter(
+        const detected = await detectAnswerOptionRegions(cid, aidNum, qid);
+        const usable = detected.regions.filter(
           (r) =>
             Array.isArray(r.rect) &&
             r.rect.length === 4 &&
@@ -189,10 +191,16 @@ export function AnswerGroupsPage() {
         // very large counts are more likely table/rule artifacts than
         // an option list (letters cover A–Z).
         if (usable.length < 2 || usable.length > 26) return;
+        const suggested = detected.options;
+        const optionIdentifiers =
+          suggested.length === usable.length &&
+          suggested.every((o) => typeof o === "string" && o.trim().length > 0)
+            ? suggested
+            : usable.map((_, i) => String.fromCharCode(65 + i));
         const updated = await updateAnswerQuestionConfig(cid, aidNum, qid, {
           expected_revision: expectedRevision,
           answer_kind: "multiple_choice",
-          options: usable.map((_, i) => String.fromCharCode(65 + i)),
+          options: optionIdentifiers,
           option_regions: usable,
         });
         if (seq !== questionDataSeq.current) return;
@@ -706,10 +714,11 @@ export function AnswerGroupsPage() {
     }
   }
 
-  async function handleDetectRegions(): Promise<AnswerOptionRegion[]> {
-    if (!courseId || !aid || effectiveQuestionId === null) return [];
-    const res = await detectAnswerOptionRegions(courseId, aid, effectiveQuestionId);
-    return res.regions;
+  async function handleDetectRegions(): Promise<AnswerOptionRegionsDetectResponse> {
+    if (!courseId || !aid || effectiveQuestionId === null) {
+      return { regions: [], options: [], detected_options: 0 };
+    }
+    return detectAnswerOptionRegions(courseId, aid, effectiveQuestionId);
   }
 
   // --- derived views ------------------------------------------------------------
@@ -1373,7 +1382,7 @@ function ConfigSection({
   canEdit: boolean;
   busy: boolean;
   regionPreviewUrl: string | null;
-  onDetectRegions: () => Promise<AnswerOptionRegion[]>;
+  onDetectRegions: () => Promise<AnswerOptionRegionsDetectResponse>;
   onSave: (form: ConfigFormState) => void;
   open?: boolean;
 }) {
@@ -1388,6 +1397,15 @@ function ConfigSection({
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
+
+  async function handleDetect(): Promise<AnswerOptionRegion[]> {
+    const detected = await onDetectRegions();
+    if (detected.detected_options > 0 && detected.options.length === detected.regions.length) {
+      setForm((current) => ({ ...current, options: detected.options.join(", ") }));
+    }
+    return detected.regions;
+  }
+
   if (!config) return null;
   return (
     <details
@@ -1468,8 +1486,10 @@ function ConfigSection({
                 regions={form.option_regions}
                 optionLabels={optionList}
                 disabled={!canEdit || busy}
-                onChange={(regions) => setForm({ ...form, option_regions: regions })}
-                onDetect={onDetectRegions}
+                onChange={(regions) =>
+                  setForm((current) => ({ ...current, option_regions: regions }))
+                }
+                onDetect={handleDetect}
               />
             ) : (
               <p className="mt-1 text-xs text-slate-500">

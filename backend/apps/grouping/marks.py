@@ -67,15 +67,7 @@ def _run_in_sandbox(payload: dict[str, Any]) -> dict[str, Any]:
     return inner if isinstance(inner, dict) else {}
 
 
-def detect_regions(region_png: bytes) -> list[list[float]]:
-    """Detect candidate option-box rects in a template region PNG.
-
-    Returns normalized ``[x, y, w, h]`` rects (0-1 of the image) in
-    reading order — the order the question's ``options`` list maps to.
-    """
-    result = _run_in_sandbox(
-        {"op": "detect", "image_b64": base64.b64encode(region_png).decode("ascii")}
-    )
+def _regions_from_result(result: dict[str, Any]) -> list[list[float]]:
     regions = result.get("regions")
     if not isinstance(regions, list):
         raise MarksError("Detection returned an inconsistent result.")
@@ -87,6 +79,46 @@ def detect_regions(region_png: bytes) -> list[list[float]]:
             except (TypeError, ValueError):
                 continue
     return rects
+
+
+def detect_regions(region_png: bytes) -> list[list[float]]:
+    """Detect candidate option-box rects in a template region PNG.
+
+    Returns normalized ``[x, y, w, h]`` rects (0-1 of the image) in
+    reading order — the order the question's ``options`` list maps to.
+    """
+    result = _run_in_sandbox(
+        {"op": "detect", "image_b64": base64.b64encode(region_png).decode("ascii")}
+    )
+    return _regions_from_result(result)
+
+
+def detect_option_layout(region_png: bytes) -> dict[str, Any]:
+    """Detect option boxes and their adjacent label-strip crops.
+
+    Returns ``{"regions": [[x, y, w, h], ...], "label_crops":
+    [bytes | None]}`` aligned in reading order. ``label_crops`` are
+    blank-template PNGs only — never student data.
+    """
+    result = _run_in_sandbox(
+        {"op": "detect_options", "image_b64": base64.b64encode(region_png).decode("ascii")}
+    )
+    regions = _regions_from_result(result)
+    raw_crops = result.get("label_crops")
+    if not isinstance(raw_crops, list) or len(raw_crops) != len(regions):
+        raise MarksError("Detection returned an inconsistent result.")
+    crops: list[bytes | None] = []
+    for entry in raw_crops:
+        if entry is None or entry == "":
+            crops.append(None)
+            continue
+        if not isinstance(entry, str):
+            raise MarksError("Detection returned an inconsistent result.")
+        try:
+            crops.append(base64.b64decode(entry, validate=True))
+        except ValueError:
+            raise MarksError("Detection returned an inconsistent result.") from None
+    return {"regions": regions, "label_crops": crops}
 
 
 def measure_marks(
