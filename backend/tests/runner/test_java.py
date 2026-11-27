@@ -1,11 +1,14 @@
 """Unit tests for the Java language runtime and Maven coordinate policy."""
 
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
 
 from gradely_runner import maven
 from gradely_runner.languages import get_language
+from gradely_runner.languages import java as java_module
 from gradely_runner.languages.base import LanguageError, LanguageRuntime
 from gradely_runner.requirements import RequirementsError
 from gradely_runner.service import RunnerConfig
@@ -137,8 +140,46 @@ def test_java_exec_argv_and_env() -> None:
 def test_java_package_script_mentions_maven_and_proxy() -> None:
     script = _java().package_install_script(RunnerConfig(), system_site=True, extra_requirements=[])
     assert "mvn" in script and "dependency-plugin" in script
-    assert "proxyHost" in script and "/work/libs" in script
+    # Proxy config reaches Maven through a generated settings.xml —
+    # the JVM/resolver ignores HTTP_PROXY and proxyHost system props.
+    assert "maven-settings.xml" in script and "<proxies>" in script and "/work/libs" in script
     assert "/work/m2" in script
+
+
+def _run_proxy_fragment(tmp_path: Path, proxy_env: str | None) -> tuple[str, Path]:
+    """Execute the settings-generation fragment under ``sh``.
+
+    ``/work`` is not writable on dev hosts, so the literal path is
+    rewritten to a tmp file (both the redirect target and the ``-s``
+    argument move together).
+    """
+    target = tmp_path / "maven-settings.xml"
+    frag = java_module._PROXY_SETTINGS.replace("/work/maven-settings.xml", str(target))
+    env = {"PATH": os.defpath}
+    if proxy_env is not None:
+        env["HTTPS_PROXY"] = proxy_env
+    proc = subprocess.run(
+        ["sh", "-c", frag + 'echo "S=$S"'],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return proc.stdout.strip(), target
+
+
+def test_java_proxy_fragment_writes_settings_xml(tmp_path: Path) -> None:
+    s_value, target = _run_proxy_fragment(tmp_path, "http://proxy.internal:3128")
+    assert s_value == f"S=-s {target}"
+    xml = target.read_text()
+    assert xml.count("<host>proxy.internal</host><port>3128</port>") == 2
+    assert "gradely-http" in xml and "gradely-https" in xml
+
+
+def test_java_proxy_fragment_no_proxy_env_skips_settings(tmp_path: Path) -> None:
+    s_value, target = _run_proxy_fragment(tmp_path, None)
+    assert s_value == "S="
+    assert not target.exists()
 
 
 def test_java_env_build_script_outputs_opt_libs() -> None:
