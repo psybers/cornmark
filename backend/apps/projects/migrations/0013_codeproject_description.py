@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='codeproject',
             name='description',
-            field=models.TextField(blank=True, default='', help_text='Markdown project description shown to students at the top of the project page; editable like the other live settings.'),
+            field=models.TextField(blank=True, default='', help_text='Markdown project description shown to students at the top of the project page once published; editable like the other live settings.'),
         ),
     ]
