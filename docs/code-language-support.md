@@ -1,8 +1,8 @@
 # Adding a programming language to code projects
 
 This guide describes the complete change needed to add a new language to
-CornMark's code-project feature. It is written from the Python and Java
-implementations; use those as the reference before starting.
+CornMark's code-project feature. It is written from the Python, Java,
+and C implementations; use those as the reference before starting.
 
 Read these first:
 
@@ -13,6 +13,7 @@ Read these first:
 - [ADR 0053 — per-language compilation stage](decisions/0053-per-language-compilation-stage.md)
 - [ADR 0055 — language availability](decisions/0055-superuser-managed-code-language-availability.md)
 - [ADR 0057 — Java as a second language](decisions/0057-java-as-a-second-code-project-language.md)
+- [ADR 0061 — C as a third language](decisions/0061-c-as-a-third-code-project-language.md)
 - [docs/operations.md §11](operations.md) for sandbox-image and runner operation
 
 ## Architecture at a glance
