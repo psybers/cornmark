@@ -42,16 +42,28 @@ from config.exceptions import ConflictError
 
 
 class CourseSerializer(serializers.ModelSerializer[Course]):
-    """Course with the requesting user's role."""
+    """Course with the requesting user's role.
+
+    ``name``/``description``/``term``/``year`` are the *effective* course
+    settings — instructor overrides layered over LMS-synced defaults —
+    so every page that displays them shows what the settings page shows.
+    """
 
     id = serializers.CharField(read_only=True)
     role = serializers.SerializerMethodField()
+    name = serializers.CharField(source="display_name", read_only=True)
+    description = serializers.CharField(read_only=True)
+    term = serializers.ChoiceField(choices=Course.Term.choices, read_only=True, allow_null=True)
+    year = serializers.IntegerField(read_only=True, allow_null=True)
 
     class Meta:
         model = Course
         fields: ClassVar[list[str]] = [
             "id",
             "name",
+            "description",
+            "term",
+            "year",
             "role",
             "has_lms",
             "lms_connection",
@@ -691,12 +703,79 @@ class CourseInviteRotateView(APIView):
         return Response(CourseInviteTokenSerializer(invite).data)
 
 
+# --- course settings -------------------------------------------------------
+
+
+class CourseSettingsSerializer(serializers.Serializer[Any]):
+    """Effective course settings plus the LMS-provided defaults.
+
+    ``name``/``description``/``term``/``year`` are what pages display;
+    ``lms_*`` exposes the provider-synced defaults the instructor can
+    fall back to by clearing an override.
+    """
+
+    name = serializers.CharField()
+    description = serializers.CharField(allow_blank=True)
+    term = serializers.ChoiceField(choices=Course.Term.choices, allow_null=True)
+    year = serializers.IntegerField(allow_null=True, min_value=1900, max_value=2100)
+    lms_name = serializers.CharField()
+    lms_description = serializers.CharField(allow_blank=True)
+    lms_term = serializers.ChoiceField(
+        choices=Course.Term.choices, allow_null=True, allow_blank=True
+    )
+    lms_year = serializers.IntegerField(allow_null=True, min_value=1900, max_value=2100)
+
+
+class CourseSettingsUpdateSerializer(serializers.Serializer[Any]):
+    """Instructor override write. Explicit ``null`` clears that field's
+    override, reverting it to the LMS-synced default; omitted keys are
+    left unchanged (PATCH semantics)."""
+
+    name = serializers.CharField(required=False, allow_null=True, max_length=255)
+    description = serializers.CharField(required=False, allow_null=True, allow_blank=True)
+    term = serializers.ChoiceField(choices=Course.Term.choices, required=False, allow_null=True)
+    year = serializers.IntegerField(required=False, allow_null=True, min_value=1900, max_value=2100)
+
+
+def _settings_data(course: Course) -> dict[str, Any]:
+    return {
+        "name": course.display_name,
+        "description": course.description,
+        "term": course.term,
+        "year": course.year,
+        "lms_name": course.name,
+        "lms_description": course.lms_description,
+        "lms_term": course.lms_term or None,
+        "lms_year": course.lms_year,
+    }
+
+
+class CourseSettingsView(APIView):
+    """Read course settings (any member); write is instructor-only."""
+
+    @extend_schema(responses=CourseSettingsSerializer)
+    def get(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        return Response(_settings_data(course))
+
+    @extend_schema(request=CourseSettingsUpdateSerializer, responses=CourseSettingsSerializer)
+    def patch(self, request: Request, course_id: str) -> Response:
+        course, membership = _course_and_member(request, course_id)
+        _require_instructor(
+            membership, detail="Only course instructors can change course settings."
+        )
+        serializer = CourseSettingsUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        course = services.update_course_settings(course=course, data=serializer.validated_data)
+        return Response(_settings_data(course))
+
+
 class LearnerEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     """Minimal learner-scope view of the caller's approved enrollments."""
 
     id = serializers.CharField(read_only=True)
     course_id = serializers.CharField(read_only=True)
-    course_name = serializers.CharField(source="course.name", read_only=True)
+    course_name = serializers.CharField(source="course.display_name", read_only=True)
     student_name = serializers.CharField(source="student.name", read_only=True)
 
     class Meta:
@@ -736,7 +815,7 @@ class LearnerCourseLinkSerializer(serializers.ModelSerializer[CourseJoinRequest]
 
     id = serializers.CharField(read_only=True)
     course_id = serializers.CharField(read_only=True)
-    course_name = serializers.CharField(source="course.name", read_only=True)
+    course_name = serializers.CharField(source="course.display_name", read_only=True)
     enrollment_id = serializers.CharField(read_only=True)
     student_name = serializers.CharField(source="enrollment.student.name", read_only=True)
     enrollment_state = serializers.CharField(source="enrollment.state", read_only=True)

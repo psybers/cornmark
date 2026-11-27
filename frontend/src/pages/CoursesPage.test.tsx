@@ -324,6 +324,7 @@ describe("CourseExamsPage", () => {
       "Exams",
       "Code projects",
       "Roster",
+      "Settings",
     ]);
     expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
       "aria-current",
