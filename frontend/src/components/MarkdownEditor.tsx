@@ -1,10 +1,13 @@
 import {
   useEffect,
   useRef,
+  useState,
   type ReactNode,
   type RefObject,
 } from "react";
 
+import { AnnotationMarkdown } from "./AnnotationMarkdown";
+import { MarkdownModeToggle } from "./MarkdownModeToggle";
 import { applyMdTool, MD_TOOLS, type MdTool } from "../lib/mdTools";
 
 const MAX_EDITOR_HEIGHT = 240;
@@ -42,6 +45,7 @@ export function MarkdownEditor({
   onCancel: () => void;
 }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const [showPreview, setShowPreview] = useState(false);
 
   // Focus and park the caret at char 0 on open. Also re-check on the next
   // frame: parent effects (e.g. restoring the source selection) run after
@@ -111,34 +115,46 @@ export function MarkdownEditor({
         ×
       </button>
       <p className="mb-2 pr-6 text-xs text-sky-800">{title}</p>
-      <div className="mb-1.5 flex flex-wrap gap-1">
+      <div className="mb-1.5 flex flex-wrap items-center gap-1">
         {MD_TOOLS.map((tool) => (
           <button
             key={tool.title}
             type="button"
             title={tool.title}
+            disabled={showPreview}
             onClick={() => runMdTool(tool)}
-            className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-100"
+            className="rounded border border-slate-200 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 hover:bg-slate-100 disabled:opacity-40"
           >
             {tool.label}
           </button>
         ))}
+        <MarkdownModeToggle showPreview={showPreview} onToggle={setShowPreview} />
       </div>
       <div className="flex items-start gap-2">
-        <textarea
-          ref={inputRef}
-          rows={3}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          placeholder="Annotation comment"
-          className="w-full flex-1 resize-y rounded border border-slate-300 px-2 py-1 text-sm"
-        />
+        {showPreview ? (
+          <div className="max-h-60 min-h-16 w-full flex-1 overflow-auto rounded border border-slate-200 bg-white px-2 py-1 text-sm">
+            {value.trim() ? (
+              <AnnotationMarkdown text={value} />
+            ) : (
+              <p className="text-slate-400">Nothing to preview.</p>
+            )}
+          </div>
+        ) : (
+          <textarea
+            ref={inputRef}
+            rows={3}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            placeholder="Annotation comment"
+            className="w-full flex-1 resize-y rounded border border-slate-300 px-2 py-1 text-sm"
+          />
+        )}
         <button
           type="button"
           disabled={busy || !value.trim()}
@@ -148,9 +164,11 @@ export function MarkdownEditor({
           {submitLabel}
         </button>
       </div>
-      <p className="mt-1.5 text-[11px] text-slate-400">
-        Press enter to add, or SHIFT+enter for a new line.
-      </p>
+      {!showPreview ? (
+        <p className="mt-1.5 text-[11px] text-slate-400">
+          Press enter to add, or SHIFT+enter for a new line.
+        </p>
+      ) : null}
     </div>
   );
 }
