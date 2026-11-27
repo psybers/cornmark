@@ -30,6 +30,37 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+function SubmissionProgress({
+  submitted,
+  enrolled,
+}: {
+  submitted: number;
+  enrolled: number;
+}) {
+  const pct =
+    enrolled > 0 ? Math.min(100, Math.round((submitted / enrolled) * 100)) : null;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span
+        role="progressbar"
+        aria-label="Submissions progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={pct ?? undefined}
+        className="inline-block h-1.5 w-20 overflow-hidden rounded bg-slate-200"
+      >
+        <span
+          className="block h-full rounded bg-sky-600"
+          style={{ width: `${pct ?? 0}%` }}
+        />
+      </span>
+      <span className="tabular-nums text-slate-600">
+        {submitted} / {enrolled}
+      </span>
+    </span>
+  );
+}
+
 function toDateTimeLocal(iso: string | null): string {
   return iso ? formatInTimeZone(iso) : "";
 }
@@ -154,6 +185,9 @@ export function CodeProjectsPage() {
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Attempts
                 </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Submissions
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -190,6 +224,12 @@ export function CodeProjectsPage() {
                   </td>
                   <td className="px-4 py-3">
                     {p.attempt_limit === null ? "Unlimited" : p.attempt_limit}
+                  </td>
+                  <td className="px-4 py-3">
+                    <SubmissionProgress
+                      submitted={p.submitted_count}
+                      enrolled={p.enrolled_count}
+                    />
                   </td>
                 </tr>
               ))}
