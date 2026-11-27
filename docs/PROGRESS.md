@@ -2641,6 +2641,15 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Deploy note** — frontend-only; rebuild `web`.
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
 
+### Copy toast on the course overview invite buttons (branch `feat/copy-toast`)
+
+- **Scope** — user follow-up: clicking either invite copy button on the course overview should show a toast confirming what was copied.
+- **Frontend** — `CourseOverviewPage.tsx`: `CopyIconButton` gains an `onCopied` callback fired after `navigator.clipboard.writeText` resolves (silent no-op when the Clipboard API is unavailable or the write rejects). The page holds a `toast` string auto-cleared after 2s and renders it as a fixed bottom-center `role="status"` pill — "Invite code copied to clipboard" / "Join link copied to clipboard".
+- **Tests** — `CoursesPage.test.tsx` stubs `navigator.clipboard.writeText` and asserts the toast text and copied payload for both buttons.
+- **Verification** — `pnpm vitest run` → 413 passed; `pnpm typecheck`/`pnpm lint` clean. Frontend-only; no API/contract drift.
+- **Deploy note** — frontend-only; rebuild `web`.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
+
 ### Student homepage course list (branch `feat/student-homepage`)
 
 - **Scope** — user request: the logged-in student homepage showed the "Code project registration" status box above the LMS-linked course list (which students never populate — they don't link an LMS). Replaced the student view: no status box, a course-card grid of their join-request links styled like the staff course list, and the "Joining another course? Enter its invite code." prompt moved below the list.
