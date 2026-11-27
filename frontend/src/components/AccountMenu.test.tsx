@@ -89,6 +89,29 @@ describe("AccountMenu", () => {
     expect(meCalls).toBeGreaterThanOrEqual(2);
   });
 
+  it("highlights the Settings link while on a settings route", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((url: string) => {
+        if (url === "/api/v1/auth/me/") {
+          return Promise.resolve(jsonResponse(CURRENT_USER));
+        }
+        return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/settings"]}>
+        <Routes>
+          <Route path="*" element={<AccountMenu />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const settings = await screen.findByRole("link", { name: "Settings" });
+    expect(settings).toHaveClass("bg-slate-100");
+    const help = screen.getByRole("link", { name: "Help" });
+    expect(help).not.toHaveClass("bg-slate-100");
+  });
+
   it("hides the Settings link for learner accounts", async () => {
     vi.stubGlobal(
       "fetch",

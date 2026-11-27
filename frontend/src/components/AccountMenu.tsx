@@ -68,14 +68,7 @@ export function AccountMenu() {
       <span className="text-sm text-slate-600" title={user.email}>
         {displayName}
       </span>
-      {!user.is_learner ? (
-        <Link
-          to="/settings"
-          className="rounded px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
-        >
-          Settings
-        </Link>
-      ) : null}
+      {!user.is_learner ? <SettingsNavLink /> : null}
       <HelpNavLink />
       <button
         type="button"
@@ -85,6 +78,21 @@ export function AccountMenu() {
         Log out
       </button>
     </div>
+  );
+}
+
+function SettingsNavLink() {
+  return (
+    <NavLink
+      to="/settings"
+      className={({ isActive }) =>
+        `rounded px-3 py-2 text-sm font-medium ${
+          isActive ? "bg-slate-100 text-slate-900" : "text-slate-700 hover:bg-slate-100"
+        }`
+      }
+    >
+      Settings
+    </NavLink>
   );
 }
 
