@@ -10,6 +10,7 @@ import {
   type Course,
   type Job,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
@@ -173,7 +174,10 @@ export function CoursesPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-bold">Courses</h2>
+        <div className="flex items-center gap-2">
+          <h2 className="text-xl font-bold">Courses</h2>
+          <HelpLink slug="courses-and-roles" />
+        </div>
         {unlinked.length > 0 ? (
           <p className="text-sm text-slate-500">
             {unlinked.length} course{unlinked.length === 1 ? "" : "s"} not linked to an

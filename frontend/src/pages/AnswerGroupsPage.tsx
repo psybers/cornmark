@@ -45,6 +45,7 @@ import {
   type AnswerStatus,
   type InkVariant,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { OptionRegionsEditor } from "../components/OptionRegionsEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
@@ -741,7 +742,10 @@ export function AnswerGroupsPage() {
             {gradingNav ? "Opening grading…" : "Grade this question →"}
           </button>
         </div>
-        <h1 className="mt-1 text-2xl font-bold">Answer groups</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="mt-1 text-2xl font-bold">Answer groups</h1>
+          <HelpLink slug="grading-review-export" />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           Similar-answer review for uploaded exams. Groups are proposals until
           finalized; every answer stays visible in exactly one state.

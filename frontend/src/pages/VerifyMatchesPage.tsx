@@ -23,6 +23,7 @@ import {
   type PacketMatchSuggestion,
   type RosterEnrollment,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
@@ -197,7 +198,10 @@ export function VerifyMatchesPage() {
             >
               ← Scan batches
             </Link>
-            <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="mt-2 text-2xl font-bold">Verify matches</h1>
+              <HelpLink slug="scan-batches-matching" />
+            </div>
             <p className="mt-1 text-sm text-slate-600">
               Review every exam packet across all batches. Confirm each packet
               to a roster student — unconfirmed packets cannot be graded.

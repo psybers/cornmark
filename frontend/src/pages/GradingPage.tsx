@@ -38,6 +38,7 @@ import {
 } from "../api/client";
 import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { GradingControls } from "../components/GradingControls";
+import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import {
   MAX_ZOOM as PDF_MAX_ZOOM,
@@ -864,9 +865,12 @@ export function GradingPage() {
   return (
     <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3 p-4">
       <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold text-slate-900">
-          Grading — {workspace.version.student_name}
-        </h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-lg font-semibold text-slate-900">
+            Grading — {workspace.version.student_name}
+          </h1>
+          <HelpLink slug="grading-review-export" />
+        </div>
         {workspace.version.attempt > 1 || workspace.version.superseded ? (
           <span className="text-sm text-slate-500">
             {workspace.version.attempt > 1

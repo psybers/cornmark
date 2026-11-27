@@ -42,6 +42,7 @@ import {
 } from "../components/AnnotationHoverTip";
 import { AttemptDebugDialog } from "../components/AttemptDebugDialog";
 import { FileTree } from "../components/FileTree";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import {
   highlightFile,
@@ -1134,9 +1135,12 @@ export function CodeProjectAttemptPage() {
         </Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-bold">
-              {attempt.student_name} — attempt {attempt.attempt_number}
-            </h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold">
+                {attempt.student_name} — attempt {attempt.attempt_number}
+              </h1>
+              <HelpLink slug="code-projects-staff" />
+            </div>
             <p className="text-sm text-slate-600">
               {courseName ? `${courseName} · ` : ""}
               {projectName ? `${projectName} · ` : ""}

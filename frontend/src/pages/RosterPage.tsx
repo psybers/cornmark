@@ -61,7 +61,7 @@ export function RosterPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="roster" />
+      <CourseTabs courseName={courseName} active="roster" helpSlug="courses-and-roles" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
           {active.length} active · {inactive.length} inactive · {needsReview.length} need

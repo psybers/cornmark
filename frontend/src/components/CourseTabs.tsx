@@ -1,5 +1,7 @@
 import { Link, useParams } from "react-router";
 
+import { HelpLink } from "./HelpLink";
+
 export type CourseTab = "overview" | "exams" | "code-projects" | "roster";
 
 const TABS: { key: CourseTab; label: string; path: (courseId: string) => string }[] = [
@@ -13,7 +15,15 @@ const TABS: { key: CourseTab; label: string; path: (courseId: string) => string 
   { key: "roster", label: "Roster", path: (id) => `/courses/${id}/roster` },
 ];
 
-export function CourseTabs({ courseName, active }: { courseName: string; active: CourseTab }) {
+export function CourseTabs({
+  courseName,
+  active,
+  helpSlug,
+}: {
+  courseName: string;
+  active: CourseTab;
+  helpSlug?: string;
+}) {
   const { courseId } = useParams<{ courseId: string }>();
   if (!courseId) return null;
 
@@ -22,7 +32,10 @@ export function CourseTabs({ courseName, active }: { courseName: string; active:
       <Link to="/" className="text-sm text-sky-700 hover:underline">
         ← Courses
       </Link>
-      <h1 className="mt-2 text-2xl font-bold">{courseName || "Course"}</h1>
+      <div className="mt-2 flex items-center gap-2">
+        <h1 className="text-2xl font-bold">{courseName || "Course"}</h1>
+        {helpSlug ? <HelpLink slug={helpSlug} /> : null}
+      </div>
       <nav aria-label="Course sections" className="mt-4 border-b border-slate-200">
         <div className="flex gap-4">
           {TABS.map((tab) => {

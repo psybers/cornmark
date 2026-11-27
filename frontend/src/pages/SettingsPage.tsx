@@ -16,6 +16,7 @@ import {
   type CurrentUser,
   type Job,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -269,9 +270,12 @@ export function SettingsPage() {
     <div className="space-y-8">
       {me ? (
         <section aria-labelledby="profile-heading" className="space-y-4">
-          <h1 id="profile-heading" className="text-2xl font-bold">
-            Your profile
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 id="profile-heading" className="text-2xl font-bold">
+              Your profile
+            </h1>
+            <HelpLink slug="account-settings" />
+          </div>
           <p className="text-slate-600">
             This name is how you appear to students and staff. Your sign-in
             email ({me.email}) cannot be changed here.

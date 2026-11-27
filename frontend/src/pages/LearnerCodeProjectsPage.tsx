@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import { ApiError, listLearnerProjects, type LearnerProject } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -41,7 +42,10 @@ export function LearnerCodeProjectsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Code projects</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold">Code projects</h1>
+          <HelpLink slug="code-projects-learner" />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           Published code projects for your course. Submit your source archive and
           review feedback once results are released.

@@ -15,6 +15,7 @@ import {
 } from "../api/client";
 import { LearnerAttemptReview } from "../components/LearnerAttemptReview";
 import { FilePicker } from "../components/FilePicker";
+import { HelpLink } from "../components/HelpLink";
 import { getLanguageUi } from "../lib/languages";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
@@ -407,7 +408,10 @@ export function LearnerCodeProjectPage() {
         >
           ← Code projects
         </Link>
-        <h1 className="mt-2 text-2xl font-bold">{project.assignment_name}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="mt-2 text-2xl font-bold">{project.assignment_name}</h1>
+          <HelpLink slug="code-projects-learner" />
+        </div>
         <p className="text-sm text-slate-600">
           {[dueLabel, attemptsLabel].filter(Boolean).join(" · ")}
         </p>

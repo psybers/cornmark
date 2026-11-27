@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 
 import { ApiError, login } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 
 export function LoginPage() {
@@ -36,7 +37,10 @@ export function LoginPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="text-2xl font-bold">Log in</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="text-2xl font-bold">Log in</h1>
+        <HelpLink slug="welcome" />
+      </div>
       <p className="mt-2 text-sm text-slate-600">
         Accounts are created by your administrator. Contact them if you need access.
       </p>

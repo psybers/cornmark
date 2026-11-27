@@ -83,7 +83,7 @@ export function CodeProjectsPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="code-projects" />
+      <CourseTabs courseName={courseName} active="code-projects" helpSlug="code-projects-staff" />
       <div className="flex items-center justify-between">
         <p className="text-sm text-slate-600">
           Code projects linked to existing Canvas assignments. Instructors and TAs can

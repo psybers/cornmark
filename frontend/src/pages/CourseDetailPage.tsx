@@ -49,7 +49,7 @@ export function CourseDetailPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="exams" />
+      <CourseTabs courseName={courseName} active="exams" helpSlug="exam-grading-workflow" />
 
       {visibleAssignments.length === 0 ? (
         <EmptyState

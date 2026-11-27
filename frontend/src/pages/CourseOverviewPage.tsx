@@ -248,7 +248,7 @@ export function CourseOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={course.name} active="overview" />
+      <CourseTabs courseName={course.name} active="overview" helpSlug="courses-and-roles" />
 
       {actionError ? (
         <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
