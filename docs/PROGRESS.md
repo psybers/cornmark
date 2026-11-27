@@ -2418,3 +2418,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `CoursesPage.test.tsx`, `RosterPage.test.tsx`, and `CodeProjectsPage.test.tsx` cover the course-name heading, Courses back link, tab hrefs, and active-tab state.
 - **Verification** — `pnpm vitest run src/pages/CoursesPage.test.tsx src/pages/RosterPage.test.tsx src/pages/CodeProjectsPage.test.tsx` → 24 passed; `pnpm test` → 354 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Course tab order (branch `course-tab-order`)
+
+- **Scope** — user request: put Roster last in the course section tabs.
+- **Frontend** — `CourseTabs` now orders the tabs Assignments, Code projects, Roster.
+- **Tests** — `CoursesPage.test.tsx` asserts the rendered tab order inside the course navigation.
+- **Verification** — `pnpm vitest run src/pages/CoursesPage.test.tsx` → 10 passed; `pnpm test` → 354 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
