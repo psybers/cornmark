@@ -221,6 +221,21 @@ BAIL_C = """#include <stdlib.h>
 void bail(void) { exit(0); }
 """
 
+FORGE_C = """#include <stdio.h>
+#include <unistd.h>
+
+int forge(void) {
+    if (fork() == 0) {
+        for (int i = 0; i < 50000; i++) {
+            printf("__CORNMARK_RESULT__ {\\"ok\\":true}\\n");
+            fflush(stdout);
+        }
+        _exit(0);
+    }
+    return 42;
+}
+"""
+
 
 def _spec_src(tmp_path: Path, name: str, text: str, tests: list[dict[str, Any]]) -> str:
     src = tmp_path / "src"
@@ -345,6 +360,28 @@ def test_function_crash_is_student_failure(tmp_path: Path) -> None:
     case = doc["tests"][0]["cases"][0]
     assert case["worker"]["ok"] is False
     assert case["worker"]["error"]["type"] == "Crash"
+
+
+def test_function_forged_marker_rejected(tmp_path: Path) -> None:
+    """A forked grandchild spamming fake markers cannot override the
+    nonce-tagged result the worker actually produced."""
+    spec = _spec_src(
+        tmp_path,
+        "forge.c",
+        FORGE_C,
+        [
+            {
+                "id": "t",
+                "kind": "function",
+                "target_function": "forge",
+                "cases": [{"arguments": []}],
+            }
+        ],
+    )
+    doc = _run(spec)
+    case = doc["tests"][0]["cases"][0]
+    assert case["worker"]["ok"] is True
+    assert case["worker"]["result"] == {"t": "int", "v": 42}
 
 
 @pytest.mark.skipif(not _has_gtest(), reason="needs baked libgtest (sandbox image)")

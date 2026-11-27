@@ -29,8 +29,10 @@ parameters, no pass-by-value aggregates.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import secrets
 import shutil
 import sys
 from dataclasses import dataclass
@@ -62,7 +64,6 @@ _obj_for_source = _ch._obj_for_source
 _include_args = _ch._include_args
 _c_env = _ch._c_env
 _gtest_cases = _ch._gtest_cases
-_extract_worker = _ch._extract_worker
 _main_symbol = _ch._main_symbol
 _strip_c = _ch._strip_c
 _split_params = _ch._split_params
@@ -155,11 +156,11 @@ def _resolve_base_cpp(specifiers: list[str]) -> _CType | None:
     return None
 
 
-_CHAR_FAMILIES = {
-    frozenset({"char"}),
-    frozenset({"signed", "char"}),
-    frozenset({"unsigned", "char"}),
-}
+# Only plain ``char *``/``const char *`` are supported: the worker
+# marshals a ``char *`` buffer, which cannot bind to ``signed char *``
+# or ``unsigned char *`` parameters — those report
+# ``unsupported_signature`` instead of a worker LinkError.
+_CHAR_FAMILIES = {frozenset({"char"})}
 
 
 def _classify_decl_cpp(tokens: list[str]) -> _CType | None:
@@ -254,21 +255,28 @@ def _strip_default_arg(param_text: str) -> str:
     return param_text
 
 
+_PARAM_NAME_RE = re.compile(r"[A-Za-z_]\w*")
+
+
 def _classify_param_cpp(param_text: str) -> _CType | None:
     """Classify one C++ parameter; ``None`` when unsupported."""
-    if any(c in param_text for c in "()[]") or "..." in param_text:
-        return None  # function pointer / array / pack unsupported
     text = _strip_default_arg(param_text)
+    if any(c in text for c in "()[]") or "..." in text:
+        return None  # function pointer / array / pack unsupported
     tokens = _cpp_tokens(text)
     if not tokens:
         return None
-    # The parameter name is the last *simple* identifier when it is not
-    # itself a type keyword or part of a qualified type atom.
+    # The parameter name is the last *simple identifier* when it is not
+    # itself a type keyword or part of a qualified type atom. Pointer
+    # and reference sigils (``*``, ``&``) are not identifiers, so
+    # unnamed parameters like ``const char *`` keep them.
     last = tokens[-1]
-    if "::" not in last and last not in _TYPE_KEYWORDS and last not in _CPP_QUALIFIERS:
-        # It could still be a type keyword we missed — safe: unknown
-        # simple identifiers are unsupported anyway, so dropping it as
-        # the name is correct for ``T name`` and harmless otherwise.
+    if (
+        _PARAM_NAME_RE.fullmatch(last)
+        and "::" not in last
+        and last not in _TYPE_KEYWORDS
+        and last not in _CPP_QUALIFIERS
+    ):
         tokens = tokens[:-1]
     ctype = _classify_decl_cpp(tokens)
     if ctype is not None and ctype.kind == "void":
@@ -383,7 +391,7 @@ def _function_definitions_cpp(text: str, name: str) -> list[tuple[str, str]]:
     (optionally ``(expr)``), cv-qualifiers, ref-qualifiers, and
     ``override``/``final``.
     """
-    stripped = _strip_c(text)
+    stripped = _strip_c(text, cpp=True)
     out: list[tuple[str, str]] = []
     for m in re.finditer(rf"\b{re.escape(name)}\s*\(", stripped):
         open_idx = stripped.index("(", m.start())
@@ -737,7 +745,8 @@ def _run_unit_test_cpp(
 
 _WORKER_EMIT_CPP = r"""
 static void cm_emit_raw(const char *json) {
-    printf("__CORNMARK_RESULT__ %s\n", json);
+    cm_marker_prefix();
+    printf("%s\n", json);
     fflush(stdout);
 }
 
@@ -751,12 +760,14 @@ static void cm_emit_bool(int v) {
 }
 
 static void cm_emit_int(long long v) {
-    printf("__CORNMARK_RESULT__ {\"ok\":true,\"result\":{\"t\":\"int\",\"v\":%lld}}\n", v);
+    cm_marker_prefix();
+    printf("{\"ok\":true,\"result\":{\"t\":\"int\",\"v\":%lld}}\n", v);
     fflush(stdout);
 }
 
 static void cm_emit_uint(unsigned long long v) {
-    printf("__CORNMARK_RESULT__ {\"ok\":true,\"result\":{\"t\":\"int\",\"v\":%llu}}\n", v);
+    cm_marker_prefix();
+    printf("{\"ok\":true,\"result\":{\"t\":\"int\",\"v\":%llu}}\n", v);
     fflush(stdout);
 }
 
@@ -765,7 +776,8 @@ static void cm_emit_float(double v) {
         cm_emit_error("UnsupportedResult", "non-finite float result");
         return;
     }
-    printf("__CORNMARK_RESULT__ {\"ok\":true,\"result\":{\"t\":\"float\",\"v\":%.17g}}\n", v);
+    cm_marker_prefix();
+    printf("{\"ok\":true,\"result\":{\"t\":\"float\",\"v\":%.17g}}\n", v);
     fflush(stdout);
 }
 
@@ -783,7 +795,8 @@ static void cm_emit_cstr(const char *s) {
         cm_emit_error("UnsupportedResult", "result string is not valid UTF-8");
         return;
     }
-    fputs("__CORNMARK_RESULT__ {\"ok\":true,\"result\":{\"t\":\"str\",\"v\":", stdout);
+    cm_marker_prefix();
+    fputs("{\"ok\":true,\"result\":{\"t\":\"str\",\"v\":", stdout);
     cm_put_json_escaped((const unsigned char *)s, n);
     fputs("}}\n", stdout);
     fflush(stdout);
@@ -798,7 +811,8 @@ static void cm_emit_stdstr(const std::string &s) {
         cm_emit_error("UnsupportedResult", "result string is not valid UTF-8");
         return;
     }
-    fputs("__CORNMARK_RESULT__ {\"ok\":true,\"result\":{\"t\":\"str\",\"v\":", stdout);
+    cm_marker_prefix();
+    fputs("{\"ok\":true,\"result\":{\"t\":\"str\",\"v\":", stdout);
     cm_put_json_escaped((const unsigned char *)s.data(), s.size());
     fputs("}}\n", stdout);
     fflush(stdout);
@@ -823,6 +837,7 @@ def _worker_source_cpp(sig: _Signature, include_rel: str, src_root: str = "/work
         "#include <string>",
         "#include <unistd.h>",
         "#include <sys/wait.h>",
+        "#include <signal.h>",
         "",
     ]
     # Include the defining translation unit so static functions and
@@ -840,6 +855,28 @@ def _worker_source_cpp(sig: _Signature, include_rel: str, src_root: str = "/work
         "#define CM_MAX_STDIN_PROTOCOL (8 * 1024 * 1024)",
         "#define CM_MAX_ARGS 64",
         "#define CM_MAX_STR (1024 * 1024)",
+        "",
+        # Per-case nonce delivered on stdin; every result marker is
+        # tagged with it so student-spawned processes cannot forge a
+        # result by printing marker lines to inherited stdout. Stored
+        # as raw bytes — the hex form exists only transiently inside
+        # cm_marker_prefix, never as a scannable string in memory.
+        "static unsigned char cm_nonce[16];",
+        "",
+        "static void cm_nonce_hex(char out[33]) {",
+        '    static const char *d = "0123456789abcdef";',
+        "    for (int i = 0; i < 16; i++) {",
+        "        out[2 * i] = d[cm_nonce[i] >> 4];",
+        "        out[2 * i + 1] = d[cm_nonce[i] & 15];",
+        "    }",
+        "    out[32] = 0;",
+        "}",
+        "",
+        "static void cm_marker_prefix(void) {",
+        "    char h[33];",
+        "    cm_nonce_hex(h);",
+        '    printf("__CORNMARK_RESULT__ %s ", h);',
+        "}",
         "",
         "static void cm_put_json_escaped(const unsigned char *s, size_t n) {",
         "    putchar('\"');",
@@ -859,7 +896,8 @@ def _worker_source_cpp(sig: _Signature, include_rel: str, src_root: str = "/work
         _hex_decode_cpp(),
         _ch._utf8_valid_c(),
         "static void cm_emit_error(const char *type, const char *message) {",
-        '    fputs("__CORNMARK_RESULT__ {\\"ok\\":false,\\"error\\":{\\"type\\":", stdout);',
+        "    cm_marker_prefix();",
+        '    fputs("{\\"ok\\":false,\\"error\\":{\\"type\\":", stdout);',
         "    cm_put_json_escaped((const unsigned char *)type, strlen(type));",
         '    fputs(",\\"message\\":", stdout);',
         "    cm_put_json_escaped((const unsigned char *)message, strlen(message));",
@@ -892,6 +930,22 @@ def _worker_source_cpp(sig: _Signature, include_rel: str, src_root: str = "/work
         "    buf[len] = 0;",
         "    char *p = buf;",
         "    char *nl = (char *)memchr(p, '\\n', len);",
+        '    if (!nl) { free(buf); cm_bad_spec("missing nonce"); return 2; }',
+        "    *nl = 0;",
+        '    if (strncmp(p, "nonce ", 6) != 0 || strlen(p) != 38) {',
+        '        free(buf); cm_bad_spec("bad nonce line"); return 2;',
+        "    }",
+        "    size_t nn = 0;",
+        "    unsigned char *nb = cm_hex_decode(p + 6, &nn);",
+        "    if (!nb || nn != 16) { if (nb) free(nb);",
+        '        free(buf); cm_bad_spec("bad nonce"); return 2; }',
+        "    memcpy(cm_nonce, nb, 16);",
+        "    free(nb);",
+        # Scrub the nonce hex text so it cannot be recovered from the
+        # freed stdin buffer by student code scanning memory.
+        "    memset(p, 0, (size_t)(nl - p) + 1);",
+        "    p = nl + 1;",
+        "    nl = (char *)memchr(p, '\\n', (buf + len) - p);",
         '    if (!nl) { free(buf); cm_bad_spec("missing argument count"); return 2; }',
         "    *nl = 0;",
         "    long nargs = strtol(p, NULL, 10);",
@@ -992,10 +1046,17 @@ def _worker_source_cpp(sig: _Signature, include_rel: str, src_root: str = "/work
         parts.append("")
     call_args = ", ".join(f"v{i}" for i in range(len(sig.params)))
     parts += [
+        # All typed arguments are decoded by now; scrub the stdin
+        # buffer (nonce + argument payloads) before it is freed so
+        # student code cannot recover the nonce from freed memory.
+        "    memset(buf, 0, len + 1);",
         "    free(buf);",
         "    pid_t pid = fork();",
         '    if (pid < 0) { cm_emit_error("ProtocolError", "fork failed"); return 2; }',
         "    if (pid == 0) {",
+        "        /* Own process group so the parent can reap every",
+        "           descendant the student call spawns. */",
+        "        setpgid(0, 0);",
         "        /* CHILD: invoke the student function and report. */",
     ]
     parts += _child_report_cpp(sig, call_args)
@@ -1005,6 +1066,9 @@ def _worker_source_cpp(sig: _Signature, include_rel: str, src_root: str = "/work
         "    }",
         "    int status = 0;",
         "    while (waitpid(pid, &status, 0) < 0) {}",
+        "    /* Reap any student-spawned descendants still alive in the",
+        "       child's process group before this worker exits. */",
+        "    kill(-pid, SIGKILL);",
         "    if (WIFSIGNALED(status)) {",
         "        char msg[96];",
         "        snprintf(msg, sizeof msg,",
@@ -1095,7 +1159,7 @@ def _literal_kind(value: Any) -> str:
         return "int"
     if isinstance(value, float):
         return "float"
-    if isinstance(value, str):
+    if isinstance(value, (str, bytes)):
         return "str"
     if value is None:
         return "none"
@@ -1193,10 +1257,15 @@ def _select_signature(
 
 
 def _protocol_bytes_cpp(
-    sig: _Signature, values: list[Any]
+    sig: _Signature, values: list[Any], nonce: str
 ) -> tuple[bytes | None, dict[str, Any] | None]:
-    """Build the worker stdin protocol from decoded literals."""
-    lines = [str(len(sig.params))]
+    """Build the worker stdin protocol from decoded literals.
+
+    The first line carries a per-case ``nonce`` the worker echoes in
+    its result marker; the runner only accepts markers tagged with it,
+    so student-spawned processes cannot forge results on stdout.
+    """
+    lines = [f"nonce {nonce}", str(len(sig.params))]
     for ctype, value in zip(sig.params, values, strict=True):
         try:
             tag, payload = _encode_arg_cpp(ctype, value)
@@ -1222,11 +1291,10 @@ def _build_function_worker_cpp(
 ) -> tuple[Path | None, dict[str, Any] | None, str | None]:
     """Generate + compile + link the worker; returns (binary, error, digest)."""
     sig_key = (sig.name, sig.source_rel, sig.ret.decl, tuple(p.decl for p in sig.params))
-    jt_dir = (
-        Path(spec["work_dir"])
-        / "jt"
-        / f"fn-{_h._sanitize_test_id(sig.name)}-{abs(hash(sig_key)) % 100000}"
-    )
+    # Stable digest (not Python's randomized hash()) so two overloads
+    # can never collide into the same worker directory.
+    sig_digest = hashlib.sha256(repr(sig_key).encode()).hexdigest()[:16]
+    jt_dir = Path(spec["work_dir"]) / "jt" / f"fn-{_h._sanitize_test_id(sig.name)}-{sig_digest}"
     jt_dir.mkdir(parents=True, exist_ok=True)
     worker_cpp = jt_dir / "worker.cpp"
     worker_cpp.write_text(
@@ -1324,7 +1392,8 @@ def _run_function_cpp(
             else:
                 assert selected is not None and values is not None
                 sig = selected
-                stdin_bytes, proto_err = _protocol_bytes_cpp(sig, values)
+                nonce = secrets.token_hex(16)
+                stdin_bytes, proto_err = _protocol_bytes_cpp(sig, values, nonce)
                 if proto_err is not None:
                     worker = proto_err
                 else:
@@ -1361,7 +1430,7 @@ def _run_function_cpp(
                             timeout=timeout,
                             max_output=max_output,
                         )
-                        worker = _extract_worker(outcome)
+                        worker = _ch._extract_worker(outcome, nonce)
                     else:
                         outcome = _tampered_outcome()
                         worker = {

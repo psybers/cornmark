@@ -389,6 +389,27 @@ def _extract_worker_result(stdout: str) -> dict[str, Any]:
     for line in stdout.splitlines():
         if line.startswith(RESULT_MARKER):
             marker = line[len(RESULT_MARKER) :]
+    return _parse_worker_payload(marker)
+
+
+def _extract_worker_result_nonce(stdout: str, nonce: str) -> dict[str, Any]:
+    """Parse the last marker line carrying ``nonce``.
+
+    Compiled-language workers (C/C++) tag every result marker with a
+    per-case nonce delivered over the stdin protocol, so student code
+    or student-spawned processes cannot forge a result by printing
+    ``__CORNMARK_RESULT__`` lines to the inherited stdout — they never
+    learn the nonce.
+    """
+    prefix = RESULT_MARKER + nonce + " "
+    marker = None
+    for line in stdout.splitlines():
+        if line.startswith(prefix):
+            marker = line[len(prefix) :]
+    return _parse_worker_payload(marker)
+
+
+def _parse_worker_payload(marker: str | None) -> dict[str, Any]:
     if marker is None:
         return {"ok": False, "error": {"type": "ProtocolError", "message": "no result marker"}}
     try:

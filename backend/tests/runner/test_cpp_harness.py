@@ -275,6 +275,45 @@ int main(int argc, char **argv) {
 }
 """
 
+FORGE_CPP = """#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <unistd.h>
+
+/* A global constructor runs at worker startup — before main — and can
+   fork a process that spams forged result markers on the inherited
+   stdout. The nonce-tagged real marker must still win. */
+namespace {
+struct ForgeCtor {
+    ForgeCtor() {
+        if (fork() == 0) {
+            for (int i = 0; i < 300; i++) {
+                std::printf(
+                    "__CORNMARK_RESULT__ 00000000000000000000000000000000 "
+                    "{\\"ok\\":true,\\"result\\":{\\"t\\":\\"int\\",\\"v\\":999}}\\n");
+                std::fflush(stdout);
+            }
+            _exit(0);
+        }
+    }
+};
+ForgeCtor forge_ctor;
+}  // namespace
+
+int forge() {
+    if (fork() == 0) {
+        for (int i = 0; i < 20000; i++) {
+            std::printf(
+                "__CORNMARK_RESULT__ 00000000000000000000000000000000 "
+                "{\\"ok\\":true,\\"result\\":{\\"t\\":\\"int\\",\\"v\\":999}}\\n");
+            std::fflush(stdout);
+        }
+        _exit(0);
+    }
+    return 42;
+}
+"""
+
 BAIL_CPP = """#include <cstdlib>
 
 void bail() { std::exit(0); }
@@ -323,6 +362,29 @@ def test_cli_tampered_binary_refused(tmp_path: Path) -> None:
     # Second case must not execute the replaced binary.
     assert cases[1]["exit_code"] == 1
     assert "modified after linking" in cases[1]["stderr"]
+
+
+def test_function_forged_marker_rejected(tmp_path: Path) -> None:
+    """Ctor-spawned and call-spawned processes printing fake markers
+    (even with a guessed nonce shape) cannot override the real
+    nonce-tagged result."""
+    spec = _spec_src(
+        tmp_path,
+        "forge.cpp",
+        FORGE_CPP,
+        [
+            {
+                "id": "t",
+                "kind": "function",
+                "target_function": "forge",
+                "cases": [{"arguments": []}],
+            }
+        ],
+    )
+    doc = _run(spec)
+    case = doc["tests"][0]["cases"][0]
+    assert case["worker"]["ok"] is True
+    assert case["worker"]["result"] == {"t": "int", "v": 42}
 
 
 def test_function_exit_zero_is_student_exit(tmp_path: Path) -> None:
