@@ -2678,3 +2678,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `pytest apps/grouping/tests -q` → 161 passed inside an ephemeral Compose-network container running the worktree backend against the shared PostgreSQL service (the host `localhost:5432` Postgres has unrelated credentials); `ruff check`/`ruff format --check` clean; strict `mypy` clean on touched modules; `manage.py check` clean. Frontend `pnpm typecheck`, `pnpm lint`, and `pnpm test` → 422 passed; `pnpm build` clean; `scripts/check-api-drift.sh` clean.
 - **Limitations** — label strips are read only to the right of each detected box; labels printed inside/left of boxes or above/below are not recovered. OCR output remains a suggestion and can still be edited before saving.
 - **Next task** — land, pull `main`, and `docker compose up -d --build` (backend API/service plus frontend bundle).
+
+### MC option labels: whole-line word identifiers (branch `fix/mc-word-option-labels`)
+
+- **Scope** — follow-up to the MC option-identifier OCR suggestions: exams whose options are labeled by words (e.g. `tainted`/`untainted`, `True`/`False`) had every strip rejected by the conservative bare-word rule, so auto-config silently fell back to generated `A`, `B`.
+- **Backend** — `option_labels.option_identifier` now accepts a strip whose entire content is a single word (edge punctuation ignored, ≤24 chars) as the identifier, covering word-style labels with or without trailing punctuation. Multi-word lines still require identifier structure/punctuation, so answer text cannot become an identifier.
+- **Tests** — `test_option_labels.py` gains whole-line word-label accepts (`tainted`, `untainted.`, `(True)`, `False`) and multi-word rejects (`tainted untainted`, `True or false`).
+- **Verification** — `pytest apps/grouping/tests/test_option_labels.py` → 5 passed; `ruff check`/`ruff format --check` clean; `mypy` clean on the touched module. Backend-only heuristic change; no API/contract drift.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
