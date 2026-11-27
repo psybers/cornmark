@@ -130,7 +130,7 @@ function SignedOutLanding() {
       <section aria-labelledby="features-heading" className="space-y-6">
         <div className="text-center">
           <h2 id="features-heading" className="text-2xl font-bold">
-            Everything a grading term needs
+            One tool for the whole grading workflow
           </h2>
           <p className="mx-auto mt-2 max-w-2xl text-slate-600">
             From roster sync to published scores, Gradely covers the whole
