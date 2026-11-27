@@ -33,6 +33,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     attempt_limit: null,
     cooldown: null,
     required_packages: [],
+    description: "",
     revision: 3,
     can_delete: true,
     active_version: null,
@@ -319,6 +320,30 @@ describe("CodeProjectPage", () => {
           expected: { matcher: "re.match(r'[0-9]+', $result)" },
         },
       ],
+    });
+  });
+
+  it("saves the Markdown project description with the settings form", async () => {
+    const { requests } = stubFetch();
+    renderPage();
+    await screen.findByText("unit");
+    const description = document.getElementById(
+      "ps-description",
+    ) as HTMLTextAreaElement;
+    expect(description).not.toBeNull();
+    fireEvent.change(description, {
+      target: { value: "# Brief\n\nImplement `fizzbuzz`." },
+    });
+    fireEvent.submit(description.closest("form") as HTMLFormElement);
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/code-projects/2/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        description: "# Brief\n\nImplement `fizzbuzz`.",
+        expected_revision: 3,
+      });
     });
   });
 
