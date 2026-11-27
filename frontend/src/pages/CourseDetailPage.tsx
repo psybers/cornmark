@@ -4,37 +4,29 @@ import { Link, useParams } from "react-router";
 import {
   getCourse,
   listAssignments,
-  listCourseJobs,
-  syncCourseMetadata,
   type Assignment,
-  type Job,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
-const ACTIVE_STATUSES = new Set(["pending", "running"]);
-
 export function CourseDetailPage() {
   usePageTitle("Course exams");
   const { courseId } = useParams<{ courseId: string }>();
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [canSync, setCanSync] = useState(false);
+  const [isInstructor, setIsInstructor] = useState(false);
   const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [course, a, j] = await Promise.all([
+      const [course, a] = await Promise.all([
         getCourse(courseId),
         listAssignments(courseId),
-        listCourseJobs(courseId),
       ]);
       setAssignments(a.results);
-      setJobs(j.results);
-      setCanSync(course.role === "instructor");
+      setIsInstructor(course.role === "instructor");
       setCourseName(course.name);
       setError(null);
     } catch (e) {
@@ -45,25 +37,6 @@ export function CourseDetailPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
-
-  const activeJob = jobs.find((j) => ACTIVE_STATUSES.has(j.status));
-  const lastJob = jobs[0];
-
-  useEffect(() => {
-    if (!activeJob) return;
-    const t = setInterval(() => void load(), 3000);
-    return () => clearInterval(t);
-  }, [activeJob, load]);
-
-  async function handleSync() {
-    if (!courseId) return;
-    try {
-      await syncCourseMetadata(courseId);
-      await load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Sync request failed.");
-    }
-  }
 
   if (error && !assignments) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -77,30 +50,6 @@ export function CourseDetailPage() {
   return (
     <div className="space-y-6">
       <CourseTabs courseName={courseName} active="exams" />
-      {canSync ? (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={Boolean(activeJob)}
-            onClick={() => void handleSync()}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-          >
-            {activeJob ? "Syncing…" : "Sync from LMS"}
-          </button>
-        </div>
-      ) : null}
-
-      {activeJob ? (
-        <p role="status" className="text-sm text-sky-700">
-          Sync in progress: {activeJob.completed_items}/{activeJob.total_items} items
-          completed.
-        </p>
-      ) : null}
-      {lastJob?.status === "failed" && lastJob.error ? (
-        <p role="alert" className="text-sm text-red-700">
-          Last sync failed: {lastJob.error}
-        </p>
-      ) : null}
 
       {visibleAssignments.length === 0 ? (
         <EmptyState
@@ -149,14 +98,14 @@ export function CourseDetailPage() {
                       >
                         Outline
                       </PhaseLink>
-                      {canSync ? (
+                      {isInstructor ? (
                         <PhaseLink
                           to={`/courses/${courseId}/assignments/${a.id}/exam-template`}
                         >
                           Template
                         </PhaseLink>
                       ) : null}
-                      {canSync ? (
+                      {isInstructor ? (
                         <PhaseLink
                           to={`/courses/${courseId}/assignments/${a.id}/scan-batches`}
                           enabled={a.has_template}
@@ -165,7 +114,7 @@ export function CourseDetailPage() {
                           Batches
                         </PhaseLink>
                       ) : null}
-                      {canSync ? (
+                      {isInstructor ? (
                         <PhaseLink
                           to={`/courses/${courseId}/assignments/${a.id}/verify-matches`}
                           enabled={a.has_batches}

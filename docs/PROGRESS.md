@@ -2453,3 +2453,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `CoursesPage.test.tsx`: overview test stubs the invite endpoint and asserts the code/link/manage-link render; TA test asserts `/invite/` is never requested and the section is absent.
 - **Verification** — `pnpm vitest run` → 358 passed; `tsc --noEmit`/ESLint clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Course sync controls consolidated on overview (branch `course-overview-syncs`)
+
+- **Scope** — user request: move course assignment and roster sync controls/statuses onto `/courses/:courseId`; remove assignment sync/status from the course list and Exams page, and roster sync/status from the Roster page.
+- **Frontend** — `CourseOverviewPage` now loads every course job page through `listAllCourseJobs` and renders an LMS sync section with independent Assignments and Roster panels. Instructors get explicit `Sync assignments` / `Sync roster` actions (disabled without an LMS link or while that kind is active); all course members see last-sync timestamps plus active progress, failed/cancelled job state, reported assignment-sync issues, and stale metadata status. The page polls while either LMS sync kind is active. `CoursesPage` no longer fetches/polls per-course jobs or renders assignment sync controls/statuses; LMS connection discovery sync remains on the course list. `CourseDetailPage` (`/exams`) and `RosterPage` no longer request course jobs or render sync controls/statuses.
+- **Tests** — `CoursesPage.test.tsx` covers overview sync POSTs for both job kinds, independent active/failed status rendering, reported/stale assignment-sync state, disabled unlinked-course actions, TA-hidden controls, removal of sync UI from the course list/Exams/Roster pages, and connection-sync coverage on the course list. `RosterPage.test.tsx` verifies the roster page neither renders the control nor requests `/jobs/`. `client.test.ts` covers `listAllCourseJobs` pagination.
+- **Verification** — `pnpm vitest run src/pages/CoursesPage.test.tsx src/pages/RosterPage.test.tsx src/api/client.test.ts` → 31 passed; `pnpm test` → 362 passed (42 files); `pnpm typecheck`, `pnpm lint`, `pnpm build`, and `git diff --check` clean. Backend/E2E checks not run: frontend-only change with no API contract or workflow-logic changes.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+- **Next task** — redeploy stack after merge.

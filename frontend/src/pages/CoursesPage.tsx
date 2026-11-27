@@ -5,9 +5,7 @@ import {
   listConnections,
   listConnectionJobs,
   listCourses,
-  listCourseJobs,
   syncConnectionMetadata,
-  syncCourseMetadata,
   type Connection,
   type Course,
   type Job,
@@ -21,7 +19,13 @@ function isActive(job: Job): boolean {
   return ACTIVE_STATUSES.has(job.status);
 }
 
-function SyncBadge({ course, job }: { course: Course; job?: Job }) {
+function ConnectionSyncBadge({
+  lastSyncedAt,
+  job,
+}: {
+  lastSyncedAt: string | null;
+  job?: Job;
+}) {
   if (job && isActive(job)) {
     const pct =
       job.total_items > 0 ? Math.round((job.completed_items / job.total_items) * 100) : 0;
@@ -31,39 +35,24 @@ function SyncBadge({ course, job }: { course: Course; job?: Job }) {
       </span>
     );
   }
-  if (job?.status === "failed" || course.last_sync_error) {
+  if (job?.status === "failed") {
     return (
       <span role="alert" className="text-sm text-red-700">
-        Sync failed{course.last_sync_error ? `: ${course.last_sync_error}` : ""}
+        Sync failed{job.error ? `: ${job.error}` : ""}
       </span>
     );
   }
-  if (!course.last_sync_at) {
+  if (!lastSyncedAt) {
     return <span className="text-sm text-slate-500">Never synced</span>;
   }
-  const when = new Date(course.last_sync_at).toLocaleString();
-  if (course.sync_stale) {
-    return (
-      <span className="text-sm font-medium text-amber-700">
-        Stale — last synced {when}
-      </span>
-    );
-  }
-  return <span className="text-sm text-slate-500">Synced {when}</span>;
+  return (
+    <span className="text-sm text-slate-500">
+      Synced {new Date(lastSyncedAt).toLocaleString()}
+    </span>
+  );
 }
 
-function CourseCard({
-  course,
-  job,
-  syncing,
-  onSync,
-}: {
-  course: Course;
-  job?: Job;
-  syncing: boolean;
-  onSync: (course: Course) => void;
-}) {
-  const jobActive = job !== undefined && isActive(job);
+function CourseCard({ course }: { course: Course }) {
   return (
     <li className="flex flex-col rounded-lg border border-slate-200 bg-white p-4">
       <div className="flex items-start justify-between gap-2">
@@ -79,46 +68,15 @@ function CourseCard({
           </span>
         ) : null}
       </div>
-      <div className="mt-2">
-        <SyncBadge course={course} job={job} />
-      </div>
-      <div className="mt-auto pt-4">
-        {course.role === "instructor" ? (
-          <button
-            type="button"
-            disabled={syncing || jobActive || !course.has_lms}
-            onClick={() => onSync(course)}
-            className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
-          >
-            {jobActive ? "Syncing…" : "Sync assignments"}
-          </button>
-        ) : null}
-      </div>
     </li>
   );
 }
 
-function CourseGrid({
-  courses,
-  jobsByCourse,
-  syncing,
-  onSync,
-}: {
-  courses: Course[];
-  jobsByCourse: Record<string, Job>;
-  syncing: boolean;
-  onSync: (course: Course) => void;
-}) {
+function CourseGrid({ courses }: { courses: Course[] }) {
   return (
     <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Course list">
       {courses.map((course) => (
-        <CourseCard
-          key={course.id}
-          course={course}
-          job={jobsByCourse[course.id]}
-          syncing={syncing}
-          onSync={onSync}
-        />
+        <CourseCard key={course.id} course={course} />
       ))}
     </ul>
   );
@@ -127,27 +85,12 @@ function CourseGrid({
 export function CoursesPage() {
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [connections, setConnections] = useState<Connection[]>([]);
-  const [jobsByCourse, setJobsByCourse] = useState<Record<string, Job>>({});
   const [connJobs, setConnJobs] = useState<Record<string, Job>>({});
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const refreshJobs = useCallback(async (courseList: Course[], connList: Connection[]) => {
-    const entries = await Promise.all(
-      courseList.map(async (c) => {
-        try {
-          const res = await listCourseJobs(c.id);
-          const active = res.results.find((j) => isActive(j)) ?? res.results[0];
-          return [c.id, active] as const;
-        } catch {
-          return [c.id, undefined] as const;
-        }
-      }),
-    );
-    const courseJobs: Record<string, Job> = {};
-    for (const [id, j] of entries) if (j) courseJobs[id] = j;
-    setJobsByCourse(courseJobs);
+  const refreshConnectionJobs = useCallback(async (connList: Connection[]) => {
     const connEntries = await Promise.all(
       connList.map(async (conn) => {
         try {
@@ -170,39 +113,26 @@ export function CoursesPage() {
       setCourses(courseRes.results);
       setConnections(connRes.results);
       setError(null);
-      void refreshJobs(courseRes.results, connRes.results);
+      void refreshConnectionJobs(connRes.results);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load courses.");
     }
-  }, [refreshJobs]);
+  }, [refreshConnectionJobs]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
 
-  // Poll while any job is active so progress/stale state stays fresh.
+  // Poll while any connection job is active so progress stays fresh.
   useEffect(() => {
-    const anyActive =
-      Object.values(jobsByCourse).some(isActive) || Object.values(connJobs).some(isActive);
+    const anyActive = Object.values(connJobs).some(isActive);
     if (!anyActive || pollRef.current) return;
     pollRef.current = setInterval(() => void load(), POLL_MS);
     return () => {
       if (pollRef.current) clearInterval(pollRef.current);
       pollRef.current = null;
     };
-  }, [jobsByCourse, connJobs, courses, refreshJobs, load]);
-
-  async function handleCourseSync(course: Course) {
-    setSyncing(true);
-    try {
-      await syncCourseMetadata(course.id);
-      if (courses) void refreshJobs(courses, connections);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Sync request failed.");
-    } finally {
-      setSyncing(false);
-    }
-  }
+  }, [connJobs, courses, refreshConnectionJobs, load]);
 
   async function handleConnectionSync(conn: Connection) {
     setSyncing(true);
@@ -276,14 +206,8 @@ export function CoursesPage() {
                         {conn.status}
                       </span>
                     </h2>
-                    <SyncBadge
-                      course={
-                        {
-                          last_sync_at: conn.last_synced_at,
-                          last_sync_error: "",
-                          sync_stale: false,
-                        } as Course
-                      }
+                    <ConnectionSyncBadge
+                      lastSyncedAt={conn.last_synced_at}
                       job={job}
                     />
                   </div>
@@ -296,14 +220,7 @@ export function CoursesPage() {
                     {job && isActive(job) ? "Syncing…" : "Sync courses"}
                   </button>
                 </div>
-                {connCourses.length > 0 ? (
-                  <CourseGrid
-                    courses={connCourses}
-                    jobsByCourse={jobsByCourse}
-                    syncing={syncing}
-                    onSync={(c) => void handleCourseSync(c)}
-                  />
-                ) : null}
+                {connCourses.length > 0 ? <CourseGrid courses={connCourses} /> : null}
               </section>
             );
           })}
@@ -313,12 +230,7 @@ export function CoursesPage() {
               <h2 className="text-lg font-semibold text-slate-700">
                 Not linked to an LMS
               </h2>
-              <CourseGrid
-                courses={unlinked}
-                jobsByCourse={jobsByCourse}
-                syncing={syncing}
-                onSync={(c) => void handleCourseSync(c)}
-              />
+              <CourseGrid courses={unlinked} />
             </section>
           ) : null}
         </>

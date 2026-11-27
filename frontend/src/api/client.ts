@@ -237,6 +237,21 @@ export function listCourseJobs(courseId: string): Promise<CourseJobListResponse>
   return apiFetch<CourseJobListResponse>(`/api/v1/courses/${courseId}/jobs/`);
 }
 
+/** Fetch every course-job page; the API paginates at 50 rows. */
+export async function listAllCourseJobs(courseId: string): Promise<Job[]> {
+  const all: Job[] = [];
+  let url: string | null = `/api/v1/courses/${courseId}/jobs/`;
+  while (url) {
+    const page: CourseJobListResponse = await apiFetch<CourseJobListResponse>(url);
+    all.push(...page.results);
+    const next = page.next;
+    url = next
+      ? `${new URL(next, window.location.origin).pathname}${new URL(next, window.location.origin).search}`
+      : null;
+  }
+  return all;
+}
+
 // --- Course roster (P02-04) -------------------------------------------------
 
 export type RosterEnrollment = components["schemas"]["RosterEnrollment"];

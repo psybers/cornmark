@@ -6,19 +6,28 @@ import {
   getCourse,
   getCourseInvite,
   listAllAssignments,
+  listAllCourseJobs,
   listAllCourseJoinRequests,
   listAllRoster,
   listCodeProjects,
+  syncCourseMetadata,
+  syncCourseRoster,
   type Assignment,
   type CodeProjectListItem,
   type CourseDetail,
   type CourseInvite,
   type CourseJoinRequest,
+  type Job,
   type RosterEnrollment,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
+
+const ACTIVE_STATUSES = new Set(["pending", "running"]);
+const ASSIGNMENT_SYNC_KIND = "lms.course_metadata";
+const ROSTER_SYNC_KIND = "lms.roster_sync";
+const SYNC_KINDS = new Set([ASSIGNMENT_SYNC_KIND, ROSTER_SYNC_KIND]);
 
 function missingIds(e: RosterEnrollment): string[] {
   const missing: string[] = [];
@@ -35,12 +44,104 @@ function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefin
   return "unmapped" as const;
 }
 
+function isActiveJob(job: Job): boolean {
+  return ACTIVE_STATUSES.has(job.status);
+}
+
+function latestJobForKind(jobs: Job[], kind: string): Job | undefined {
+  return (
+    jobs.find((job) => job.kind === kind && isActiveJob(job)) ??
+    jobs.find((job) => job.kind === kind)
+  );
+}
+
+function formatSyncTime(value: string | null): string {
+  return value ? new Date(value).toLocaleString() : "Never";
+}
+
 function StatCard({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-4">
       <p className="text-sm text-slate-600">{label}</p>
       <p className="mt-1 text-2xl font-bold">{value}</p>
       {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
+    </div>
+  );
+}
+
+function SyncPanel({
+  title,
+  noun,
+  lastSyncAt,
+  job,
+  reportedError,
+  stale,
+  lmsLinked,
+  canSync,
+  actionLabel,
+  onSync,
+}: {
+  title: string;
+  noun: string;
+  lastSyncAt: string | null;
+  job: Job | undefined;
+  reportedError?: string;
+  stale?: boolean;
+  lmsLinked: boolean;
+  canSync: boolean;
+  actionLabel: string;
+  onSync: () => Promise<void>;
+}) {
+  const activeJob = job !== undefined && isActiveJob(job);
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h3 className="font-semibold text-slate-900">{title}</h3>
+          <p className="mt-1 text-sm text-slate-600">
+            Last synced: {formatSyncTime(lastSyncAt)}
+          </p>
+        </div>
+        {canSync ? (
+          <button
+            type="button"
+            disabled={!lmsLinked || activeJob}
+            title={lmsLinked ? undefined : "Course is not linked to an LMS"}
+            onClick={() => void onSync()}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+          >
+            {activeJob ? "Syncing…" : actionLabel}
+          </button>
+        ) : null}
+      </div>
+      <div className="mt-2 space-y-1 text-sm">
+        {activeJob ? (
+          <p role="status" className="text-sky-700">
+            Syncing… {job.completed_items}/{job.total_items} items completed.
+          </p>
+        ) : null}
+        {job?.status === "failed" ? (
+          <p role="alert" className="text-red-700">
+            Last {noun} sync failed
+            {job.error ? `: ${job.error}` : "."}
+          </p>
+        ) : null}
+        {job?.status === "cancelled" ? (
+          <p role="status" className="text-slate-600">
+            Last {noun} sync was cancelled.
+          </p>
+        ) : null}
+        {reportedError ? (
+          <p role="alert" className="text-red-700">
+            Sync reported issues: {reportedError}
+          </p>
+        ) : null}
+        {stale ? (
+          <p role="status" className="text-amber-700">
+            Cached assignment metadata may be stale.
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -54,14 +155,16 @@ export function CourseOverviewPage() {
   const [projects, setProjects] = useState<CodeProjectListItem[]>([]);
   const [joinRequests, setJoinRequests] = useState<CourseJoinRequest[] | null>(null);
   const [invite, setInvite] = useState<CourseInvite | null>(null);
+  const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
       const courseDetail = await getCourse(courseId);
       const isInstructor = courseDetail.role === "instructor";
-      const [a, r, p, j, inv] = await Promise.all([
+      const [a, r, p, j, inv, courseJobs] = await Promise.all([
         listAllAssignments(courseId),
         listAllRoster(courseId),
         listCodeProjects(courseId),
@@ -72,6 +175,7 @@ export function CourseOverviewPage() {
               throw e;
             })
           : Promise.resolve(null),
+        listAllCourseJobs(courseId),
       ]);
       setCourse(courseDetail);
       setAssignments(a);
@@ -79,6 +183,7 @@ export function CourseOverviewPage() {
       setProjects(p);
       setJoinRequests(j);
       setInvite(inv);
+      setJobs(courseJobs);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load course overview.");
@@ -89,10 +194,19 @@ export function CourseOverviewPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
-  if (error && (!course || !assignments || !roster)) {
+  const hasActiveSyncJob =
+    jobs?.some((job) => SYNC_KINDS.has(job.kind) && isActiveJob(job)) ?? false;
+
+  useEffect(() => {
+    if (!hasActiveSyncJob) return;
+    const t = setInterval(() => void load(), 3000);
+    return () => clearInterval(t);
+  }, [hasActiveSyncJob, load]);
+
+  if (error && (!course || !assignments || !roster || !jobs)) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
-  if (!course || !assignments || !roster) {
+  if (!course || !assignments || !roster || !jobs) {
     return <LoadingState label="Loading course overview…" />;
   }
 
@@ -106,10 +220,76 @@ export function CourseOverviewPage() {
   const pendingJoins = joinRequests?.filter((r) => r.status === "pending") ?? null;
   const joined = joinRequests?.filter((r) => r.status === "approved") ?? null;
   const canViewJoinStats = course.role === "instructor";
+  const canSync = course.role === "instructor";
+  const assignmentSyncJob = latestJobForKind(jobs, ASSIGNMENT_SYNC_KIND);
+  const rosterSyncJob = latestJobForKind(jobs, ROSTER_SYNC_KIND);
+
+  async function handleAssignmentSync() {
+    if (!courseId) return;
+    try {
+      await syncCourseMetadata(courseId);
+      setActionError(null);
+      await load();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Assignment sync request failed.");
+    }
+  }
+
+  async function handleRosterSync() {
+    if (!courseId) return;
+    try {
+      await syncCourseRoster(courseId);
+      setActionError(null);
+      await load();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : "Roster sync request failed.");
+    }
+  }
 
   return (
     <div className="space-y-6">
       <CourseTabs courseName={course.name} active="overview" />
+
+      {actionError ? (
+        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {actionError}
+        </p>
+      ) : null}
+
+      <section aria-labelledby="course-sync-heading" className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="course-sync-heading" className="text-lg font-semibold">
+            LMS sync
+          </h2>
+          {!course.has_lms ? (
+            <p className="text-sm text-slate-500">Not linked to an LMS</p>
+          ) : null}
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <SyncPanel
+            title="Assignments"
+            noun="assignment"
+            lastSyncAt={course.last_sync_at}
+            job={assignmentSyncJob}
+            reportedError={course.last_sync_error}
+            stale={course.sync_stale}
+            lmsLinked={course.has_lms}
+            canSync={canSync}
+            actionLabel="Sync assignments"
+            onSync={handleAssignmentSync}
+          />
+          <SyncPanel
+            title="Roster"
+            noun="roster"
+            lastSyncAt={course.last_roster_sync_at}
+            job={rosterSyncJob}
+            lmsLinked={course.has_lms}
+            canSync={canSync}
+            actionLabel="Sync roster"
+            onSync={handleRosterSync}
+          />
+        </div>
+      </section>
 
       <section aria-labelledby="course-stats-heading" className="space-y-3">
         <h2 id="course-stats-heading" className="text-lg font-semibold">
@@ -132,14 +312,6 @@ export function CourseOverviewPage() {
           <StatCard label="Needs review" value={String(needsReview.length)} />
           <StatCard label="Missing IDs" value={String(missingCount)} />
         </div>
-        <p className="text-sm text-slate-600">
-          Last assignment sync: {course.last_sync_at ? new Date(course.last_sync_at).toLocaleString() : "Never"}
-          {" · "}
-          Last roster sync:{" "}
-          {course.last_roster_sync_at
-            ? new Date(course.last_roster_sync_at).toLocaleString()
-            : "Never"}
-        </p>
       </section>
 
       {invite?.token ? (

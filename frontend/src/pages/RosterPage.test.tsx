@@ -1,5 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -93,7 +92,6 @@ describe("RosterPage", () => {
     expect(screen.getByText("Changed — review")).toBeInTheDocument();
     expect(screen.getAllByText("missing").length).toBeGreaterThan(0); // login_id null
     expect(screen.getByText(/1 learner missing institutional identifiers/)).toBeInTheDocument();
-    expect(screen.getByText(/Last synced/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
@@ -155,29 +153,15 @@ describe("RosterPage", () => {
     expect(await screen.findByText("No roster yet")).toBeInTheDocument();
   });
 
-  it("explicit sync posts lms.roster_sync and disables while active", async () => {
-    const user = userEvent.setup();
+  it("keeps roster sync controls off the roster page", async () => {
     const fetchMock = stubApi();
     renderApp("/courses/c1/roster");
-    const button = await screen.findByRole("button", { name: /sync roster/i });
-    await user.click(button);
-    await waitFor(() =>
-      expect(
-        (fetchMock.mock.calls as unknown as [string, RequestInit?][]).some(
-          ([url, init]) =>
-            url === "/api/v1/courses/c1/jobs/" &&
-            init?.method === "POST" &&
-            String(init.body).includes("lms.roster_sync"),
-        ),
-      ).toBe(true),
-    );
-  });
-
-  it("does not offer sync to non-instructors", async () => {
-    stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
-    renderApp("/courses/c1/roster");
     await screen.findByText("Ada Lovelace");
-    expect(screen.queryByRole("button", { name: /sync roster/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /sync roster/i }),
+    ).not.toBeInTheDocument();
+    const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
+    expect(called.some((u) => u.includes("/jobs/"))).toBe(false);
   });
 
   it("shows the student join-request queue to instructors", async () => {

@@ -23,9 +23,18 @@ const COURSE = {
   sync_stale: false,
 };
 
+const CONNECTION = {
+  id: "1",
+  provider: "fake",
+  base_url: "fake://offline",
+  status: "active",
+  last_synced_at: null,
+  created_at: "2026-01-01T00:00:00Z",
+};
+
 const JOB = {
   id: "j1",
-  kind: "lms.course_metadata",
+  kind: "lms.connection_metadata",
   status: "pending",
   total_items: 1,
   completed_items: 0,
@@ -78,7 +87,9 @@ function stubApi(overrides: Record<string, unknown> = {}) {
   };
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
-    const key = Object.keys(routes).find((k) => url === k || url.startsWith(`${k}?`) || url.startsWith(`${k}/`));
+    const key = Object.keys(routes)
+      .sort((a, b) => b.length - a.length)
+      .find((k) => url === k || url.startsWith(`${k}?`) || url.startsWith(`${k}/`));
     const body = key ? routes[key] : { detail: "not found", code: "not_found", request_id: "t" };
     const isError = typeof body === "object" && body !== null && "code" in body && body.code === "unauthenticated";
     return Promise.resolve(jsonResponse(body, isError ? 401 : 200));
@@ -105,10 +116,14 @@ afterEach(() => {
 });
 
 describe("CoursesPage", () => {
-  it("renders cached courses with sync state on load", async () => {
+  it("renders course cards without assignment sync controls", async () => {
     renderApp("/");
     expect(await screen.findByRole("link", { name: "Bio 101" })).toBeInTheDocument();
-    expect(screen.getByText("Never synced")).toBeInTheDocument();
+    expect(screen.getByText("instructor")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /sync assignments/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Never synced")).not.toBeInTheDocument();
   });
 
   it("shows empty state when no courses", async () => {
@@ -117,27 +132,56 @@ describe("CoursesPage", () => {
     expect(await screen.findByText("No courses yet")).toBeInTheDocument();
   });
 
-  it("explicit sync posts a job; active job disables repeat sync", async () => {
+  it("explicit connection sync posts a job", async () => {
     const user = userEvent.setup();
     const fetchMock = stubApi({
-      "/api/v1/courses/c1/jobs/": { count: 0, next: null, previous: null, results: [] },
+      "/api/v1/lms/connections/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [CONNECTION],
+      },
+      "/api/v1/courses/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ ...COURSE, lms_connection: "1" }],
+      },
+      "/api/v1/lms/connections/1/jobs/": {
+        count: 0,
+        next: null,
+        previous: null,
+        results: [],
+      },
     });
     renderApp("/");
-    const button = await screen.findByRole("button", { name: /sync assignments/i });
+    const button = await screen.findByRole("button", { name: /sync courses/i });
     await user.click(button);
     await waitFor(() =>
       expect(
         (fetchMock.mock.calls as unknown as [string, RequestInit?][]).some(
           ([url, init]) =>
-            url === "/api/v1/courses/c1/jobs/" && init?.method === "POST",
+            url === "/api/v1/lms/connections/1/sync/" && init?.method === "POST",
         ),
       ).toBe(true),
     );
   });
 
-  it("does not create a duplicate job while one is active", async () => {
+  it("does not create a duplicate connection job while one is active", async () => {
     const fetchMock = stubApi({
-      "/api/v1/courses/c1/jobs/": {
+      "/api/v1/lms/connections/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [CONNECTION],
+      },
+      "/api/v1/courses/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ ...COURSE, lms_connection: "1" }],
+      },
+      "/api/v1/lms/connections/1/jobs/": {
         count: 1,
         next: null,
         previous: null,
@@ -148,28 +192,9 @@ describe("CoursesPage", () => {
     const button = await screen.findByRole("button", { name: /syncing/i });
     expect(button).toBeDisabled();
     const posts = (fetchMock.mock.calls as unknown as [string, RequestInit?][]).filter(
-      ([url, init]) => url.includes("/jobs/") && init?.method === "POST",
+      ([url, init]) => url.includes("/sync/") && init?.method === "POST",
     );
     expect(posts.length).toBe(0);
-  });
-
-  it("flags stale cached data", async () => {
-    stubApi({
-      "/api/v1/courses/": {
-        count: 1,
-        next: null,
-        previous: null,
-        results: [
-          {
-            ...COURSE,
-            last_sync_at: "2020-01-01T00:00:00Z",
-            sync_stale: true,
-          },
-        ],
-      },
-    });
-    renderApp("/");
-    expect(await screen.findByText(/Stale — last synced/)).toBeInTheDocument();
   });
 
   it("groups courses under their LMS connection", async () => {
@@ -213,8 +238,8 @@ describe("CoursesPage", () => {
           },
         ],
       },
-      "/api/v1/courses/c2/jobs/": { count: 0, next: null, previous: null, results: [] },
-      "/api/v1/courses/c3/jobs/": { count: 0, next: null, previous: null, results: [] },
+      "/api/v1/lms/connections/1/jobs/": { count: 0, next: null, previous: null, results: [] },
+      "/api/v1/lms/connections/2/jobs/": { count: 0, next: null, previous: null, results: [] },
     });
     renderApp("/");
     const canvasSection = await screen.findByRole("region", {
@@ -240,9 +265,21 @@ describe("CoursesPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows progress for an active sync job", async () => {
+  it("shows progress for an active connection sync job", async () => {
     stubApi({
-      "/api/v1/courses/c1/jobs/": {
+      "/api/v1/lms/connections/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [CONNECTION],
+      },
+      "/api/v1/courses/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ ...COURSE, lms_connection: "1" }],
+      },
+      "/api/v1/lms/connections/1/jobs/": {
         count: 1,
         next: null,
         previous: null,
@@ -251,6 +288,26 @@ describe("CoursesPage", () => {
     });
     renderApp("/");
     expect(await screen.findByText(/Syncing… 2\/4/)).toBeInTheDocument();
+  });
+
+  it("shows the last connection sync time", async () => {
+    stubApi({
+      "/api/v1/lms/connections/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ ...CONNECTION, last_synced_at: "2026-01-02T00:00:00Z" }],
+      },
+      "/api/v1/courses/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [{ ...COURSE, lms_connection: "1" }],
+      },
+      "/api/v1/lms/connections/1/jobs/": { count: 0, next: null, previous: null, results: [] },
+    });
+    renderApp("/");
+    expect(await screen.findByText(/Synced /)).toBeInTheDocument();
   });
 });
 
@@ -285,6 +342,9 @@ describe("CourseExamsPage", () => {
       "href",
       "/courses/c1/code-projects",
     );
+    expect(
+      screen.queryByRole("button", { name: /sync/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides assignments already mapped to a code project", async () => {
@@ -542,11 +602,122 @@ describe("CourseOverviewPage", () => {
     expect(await screen.findByText("Synced students")).toBeInTheDocument();
     expect(screen.getByText("Pending joins").parentElement).toHaveTextContent("—");
     expect(screen.getByText("Joined").parentElement).toHaveTextContent("—");
+    expect(
+      screen.queryByRole("button", { name: /sync assignments|sync roster/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.getAllByText("Last synced: Never")).toHaveLength(2);
     const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
     expect(called.some((u) => u.includes("/registrations/"))).toBe(false);
     expect(called.some((u) => u.includes("/invite/"))).toBe(false);
     expect(
       screen.queryByRole("heading", { name: "Student join invite" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("lets instructors start assignment and roster syncs from the overview", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi();
+    renderApp("/courses/c1");
+
+    const assignmentButton = await screen.findByRole("button", {
+      name: "Sync assignments",
+    });
+    await user.click(assignmentButton);
+    await waitFor(() =>
+      expect(
+        (fetchMock.mock.calls as unknown as [string, RequestInit?][]).some(
+          ([url, init]) =>
+            url === "/api/v1/courses/c1/jobs/" &&
+            init?.method === "POST" &&
+            String(init.body).includes("lms.course_metadata"),
+        ),
+      ).toBe(true),
+    );
+
+    const rosterButton = await screen.findByRole("button", { name: "Sync roster" });
+    await user.click(rosterButton);
+    await waitFor(() =>
+      expect(
+        (fetchMock.mock.calls as unknown as [string, RequestInit?][]).some(
+          ([url, init]) =>
+            url === "/api/v1/courses/c1/jobs/" &&
+            init?.method === "POST" &&
+            String(init.body).includes("lms.roster_sync"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("shows assignment and roster sync job statuses independently", async () => {
+    stubApi({
+      "/api/v1/courses/c1/jobs/": {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          {
+            ...JOB,
+            id: "j1",
+            kind: "lms.course_metadata",
+            status: "running",
+            total_items: 4,
+            completed_items: 2,
+          },
+          {
+            ...JOB,
+            id: "j2",
+            kind: "lms.roster_sync",
+            status: "failed",
+            error: "provider unavailable",
+            finished_at: "2026-01-02T00:00:00Z",
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1");
+
+    expect(
+      await screen.findByText(/Syncing… 2\/4 items completed/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Syncing…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sync roster" })).toBeEnabled();
+    expect(
+      screen.getByText("Last roster sync failed: provider unavailable"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows assignment sync issues and stale metadata on the overview", async () => {
+    stubApi({
+      "/api/v1/courses/c1/": {
+        ...COURSE,
+        last_sync_at: "2020-01-01T00:00:00Z",
+        last_sync_error: "partial provider failure",
+        last_roster_sync_at: "2026-01-02T00:00:00Z",
+        sync_stale: true,
+      },
+    });
+    renderApp("/courses/c1");
+
+    expect(await screen.findByText("Synced students")).toBeInTheDocument();
+    expect(
+      screen.getByText("Sync reported issues: partial provider failure"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Cached assignment metadata may be stale."),
+    ).toBeInTheDocument();
+    expect(screen.getAllByText(/Last synced:/)).toHaveLength(2);
+  });
+
+  it("disables overview sync buttons when the course has no LMS link", async () => {
+    stubApi({
+      "/api/v1/courses/c1/": { ...COURSE, has_lms: false },
+    });
+    renderApp("/courses/c1");
+
+    expect(
+      await screen.findByRole("button", { name: "Sync assignments" }),
+    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sync roster" })).toBeDisabled();
+    expect(screen.getByText("Not linked to an LMS")).toBeInTheDocument();
   });
 });

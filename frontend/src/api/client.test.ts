@@ -142,4 +142,26 @@ describe("paginated list helpers", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/courses/7/roster/?page=2");
   });
+
+  it("listAllCourseJobs follows next links until exhausted", async () => {
+    const { listAllCourseJobs } = await import("./client");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse({
+          count: 2,
+          next: "http://localhost/api/v1/courses/7/jobs/?page=2",
+          results: [{ id: 1, kind: "lms.roster_sync" }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({ count: 2, next: null, results: [{ id: 2, kind: "lms.course_metadata" }] }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const jobs = await listAllCourseJobs("7");
+    expect(jobs.map((job) => job.id)).toEqual([1, 2]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe("/api/v1/courses/7/jobs/?page=2");
+  });
 });
