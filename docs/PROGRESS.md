@@ -2632,3 +2632,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 31 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy note** — frontend-only; rebuild `web`.
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### Invite copy buttons on the course overview page (branch `feat/overview-invite-copy`)
+
+- **Scope** — user request: on the staff course overview's "Student join invite" section, move the Copy link button inside the link row (right-aligned) and add a matching copy button for the invite code itself; both use a copy icon instead of text.
+- **Frontend** — `CourseOverviewPage.tsx` gains a `CopyIconButton` (clipboard SVG, `aria-label`/`title`, `navigator.clipboard.writeText`). The token and join-URL rows are now flex boxes with the mono text left and the icon button right-aligned inside the same rounded box; the standalone "Copy link" button is removed and the "Manage invite on Roster →" link remains.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run src/pages` → 216 passed. Frontend-only; no API/contract drift.
+- **Deploy note** — frontend-only; rebuild `web`.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
