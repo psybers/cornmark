@@ -212,6 +212,20 @@ const NEXT_UNGRADED = {
   total: 4,
 };
 
+const MC_CONFIG_Q6 = {
+  ...CONFIG,
+  id: 2,
+  question_id: 6,
+  answer_kind: "multiple_choice",
+  options: ["A", "B"],
+  option_regions: [
+    { rect: [0.1, 0.1, 0.05, 0.05] },
+    { rect: [0.3, 0.1, 0.05, 0.05] },
+  ],
+  revision: 1,
+  configured: true,
+};
+
 interface StubOptions {
   course?: Record<string, unknown>;
   outline?: unknown;
@@ -223,6 +237,8 @@ interface StubOptions {
   emptyRuns?: boolean;
   answers?: unknown;
   nextUngraded?: unknown;
+  detectRegions?: { rect: number[] }[];
+  detectStatus?: number;
 }
 
 function stubApi(opts: StubOptions = {}) {
@@ -294,9 +310,19 @@ function stubApi(opts: StubOptions = {}) {
         );
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-questions/6/config/") {
+        if (method === "PUT") return Promise.resolve(jsonResponse(MC_CONFIG_Q6));
         return Promise.resolve(
           jsonResponse({ ...CONFIG, id: null, question_id: 6, configured: false, revision: 0 }),
         );
+      }
+      if (
+        url ===
+        "/api/v1/courses/c1/assignments/7/answer-questions/6/detect-option-regions/"
+      ) {
+        if ((opts.detectStatus ?? 200) !== 200) {
+          return Promise.resolve(errorResponse("no_marked_region", opts.detectStatus ?? 400));
+        }
+        return Promise.resolve(jsonResponse({ regions: opts.detectRegions ?? [] }));
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-questions/6/runs/") {
         return Promise.resolve(jsonResponse({ results: [] }));
@@ -466,6 +492,92 @@ describe("AnswerGroupsPage", () => {
     expect(summary).toBeInTheDocument();
     expect(summary).not.toHaveTextContent("revision");
     expect(summary.closest("details")).not.toHaveAttribute("open");
+  });
+
+  const TWO_QUESTION_OUTLINE = {
+    ...OUTLINE,
+    questions: [
+      OUTLINE.questions[0],
+      { ...OUTLINE.questions[0], id: 6, title: "Question 2", position: 1 },
+    ],
+    summary: { leaf_total: "10", leaf_count: 2 },
+  };
+
+  it("auto-configures multiple choice when option boxes are detected", async () => {
+    const calls = stubApi({
+      outline: TWO_QUESTION_OUTLINE,
+      detectRegions: [
+        { rect: [0.1, 0.1, 0.05, 0.05] },
+        { rect: [0.3, 0.1, 0.05, 0.05] },
+      ],
+    });
+    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+
+    expect(await screen.findByText(/Detected 2 option boxes/)).toBeInTheDocument();
+    const put = calls.find(
+      (c) => c.method === "PUT" && c.url.endsWith("/answer-questions/6/config/"),
+    );
+    expect(put?.body).toMatchObject({
+      expected_revision: 0,
+      answer_kind: "multiple_choice",
+      options: ["A", "B"],
+      option_regions: [
+        { rect: [0.1, 0.1, 0.05, 0.05] },
+        { rect: [0.3, 0.1, 0.05, 0.05] },
+      ],
+    });
+    // The config section now reflects the saved MC configuration.
+    const summary = await screen.findByText("Answer configuration");
+    await waitFor(() => {
+      expect(summary.closest("details")).toHaveTextContent("Multiple choice");
+    });
+    expect(summary.closest("details")).not.toHaveTextContent("(defaults)");
+  });
+
+  it("keeps the default config when detection finds too few option boxes", async () => {
+    const calls = stubApi({
+      outline: TWO_QUESTION_OUTLINE,
+      detectRegions: [{ rect: [0.1, 0.1, 0.05, 0.05] }],
+    });
+    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.url.endsWith("/answer-questions/6/detect-option-regions/")),
+      ).toBe(true);
+    });
+    expect(
+      calls.find((c) => c.method === "PUT" && c.url.endsWith("/answer-questions/6/config/")),
+    ).toBeUndefined();
+    expect(screen.queryByText(/Detected .* option boxes/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the default config when detection fails", async () => {
+    const calls = stubApi({
+      outline: TWO_QUESTION_OUTLINE,
+      detectStatus: 400,
+    });
+    renderApp("/courses/c1/assignments/7/answer-groups?question=6");
+
+    await screen.findByText("Answer configuration");
+    await waitFor(() => {
+      expect(
+        calls.some((c) => c.url.endsWith("/answer-questions/6/detect-option-regions/")),
+      ).toBe(true);
+    });
+    expect(
+      calls.find((c) => c.method === "PUT" && c.url.endsWith("/answer-questions/6/config/")),
+    ).toBeUndefined();
+  });
+
+  it("does not run detection for an already-configured question", async () => {
+    const calls = stubApi();
+    renderApp();
+
+    await screen.findByRole("article", { name: "Group Hand grouped" });
+    expect(
+      calls.some((c) => c.url.includes("detect-option-regions")),
+    ).toBe(false);
   });
 
   it("creates a manual group from selected ungrouped answers", async () => {

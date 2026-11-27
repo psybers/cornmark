@@ -212,6 +212,14 @@ Staleness rules:
   auto-detect candidates from the blank template render, then move,
   resize, add, or remove regions before saving and re-running
   analysis; region edits are ordinary config changes (§5 staleness).
+  As a first-visit convenience, when a question still has the default
+  (never-saved) configuration the Answer groups page runs this
+  detection on load and, if a plausible option set is found (2–26
+  boxes), saves it directly as the multiple-choice configuration with
+  generated option identifiers; the result remains fully
+  instructor-editable, detection failure or an implausible count
+  leaves the defaults untouched, and a concurrent manual save wins
+  via the config CAS.
 - Recognizers run **locally** — no external model APIs and no runtime
   model downloads of student data (PLAN.md §3). The recognizer bake-off
   and selection are Phase 11 deliverables recorded in a numbered ADR.
