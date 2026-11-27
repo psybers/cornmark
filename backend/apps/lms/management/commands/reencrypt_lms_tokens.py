@@ -78,7 +78,7 @@ class Command(BaseCommand):
                 continue
             rewritten += 1
 
-        for invite in CourseInvite.objects.all():
+        for invite in CourseInvite.objects.all().iterator():
             if not invite.token_encrypted:
                 continue
             try:

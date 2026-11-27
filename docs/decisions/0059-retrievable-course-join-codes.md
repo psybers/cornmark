@@ -27,7 +27,7 @@ Reusing the existing Fernet infrastructure and managed key avoids a second key t
 ## Consequences and tradeoffs
 
 - The join code is now recoverable by anyone who can read the database *and* holds `GRADELY_LMS_TOKEN_KEY` — a larger blast radius than hash-only storage. Mitigated by the same encryption-at-rest and key-rotation controls as LMS credentials; backups now contain decryptable join codes.
-- Deployments using course invites must set `GRADELY_LMS_TOKEN_KEY` (previously only needed for credentialed LMS connections); creating/rotating an invite without it fails with `LMSCredentialError`.
+- Deployments using course invites must set `GRADELY_LMS_TOKEN_KEY` **before running migrations** — `courses/0010` encrypts rotated tokens during the data migration and aborts on a non-empty invite table without it (empty databases are unaffected). Create/rotate without the key now returns a clean 503 (`invite_crypto_unavailable`) rather than a 500.
 - Existing invites are rotated by migration `0010`; any codes already distributed before upgrade stop working and must be re-shared from the roster page.
 - `SECRET_KEY`/Fernet key loss or rotation without running `reencrypt_lms_tokens` leaves `token`/`invite_path` null; the UI prompts the instructor to rotate.
 - Tests: invite lifecycle/GET-null coverage in `test_student_registrations.py`; invite rewrite coverage in `test_reencrypt.py`; a session fixture supplies a throwaway Fernet key where CI does not set `GRADELY_LMS_TOKEN_KEY`.

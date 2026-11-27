@@ -518,6 +518,17 @@ def _invite_path(token: str) -> str:
     return f"/join/{token}"
 
 
+class InviteCryptoUnavailable(exceptions.APIException):
+    """503 when the deployment Fernet key is missing or invalid.
+
+    Invite create/rotate encrypt the code at rest; without
+    ``GRADELY_LMS_TOKEN_KEY`` the write cannot proceed (ADR 0059).
+    """
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_code = "invite_crypto_unavailable"
+
+
 class CourseInviteSerializer(serializers.ModelSerializer[CourseInvite]):
     """Invite metadata for instructors, including the current join code.
 
@@ -542,12 +553,18 @@ class CourseInviteSerializer(serializers.ModelSerializer[CourseInvite]):
         read_only_fields: ClassVar[list[str]] = ["created_at"]
 
     def get_token(self, obj: CourseInvite) -> str | None:
-        if not obj.token_encrypted:
-            return None
-        try:
-            return decrypt_token(obj.token_encrypted)
-        except LMSCredentialError:
-            return None
+        # Cache per serializer instance: ``token`` and ``invite_path`` are
+        # both serialized, so decrypt once per object per request.
+        cache: dict[Any, str | None] = self.__dict__.setdefault("_token_cache", {})
+        if obj.pk not in cache:
+            token: str | None = None
+            if obj.token_encrypted:
+                try:
+                    token = decrypt_token(obj.token_encrypted)
+                except LMSCredentialError:
+                    token = None
+            cache[obj.pk] = token
+        return cache[obj.pk]
 
     def get_invite_path(self, obj: CourseInvite) -> str | None:
         token = self.get_token(obj)
@@ -619,6 +636,10 @@ class CourseInviteDetailView(APIView):
             raise ConflictError(
                 "This course already has a join invite; rotate it instead."
             ) from None
+        except LMSCredentialError as exc:
+            raise InviteCryptoUnavailable(
+                "Join invites are unavailable: server-side encryption is not configured."
+            ) from exc
         return _invite_created_response(invite)
 
     @extend_schema(request=CourseInviteUpdateSerializer, responses={200: CourseInviteSerializer})
@@ -661,7 +682,12 @@ class CourseInviteRotateView(APIView):
             invite = course.invite
         except CourseInvite.DoesNotExist:
             raise Http404 from None
-        CourseInvite.rotate(invite)
+        try:
+            CourseInvite.rotate(invite)
+        except LMSCredentialError as exc:
+            raise InviteCryptoUnavailable(
+                "Join invites are unavailable: server-side encryption is not configured."
+            ) from exc
         return Response(CourseInviteTokenSerializer(invite).data)
 
 
