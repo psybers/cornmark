@@ -36,7 +36,8 @@ function errorDetail(err: unknown): string {
 
 function lmsDefaultLabel(value: string | number | null | undefined): string {
   if (value === null || value === undefined || value === "") return "not provided";
-  return String(value);
+  const text = String(value);
+  return text.length > 140 ? `${text.slice(0, 140)}…` : text;
 }
 
 export function CourseSettingsPage() {
@@ -77,6 +78,23 @@ export function CourseSettingsPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
+  // Navigating between courses must not leak the previous course's
+  // form state; a failed refresh keeps prior data but surfaces the error.
+  const [prevCourseId, setPrevCourseId] = useState(courseId);
+  if (prevCourseId !== courseId) {
+    setPrevCourseId(courseId);
+    setCourse(null);
+    setSettings(null);
+    setError(null);
+    setName("");
+    setDescription("");
+    setTerm("");
+    setYear("");
+    setFormError(null);
+    setSaved(false);
+    setSaving(false);
+  }
+
   if (error && !settings) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
@@ -88,7 +106,7 @@ export function CourseSettingsPage() {
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
-    if (!courseId || !isInstructor) return;
+    if (!courseId || !isInstructor || saving) return;
     setFormError(null);
     setSaved(false);
     const trimmedName = name.trim();
@@ -131,7 +149,7 @@ export function CourseSettingsPage() {
   }
 
   async function handleResetToLmsDefaults() {
-    if (!courseId || !isInstructor) return;
+    if (!courseId || !isInstructor || saving) return;
     setFormError(null);
     setSaved(false);
     setSaving(true);
@@ -173,6 +191,12 @@ export function CourseSettingsPage() {
     <div className="space-y-6">
       <CourseTabs courseName={course.name} active="settings" />
 
+      {error ? (
+        <p role="alert" className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+
       <section aria-labelledby="course-settings-heading" className="space-y-4">
         <div>
           <h2 id="course-settings-heading" className="text-lg font-semibold">
@@ -196,6 +220,7 @@ export function CourseSettingsPage() {
                 <span className="mb-1 block text-slate-600">Course name</span>
                 <input
                   type="text"
+                  maxLength={255}
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
@@ -239,7 +264,9 @@ export function CourseSettingsPage() {
                     }}
                     className="rounded border border-slate-300 px-3 py-2"
                   >
-                    <option value="">Not set</option>
+                    <option value="">
+                      {settings.lms_term ? "LMS default" : "Not set"}
+                    </option>
                     {TERMS.map((t) => (
                       <option key={t.value} value={t.value}>
                         {t.label}

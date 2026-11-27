@@ -720,9 +720,7 @@ class CourseSettingsSerializer(serializers.Serializer[Any]):
     year = serializers.IntegerField(allow_null=True, min_value=1900, max_value=2100)
     lms_name = serializers.CharField()
     lms_description = serializers.CharField(allow_blank=True)
-    lms_term = serializers.ChoiceField(
-        choices=Course.Term.choices, allow_null=True, allow_blank=True
-    )
+    lms_term = serializers.ChoiceField(choices=Course.Term.choices, allow_null=True)
     lms_year = serializers.IntegerField(allow_null=True, min_value=1900, max_value=2100)
 
 

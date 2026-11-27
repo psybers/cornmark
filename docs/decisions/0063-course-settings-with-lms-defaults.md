@@ -42,7 +42,9 @@ exports, emails) need one authoritative set of values.
 - `Course` gains the four `*_override` fields, three `lms_*` cache
   fields, and a `Term` TextChoices (`spring`/`summer`/`fall`/`winter`).
   `name` itself is repurposed: it remains the LMS-synced name while
-  `display_name` resolves override-then-LMS.
+  `display_name` resolves override-then-LMS. `lms_description`/
+  `lms_term` store `""` and `lms_year` stores NULL when the provider
+  supplies nothing; the API normalizes blanks to `null`.
 - `ProviderCourse` gains `description` (Canvas `public_description`)
   and `term_name` (enrollment term via `include[]=term`); the Canvas
   adapter requests both in the existing `list_courses` call.
@@ -50,11 +52,13 @@ exports, emails) need one authoritative set of values.
   `lms_description`, `lms_term`, `lms_year` on verified-instructor
   syncs and never writes `*_override` fields.
 - `GET/PATCH /api/v1/courses/{id}/settings/` returns effective values
-  plus `lms_*` defaults; GET is member-readable, PATCH is
-  instructor-only (TA/outsider → 403), and `null` in a PATCH field
-  clears that override back to the LMS default. A value equal to the
-  LMS default is stored as `NULL` (no redundant override); an emptied
-  description is a valid explicit blank.
+  plus `lms_*` defaults; GET is member-readable, PATCH requires the
+  instructor role (TAs → 403, non-members → 404), and `null` in a
+  PATCH field clears that override back to the LMS default. A value
+  equal to the LMS default is stored as `NULL` (no redundant override);
+  an emptied description is a valid explicit blank. There is no
+  explicit-empty term/year: clearing those overrides always reverts to
+  the provider value, which the UI labels "LMS default".
 - The frontend gains a Settings tab after Roster, an editable form for
   instructors with per-field "LMS default:" hints and a "Reset to LMS
   defaults" action, a read-only view for TAs, and a course-details
@@ -71,17 +75,20 @@ update defaults without ever clobbering instructor intent.
 
 ## Consequences and tradeoffs
 
-- Migration 0011 adds eight nullable columns to `courses_course`;
-  existing rows fall back to current `name`/`description` behavior via
-  NULL overrides and NULL `lms_*` (display falls back to the synced
-  `name`; term/year show as unset until the next sync).
+- Migration 0011 adds eight columns to `courses_course` (the four
+  overrides are nullable; the `lms_*` caches default to empty/NULL);
+  existing rows fall back to current `name` behavior via NULL overrides
+  and empty `lms_*` caches (term/year show as unset until the next
+  sync). Admin/debug `__str__` representations on related models still
+  show the LMS-synced `name`; `Course.__str__` uses `display_name`.
 - `CourseSerializer` now exposes effective `name`/`description`/`term`/
   `year`; consumers that previously read raw synced fields must use the
-  serializer or the model properties — audited `course_name` sources in
-  `accounts/api.py` and `courses/services.py`.
+  serializer or the model properties — the `course_name` source in
+  `accounts/api.py` was switched to `display_name`.
 - Canvas courses without an enrollment term or public description
-  yield NULL `lms_term`/`lms_description`; the UI shows "not provided"
-  and instructors can still set explicit values.
+  yield empty `lms_term`/`lms_description` (normalized to `null` at the
+  API); the UI shows "not provided" and instructors can still set
+  explicit values.
 - Term labels Canvas uses that don't parse (e.g. "Mini-term") leave
   `term`/`year` unset rather than guessing; instructors can override.
 - Verification: backend pytest (settings API authz/semantics, sync
