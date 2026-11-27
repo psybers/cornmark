@@ -24,7 +24,10 @@ _IDENTIFIER_RE = re.compile(r"[^\W_]+(?:[.\-][^\W_]+)*", re.UNICODE)
 _MAX_IDENTIFIER_LENGTH = 8
 _MAX_PUNCTUATED_IDENTIFIER_LENGTH = 6
 _MAX_DIGIT_IDENTIFIER_LENGTH = 4
+_MAX_WHOLE_LINE_IDENTIFIER_LENGTH = 24
 _LABEL_PUNCTUATION = ".)]}:;-"
+# Characters that may surround a label without being part of it.
+_LINE_EDGE_CHARS = " \t\r\n.,;:!?()[]{}<>\"'"
 
 
 _ROMAN_NUMERALS = {
@@ -68,9 +71,19 @@ def option_identifier(text: str) -> str | None:
     if match is None:
         return None
     token = match.group(0).strip(".,;:!?()[]{}<>\"'")
-    if not token or len(token) > _MAX_IDENTIFIER_LENGTH:
+    if not token or not any(ch.isalnum() for ch in token):
         return None
-    if not any(ch.isalnum() for ch in token):
+    # A strip containing nothing but one word is a word-style option
+    # label (``tainted``, ``True``, ``untainted.``) — accept it even
+    # without identifier punctuation or compact structure. Multi-word
+    # lines still go through the conservative paths below so answer
+    # text cannot become an identifier.
+    if (
+        len(token) <= _MAX_WHOLE_LINE_IDENTIFIER_LENGTH
+        and normalized.strip(_LINE_EDGE_CHARS) == token
+    ):
+        return token
+    if len(token) > _MAX_IDENTIFIER_LENGTH:
         return None
     end = match.end()
     followed_by_space_or_end = end == len(normalized) or normalized[end].isspace()
