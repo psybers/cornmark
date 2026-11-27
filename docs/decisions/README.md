@@ -76,6 +76,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0056](0056-stated-answer-key-for-worked-short-answers.md) | Key short-answer groups on the stated post-"=" result | Accepted |
 | [0057](0057-java-as-a-second-code-project-language.md) | Java as a second code-project language | Accepted |
 | [0058](0058-multi-version-exam-templates.md) | Multi-version exam templates | Accepted |
+| [0059](0059-retrievable-course-join-codes.md) | Retrievable course join codes via encrypted token storage | Accepted |
 
 ## Pending decisions
 

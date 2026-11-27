@@ -14,9 +14,10 @@ import threading
 from typing import Any, cast
 
 import pytest
+from cryptography.fernet import Fernet
 from django.contrib.auth.hashers import make_password
 from django.db import connection as db_connection
-from django.test import Client
+from django.test import Client, override_settings
 
 from apps.accounts import services as registration_services
 from apps.accounts.models import (
@@ -26,6 +27,7 @@ from apps.accounts.models import (
     User,
 )
 from apps.courses.models import Course, CourseInvite, CourseMember
+from apps.lms.crypto import decrypt_token
 from apps.lms.models import Enrollment, LmsConnection, Student
 
 REGISTER_URL = "/api/v1/registrations/"
@@ -993,10 +995,15 @@ def test_instructor_manages_invite_lifecycle(
     assert body["approval_mode"] == "auto"
     assert body["active"] is True
     assert body["invite_path"] == f"/join/{token}"
-    # The raw token is returned once; only its hash is stored.
+    # Lookup still uses the hash; the raw token is additionally stored
+    # Fernet-encrypted so instructors can re-display the current code
+    # (ADR 0059). The ciphertext must never contain the plaintext token.
     invite = CourseInvite.objects.get(course=course)
     assert invite.token_hash == CourseInvite.hash_token(token)
     assert token not in invite.token_hash
+    assert invite.token_encrypted
+    assert token not in invite.token_encrypted
+    assert decrypt_token(invite.token_encrypted) == token
 
     # Duplicate create conflicts; rotate replaces the token.
     assert _send(csrf_client, "POST", base, {}).status_code == 409
@@ -1020,6 +1027,96 @@ def test_instructor_manages_invite_lifecycle(
     CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
     _login(csrf_client, "ta2@example.com")
     assert csrf_client.get(base).status_code == 403
+
+
+@pytest.mark.django_db
+def test_invite_get_returns_current_code(csrf_client: Client, course: Course) -> None:
+    """GET /invite/ decrypts and returns the current code so the roster
+    page can display it after a reload (ADR 0059)."""
+    base = f"{COURSES_URL}{course.pk}/invite/"
+    _login(csrf_client, "instructor@example.com")
+
+    invite, token = _make_invite(course)
+    fetched = csrf_client.get(base)
+    assert fetched.status_code == 200
+    body = _json(fetched)
+    assert body["token"] == token
+    assert body["invite_path"] == f"/join/{token}"
+
+    # Rotation is reflected on the next read.
+    new_token = CourseInvite.rotate(invite)
+    body = _json(csrf_client.get(base))
+    assert body["token"] == new_token
+    assert body["invite_path"] == f"/join/{new_token}"
+
+
+@pytest.mark.django_db
+def test_invite_get_token_null_when_undecryptable(csrf_client: Client, course: Course) -> None:
+    """A missing/undecryptable ciphertext degrades to null fields rather
+    than a 500 (e.g. key loss before rotation)."""
+    base = f"{COURSES_URL}{course.pk}/invite/"
+    _make_invite(course)
+    _login(csrf_client, "instructor@example.com")
+    with override_settings(LMS_TOKEN_KEY="not-a-fernet-key"):
+        response = csrf_client.get(base)
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["token"] is None
+    assert body["invite_path"] is None
+
+
+@pytest.mark.django_db
+def test_invite_get_token_null_when_ciphertext_under_other_key(
+    csrf_client: Client, course: Course
+) -> None:
+    """Realistic rotation-without-reencrypt case: the stored ciphertext
+    was produced under a different valid key, so decrypt fails."""
+    base = f"{COURSES_URL}{course.pk}/invite/"
+    key_a = Fernet.generate_key().decode()
+    key_b = Fernet.generate_key().decode()
+    with override_settings(LMS_TOKEN_KEY=key_a):
+        _make_invite(course)
+    _login(csrf_client, "instructor@example.com")
+    with override_settings(LMS_TOKEN_KEY=key_b):
+        response = csrf_client.get(base)
+    assert response.status_code == 200
+    body = _json(response)
+    assert body["token"] is None
+    assert body["invite_path"] is None
+
+
+@pytest.mark.django_db
+def test_invite_create_returns_503_without_encryption_key(
+    csrf_client: Client, course: Course
+) -> None:
+    """Without GRADELY_LMS_TOKEN_KEY the code cannot be encrypted at
+    rest, so create fails cleanly instead of 500ing."""
+    base = f"{COURSES_URL}{course.pk}/invite/"
+    _login(csrf_client, "instructor@example.com")
+    with override_settings(LMS_TOKEN_KEY=""):
+        created = _send(csrf_client, "POST", base, {})
+    assert created.status_code == 503
+    assert _json(created)["code"] == "invite_crypto_unavailable"
+    assert not CourseInvite.objects.filter(course=course).exists()
+
+
+@pytest.mark.django_db
+def test_invite_rotate_returns_503_without_encryption_key(
+    csrf_client: Client, course: Course
+) -> None:
+    """Same clean failure on rotate; the stored hash/token are untouched."""
+    base = f"{COURSES_URL}{course.pk}/invite/"
+    invite, token = _make_invite(course)
+    original_hash = invite.token_hash
+    _login(csrf_client, "instructor@example.com")
+    with override_settings(LMS_TOKEN_KEY=""):
+        rotated = _send(csrf_client, "POST", f"{base}rotate/")
+    assert rotated.status_code == 503
+    assert _json(rotated)["code"] == "invite_crypto_unavailable"
+    invite.refresh_from_db()
+    assert invite.token_hash == original_hash
+    # The pre-existing code still resolves.
+    assert csrf_client.get(f"/api/v1/invites/{token}/").status_code == 200
 
 
 # --- concurrency (real PostgreSQL, independent connections) -------------------

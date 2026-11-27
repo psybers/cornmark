@@ -8,6 +8,7 @@ from django.core.management.base import CommandError
 from django.test import override_settings
 
 from apps.accounts.models import User
+from apps.courses.models import Course, CourseInvite
 from apps.lms import crypto
 from apps.lms.models import LmsConnection
 
@@ -104,3 +105,27 @@ def test_reencrypt_leaves_undecryptable_rows_and_fails(owner: User) -> None:
 def test_reencrypt_requires_configured_key(owner: User) -> None:
     with override_settings(LMS_TOKEN_KEY=""), pytest.raises(CommandError):
         call_command("reencrypt_lms_tokens")
+
+
+@pytest.mark.django_db
+def test_reencrypt_rotates_invite_code_ciphertext() -> None:
+    """Course invite codes share the deployment Fernet key (ADR 0059), so
+    the rotation command must rewrite ``token_encrypted`` too — without
+    touching ``token_hash``, which lookup depends on."""
+    old_key = Fernet.generate_key().decode()
+    new_key = Fernet.generate_key().decode()
+    with override_settings(LMS_TOKEN_KEY=old_key):
+        course = Course.objects.create(name="Biology 101")
+        invite, token = CourseInvite.create_for_course(course=course, approval_mode="manual")
+        original = invite.token_encrypted
+        original_hash = invite.token_hash
+
+    with override_settings(LMS_TOKEN_KEY=f"{new_key},{old_key}"):
+        call_command("reencrypt_lms_tokens")
+        invite.refresh_from_db()
+        assert invite.token_encrypted != original
+        assert invite.token_hash == original_hash
+
+    with override_settings(LMS_TOKEN_KEY=new_key):
+        assert crypto.decrypt_token(invite.token_encrypted or "") == token
+        assert CourseInvite.lookup(token) is not None

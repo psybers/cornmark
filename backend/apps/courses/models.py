@@ -13,6 +13,7 @@ from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import User
+from apps.lms.crypto import encrypt_token
 
 
 class Course(models.Model):
@@ -94,15 +95,15 @@ class CourseMember(models.Model):
 class CourseInvite(models.Model):
     """Reusable join code for a course's code-project student onboarding.
 
-    One invite per course (``OneToOne``). The raw token is never stored —
-    only its SHA-256 hash — so a database read cannot mint join URLs; the
-    token is returned to instructors exactly once, at creation or
-    rotation. ``active=False`` disables the code without deleting it, and
-    ``approval_mode`` selects whether presenting the code queues a manual
-    instructor decision or attempts the roster auto-match (ADR 0038
-    amendment: auto-approve requires exactly one active roster enrollment
-    whose ``login_id``/``sis_user_id`` equals the claimed email, otherwise
-    the request falls back to the manual queue).
+    One invite per course (``OneToOne``). Lookups match on the SHA-256
+    ``token_hash``; the raw token is additionally stored Fernet-encrypted
+    in ``token_encrypted`` so instructors can re-display the current code
+    (ADR 0059). ``active=False`` disables the code without deleting it,
+    and ``approval_mode`` selects whether presenting the code queues a
+    manual instructor decision or attempts the roster auto-match (ADR
+    0038 amendment: auto-approve requires exactly one active roster
+    enrollment whose ``login_id``/``sis_user_id`` equals the claimed
+    email, otherwise the request falls back to the manual queue).
     """
 
     class ApprovalMode(models.TextChoices):
@@ -111,6 +112,7 @@ class CourseInvite(models.Model):
 
     course = models.OneToOneField(Course, on_delete=models.CASCADE, related_name="invite")
     token_hash = models.CharField(max_length=64, unique=True)
+    token_encrypted = models.TextField(null=True, blank=True)
     active = models.BooleanField(default=True)
     approval_mode = models.CharField(
         max_length=20, choices=ApprovalMode.choices, default=ApprovalMode.MANUAL
@@ -132,6 +134,7 @@ class CourseInvite(models.Model):
         invite = cls.objects.create(
             course=course,
             token_hash=cls.hash_token(token),
+            token_encrypted=encrypt_token(token),
             approval_mode=approval_mode,
         )
         return invite, token
@@ -143,9 +146,11 @@ class CourseInvite(models.Model):
         with transaction.atomic():
             locked = cls.objects.select_for_update().get(pk=invite.pk)
             locked.token_hash = cls.hash_token(token)
-            locked.save(update_fields=["token_hash"])
+            locked.token_encrypted = encrypt_token(token)
+            locked.save(update_fields=["token_hash", "token_encrypted"])
         # Keep the passed instance consistent for the caller's response.
         invite.token_hash = locked.token_hash
+        invite.token_encrypted = locked.token_encrypted
         return token
 
     @classmethod

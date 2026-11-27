@@ -35,6 +35,7 @@ from apps.exams.models import (
     ScanBatch,
 )
 from apps.grading.models import GradingResult
+from apps.lms.crypto import LMSCredentialError, decrypt_token
 from apps.lms.models import Assignment, Enrollment
 from apps.projects.models import CodeProject
 from config.exceptions import ConflictError
@@ -513,14 +514,61 @@ class CourseRegistrationRevokeView(APIView):
 # --- course join invites ----------------------------------------------------
 
 
+def _invite_path(token: str) -> str:
+    return f"/join/{token}"
+
+
+class InviteCryptoUnavailable(exceptions.APIException):
+    """503 when the deployment Fernet key is missing or invalid.
+
+    Invite create/rotate encrypt the code at rest; without
+    ``GRADELY_LMS_TOKEN_KEY`` the write cannot proceed (ADR 0059).
+    """
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_code = "invite_crypto_unavailable"
+
+
 class CourseInviteSerializer(serializers.ModelSerializer[CourseInvite]):
-    """Invite metadata for instructors. The raw token is never serialized —
-    it is returned exactly once by the create/rotate responses."""
+    """Invite metadata for instructors, including the current join code.
+
+    ``token``/``invite_path`` are decrypted from ``token_encrypted`` on
+    every read (ADR 0059) — this endpoint is already instructor-scoped,
+    and the code is the capability students present to join. A missing or
+    undecryptable ciphertext yields ``null`` rather than a 500.
+    """
+
+    token = serializers.SerializerMethodField()
+    invite_path = serializers.SerializerMethodField()
 
     class Meta:
         model = CourseInvite
-        fields: ClassVar[list[str]] = ["active", "approval_mode", "created_at"]
+        fields: ClassVar[list[str]] = [
+            "active",
+            "approval_mode",
+            "created_at",
+            "token",
+            "invite_path",
+        ]
         read_only_fields: ClassVar[list[str]] = ["created_at"]
+
+    def get_token(self, obj: CourseInvite) -> str | None:
+        # Cache per serializer instance: ``token`` and ``invite_path`` are
+        # both serialized, so decrypt once per object per request.
+        cache: dict[Any, str | None] = self.__dict__.setdefault("_token_cache", {})
+        if obj.pk not in cache:
+            token: str | None = None
+            if obj.token_encrypted:
+                try:
+                    token = decrypt_token(obj.token_encrypted)
+                except LMSCredentialError:
+                    token = None
+            cache[obj.pk] = token
+        return cache[obj.pk]
+
+    def get_invite_path(self, obj: CourseInvite) -> str | None:
+        token = self.get_token(obj)
+        return _invite_path(token) if token else None
 
 
 class CourseInviteCreateSerializer(serializers.Serializer[Any]):
@@ -538,42 +586,23 @@ class CourseInviteUpdateSerializer(serializers.Serializer[Any]):
     )
 
 
-class CourseInviteTokenSerializer(serializers.Serializer[Any]):
-    """Create/rotate response: invite metadata plus the one-time raw token.
+class CourseInviteTokenSerializer(CourseInviteSerializer):
+    """Create/rotate response: the same invite shape as the detail read.
 
-    ``token``/``invite_path`` appear only here — the stored
-    ``token_hash`` can never reconstruct them, so these fields exist
-    solely in this response schema.
+    Kept as a distinct schema component so the contract documents that
+    these writes return the freshly rotated code alongside the metadata.
     """
-
-    active = serializers.BooleanField()
-    approval_mode = serializers.ChoiceField(choices=CourseInvite.ApprovalMode.choices)
-    created_at = serializers.DateTimeField()
-    invite_path = serializers.CharField()
-    token = serializers.CharField()
-
-
-def _invite_path(token: str) -> str:
-    return f"/join/{token}"
-
-
-def _invite_created_response(invite: CourseInvite, token: str) -> Response:
-    return Response(
-        CourseInviteTokenSerializer(
-            {
-                "active": invite.active,
-                "approval_mode": invite.approval_mode,
-                "created_at": invite.created_at,
-                "invite_path": _invite_path(token),
-                "token": token,
-            }
-        ).data,
-        status=status.HTTP_201_CREATED,
-    )
 
 
 def _invite_response(invite: CourseInvite) -> Response:
     return Response(CourseInviteSerializer(invite).data)
+
+
+def _invite_created_response(invite: CourseInvite) -> Response:
+    return Response(
+        CourseInviteTokenSerializer(invite).data,
+        status=status.HTTP_201_CREATED,
+    )
 
 
 class CourseInviteDetailView(APIView):
@@ -598,7 +627,7 @@ class CourseInviteDetailView(APIView):
         serializer = CourseInviteCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
-            invite, token = CourseInvite.create_for_course(
+            invite, _token = CourseInvite.create_for_course(
                 course=course,
                 approval_mode=serializer.validated_data["approval_mode"],
             )
@@ -607,7 +636,11 @@ class CourseInviteDetailView(APIView):
             raise ConflictError(
                 "This course already has a join invite; rotate it instead."
             ) from None
-        return _invite_created_response(invite, token)
+        except LMSCredentialError as exc:
+            raise InviteCryptoUnavailable(
+                "Join invites are unavailable: server-side encryption is not configured."
+            ) from exc
+        return _invite_created_response(invite)
 
     @extend_schema(request=CourseInviteUpdateSerializer, responses={200: CourseInviteSerializer})
     def patch(self, request: Request, course_id: str) -> Response:
@@ -638,7 +671,7 @@ class CourseInviteDetailView(APIView):
 
 class CourseInviteRotateView(APIView):
     """Rotate the join code: the old token stops working immediately and
-    the new raw token is returned exactly once."""
+    the new code is returned (and remains retrievable via GET, ADR 0059)."""
 
     serializer_class = CourseInviteTokenSerializer
 
@@ -649,18 +682,13 @@ class CourseInviteRotateView(APIView):
             invite = course.invite
         except CourseInvite.DoesNotExist:
             raise Http404 from None
-        token = CourseInvite.rotate(invite)
-        return Response(
-            CourseInviteTokenSerializer(
-                {
-                    "active": invite.active,
-                    "approval_mode": invite.approval_mode,
-                    "created_at": invite.created_at,
-                    "invite_path": _invite_path(token),
-                    "token": token,
-                }
-            ).data
-        )
+        try:
+            CourseInvite.rotate(invite)
+        except LMSCredentialError as exc:
+            raise InviteCryptoUnavailable(
+                "Join invites are unavailable: server-side encryption is not configured."
+            ) from exc
+        return Response(CourseInviteTokenSerializer(invite).data)
 
 
 class LearnerEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):

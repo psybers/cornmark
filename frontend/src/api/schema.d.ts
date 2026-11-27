@@ -2333,7 +2333,7 @@ export interface paths {
         put?: never;
         /**
          * @description Rotate the join code: the old token stops working immediately and
-         *     the new raw token is returned exactly once.
+         *     the new code is returned (and remains retrievable via GET, ADR 0059).
          */
         post: operations["courses_invite_rotate_create"];
         delete?: never;
@@ -3301,8 +3301,12 @@ export interface components {
             readonly sync_stale: boolean;
         };
         /**
-         * @description Invite metadata for instructors. The raw token is never serialized —
-         *     it is returned exactly once by the create/rotate responses.
+         * @description Invite metadata for instructors, including the current join code.
+         *
+         *     ``token``/``invite_path`` are decrypted from ``token_encrypted`` on
+         *     every read (ADR 0059) — this endpoint is already instructor-scoped,
+         *     and the code is the capability students present to join. A missing or
+         *     undecryptable ciphertext yields ``null`` rather than a 500.
          */
         CourseInvite: {
             active?: boolean;
@@ -3314,6 +3318,8 @@ export interface components {
             approval_mode?: "manual" | "auto";
             /** Format: date-time */
             readonly created_at: string;
+            readonly token: string | null;
+            readonly invite_path: string | null;
         };
         CourseInviteCreate: {
             /**
@@ -3325,24 +3331,23 @@ export interface components {
             approval_mode: "manual" | "auto";
         };
         /**
-         * @description Create/rotate response: invite metadata plus the one-time raw token.
+         * @description Create/rotate response: the same invite shape as the detail read.
          *
-         *     ``token``/``invite_path`` appear only here — the stored
-         *     ``token_hash`` can never reconstruct them, so these fields exist
-         *     solely in this response schema.
+         *     Kept as a distinct schema component so the contract documents that
+         *     these writes return the freshly rotated code alongside the metadata.
          */
         CourseInviteToken: {
-            active: boolean;
+            active?: boolean;
             /**
              * @description * `manual` - Manual approval
              *     * `auto` - Auto-approve on roster match
              * @enum {string}
              */
-            approval_mode: "manual" | "auto";
+            approval_mode?: "manual" | "auto";
             /** Format: date-time */
-            created_at: string;
-            invite_path: string;
-            token: string;
+            readonly created_at: string;
+            readonly token: string | null;
+            readonly invite_path: string | null;
         };
         /**
          * @description Join request for the instructor approval queue.
@@ -17951,7 +17956,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["CourseInviteToken"];
                 "application/x-www-form-urlencoded": components["schemas"]["CourseInviteToken"];

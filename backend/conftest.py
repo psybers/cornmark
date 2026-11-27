@@ -3,7 +3,23 @@
 from collections.abc import Iterator
 
 import pytest
+from cryptography.fernet import Fernet
+from django.conf import settings
 from django.core.cache import cache
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _secret_encryption_key() -> Iterator[None]:
+    """Ensure a Fernet key for tests that encrypt stored secrets.
+
+    ``apps.lms.crypto`` reads ``settings.LMS_TOKEN_KEY`` at call time;
+    CI does not set ``GRADELY_LMS_TOKEN_KEY``, so provide a throwaway
+    session key when the environment leaves it blank. Tests needing a
+    specific key still use ``override_settings``.
+    """
+    if not settings.LMS_TOKEN_KEY:
+        settings.LMS_TOKEN_KEY = Fernet.generate_key().decode()
+    yield
 
 
 @pytest.fixture(autouse=True)

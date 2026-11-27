@@ -1,13 +1,17 @@
-"""Re-encrypt stored LMS provider tokens under the current key.
+"""Re-encrypt stored secrets under the current key.
+
+Covers LMS provider tokens (``LmsConnection.credentials_encrypted``) and
+course join invite codes (``CourseInvite.token_encrypted``, ADR 0059) —
+both are Fernet ciphertexts under ``GRADELY_LMS_TOKEN_KEY``.
 
 Key rotation procedure (see apps/lms/crypto.py and DEVELOPMENT.md):
 
 1. Generate a new Fernet key and set ``GRADELY_LMS_TOKEN_KEY`` to
    ``<new-key>,<old-key>`` (new key first) and deploy.
-2. Run ``manage.py reencrypt_lms_tokens`` — every connection whose
-   ciphertext decrypts under any configured key is rewritten under the
-   newest key and its ``key_version`` rewrite counter is incremented
-   (the field is operational metadata, not a decryption input).
+2. Run ``manage.py reencrypt_lms_tokens`` — every row whose ciphertext
+   decrypts under any configured key is rewritten under the newest key.
+   Connections also get their ``key_version`` rewrite counter
+   incremented (operational metadata, not a decryption input).
 3. Once the command reports no remaining old-key rows, set
    ``GRADELY_LMS_TOKEN_KEY`` to ``<new-key>`` alone and deploy again.
 
@@ -17,19 +21,23 @@ one that was decrypted. A credential update committed concurrently is
 preserved (reported as "changed"), never overwritten with stale key
 material.
 
-Tokens are never printed; the command reports counts only.
+Tokens/codes are never printed; the command reports counts only.
 """
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import F
 
+from apps.courses.models import CourseInvite
 from apps.lms import crypto
 from apps.lms.crypto import LMSCredentialError
 from apps.lms.models import LmsConnection
 
 
 class Command(BaseCommand):
-    help = "Re-encrypt LMS provider tokens under the current GRADELY_LMS_TOKEN_KEY."
+    help = (
+        "Re-encrypt LMS provider tokens and course invite codes under the "
+        "current GRADELY_LMS_TOKEN_KEY."
+    )
 
     def handle(self, *args: object, **options: object) -> None:
         try:
@@ -70,13 +78,40 @@ class Command(BaseCommand):
                 continue
             rewritten += 1
 
+        for invite in CourseInvite.objects.all().iterator():
+            if not invite.token_encrypted:
+                continue
+            try:
+                plaintext = crypto.decrypt_token(invite.token_encrypted)
+            except LMSCredentialError:
+                failed += 1
+                self.stderr.write(
+                    f"CourseInvite {invite.pk}: ciphertext could not be "
+                    "decrypted with the configured keys; left unchanged."
+                )
+                continue
+            new_ciphertext = crypto.encrypt_token(plaintext)
+            # Same conditional update: a concurrent rotate must win.
+            updated = CourseInvite.objects.filter(
+                pk=invite.pk,
+                token_encrypted=invite.token_encrypted,
+            ).update(token_encrypted=new_ciphertext)
+            if updated == 0:
+                changed += 1
+                self.stderr.write(
+                    f"CourseInvite {invite.pk}: code changed during rotation; "
+                    "concurrent update preserved."
+                )
+                continue
+            rewritten += 1
+
         self.stdout.write(
-            f"Re-encrypted {rewritten} LMS connection token(s); "
+            f"Re-encrypted {rewritten} stored secret(s); "
             f"{changed} changed concurrently and were preserved; "
             f"{failed} could not be decrypted and were left unchanged."
         )
         if failed:
             raise CommandError(
-                f"{failed} token(s) could not be decrypted; restore the previous "
+                f"{failed} secret(s) could not be decrypted; restore the previous "
                 "GRADELY_LMS_TOKEN_KEY before removing it."
             )

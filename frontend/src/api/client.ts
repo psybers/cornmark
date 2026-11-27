@@ -1579,6 +1579,9 @@ export type LearnerCourseLink = components["schemas"]["LearnerCourseLink"];
 
 // --- Course join invites ----------------------------------------------------
 
+/** Invite metadata plus the current join code, decrypted server-side for
+ * instructors (ADR 0059). `token`/`invite_path` are null only when the
+ * stored ciphertext cannot be decrypted (e.g. key loss). */
 export type CourseInvite = components["schemas"]["CourseInvite"];
 export type CourseInviteCreate = components["schemas"]["CourseInviteCreate"];
 export type PatchedCourseInviteUpdate =
@@ -1587,8 +1590,7 @@ export type JoinInviteInfo = components["schemas"]["InviteInfo"];
 export type JoinSubmitResponse =
   paths["/api/v1/invites/{token}/join/"]["post"]["responses"][201]["content"]["application/json"];
 
-/** Create/rotate response: invite metadata plus the raw token, which the
- * API returns exactly once because only its hash is stored. */
+/** Create/rotate response: same invite shape as the detail read. */
 export type CourseInviteWithToken = components["schemas"]["CourseInviteToken"];
 
 /**
@@ -1690,7 +1692,7 @@ export function getCourseInvite(courseId: string): Promise<CourseInvite> {
   return apiFetch<CourseInvite>(`/api/v1/courses/${courseId}/invite/`);
 }
 
-/** Create the course's join invite; the raw token is returned once. */
+/** Create the course's join invite; returns it with the current code. */
 export function createCourseInvite(
   courseId: string,
   approvalMode: "manual" | "auto" = "manual",
@@ -1711,7 +1713,7 @@ export function updateCourseInvite(
   });
 }
 
-/** Rotate the join code; the old token dies and the new one is returned once. */
+/** Rotate the join code; the old token dies and the new code is returned. */
 export function rotateCourseInvite(courseId: string): Promise<CourseInviteWithToken> {
   return apiFetch<CourseInviteWithToken>(
     `/api/v1/courses/${courseId}/invite/rotate/`,

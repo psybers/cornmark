@@ -209,6 +209,43 @@ describe("RosterPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the current join code and link to instructors", async () => {
+    stubApi({
+      "/api/v1/courses/c1/invite/": {
+        active: true,
+        approval_mode: "manual",
+        created_at: "2026-01-02T00:00:00Z",
+        token: "invite-token-123",
+        invite_path: "/join/invite-token-123",
+      },
+    });
+    renderApp("/courses/c1/roster");
+    expect(await screen.findByText("Current join code")).toBeInTheDocument();
+    expect(screen.getByText("invite-token-123")).toBeInTheDocument();
+    expect(
+      screen.getByText(`${window.location.origin}/join/invite-token-123`),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Copy link" }),
+    ).toBeInTheDocument();
+  });
+
+  it("prompts to rotate when the stored code cannot be decrypted", async () => {
+    stubApi({
+      "/api/v1/courses/c1/invite/": {
+        active: true,
+        approval_mode: "manual",
+        created_at: "2026-01-02T00:00:00Z",
+        token: null,
+        invite_path: null,
+      },
+    });
+    renderApp("/courses/c1/roster");
+    expect(
+      await screen.findByText(/current code can't be displayed/i),
+    ).toBeInTheDocument();
+  });
+
   it("hides the registration queue from TAs and never requests it", async () => {
     const fetchMock = stubApi({
       "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
