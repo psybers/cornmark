@@ -271,6 +271,12 @@ export function CourseOverviewPage() {
   const canSync = course.role === "instructor";
   const assignmentSyncJob = latestJobForKind(jobs, ASSIGNMENT_SYNC_KIND);
   const rosterSyncJob = latestJobForKind(jobs, ROSTER_SYNC_KIND);
+  const termLabel = course.term
+    ? course.term[0].toUpperCase() + course.term.slice(1)
+    : "";
+  const yearLabel =
+    course.year !== null && course.year !== undefined ? String(course.year) : "";
+  const termYearLabel = [termLabel, yearLabel].filter(Boolean).join(" ");
 
   async function handleAssignmentSync() {
     if (!courseId) return;
@@ -338,6 +344,24 @@ export function CourseOverviewPage() {
           />
         </div>
       </section>
+
+      {(course.description || termYearLabel) && (
+        <section aria-labelledby="course-details-heading" className="space-y-3">
+          <h2 id="course-details-heading" className="text-lg font-semibold">
+            Course details
+          </h2>
+          <div className="rounded-lg border border-slate-200 bg-white p-4 text-sm">
+            {termYearLabel ? (
+              <p className="font-medium">{termYearLabel}</p>
+            ) : null}
+            {course.description ? (
+              <p className="mt-1 whitespace-pre-wrap text-slate-700">
+                {course.description}
+              </p>
+            ) : null}
+          </div>
+        </section>
+      )}
 
       <section aria-labelledby="course-stats-heading" className="space-y-3">
         <h2 id="course-stats-heading" className="text-lg font-semibold">
