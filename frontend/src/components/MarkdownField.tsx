@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { AnnotationMarkdown } from "./AnnotationMarkdown";
+import { MarkdownModeToggle } from "./MarkdownModeToggle";
 import { applyMdTool, MD_TOOLS } from "../lib/mdTools";
 
 /**
@@ -58,35 +59,10 @@ export function MarkdownField({
           </button>
         ))}
         {preview ? (
-          <span className="ml-auto flex rounded border border-slate-200 text-xs">
-            <button
-              type="button"
-              onClick={() => setShowPreview(false)}
-              aria-pressed={!showPreview}
-              className={`px-2 py-0.5 ${
-                !showPreview
-                  ? "bg-slate-700 font-medium text-white"
-                  : "text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              Write
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowPreview(true)}
-              aria-pressed={showPreview}
-              className={`px-2 py-0.5 ${
-                showPreview
-                  ? "bg-slate-700 font-medium text-white"
-                  : "text-slate-600 hover:bg-slate-50"
-              }`}
-            >
-              Preview
-            </button>
-          </span>
+          <MarkdownModeToggle showPreview={showPreview} onToggle={setShowPreview} />
         ) : null}
       </div>
-      {showPreview ? (
+      {preview && showPreview ? (
         <div className="min-h-24 rounded border border-slate-200 bg-white px-3 py-2 text-sm">
           {value.trim() ? (
             <AnnotationMarkdown text={value} />
