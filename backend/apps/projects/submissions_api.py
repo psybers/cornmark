@@ -355,7 +355,13 @@ def _staff_attempt_dict(attempt: CodeAttempt, *, include_runs: bool) -> dict[str
         "failure_kind": attempt.failure_kind,
         "failure_detail": attempt.failure_detail,
         "student_name": attempt.enrollment.display_name,
-        "submitted_by_email": (attempt.submitted_by.email if attempt.submitted_by else None),
+        # The submitter's login email deanonymizes the learner — suppress
+        # it on staff views while the course anonymizes grading (ADR 0065).
+        "submitted_by_email": (
+            attempt.submitted_by.email
+            if attempt.submitted_by and not attempt.enrollment.course.anonymous_grading
+            else None
+        ),
         "group": _attempt_group_summary(attempt),
         "project_version": attempt.project_version.version,
         "archive_checksum": attempt.archive_checksum,

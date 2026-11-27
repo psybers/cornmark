@@ -30199,7 +30199,7 @@
             },
             "RosterEnrollment": {
                 "type": "object",
-                "description": "Cached roster row for the course roster page (P02-04).",
+                "description": "Cached roster row for the course roster page (P02-04).\n\nAlways shows the real name — the roster is the staff reference for\n*who* is enrolled, even while anonymous grading anonymizes grading\nsurfaces (ADR 0065).",
                 "properties": {
                     "id": {
                         "type": "string",

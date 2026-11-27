@@ -56,14 +56,17 @@ not leak through search, stored snapshots, or audit fields.
   backfilled by migration `0013` with a per-course retry loop on
   collision. The `(course, anon_id)` unique constraint is conditional
   on `anon_id != ""` so unenrolled/legacy rows stay unconstrained.
-- Staff-facing name sources (`RosterEnrollmentSerializer`,
-  `JoinRequestEnrollmentSerializer`, exam packet/match serializers,
+- Staff-facing name sources (`JoinRequestEnrollmentSerializer`,
+  exam packet/match serializers,
   answer-group member/recognition serializers, and the dict producers
   in grading/grouping/projects services plus project submissions and
-  export reads) emit `enrollment.display_name`. Roster and packet-list
-  `q` search match **only** `anon_id` when the setting is on — matching
+  export reads) emit `enrollment.display_name`. Packet-list `q`
+  search matches **only** `anon_id` when the setting is on — matching
   real names would be a deanonymization oracle (a grader who knows a
-  name could look up the identifier). Provider/SIS/login ID columns
+  name could look up the identifier). **Exception (user request):**
+  the course roster page always shows real names and searches by them —
+  it is the staff identity reference for *who* is enrolled; grading
+  surfaces remain anonymized. Provider/SIS/login ID columns
   remain visible and searchable on the roster; they are direct
   identifiers whose display is unchanged by this decision (instructors
   need them for matching workflows). Querysets gained
@@ -90,10 +93,10 @@ without exposing them on staff screens.
 - Migrations `0012` (course flag) and `0013` (enrollment `anon_id` +
   constraint + backfill) touch `courses_course` and `lms_enrollment`;
   the backfill retries on the rare per-course collision.
-- Staff can no longer see real names anywhere in the staff UI when the
-  setting is on — including places staff might legitimately need them
-  (e.g. matching a learner to a physical scan). Toggling off restores
-  names instantly since nothing is overwritten.
+- Staff can no longer see real names on *grading* surfaces when the
+  setting is on — the roster page excepted (user-requested: it is the
+  identity reference). Toggling off restores names instantly since
+  nothing is overwritten.
 - `anon_id` is not a secret — it is visible to staff and stable — but
   it is only 8 chars, so it is an identifier, not authentication.
 - Direct identifiers (provider user ID, SIS ID, login ID) remain
