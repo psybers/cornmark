@@ -526,11 +526,13 @@ describe("AnswerGroupsPage", () => {
         { rect: [0.3, 0.1, 0.05, 0.05] },
       ],
     });
-    // The config section now reflects the saved MC configuration.
+    // The config section now reflects the saved MC configuration and
+    // is expanded so the reviewer can verify the detected options.
     const summary = await screen.findByText("Answer configuration");
     await waitFor(() => {
       expect(summary.closest("details")).toHaveTextContent("Multiple choice");
     });
+    expect(summary.closest("details")).toHaveAttribute("open");
     expect(summary.closest("details")).not.toHaveTextContent("(defaults)");
   });
 

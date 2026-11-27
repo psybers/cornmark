@@ -697,6 +697,7 @@ export function AnswerGroupsPage() {
         case_policy: form.case_policy,
       });
       setConfig(updated);
+      setAutoConfigNote(null);
       announce("Answer configuration saved. Affected runs are now stale.");
     } catch (e) {
       setActionError(errorMessage(e, "Could not save the configuration."));
@@ -939,6 +940,9 @@ export function AnswerGroupsPage() {
           }
           onDetectRegions={handleDetectRegions}
           onSave={(form) => void handleSaveConfig(form)}
+          open={
+            autoConfigNote !== null && autoConfigNote.questionId === effectiveQuestionId
+          }
         />
       ) : null}
 
@@ -1363,6 +1367,7 @@ function ConfigSection({
   regionPreviewUrl,
   onDetectRegions,
   onSave,
+  open,
 }: {
   config: AnswerQuestionConfig | null;
   canEdit: boolean;
@@ -1370,6 +1375,7 @@ function ConfigSection({
   regionPreviewUrl: string | null;
   onDetectRegions: () => Promise<AnswerOptionRegion[]>;
   onSave: (form: ConfigFormState) => void;
+  open?: boolean;
 }) {
   const [form, setForm] = useState<ConfigFormState>(() => ({
     answer_kind: (config?.answer_kind ?? "short_answer") as ConfigFormState["answer_kind"],
@@ -1384,7 +1390,10 @@ function ConfigSection({
     .filter(Boolean);
   if (!config) return null;
   return (
-    <details className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+    <details
+      open={open}
+      className="rounded-lg border border-slate-200 bg-white p-3 text-sm"
+    >
       <summary className="cursor-pointer font-medium">
         Answer configuration
         <span className="ml-2 text-xs font-normal text-slate-500">
