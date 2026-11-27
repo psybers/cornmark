@@ -95,7 +95,10 @@ _FLOAT = _CType("float", "float")
 _DOUBLE = _CType("double", "double")
 # ``string`` is std::string (UTF-8 str); ``cstring`` is char*/const char*.
 _STRING = _CType("string", "std::string")
-_CSTRING = _CType("cstring", "const char *")
+# ``char *`` (not ``const char *``) so the worker variable binds to both
+# ``char *`` and ``const char *`` parameters — the reverse would be a
+# hard compile error in C++.
+_CSTRING = _CType("cstring", "char *")
 
 # Keywords that may appear in a declaration prefix/parameter without
 # affecting the type. C++ adds constexpr/virtual/friend/etc. — all are
@@ -412,6 +415,16 @@ def _function_definitions_cpp(text: str, name: str) -> list[tuple[str, str]]:
                     j += len(tok)
                     matched = True
                     break
+            if matched and tok == "noexcept":
+                # ``noexcept(expr)`` carries a parenthesised operand.
+                k = j
+                while k < len(stripped) and stripped[k] in " \t\r\n":
+                    k += 1
+                if k < len(stripped) and stripped[k] == "(":
+                    close = _ch._matching_paren(stripped, k)
+                    if close < 0:
+                        break
+                    j = close + 1
             if not matched:
                 break
         if j >= len(stripped) or stripped[j] != "{":
@@ -969,7 +982,7 @@ def _worker_source_cpp(sig: _Signature, include_rel: str, src_root: str = "/work
                 f'                cm_emit_error("BadLiteral", "argument {i}: malformed string");'
             )
             parts.append("                return 0; }")
-            parts.append(f"            v{i} = (const char *)b{i};")
+            parts.append(f"            v{i} = (char *)b{i};")
             parts.append("        } else {")
             parts.append('            free(buf); cm_emit_error("TypeError",')
             parts.append(f'                "argument {i}: expected string");')
