@@ -2571,3 +2571,45 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `tests/runner/test_cpp.py` 24 passed; `tests/runner/test_cpp_harness.py` 9 passed + 1 gtest-gated skip (real g++ locally: function int/`std::string`/`const char*`/overload resolution, cli trampoline, tampered-binary refusal, exit-0 classification, crash → `Crash`, jt cleanup); `apps/projects/tests/test_projects.py` language tests pass; frontend vitest pending; ruff/mypy pending.
 - **Deploy note** — no new image needed: `cornmark-runner-sandbox:c14` already contains `g++` and `libgtest.a`; rebuild the image anyway so the baked `cornmark_runner` package picks up `cpp_harness.py`/`cpp.py` (`docker build -f backend/sandbox.c.Dockerfile -t cornmark-runner-sandbox:c14 .`). `RUNNER_CPP_IMAGE_TEMPLATE` defaults to `cornmark-runner-sandbox:c{version}`.
 - **Next task** — land, rebuild the shared sandbox image, exercise a real C++ submission end-to-end.
+
+### Code-project Markdown description (branch `project-description`)
+
+- **Scope** — user request: let code projects carry a description, edited with the Markdown-enabled editor, shown to students at the top of the project page.
+- **Backend** — `CodeProject.description` (`TextField`, blank default, migration `0013`) editable via create/PATCH like the other live settings; `services._validate_description` bounds it at `MAX_PROJECT_DESCRIPTION_CHARS` (20000) and rejects non-strings. `project_document`, `ProjectCreate`/`PatchedProjectUpdate`, and the learner project document (`LearnerProject`) all carry `description`; `configuration_snapshot` records it in `configuration` alongside the other live settings. PR-review follow-up: the learner document blanks `description` unless the project is published with an active version, so draft notes stay staff-side (PLAN.md updated to match).
+- **Frontend** — markdown toolbar/tool logic extracted from the annotation popover into `lib/mdTools.ts` (`MD_TOOLS`, `applyMdTool`); `MarkdownEditor` now consumes it unchanged. New `components/MarkdownField.tsx` is the inline form-field variant (same toolbar, textarea, Write/Preview toggle rendering via `AnnotationMarkdown`). The staff project settings form edits the description; `LearnerCodeProjectPage` renders it as Markdown in a card under the header when non-empty.
+- **API artifacts** — `contracts/openapi.json` + `frontend/src/api/schema.d.ts` regenerated (`description` on `CodeProject`, `ProjectCreate`, `PatchedProjectUpdate`, `LearnerProject`).
+- **Tests** — backend: `test_project_description_create_update_and_validation` (create/PATCH/clear/overlong-400), `test_publish_snapshot_records_description`, `test_learner_project_includes_markdown_description`. Frontend: `MarkdownField.test.tsx` (3), settings-form PATCH assertion in `CodeProjectPage.test.tsx`, learner description render/empty tests in `LearnerCodeProjectPage.test.tsx`.
+- **Verification** — `pytest apps/projects/tests/test_projects.py` → 39 passed; `pytest apps/projects/tests/test_submissions.py` → 94 passed (real PostgreSQL via `cornmark-pg-forward`; `DATABASE_URL` rebuilt from `POSTGRES_*` because the checked-in URL password is stale on this host). `ruff check`/`ruff format --check` clean; strict `mypy apps/projects` clean; `pnpm typecheck`/`lint` clean; vitest touched files → 34 passed; `spectacular --validate` clean. `scripts/check-api-drift.sh` regenerates identical artifacts (passes once committed — the working-tree diff it reports is the uncommitted regeneration itself).
+- **Next task** — land, pull `main`, `docker compose up -d --build` (migration `0013` applies via the `migrate` service; frontend bundle ships the new editor/learner view).
+
+### Annotation editor Write/Preview toggle (branch `editor-preview`)
+
+- **Scope** — user request: give the floating add/edit annotation `MarkdownEditor` popover the same Write/Preview toggle introduced for the project description field.
+- **Frontend** — new `components/MarkdownModeToggle.tsx` holds the shared segmented Write/Preview control; `MarkdownField` now consumes it (no behavior change). `MarkdownEditor` gained a `showPreview` state: the toolbar tools disable in preview, the textarea swaps for a scrollable `AnnotationMarkdown` render (`max-h-60`), the submit button stays available, and the Enter-to-submit hint hides while previewing. Escape/cancel unchanged.
+- **Tests** — new `MarkdownEditor.test.tsx` case toggles preview on/off, asserts the rendered `<strong>` output, disabled toolbar in preview, and textarea restoration.
+- **Verification** — vitest touched files → 9 passed; full `pnpm test` → 404 passed (49 files); `tsc --noEmit` + ESLint clean on touched files.
+- **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only change; no migration/API drift).
+
+### Code-projects list submission progress (branch `feat/code-projects-submission-progress`)
+
+- **Scope** — user request: the staff code-projects list should show how many students have submitted, out of how many are in the course, with a progress bar.
+- **Backend** — `ProjectListItemSerializer`/`_project_list_item` gain `submitted_count` (distinct *active* enrollments with ≥1 attempt in any state — pending/failed still count as submissions) and `enrolled_count` (active roster `Enrollment` rows for the course). `ProjectListCreateView.get` computes both in two aggregate queries over the already-fetched project set; inactive enrollments count in neither numerator nor denominator so the ratio can't exceed 100%.
+- **Frontend** — `CodeProjectsPage` gains a "Submissions" column rendering `submitted / enrolled` beside a `role="progressbar"` bar (same visual pattern as `GradingPage`'s `ProgressBar`, capped at 100, `0 / 0` when the roster is empty).
+- **API artifacts** — `contracts/openapi.json` + `frontend/src/api/schema.d.ts` regenerated.
+- **Tests** — backend `test_list_reports_submission_progress` (repeat submitter deduped, failed attempt still counts, inactive enrollment excluded from both counts); frontend `CodeProjectsPage.test.tsx` asserts the `2 / 5` text and `aria-valuenow=40`.
+- **Verification** — `pytest apps/projects` → 262 passed (real PostgreSQL; `DATABASE_URL` rebuilt from `POSTGRES_*` — the checked-in URL password is stale on this host); `pnpm test` → 403 passed; `pnpm typecheck`/`lint` clean; `ruff check`/`ruff format` clean; `mypy apps/projects/api.py` clean; `spectacular --validate` clean. `scripts/check-api-drift.sh` regenerates identical artifacts (passes once committed).
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### Grade-this-question link moved to the right (branch `grade-question-link-right`)
+
+- **Scope** — user request: move the "Grade this question →" link on the Answer groups page to the right side.
+- **Frontend** — `AnswerGroupsPage.tsx`: added `ml-auto` to the button's classes so it sits at the right end of the header row beside "← Grading matrix"; behavior unchanged.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only change; no migration/API drift).
+### Markdown headings/rules toolbar + styling (branch `md-heading-styles`)
+
+- **Scope** — user asked whether annotation/project-description Markdown supports `#`/`##`/`###` headings and horizontal rules. Parsing already did (react-markdown/CommonMark); this change adds toolbar access and compact styling.
+- **Frontend** — `lib/mdTools.ts` gains an `insert` tool kind (literal text at caret) plus four tools: H1/H2/H3 (`linePrefix` `# `/`## `/`### `, same mechanism as lists) and a `---` horizontal-rule tool inserting `\n\n---\n\n`. `index.css` `.annotation-body` gains compact `h1`–`h6` and `hr` rules matching the existing tight margins (previously browser defaults).
+- **Tests** — `mdTools.test.ts` covers heading line-prefix caret math and rule insertion; `AnnotationMarkdown.test.tsx` asserts `h1`/`h2`/`hr` render.
+- **Verification** — vitest touched files → 20 passed; `tsc --noEmit` + ESLint clean.
+- **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only).

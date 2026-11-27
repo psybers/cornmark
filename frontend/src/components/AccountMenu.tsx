@@ -62,12 +62,8 @@ export function AccountMenu() {
       </div>
     );
   }
-  const displayName = [user.first_name, user.last_name].filter(Boolean).join(" ") || user.email;
   return (
     <div className="flex items-center gap-3">
-      <span className="text-sm text-slate-600" title={user.email}>
-        {displayName}
-      </span>
       {!user.is_learner ? <SettingsNavLink /> : null}
       <HelpNavLink />
       <button

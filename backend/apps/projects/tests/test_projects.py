@@ -180,6 +180,60 @@ def test_create_project_validates_schedule_and_packages(
         services.create_project(course=course, assignment=assignment, attempt_limit=0)
 
 
+def test_project_description_create_update_and_validation(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """Description is a live Markdown setting on create/PATCH."""
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course),
+        data=json.dumps(
+            {
+                "assignment_id": assignment.id,
+                "description": "# Brief\n\nImplement `fizzbuzz`.",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["description"] == "# Brief\n\nImplement `fizzbuzz`."
+    project_id = resp.json()["id"]
+    revision = resp.json()["revision"]
+
+    # Overlong descriptions are rejected; revision is unchanged by the
+    # failed mutation.
+    resp = client.patch(
+        f"{_url(course)}{project_id}/",
+        data=json.dumps(
+            {
+                "description": "x" * (services.MAX_PROJECT_DESCRIPTION_CHARS + 1),
+                "expected_revision": revision,
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 400, resp.content
+    assert "description" in resp.json()["field_errors"]
+    assert CodeProject.objects.get(pk=project_id).description == "# Brief\n\nImplement `fizzbuzz`."
+
+    resp = client.patch(
+        f"{_url(course)}{project_id}/",
+        data=json.dumps({"description": "", "expected_revision": revision}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["description"] == ""
+    assert CodeProject.objects.get(pk=project_id).description == ""
+
+
+def test_publish_snapshot_records_description(project: CodeProject, owner: User) -> None:
+    """The published version snapshot captures the description live at publish."""
+    services.update_project(project=project, description="# Brief", description_set=True)
+    _publishable(project)
+    version = services.publish_project(project=project, actor=owner)
+    assert version.snapshot["configuration"]["description"] == "# Brief"
+
+
 def test_assignment_list_marks_code_project_linked_assignment(
     client: Client, course: Course, assignment: Assignment, instructor: User, members: None
 ) -> None:
@@ -901,6 +955,61 @@ def test_create_project_api_rejects_disabled_language(
         content_type="application/json",
     )
     assert resp.status_code == 201, resp.content
+
+
+def test_list_reports_submission_progress(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """List rows count distinct active submitters over active enrollments."""
+    project = services.create_project(course=course, assignment=assignment)
+    _publishable(project)
+    version = services.publish_project(project=project, actor=instructor)
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://progress.fake.invalid",
+    )
+    enrollments = [
+        Enrollment.objects.create(
+            course=course,
+            student=Student.objects.create(
+                connection=connection, provider_user_id=f"s{i}", name=f"Learner {i}"
+            ),
+            state=state,
+        )
+        for i, state in enumerate(
+            [
+                Enrollment.State.ACTIVE,
+                Enrollment.State.ACTIVE,
+                Enrollment.State.ACTIVE,
+                Enrollment.State.INACTIVE,
+            ]
+        )
+    ]
+    # Three active learners submit (one twice, one with a terminally
+    # failed attempt — any state counts as a submission); an inactive
+    # enrollment's historical attempt counts in neither numerator nor
+    # denominator.
+    for enrollment, number, state in (
+        (enrollments[0], 1, CodeAttempt.State.COMPLETED),
+        (enrollments[0], 2, CodeAttempt.State.COMPLETED),
+        (enrollments[1], 1, CodeAttempt.State.COMPLETED),
+        (enrollments[2], 1, CodeAttempt.State.FAILED),
+        (enrollments[3], 1, CodeAttempt.State.COMPLETED),
+    ):
+        CodeAttempt.objects.create(
+            project=project,
+            enrollment=enrollment,
+            project_version=version,
+            attempt_number=number,
+            state=state,
+        )
+    client.force_login(instructor)
+    resp = client.get(_url(course))
+    assert resp.status_code == 200
+    (row,) = resp.json()
+    assert row["submitted_count"] == 3
+    assert row["enrolled_count"] == 3
 
 
 def test_language_config_admin_rejects_unknown_name(db: None) -> None:

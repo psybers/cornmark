@@ -3268,6 +3268,7 @@ export interface components {
             readonly attempt_limit: number | null;
             readonly cooldown: string | null;
             readonly required_packages: string[];
+            readonly description: string;
             readonly revision: number;
             readonly can_delete: boolean;
             readonly active_version: components["schemas"]["ProjectVersionRef"] | null;
@@ -3944,6 +3945,7 @@ export interface components {
             readonly due_at: string | null;
             readonly attempt_limit: number | null;
             readonly cooldown: string | null;
+            readonly description: string;
             readonly attempts_used: number;
             readonly attempts_remaining: number | null;
             /** Format: date-time */
@@ -4324,6 +4326,7 @@ export interface components {
             attempt_limit?: number | null;
             cooldown?: string | null;
             required_packages?: string[];
+            description?: string;
             expected_revision?: number;
         };
         PatchedQuestionUpdate: {
@@ -4405,6 +4408,7 @@ export interface components {
             attempt_limit?: number | null;
             cooldown?: string | null;
             required_packages?: string[];
+            description?: string;
             expected_revision?: number;
             assignment_id: number;
             language?: string;
@@ -4477,6 +4481,8 @@ export interface components {
             readonly active_version: components["schemas"]["ProjectVersionRef"] | null;
             readonly combined_total: string;
             readonly points_match: boolean;
+            readonly submitted_count: number;
+            readonly enrolled_count: number;
         };
         ProjectTest: {
             readonly id: number;

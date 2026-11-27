@@ -25,6 +25,7 @@ const PROJECT = {
   due_at: null,
   attempt_limit: 3,
   cooldown: null,
+  description: "",
   attempts_used: 1,
   attempts_remaining: 2,
   cooldown_until: null,
@@ -185,6 +186,31 @@ describe("LearnerCodeProjectPage", () => {
     );
     expect(await screen.findByText(/Case 1 · test_ok · passed/)).toBeInTheDocument();
     expect(screen.getByText(/Case 2 · test_bad · failed/)).toBeInTheDocument();
+  });
+
+  it("renders the project description as Markdown at the top", async () => {
+    stubFetch({
+      project: {
+        ...PROJECT,
+        description: "# Brief\n\nImplement `fizzbuzz` and see [docs](https://example.com).",
+      },
+    });
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
+    // Rendered before the submit section.
+    const heading = screen.getByRole("heading", { name: "Brief" });
+    expect(heading.tagName).toBe("H1");
+    expect(screen.getByText("fizzbuzz").tagName).toBe("CODE");
+    const link = screen.getByRole("link", { name: "docs" });
+    expect(link).toHaveAttribute("href", "https://example.com");
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("hides the description block when empty", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Build a parser" });
+    expect(screen.queryByRole("heading", { name: "Brief" })).not.toBeInTheDocument();
   });
 
   it("keeps results collapsed and shows failure copy for failed attempts", async () => {

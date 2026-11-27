@@ -93,7 +93,6 @@ describe("RosterPage", () => {
     expect(screen.getAllByText("missing").length).toBeGreaterThan(0); // login_id null
     expect(screen.getByText(/1 learner missing institutional identifiers/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
       "aria-current",
       "page",

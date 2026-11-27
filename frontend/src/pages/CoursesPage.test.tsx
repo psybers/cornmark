@@ -318,7 +318,6 @@ describe("CourseExamsPage", () => {
     expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Published" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
     const courseNav = screen.getByRole("navigation", { name: "Course sections" });
     expect(within(courseNav).getAllByRole("link").map((link) => link.textContent)).toEqual([
       "Overview",

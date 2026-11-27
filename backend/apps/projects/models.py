@@ -75,6 +75,14 @@ class CodeProject(models.Model):
         blank=True,
         help_text="Instructor-mandated package requirements every submission must satisfy.",
     )
+    description = models.TextField(
+        blank=True,
+        default="",
+        help_text=(
+            "Markdown project description shown to students at the top of "
+            "the project page once published; editable like the other live settings."
+        ),
+    )
     # Programming language of the project (``apps.projects.languages``
     # registry; ``python`` today). Fixed at creation: published
     # ``ProjectVersion`` snapshots and retained attempts pin the runtime
