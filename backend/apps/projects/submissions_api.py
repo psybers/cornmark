@@ -121,6 +121,7 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
+    description = serializers.CharField(read_only=True)
     attempts_used = serializers.IntegerField(read_only=True)
     attempts_remaining = serializers.IntegerField(allow_null=True, read_only=True)
     cooldown_until = serializers.DateTimeField(allow_null=True, read_only=True)
@@ -314,6 +315,9 @@ def _learner_project_dict(
         if project.cooldown is not None and last_submitted_at is not None
         else None
     )
+    published = (
+        project.state == CodeProject.State.PUBLISHED and project.active_version_id is not None
+    )
     return {
         "id": project.id,
         "assignment_name": project.assignment.name,
@@ -323,13 +327,15 @@ def _learner_project_dict(
         "due_at": project.due_at,
         "attempt_limit": project.attempt_limit,
         "cooldown": project.cooldown,
+        # Draft/unpublished projects keep their description staff-side;
+        # students only see it once a version is in force.
+        "description": project.description if published else "",
         "attempts_used": used,
         "attempts_remaining": (
             None if project.attempt_limit is None else max(project.attempt_limit - used, 0)
         ),
         "cooldown_until": cooldown_until,
-        "published": project.state == CodeProject.State.PUBLISHED
-        and project.active_version_id is not None,
+        "published": published,
         "time_zone": project.course.lms_time_zone,
     }
 

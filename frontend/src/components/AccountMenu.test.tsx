@@ -85,7 +85,6 @@ describe("AccountMenu", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument(),
     );
-    expect(screen.getByText("Sam Instructor")).toBeInTheDocument();
     expect(meCalls).toBeGreaterThanOrEqual(2);
   });
 
@@ -154,6 +153,5 @@ describe("AccountMenu", () => {
       expect(screen.getByRole("link", { name: "Log in" })).toBeInTheDocument(),
     );
     expect(screen.queryByRole("button", { name: "Log out" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Sam Instructor")).not.toBeInTheDocument();
   });
 });

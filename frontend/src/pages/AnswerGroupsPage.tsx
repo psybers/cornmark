@@ -737,7 +737,7 @@ export function AnswerGroupsPage() {
             type="button"
             disabled={gradingNav || effectiveQuestionId === null}
             onClick={handleGradeQuestion}
-            className="text-sm text-sky-700 hover:underline disabled:opacity-50"
+            className="ml-auto text-sm text-sky-700 hover:underline disabled:opacity-50"
           >
             {gradingNav ? "Opening grading…" : "Grade this question →"}
           </button>

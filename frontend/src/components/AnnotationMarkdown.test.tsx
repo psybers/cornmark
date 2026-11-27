@@ -14,6 +14,16 @@ describe("AnnotationMarkdown", () => {
     expect(container.querySelectorAll("li")).toHaveLength(2);
   });
 
+  it("renders headings and horizontal rules", async () => {
+    const { container } = render(
+      <AnnotationMarkdown text={"# Title\n\n## Sub\n\n---\n\nafter"} />,
+    );
+    expect(await screen.findByRole("heading", { level: 1, name: "Title" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Sub" })).toBeInTheDocument();
+    expect(container.querySelector("hr")).not.toBeNull();
+    expect(screen.getByText("after")).toBeInTheDocument();
+  });
+
   it("syntax-highlights fenced code blocks by language", async () => {
     const { container } = render(
       <AnnotationMarkdown text={"example:\n\n```python\ndef f():\n    return 1\n```"} />,
