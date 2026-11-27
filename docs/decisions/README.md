@@ -82,6 +82,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0062](0062-cpp-as-a-fourth-code-project-language.md) | C++ as a fourth code-project language | Accepted |
 | [0063](0063-course-settings-with-lms-defaults.md) | Course settings with LMS defaults and instructor overrides | Accepted |
 | [0064](0064-code-project-group-submissions.md) | Group submissions for code projects | Accepted |
+| [0065](0065-course-anonymous-grading.md) | Course-level anonymous grading with per-enrollment identifiers | Accepted |
 
 ## Pending decisions
 

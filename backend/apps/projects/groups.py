@@ -67,7 +67,7 @@ def _member_enrollments(group: ProjectGroup) -> list[Enrollment]:
         Enrollment.objects.filter(
             pk__in=ProjectGroupMember.objects.filter(group=group).values("enrollment_id")
         )
-        .select_related("student")
+        .select_related("student", "course")
         .order_by("student__name", "id")
     )
 
@@ -101,14 +101,25 @@ def _check_member_addable(
         raise exceptions.ValidationError({"detail": "The group is at its maximum size."})
 
 
-def group_document(group: ProjectGroup | None) -> dict[str, Any] | None:
-    """API shape for one group: id + ordered member rows."""
+def group_document(group: ProjectGroup | None, *, for_staff: bool = False) -> dict[str, Any] | None:
+    """API shape for one group: id + ordered member rows.
+
+    ``for_staff`` renders each member's ``display_name`` (the anon id
+    while the course anonymizes grading, ADR 0065); learner payloads
+    always show real names.
+    """
     if group is None:
         return None
     members = _member_enrollments(group)
     return {
         "id": group.pk,
-        "members": [{"enrollment_id": e.pk, "name": e.student.name} for e in members],
+        "members": [
+            {
+                "enrollment_id": e.pk,
+                "name": e.display_name if for_staff else e.student.name,
+            }
+            for e in members
+        ],
     }
 
 
@@ -168,19 +179,18 @@ def staff_groups_document(project: CodeProject) -> dict[str, Any]:
             "enrollment_id", "group_id"
         )
     }
-    students = [
-        {
-            "enrollment_id": e.pk,
-            "name": e.student.name,
-            "group_id": grouped.get(e.pk),
-        }
-        for e in Enrollment.objects.filter(course=project.course, state=Enrollment.State.ACTIVE)
-        .select_related("student")
-        .order_by("student__name", "id")
-    ]
     return {
-        "groups": [group_document(g) for g in groups],
-        "students": students,
+        "groups": [group_document(g, for_staff=True) for g in groups],
+        "students": [
+            {
+                "enrollment_id": e.pk,
+                "name": e.display_name,
+                "group_id": grouped.get(e.pk),
+            }
+            for e in Enrollment.objects.filter(course=project.course, state=Enrollment.State.ACTIVE)
+            .select_related("student", "course")
+            .order_by("student__name", "id")
+        ],
     }
 
 
@@ -253,7 +263,7 @@ def staff_create_group(
         group = ProjectGroup.objects.create(project=locked, created_by=actor)
         _set_members_locked(locked, group, member_enrollment_ids)
         _touch(locked)
-    return {"group": group_document(group)}
+    return {"group": group_document(group, for_staff=True)}
 
 
 def staff_set_members(
@@ -270,7 +280,7 @@ def staff_set_members(
         locked_group = ProjectGroup.objects.select_for_update().get(pk=group.pk, project=locked)
         _set_members_locked(locked, locked_group, member_enrollment_ids)
         _touch(locked)
-    return {"group": group_document(locked_group)}
+    return {"group": group_document(locked_group, for_staff=True)}
 
 
 def _set_members_locked(

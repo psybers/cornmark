@@ -223,7 +223,7 @@ class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     """Cached roster row for the course roster page (P02-04)."""
 
     id = serializers.CharField(read_only=True)
-    student_name = serializers.CharField(source="student.name", read_only=True)
+    student_name = serializers.CharField(source="display_name", read_only=True)
     provider_user_id = serializers.CharField(source="student.provider_user_id", read_only=True)
     sis_user_id = serializers.CharField(source="student.sis_user_id", read_only=True)
     login_id = serializers.CharField(source="student.login_id", read_only=True)
@@ -255,13 +255,18 @@ class CourseRosterView(ListAPIView[Enrollment]):
     def get_queryset(self) -> QuerySet[Enrollment]:
         qs = (
             Enrollment.objects.filter(course=self.course)
-            .select_related("student")
+            .select_related("student", "course")
             .order_by("student__name", "id")
         )
         q = (self.request.query_params.get("q") or "").strip()
         if q:
+            name_filter = (
+                models.Q(student__name__icontains=q) | models.Q(anon_id__icontains=q)
+                if self.course.anonymous_grading
+                else models.Q(student__name__icontains=q)
+            )
             qs = qs.filter(
-                models.Q(student__name__icontains=q)
+                name_filter
                 | models.Q(student__login_id__icontains=q)
                 | models.Q(student__sis_user_id__icontains=q)
                 | models.Q(student__provider_user_id__icontains=q)
@@ -367,7 +372,7 @@ class JoinRequestEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
     """Roster link shown to instructors deciding a join request."""
 
     id = serializers.CharField(read_only=True)
-    student_name = serializers.CharField(source="student.name", read_only=True)
+    student_name = serializers.CharField(source="display_name", read_only=True)
 
     class Meta:
         model = Enrollment
@@ -425,7 +430,7 @@ def _join_request_or_404(course: Course, join_request_id: str) -> CourseJoinRequ
 
 def _join_request_response(join_request: CourseJoinRequest) -> Response:
     join_request = CourseJoinRequest.objects.select_related(
-        "registration", "enrollment__student", "decided_by"
+        "registration", "enrollment__student", "enrollment__course", "decided_by"
     ).get(pk=join_request.pk)
     return Response(CourseJoinRequestSerializer(join_request).data)
 
@@ -448,7 +453,9 @@ class CourseRegistrationListView(ListAPIView[CourseJoinRequest]):
     def get_queryset(self) -> QuerySet[CourseJoinRequest]:
         qs = (
             CourseJoinRequest.objects.filter(course=self.course)
-            .select_related("registration", "enrollment__student", "decided_by")
+            .select_related(
+                "registration", "enrollment__student", "enrollment__course", "decided_by"
+            )
             .order_by("created_at", "id")
         )
         status_filter = (self.request.query_params.get("status") or "").strip()
@@ -722,17 +729,20 @@ class CourseSettingsSerializer(serializers.Serializer[Any]):
     lms_description = serializers.CharField(allow_blank=True)
     lms_term = serializers.ChoiceField(choices=Course.Term.choices, allow_null=True)
     lms_year = serializers.IntegerField(allow_null=True, min_value=1900, max_value=2100)
+    anonymous_grading = serializers.BooleanField()
 
 
 class CourseSettingsUpdateSerializer(serializers.Serializer[Any]):
-    """Instructor override write. Explicit ``null`` clears that field's
+    """Instructor settings write. Explicit ``null`` clears that field's
     override, reverting it to the LMS-synced default; omitted keys are
-    left unchanged (PATCH semantics)."""
+    left unchanged (PATCH semantics). ``anonymous_grading`` is a plain
+    CornMark toggle, not an LMS-backed override."""
 
     name = serializers.CharField(required=False, allow_null=True, max_length=255)
     description = serializers.CharField(required=False, allow_null=True, allow_blank=True)
     term = serializers.ChoiceField(choices=Course.Term.choices, required=False, allow_null=True)
     year = serializers.IntegerField(required=False, allow_null=True, min_value=1900, max_value=2100)
+    anonymous_grading = serializers.BooleanField(required=False)
 
 
 def _settings_data(course: Course) -> dict[str, Any]:
@@ -745,6 +755,7 @@ def _settings_data(course: Course) -> dict[str, Any]:
         "lms_description": course.lms_description,
         "lms_term": course.lms_term or None,
         "lms_year": course.lms_year,
+        "anonymous_grading": course.anonymous_grading,
     }
 
 
