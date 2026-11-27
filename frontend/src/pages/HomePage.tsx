@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import { ApiError, getMe } from "../api/client";
 import logoUrl from "../assets/logo.svg";
+import { HelpLink } from "../components/HelpLink";
 import { LearnerStatus } from "../components/LearnerStatus";
 import { CoursesPage } from "./CoursesPage";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -219,9 +220,12 @@ export function HomePage() {
   ) : (
     <div className="space-y-8">
       <section aria-labelledby="welcome-heading">
-        <h1 id="welcome-heading" className="text-2xl font-bold">
-          Welcome to CornMark
-        </h1>
+        <div className="flex items-center gap-2">
+          <h1 id="welcome-heading" className="text-2xl font-bold">
+            Welcome to CornMark
+          </h1>
+          <HelpLink slug="welcome" />
+        </div>
         <p className="text-slate-600">
           Grade PDF exam submissions with question-based rubrics, and Python
           code projects with isolated test grading. Course rosters and

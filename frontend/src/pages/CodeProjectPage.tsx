@@ -25,6 +25,7 @@ import {
   type ProjectVersion,
   type ProjectVersionDetail,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { ManualCriteriaEditor } from "../components/ManualCriteriaEditor";
 import { ProjectTestForm } from "../components/ProjectTestForm";
 import { ErrorState, LoadingState } from "../components/states";
@@ -311,7 +312,10 @@ export function CodeProjectPage() {
         </Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h1 className="text-2xl font-bold">{project.assignment_name}</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold">{project.assignment_name}</h1>
+              <HelpLink slug="code-projects-staff" />
+            </div>
             <p className="text-sm text-slate-600">
               {project.state === "published" ? (
                 <span className="text-emerald-700">

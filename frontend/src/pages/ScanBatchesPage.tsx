@@ -23,6 +23,7 @@ import {
   type TemplateVersion,
 } from "../api/client";
 import { FilePicker } from "../components/FilePicker";
+import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { PdfPageThumb } from "../components/PdfPageThumb";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
@@ -64,7 +65,10 @@ export function ScanBatchesPage() {
           ← Exam template
         </Link>
         <div className="flex items-center justify-between">
-          <h1 className="mt-2 text-2xl font-bold">Scan batches</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="mt-2 text-2xl font-bold">Scan batches</h1>
+            <HelpLink slug="scan-batches-matching" />
+          </div>
           <Link
             to={`/courses/${courseId}/assignments/${aid}/verify-matches`}
             className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"

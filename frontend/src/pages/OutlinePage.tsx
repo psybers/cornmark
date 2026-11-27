@@ -38,6 +38,7 @@ import {
   type Outline,
   type OutlineQuestion,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { RubricPanel } from "../components/RubricPanel";
 import { pointsLabel } from "../lib/points";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -650,7 +651,10 @@ export function OutlinePage() {
             >
               ← Exams
             </Link>
-            <h1 className="mt-1 text-2xl font-semibold text-slate-900">Outline</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="mt-1 text-2xl font-semibold text-slate-900">Outline</h1>
+              <HelpLink slug="exam-template-outline" />
+            </div>
           </div>
           {isInstructor ? (
             <Link

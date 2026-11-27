@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Link } from "react-router";
 
 import { ApiError, submitStudentRegistration } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(err: unknown): string {
@@ -77,7 +78,10 @@ export function RegisterPage() {
 
   return (
     <div className="mx-auto max-w-sm">
-      <h1 className="text-2xl font-bold">Register for code projects</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="text-2xl font-bold">Register for code projects</h1>
+        <HelpLink slug="code-projects-learner" />
+      </div>
       <p className="mt-2 text-sm text-slate-600">
         Student accounts are approved by a course instructor before they can be
         used. Registering does not grant access by itself.

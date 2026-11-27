@@ -29,6 +29,7 @@ import {
   type ReviewApprovalState,
   type ReviewTotals,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -292,7 +293,10 @@ export function ReviewPage() {
           ← Grading matrix
         </Link>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-lg font-semibold text-slate-900">Review totals</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-lg font-semibold text-slate-900">Review totals</h1>
+            <HelpLink slug="grading-review-export" />
+          </div>
           <a
             href={reviewExportUrl(courseId!, aid)}
             className="rounded border border-slate-300 px-3 py-1 text-sm text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"

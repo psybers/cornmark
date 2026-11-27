@@ -16,6 +16,7 @@ import {
   type MatrixStateFilter,
   type NextUngraded,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -198,7 +199,10 @@ export function GradingMatrixPage() {
         >
           ← Verify matches
         </Link>
-        <h1 className="mt-1 text-2xl font-bold">Grading matrix</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="mt-1 text-2xl font-bold">Grading matrix</h1>
+          <HelpLink slug="exam-grading-workflow" />
+        </div>
         <p className="mt-1 text-sm text-slate-600">
           {s.eligible} gradable · {s.missing} missing · {s.excluded} excluded ·{" "}
           {s.import_failed} import failed · {s.pending_replacement} pending

@@ -24,6 +24,7 @@ import {
   type ReviewDocument,
   type StaffAttempt,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -302,7 +303,10 @@ export function CodeProjectSubmissionsPage() {
           ← {project.assignment_name}
         </Link>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-bold">Submissions &amp; review</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold">Submissions &amp; review</h1>
+            <HelpLink slug="code-projects-staff" />
+          </div>
           <div className="flex items-center gap-2 text-sm">
             {release.released ? (
               <span className="rounded bg-emerald-100 px-3 py-1.5 font-medium text-emerald-800">

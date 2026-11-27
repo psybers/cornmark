@@ -9,6 +9,7 @@ import {
   joinCourseViaInvite,
   type JoinInviteInfo,
 } from "../api/client";
+import { HelpLink } from "../components/HelpLink";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorDetail(err: unknown): string {
@@ -123,7 +124,10 @@ export function JoinCoursePage() {
   if (!token) {
     return (
       <div className="mx-auto max-w-sm">
-        <h1 className="text-2xl font-bold">Enter an invite code</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="text-2xl font-bold">Enter an invite code</h1>
+          <HelpLink slug="courses-and-roles" />
+        </div>
         <p className="mt-2 text-sm text-slate-600">
           Course instructors share a join link or code with their students.
           Paste the code or the full link you received.

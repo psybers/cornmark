@@ -28,6 +28,7 @@ import {
   type TemplateVersion,
 } from "../api/client";
 import { FilePicker } from "../components/FilePicker";
+import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -151,7 +152,10 @@ export function ExamTemplatePage() {
           ← Exams
         </Link>
         <div className="flex items-center justify-between">
-          <h1 className="mt-2 text-2xl font-bold">Exam template</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="mt-2 text-2xl font-bold">Exam template</h1>
+            <HelpLink slug="exam-template-outline" />
+          </div>
           <Link
             to={`/courses/${courseId}/assignments/${aid}/scan-batches`}
             className="rounded bg-sky-600 px-3 py-1.5 text-sm text-white hover:bg-sky-700"
