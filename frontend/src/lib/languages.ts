@@ -92,7 +92,7 @@ const C: LanguageUi = {
   requirementsPlaceholder: "(C projects do not support external packages)",
   argumentHint:
     "Each argument is a Python-style literal (int, float, bool, string, or null) or a JSON value; validated server-side.",
-  entrypointGuard: "int main(",
+  entrypointGuard: null,
   matcherHint:
     "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
   unitTestRunner: "GoogleTest",

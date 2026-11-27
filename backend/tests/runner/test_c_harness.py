@@ -80,7 +80,7 @@ def _compile_c(src: Path, build: Path, rel: str) -> None:
             "-c",
             str(src / rel),
             "-o",
-            str(build / f"{rel[:-2]}.o"),
+            str(build / f"{rel}.o"),
         ],
         check=True,
     )
@@ -193,6 +193,128 @@ def test_cli_discovery_and_explicit(tmp_path: Path) -> None:
     assert test["cases"][0]["exit_code"] == 0
     assert "args:2" in test["cases"][0]["stdout"]
     assert test["cases"][1]["exit_code"] == 0
+
+
+TAMPER_C = """#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+
+int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "tamper") == 0) {
+        /* Replace our own binary so the next case's integrity
+         * check must refuse to execute it. */
+        remove(argv[0]);
+        FILE *f = fopen(argv[0], "wb");
+        if (f) {
+            fputs("not an elf", f);
+            fclose(f);
+        }
+        return 0;
+    }
+    printf("still alive\\n");
+    return 0;
+}
+"""
+
+BAIL_C = """#include <stdlib.h>
+
+void bail(void) { exit(0); }
+"""
+
+
+def _spec_src(tmp_path: Path, name: str, text: str, tests: list[dict[str, Any]]) -> str:
+    src = tmp_path / "src"
+    build = tmp_path / "build"
+    work = tmp_path / "work"
+    for d in (src, build, work, work / "jt"):
+        d.mkdir(parents=True, exist_ok=True)
+    (src / name).write_text(text)
+    _compile_c(src, build, name)
+    spec = {
+        "src_dir": str(src),
+        "work_dir": str(work),
+        "build_dir": str(build),
+        "language": "c",
+        "tests": tests,
+    }
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps(spec))
+    return str(path)
+
+
+def test_cli_tampered_binary_refused(tmp_path: Path) -> None:
+    spec = _spec_src(
+        tmp_path,
+        "tamper.c",
+        TAMPER_C,
+        [
+            {
+                "id": "cli",
+                "kind": "cli",
+                "cases": [
+                    {"args": ["tamper"], "stdin": ""},
+                    {"args": [], "stdin": ""},
+                ],
+            }
+        ],
+    )
+    doc = _run(spec)
+    cases = doc["tests"][0]["cases"]
+    assert cases[0]["exit_code"] == 0
+    # Second case must not execute the replaced binary.
+    assert cases[1]["exit_code"] == 1
+    assert "modified after linking" in cases[1]["stderr"]
+
+
+def test_function_exit_zero_is_student_exit(tmp_path: Path) -> None:
+    spec = _spec_src(
+        tmp_path,
+        "bail.c",
+        BAIL_C,
+        [
+            {
+                "id": "t",
+                "kind": "function",
+                "target_function": "bail",
+                "cases": [{"arguments": []}],
+            }
+        ],
+    )
+    doc = _run(spec)
+    case = doc["tests"][0]["cases"][0]
+    assert case["worker"]["ok"] is False
+    assert case["worker"]["error"]["type"] == "Exit"
+
+
+def test_function_main_target_rejected(tmp_path: Path) -> None:
+    spec = _spec(
+        tmp_path,
+        [
+            {
+                "id": "t",
+                "kind": "function",
+                "target_function": "main",
+                "cases": [{"arguments": []}],
+            }
+        ],
+    )
+    doc = _run(spec)
+    assert doc["tests"][0]["error"] == "function_not_found"
+
+
+def test_jt_dir_removed_after_run(tmp_path: Path) -> None:
+    spec = _spec(
+        tmp_path,
+        [
+            {
+                "id": "cli",
+                "kind": "cli",
+                "cases": [{"args": [], "stdin": ""}],
+            }
+        ],
+    )
+    _run(spec)
+    assert not (tmp_path / "work" / "jt").exists()
 
 
 def test_function_crash_is_student_failure(tmp_path: Path) -> None:

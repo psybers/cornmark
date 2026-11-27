@@ -44,8 +44,11 @@ RUN apt-get update \
 # framework; unit_test sources are therefore C++ (.cc) while project
 # sources stay C (.c) — see ADR 0061.
 ARG GTEST_VERSION=1.17.0
+# SHA-256 of the v${GTEST_VERSION} release tarball; bump both together.
+ARG GTEST_SHA256=65fab701d9829d38cb77c14acdc431d2108bfdbf8979e40eb8ae567edf10b27c
 RUN mkdir -p /opt/cornmark-c/gtest /opt/cornmark-c/lib /tmp/gtest \
     && curl -fsSL "https://github.com/google/googletest/archive/refs/tags/v${GTEST_VERSION}.tar.gz" -o /tmp/gtest.tgz \
+    && echo "${GTEST_SHA256}  /tmp/gtest.tgz" | sha256sum -c - \
     && tar -xzf /tmp/gtest.tgz -C /tmp/gtest --strip-components=1 \
     && cp -r /tmp/gtest/googletest/include /opt/cornmark-c/gtest/include \
     && g++ -std=c++17 -O2 \
