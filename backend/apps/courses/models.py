@@ -112,7 +112,7 @@ class Course(models.Model):
         return self.lms_year
 
     def __str__(self) -> str:
-        return self.name
+        return self.display_name
 
 
 _TERM_NAME_RE = re.compile(r"\b(spring|summer|fall|autumn|winter)\b", re.IGNORECASE)
@@ -125,8 +125,9 @@ def parse_term_name(term_name: str | None) -> tuple[str, int | None]:
 
     Provider term names are free text (Canvas enrollment terms are
     institution-defined, e.g. "Fall 2025" or "2026 Spring"). Returns
-    ``("", None)`` when no recognizable season appears; a missing or
-    ambiguous year stays ``None`` rather than guessing.
+    ``("", None)`` when no recognizable season appears; the year is the
+    first ``19xx``/``20xx`` match (academic-year labels like "2025-2026"
+    resolve to 2025) and stays ``None`` when absent.
     """
     if not term_name:
         return "", None

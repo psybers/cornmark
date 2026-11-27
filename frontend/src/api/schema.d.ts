@@ -3452,7 +3452,7 @@ export interface components {
              *     * `winter` - Winter
              * @enum {string|null}
              */
-            lms_term: "spring" | "summer" | "fall" | "winter" | "" | null;
+            lms_term: "spring" | "summer" | "fall" | "winter" | null;
             lms_year: number | null;
         };
         CriterionCreate: {

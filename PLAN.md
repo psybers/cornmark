@@ -112,6 +112,7 @@ The adapter supports `get_self`, paginated course/assignment/roster/submission l
 
 - A connection belongs to one instructor. Courses have their own membership and are not visible to every installation user.
 - Deduplicate provider courses within the configured institution. Persist the course's designated sync connection; another instructor's token must not silently replace it.
+- Course display settings — name, description, term, and year — default to provider-supplied values refreshed on sync. Instructors, not TAs, may override any of them per course; every page that displays this data uses the effective values (ADR 0063).
 - Canvas teacher and TA enrollments may identify courses, but importing a course requires an instructor connection. CornMark TA membership is managed by an instructor, not inferred from a global account role.
 - Sync explicitly on connect and on request; login reads cached data. Opening an assignment may offer a refresh but must not trigger duplicate jobs.
 - Use persisted, idempotent jobs with bounded concurrency, pagination, retries/backoff, cancellation between items, and visible progress/errors. Honor provider throttling. Retry only suitable transient failures.
