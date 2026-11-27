@@ -741,7 +741,7 @@ def _sorted_gradable_pairs(
     instructors see in the grading queue.
     """
     pairs = _gradable_versions(submissions)
-    pairs.sort(key=lambda p: (p[0].enrollment.student.name.casefold(), p[0].pk))
+    pairs.sort(key=lambda p: (p[0].enrollment.display_name.casefold(), p[0].pk))
     return pairs
 
 
@@ -754,7 +754,9 @@ def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
     next ungraded submission without extra requests.
     """
     submissions = list(
-        Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
+        Submission.objects.filter(assignment=assignment).select_related(
+            "enrollment__student", "enrollment__course"
+        )
     )
     pairs = _sorted_gradable_pairs(submissions)
     leaf_ids = [pk for pk, _title, _points in _scored_leaves(assignment)]
@@ -783,7 +785,7 @@ def grading_queue(*, assignment: Assignment) -> dict[str, Any]:
             {
                 "version_id": v.pk,
                 "submission_id": s.pk,
-                "student_name": s.enrollment.student.name,
+                "student_name": s.enrollment.display_name,
                 "attempt": v.attempt,
                 "graded_question_ids": graded.get(v.pk, []),
                 # ADR 0058: questions absent from the student's exam
@@ -809,7 +811,9 @@ def grading_progress(*, assignment: Assignment) -> dict[str, Any]:
     """
     leaves = [(pk, title) for pk, title, _points in _scored_leaves(assignment)]
     submissions = list(
-        Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
+        Submission.objects.filter(assignment=assignment).select_related(
+            "enrollment__student", "enrollment__course"
+        )
     )
     eligible_pairs = _gradable_versions(submissions)
     eligible_versions = [v for _s, v in eligible_pairs]
@@ -989,7 +993,7 @@ def _matrix_row(
                 first_ungraded = qid
     return {
         "submission_id": submission.pk,
-        "student_name": submission.enrollment.student.name,
+        "student_name": submission.enrollment.display_name,
         "state": submission.state,
         "attempt": display_version.attempt if display_version else None,
         "version_id": display_version.pk if display_version else None,
@@ -1055,12 +1059,12 @@ def grading_matrix(
 
     submissions_qs = (
         Submission.objects.filter(assignment=assignment)
-        .select_related("enrollment__student", "excluded_by")
+        .select_related("enrollment__student", "enrollment__course", "excluded_by")
         .prefetch_related("versions")
     )
     submissions = sorted(
         submissions_qs,
-        key=lambda s: (s.enrollment.student.name.casefold(), s.pk),
+        key=lambda s: (s.enrollment.display_name.casefold(), s.pk),
     )
 
     # Eligibility/display info and summary counts cover the FULL
@@ -1187,7 +1191,9 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
         )
 
     submissions = list(
-        Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
+        Submission.objects.filter(assignment=assignment).select_related(
+            "enrollment__student", "enrollment__course"
+        )
     )
     pairs = _sorted_gradable_pairs(submissions)
     version_ids = [v.pk for _s, v in pairs]
@@ -1225,7 +1231,7 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
                     "exhausted": False,
                     "version_id": version.pk,
                     "submission_id": submission.pk,
-                    "student_name": submission.enrollment.student.name,
+                    "student_name": submission.enrollment.display_name,
                     "attempt": version.attempt,
                     "question_id": question_id,
                     "question_title": leaf_titles[question_id],
@@ -1244,7 +1250,7 @@ def next_ungraded(*, assignment: Assignment, question_id: int | None = None) -> 
                     "exhausted": False,
                     "version_id": version.pk,
                     "submission_id": submission.pk,
-                    "student_name": submission.enrollment.student.name,
+                    "student_name": submission.enrollment.display_name,
                     "attempt": version.attempt,
                     "question_id": qid,
                     "question_title": leaf_titles[qid],
@@ -1337,7 +1343,7 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
     leaf_ids = [pk for pk, _t, _p in leaves]
     submissions = list(
         Submission.objects.filter(assignment=assignment)
-        .select_related("enrollment__student")
+        .select_related("enrollment__student", "enrollment__course")
         .order_by("enrollment__student__name", "pk")
     )
 
@@ -1400,7 +1406,7 @@ def review_dataset(*, assignment: Assignment) -> dict[str, Any]:
         students.append(
             {
                 "submission_id": submission.pk,
-                "student_name": submission.enrollment.student.name,
+                "student_name": submission.enrollment.display_name,
                 "state": state_label,
                 "scores": {str(qid): per_q.get(qid) for qid in leaf_ids},
                 "total": _q2(total) if total is not None else None,
@@ -1453,10 +1459,13 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     header = ["student_name", "state"] + [title for _qid, title, _p in leaves] + ["total"]
     writer.writerow([_formula_escape(c) for c in header])
     by_submission = {s["submission_id"]: s for s in dataset["students"]}
-    submissions = list(
-        Submission.objects.filter(assignment=assignment)
-        .select_related("enrollment__student")
-        .order_by("enrollment__student__name", "pk")
+    # Sort by the displayed name (anon id when anonymous grading is on)
+    # so the row order cannot leak the real-name ordering.
+    submissions = sorted(
+        Submission.objects.filter(assignment=assignment).select_related(
+            "enrollment__student", "enrollment__course"
+        ),
+        key=lambda s: (s.enrollment.display_name.lower(), s.pk),
     )
     leaf_ids = [str(qid) for qid, _t, _p in leaves]
     for s in submissions:
@@ -1471,7 +1480,7 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
         else:
             _v, reason = _gradable_info(s)
             cells = [
-                s.enrollment.student.name,
+                s.enrollment.display_name,
                 reason or s.state,
                 *([""] * len(leaf_ids)),
                 "",
@@ -1585,7 +1594,9 @@ def _per_version_point_totals(*, assignment: Assignment) -> list[dict[str, Any]]
     points = {pk: p for pk, _t, p in _scored_leaves(assignment)}
     scored = set(points)
     submissions = list(
-        Submission.objects.filter(assignment=assignment).select_related("enrollment__student")
+        Submission.objects.filter(assignment=assignment).select_related(
+            "enrollment__student", "enrollment__course"
+        )
     )
     seen: set[int] = set()
     out: list[dict[str, Any]] = []
@@ -1791,7 +1802,7 @@ def start_export(*, assignment: Assignment, actor: User) -> ExportBatch:
             s.pk: s
             for s in Submission.objects.filter(
                 pk__in=[t["submission_id"] for t in targets]
-            ).select_related("enrollment__student")
+            ).select_related("enrollment__student", "enrollment__course")
         }
         batch = ExportBatch.objects.create(
             assignment=locked,
@@ -1898,7 +1909,9 @@ def export_grade_item(item: Any, _job: Any) -> None:
     try:
         export_item = (
             ExportItem.objects.select_related(
-                "batch__assignment__course__lms_connection", "submission__enrollment__student"
+                "batch__assignment__course__lms_connection",
+                "submission__enrollment__student",
+                "submission__enrollment__course",
             )
             .filter(pk=int(item.key))
             .first()
@@ -2025,6 +2038,17 @@ def export_batches(*, assignment: Assignment) -> list[dict[str, Any]]:
     ]
 
 
+def _export_item_display_name(item: ExportItem) -> str:
+    """Staff-facing name for an export item: the enrollment's display
+    name (anonymized when the course setting is on). The stored
+    ``student_name`` snapshot is the audit record and stays real; it is
+    only the fallback when the submission/enrollment was deleted."""
+    submission = item.submission
+    if submission is not None and submission.enrollment_id is not None:
+        return submission.enrollment.display_name
+    return item.student_name
+
+
 def export_batch_detail(*, assignment: Assignment, batch_id: int) -> dict[str, Any] | None:
     """One batch with its per-student outcomes, or None when absent."""
     batch = (
@@ -2038,14 +2062,16 @@ def export_batch_detail(*, assignment: Assignment, batch_id: int) -> dict[str, A
         {
             "id": i.pk,
             "submission_id": i.submission_id,
-            "student_name": i.student_name,
+            "student_name": _export_item_display_name(i),
             "provider_user_id": i.provider_user_id,
             "intended_total": str(i.intended_total),
             "status": i.status,
             "attempts": i.attempts,
             "error": i.error or None,
         }
-        for i in batch.items.all()
+        for i in batch.items.select_related(
+            "submission__enrollment__student", "submission__enrollment__course"
+        ).all()
     ]
     return {
         "id": batch.pk,
@@ -2299,7 +2325,7 @@ def version_workspace(*, version: SubmissionVersion) -> dict[str, Any]:
             "source_type": version.source_type,
             "superseded": version.superseded,
             "excused": version.excused,
-            "student_name": submission.enrollment.student.name,
+            "student_name": submission.enrollment.display_name,
             "state": submission.state,
         },
         # Leaf question ids applicable on this student's exam version;

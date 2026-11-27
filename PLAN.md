@@ -40,7 +40,7 @@ M2 is a usable internal grading pilot. M3 is required before production use. M4 
 
 - Scanner hardware integration and non-PDF image uploads. Scanners produce PDFs uploaded by instructors.
 - Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals — except the authorized M5 code-project student workflows (self-registration, submission, and post-release feedback) and source annotations on code attempts. Answer-content recognition is in scope only for the Phases 11–13 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
-- Non-PDF submissions — except M5 Python source-file/ZIP code-project submissions — anonymous grading, multiple independent assessments of the same answer, and grader-score aggregation.
+- Non-PDF submissions — except M5 Python source-file/ZIP code-project submissions — multiple independent assessments of the same answer, and grader-score aggregation.
 - Live collaborative text editing, automatic work claiming, WebSockets, and automatic export.
 - Multi-institution tenancy, institutional SSO, additional LMS implementations, LMS rubric passback, and localized interfaces.
 
@@ -113,6 +113,7 @@ The adapter supports `get_self`, paginated course/assignment/roster/submission l
 - A connection belongs to one instructor. Courses have their own membership and are not visible to every installation user.
 - Deduplicate provider courses within the configured institution. Persist the course's designated sync connection; another instructor's token must not silently replace it.
 - Course display settings — name, description, term, and year — default to provider-supplied values refreshed on sync. Instructors, not TAs, may override any of them per course; every page that displays this data uses the effective values (ADR 0063).
+- Anonymous grading is a per-course CornMark toggle (not LMS-synced). When enabled, every staff-facing surface shows a stable random per-enrollment identifier instead of the learner's real name; learner-facing surfaces always show the real name. Stored audit snapshots keep real names (ADR 0065).
 - Canvas teacher and TA enrollments may identify courses, but importing a course requires an instructor connection. CornMark TA membership is managed by an instructor, not inferred from a global account role.
 - Sync explicitly on connect and on request; login reads cached data. Opening an assignment may offer a refresh but must not trigger duplicate jobs.
 - Use persisted, idempotent jobs with bounded concurrency, pagination, retries/backoff, cancellation between items, and visible progress/errors. Honor provider throttling. Retry only suitable transient failures.

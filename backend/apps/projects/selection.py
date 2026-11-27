@@ -128,7 +128,7 @@ def _scope_members(
         return []
     return list(
         Enrollment.objects.filter(pk__in=member_ids, course=project.course)
-        .select_related("student")
+        .select_related("student", "course")
         .order_by("student__name", "id")
     )
 
@@ -145,7 +145,7 @@ def selection_students(project: CodeProject, version: ProjectVersion) -> list[di
     """
     attempts = (
         CodeAttempt.objects.filter(project=project, state=CodeAttempt.State.COMPLETED)
-        .select_related("enrollment__student", "group")
+        .select_related("enrollment__student", "enrollment__course", "group")
         .prefetch_related("runs", "manual_scores", "group__members")
         .order_by("enrollment_id", "attempt_number", "id")
     )
@@ -176,7 +176,7 @@ def selection_students(project: CodeProject, version: ProjectVersion) -> list[di
             students.append(
                 {
                     "enrollment_id": enrollment.pk,
-                    "student_name": student.name,
+                    "student_name": enrollment.display_name,
                     "provider_user_id": student.provider_user_id,
                     "enrollment_state": enrollment.state,
                     "group_id": group_id,

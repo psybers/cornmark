@@ -168,7 +168,7 @@ class AnswerGroupMemberSerializer(serializers.ModelSerializer[AnswerGroupMember]
         source="submission_version.submission_id", read_only=True
     )
     student_name = serializers.CharField(
-        source="submission_version.submission.enrollment.student.name",
+        source="submission_version.submission.enrollment.display_name",
         read_only=True,
         default=None,
     )
@@ -219,7 +219,7 @@ class AnswerRecognitionSerializer(serializers.ModelSerializer[AnswerRecognition]
         source="submission_version.submission_id", read_only=True
     )
     student_name = serializers.CharField(
-        source="submission_version.submission.enrollment.student.name",
+        source="submission_version.submission.enrollment.display_name",
         read_only=True,
         default=None,
     )
@@ -668,7 +668,8 @@ def _memberships_for(run: AnswerGroupRun) -> dict[int, AnswerGroupMember]:
     return {
         m.submission_version_id: m
         for m in AnswerGroupMember.objects.filter(run=run).select_related(
-            "submission_version__submission__enrollment__student"
+            "submission_version__submission__enrollment__student",
+            "submission_version__submission__enrollment__course",
         )
     }
 
@@ -676,7 +677,10 @@ def _memberships_for(run: AnswerGroupRun) -> dict[int, AnswerGroupMember]:
 def _groups_queryset(run: AnswerGroupRun) -> QuerySet[AnswerGroup]:
     return (
         AnswerGroup.objects.filter(run=run)
-        .prefetch_related("members__submission_version__submission__enrollment__student")
+        .prefetch_related(
+            "members__submission_version__submission__enrollment__student",
+            "members__submission_version__submission__enrollment__course",
+        )
         .order_by("position", "id")
     )
 
@@ -895,7 +899,11 @@ class AnswerGroupRunAnswersView(APIView):
         run = _run_for(assignment, run_id)
         recognitions = (
             AnswerRecognition.objects.filter(run=run)
-            .select_related("submission_version__submission__enrollment__student", "packet")
+            .select_related(
+                "submission_version__submission__enrollment__student",
+                "submission_version__submission__enrollment__course",
+                "packet",
+            )
             .order_by("id")
         )
         status_filter = request.query_params.get("status")
