@@ -931,26 +931,29 @@ def test_list_reports_submission_progress(
             ]
         )
     ]
-    # Two active learners submit (one twice); an inactive enrollment's
-    # historical attempt counts in neither numerator nor denominator.
-    for enrollment, number in (
-        (enrollments[0], 1),
-        (enrollments[0], 2),
-        (enrollments[1], 1),
-        (enrollments[3], 1),
+    # Three active learners submit (one twice, one with a terminally
+    # failed attempt — any state counts as a submission); an inactive
+    # enrollment's historical attempt counts in neither numerator nor
+    # denominator.
+    for enrollment, number, state in (
+        (enrollments[0], 1, CodeAttempt.State.COMPLETED),
+        (enrollments[0], 2, CodeAttempt.State.COMPLETED),
+        (enrollments[1], 1, CodeAttempt.State.COMPLETED),
+        (enrollments[2], 1, CodeAttempt.State.FAILED),
+        (enrollments[3], 1, CodeAttempt.State.COMPLETED),
     ):
         CodeAttempt.objects.create(
             project=project,
             enrollment=enrollment,
             project_version=version,
             attempt_number=number,
-            state=CodeAttempt.State.COMPLETED,
+            state=state,
         )
     client.force_login(instructor)
     resp = client.get(_url(course))
     assert resp.status_code == 200
     (row,) = resp.json()
-    assert row["submitted_count"] == 2
+    assert row["submitted_count"] == 3
     assert row["enrolled_count"] == 3
 
 
