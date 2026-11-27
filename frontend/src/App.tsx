@@ -11,6 +11,8 @@ import { ExamTemplatePage } from "./pages/ExamTemplatePage";
 import { GradingMatrixPage } from "./pages/GradingMatrixPage";
 import { ReviewPage } from "./pages/ReviewPage";
 import { GradingPage } from "./pages/GradingPage";
+import { HelpArticlePage } from "./pages/HelpArticlePage";
+import { HelpPage } from "./pages/HelpPage";
 import { OutlinePage } from "./pages/OutlinePage";
 import { ScanBatchesPage } from "./pages/ScanBatchesPage";
 import { VerifyMatchesPage } from "./pages/VerifyMatchesPage";
@@ -86,6 +88,8 @@ export const appRoutes = (
       element={<GradingPage />}
     />
     <Route path="settings" element={<SettingsPage />} />
+    <Route path="help" element={<HelpPage />} />
+    <Route path="help/:slug" element={<HelpArticlePage />} />
     <Route path="login" element={<LoginPage />} />
     <Route path="register" element={<RegisterPage />} />
     <Route path="join" element={<JoinCoursePage />} />
