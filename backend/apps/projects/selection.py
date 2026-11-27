@@ -1,14 +1,27 @@
 """Best-attempt selection and review state (P17-02, PLAN.md §3).
 
-The graded attempt per learner is the *eligible* attempt with the
-highest automated-test score under the **current published version**,
+The graded attempt per *submission scope* is the *eligible* attempt with
+the highest automated-test score under the **current published version**,
 tie-broken deterministically (earliest ``attempt_number``, then id),
 plus that attempt's manual scores. "Eligible" means ``completed`` —
 failed/cancelled attempts produced no gradable automated results and
 pending attempts are not yet gradeable.
 
+Selection scopes (ADR 0064): a group submission's scope is its
+``ProjectGroup`` — every member shares one best-attempt selection and
+the score fans out to each member's export row. An individual
+submission's scope is the learner's own ``group``-null attempts. A
+scope's export rows cover the group's *current* members unioned with
+the enrollments that actually submitted its attempts, so someone who
+joined after all submissions still shares the grade while a member who
+left after submitting keeps it. A learner can hold completed attempts
+in more than one scope (solo plus group, or two groups over time);
+``selection_students`` collapses those to one row per enrollment —
+review approval and export need exactly one ``ProjectExportItem`` per
+learner.
+
 Selection waits for relevant regrades: any eligible attempt lacking
-complete current-version ``TestRun`` coverage puts the learner in
+complete current-version ``TestRun`` coverage puts the scope in
 ``regrade_pending`` — no attempt is selected and approval/export is
 blocked until the durable regrade job finishes (or staff retry it).
 Only current-version scores count; a missing manual score is never
@@ -19,10 +32,12 @@ changed criteria stays ``incomplete`` and blocks its own export.
 from decimal import Decimal
 from typing import Any
 
+from apps.lms.models import Enrollment
 from apps.projects import regrade, results
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
+    ProjectGroup,
     ProjectVersion,
 )
 
@@ -37,8 +52,8 @@ def _automated_total(runs: list[Any]) -> Decimal:
     return sum((r.score for r in runs), ZERO)
 
 
-def _select_for_enrollment(attempts: list[CodeAttempt], version: ProjectVersion) -> dict[str, Any]:
-    """Select the graded attempt for one learner's eligible attempts."""
+def _select_for_scope(attempts: list[CodeAttempt], version: ProjectVersion) -> dict[str, Any]:
+    """Select the graded attempt for one submission scope's attempts."""
     pending = [a for a in attempts if regrade.needs_regrade(a, version)]
     if pending:
         return {
@@ -88,42 +103,120 @@ def _select_for_enrollment(attempts: list[CodeAttempt], version: ProjectVersion)
     }
 
 
+def _scope_attempts_qs(project: CodeProject, attempt: CodeAttempt) -> Any:
+    """Completed attempts sharing ``attempt``'s submission scope."""
+    qs = CodeAttempt.objects.filter(project=project, state=CodeAttempt.State.COMPLETED)
+    if attempt.group_id is not None:
+        return qs.filter(group_id=attempt.group_id)
+    return qs.filter(enrollment_id=attempt.enrollment_id, group__isnull=True)
+
+
+def _scope_members(
+    project: CodeProject, group: ProjectGroup | None, submitter_ids: set[int]
+) -> list[Enrollment]:
+    """Enrollments a group scope's score fans out to (ADR 0064).
+
+    Current members plus every enrollment that submitted one of the
+    group's attempts — a member who left after submitting keeps their
+    grade, while someone added after all submissions still shares it.
+    """
+    member_ids = set(
+        group.members.values_list("enrollment_id", flat=True) if group is not None else ()
+    )
+    member_ids |= submitter_ids
+    if not member_ids:
+        return []
+    return list(
+        Enrollment.objects.filter(pk__in=member_ids, course=project.course)
+        .select_related("student")
+        .order_by("student__name", "id")
+    )
+
+
 def selection_students(project: CodeProject, version: ProjectVersion) -> list[dict[str, Any]]:
     """Per-learner best-attempt selection for one published version.
 
-    One row per enrollment holding at least one ``completed`` attempt,
-    ordered by student name. Learners with no eligible attempts produce
-    no row — missing work is reported by ``counts``/``students`` length,
-    never silently zeroed.
+    One row per enrollment in each submission scope holding at least one
+    ``completed`` attempt — individual scopes emit their single learner,
+    group scopes fan the shared selection out to every member (ADR
+    0064). Scopes with no eligible attempts produce no rows — missing
+    work is reported by ``counts``/``students`` length, never silently
+    zeroed.
     """
     attempts = (
         CodeAttempt.objects.filter(project=project, state=CodeAttempt.State.COMPLETED)
-        .select_related("enrollment__student")
-        .prefetch_related("runs", "manual_scores")
+        .select_related("enrollment__student", "group")
+        .prefetch_related("runs", "manual_scores", "group__members")
         .order_by("enrollment_id", "attempt_number", "id")
     )
-    by_enrollment: dict[int, list[CodeAttempt]] = {}
-    enrollments: dict[int, Any] = {}
+    by_scope: dict[tuple[str, int], list[CodeAttempt]] = {}
+    groups: dict[int, ProjectGroup] = {}
     for attempt in attempts:
-        by_enrollment.setdefault(attempt.enrollment_id, []).append(attempt)
-        enrollments[attempt.enrollment_id] = attempt.enrollment
+        if attempt.group_id is not None and attempt.group is not None:
+            key: tuple[str, int] = ("group", attempt.group_id)
+            groups[attempt.group_id] = attempt.group
+        else:
+            key = ("enrollment", attempt.enrollment_id)
+        by_scope.setdefault(key, []).append(attempt)
 
     students: list[dict[str, Any]] = []
-    for enrollment_id, group in by_enrollment.items():
-        enrollment = enrollments[enrollment_id]
-        student = enrollment.student
-        selection = _select_for_enrollment(group, version)
-        students.append(
-            {
-                "enrollment_id": enrollment_id,
-                "student_name": student.name,
-                "provider_user_id": student.provider_user_id,
-                "enrollment_state": enrollment.state,
-                **selection,
-            }
-        )
+    for (kind, scope_id), scope_attempts in by_scope.items():
+        selection = _select_for_scope(scope_attempts, version)
+        if kind == "group":
+            group = groups[scope_id]
+            member_enrollments = _scope_members(
+                project, group, {a.enrollment_id for a in scope_attempts}
+            )
+            group_id: int | None = group.pk
+        else:
+            member_enrollments = [scope_attempts[0].enrollment]
+            group_id = None
+        for enrollment in member_enrollments:
+            student = enrollment.student
+            students.append(
+                {
+                    "enrollment_id": enrollment.pk,
+                    "student_name": student.name,
+                    "provider_user_id": student.provider_user_id,
+                    "enrollment_state": enrollment.state,
+                    "group_id": group_id,
+                    **selection,
+                }
+            )
+    students = _dedupe_students_by_enrollment(students)
     students.sort(key=lambda s: (s["student_name"].lower(), s["enrollment_id"]))
     return students
+
+
+# One row per enrollment across scopes: blocking states outrank
+# exportable ones (an incomplete or regrade-pending scope must still
+# stop approval), and among ``complete`` rows the highest combined
+# total wins — the same best-score rule selection applies within a
+# scope. ``combined_total`` serializes as a decimal string.
+_STATE_PRIORITY = {"regrade_pending": 0, "incomplete": 1, "complete": 2}
+
+
+def _row_priority(row: dict[str, Any]) -> tuple[Any, ...]:
+    rank = _STATE_PRIORITY[row["state"]]
+    total = row["combined_total"]
+    neg_total = -Decimal(str(total)) if rank == 2 and total is not None else ZERO
+    return (rank, neg_total, row["selected_attempt_id"] or 0, row["group_id"] or 0)
+
+
+def _dedupe_students_by_enrollment(students: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Collapse multi-scope rows to one per enrollment (ADR 0064).
+
+    Each scope selects independently, so a learner with completed
+    attempts in both a solo scope and a group scope (or in groups they
+    have since left) would otherwise produce duplicate review rows and
+    duplicate export items — two Canvas writes for one learner.
+    """
+    best: dict[int, dict[str, Any]] = {}
+    for row in students:
+        current = best.get(row["enrollment_id"])
+        if current is None or _row_priority(row) < _row_priority(current):
+            best[row["enrollment_id"]] = row
+    return list(best.values())
 
 
 def selection_counts(students: list[dict[str, Any]]) -> dict[str, int]:
@@ -135,22 +228,20 @@ def selection_counts(students: list[dict[str, Any]]) -> dict[str, int]:
 
 
 def selected_attempt_id_for(attempt: CodeAttempt) -> int | None:
-    """The learner's currently selected attempt id, or None.
+    """The scope's currently selected attempt id, or None.
 
     Returns ``None`` when the project is unpublished or any of the
-    learner's eligible attempts still awaits regrade coverage —
-    selection is not final until relevant regrades finish.
+    scope's eligible attempts still awaits regrade coverage — selection
+    is not final until relevant regrades finish. For a group attempt the
+    scope is the whole group, so every member sees the same selection.
     """
     project = attempt.project
     version = project.active_version
     if version is None or attempt.state != CodeAttempt.State.COMPLETED:
         return None
     group = list(
-        CodeAttempt.objects.filter(
-            project=project,
-            enrollment_id=attempt.enrollment_id,
-            state=CodeAttempt.State.COMPLETED,
-        )
+        _scope_attempts_qs(project, attempt)
+        .select_related("enrollment")
         .prefetch_related("runs")
         .order_by("attempt_number", "id")
     )

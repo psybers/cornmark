@@ -694,6 +694,8 @@ interface ProjectSettingsFormProps {
     cooldown: string | null;
     required_packages: string[];
     description: string;
+    group_submissions: boolean;
+    group_max_size: number | null;
     expected_revision: number;
   }) => Promise<boolean>;
 }
@@ -707,6 +709,10 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
   const [cooldown, setCooldown] = useState(cooldownSeconds(project.cooldown));
   const [packages, setPackages] = useState(project.required_packages.join("\n"));
   const [description, setDescription] = useState(project.description);
+  const [groupSubmissions, setGroupSubmissions] = useState(project.group_submissions);
+  const [groupMaxSize, setGroupMaxSize] = useState(
+    project.group_max_size === null ? "" : String(project.group_max_size),
+  );
   const [savedTick, setSavedTick] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -718,12 +724,18 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
     setSavedTick(false);
     const limit = attemptLimit.trim() === "" ? null : Number(attemptLimit);
     const cooldownValue = cooldown.trim() === "" ? null : Number(cooldown);
+    const maxSize = groupMaxSize.trim() === "" ? null : Number(groupMaxSize);
     if (
       (limit !== null && !Number.isFinite(limit)) ||
-      (cooldownValue !== null && !Number.isFinite(cooldownValue))
+      (cooldownValue !== null && !Number.isFinite(cooldownValue)) ||
+      (maxSize !== null && !Number.isFinite(maxSize))
     ) {
       // Surface locally instead of letting NaN serialize to null.
-      setLocalError("Attempt limit and cooldown must be numbers.");
+      setLocalError("Attempt limit, cooldown, and group size must be numbers.");
+      return;
+    }
+    if (groupSubmissions && maxSize === null) {
+      setLocalError("Group max size is required when group submissions are enabled.");
       return;
     }
     setLocalError(null);
@@ -739,6 +751,8 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
             .filter((line) => line.length > 0)
         : [],
       description,
+      group_submissions: groupSubmissions,
+      group_max_size: groupSubmissions ? maxSize : null,
       expected_revision: project.revision,
     });
     if (ok) setSavedTick(true);
@@ -863,6 +877,41 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
             </p>
           </div>
         ) : null}
+        <div className="sm:col-span-2 rounded border border-slate-200 p-3">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={groupSubmissions}
+              onChange={(e) => {
+                setGroupSubmissions(e.target.checked);
+                setSavedTick(false);
+              }}
+            />
+            Group submissions
+          </label>
+          <p className="mt-1 text-xs text-slate-500">
+            Students can form groups of up to the max size; a group submits once and every
+            member sees the shared attempts. Attempt limits and cooldowns apply per group.
+          </p>
+          {groupSubmissions ? (
+            <div className="mt-2">
+              <label htmlFor="ps-group-max" className={labelClass}>
+                Max group size
+              </label>
+              <input
+                id="ps-group-max"
+                type="number"
+                min={2}
+                value={groupMaxSize}
+                onChange={(e) => {
+                  setGroupMaxSize(e.target.value);
+                  setSavedTick(false);
+                }}
+                className={`${inputClass} mt-1 w-32`}
+              />
+            </div>
+          ) : null}
+        </div>
         <div className="sm:col-span-2">
           <button
             type="submit"

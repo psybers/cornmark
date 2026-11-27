@@ -333,6 +333,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "annotation_id": str(annotation.pk),
                 "run_id": str(test_run.pk),
                 "group_id": str(answer_group.pk),
+                "enrollment_id": str(enrollment.pk),
             }
 
         yield {

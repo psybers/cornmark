@@ -95,6 +95,7 @@ interface StubOptions {
   resultsStatus?: number;
   project?: Record<string, unknown>;
   files?: unknown;
+  groupDoc?: unknown;
 }
 
 function stubFetch(opts: StubOptions = {}) {
@@ -140,6 +141,30 @@ function stubFetch(opts: StubOptions = {}) {
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/files/") {
       return Promise.resolve(jsonResponse(files));
+    }
+    if (url === "/api/v1/learner/courses/1/code-projects/7/group/") {
+      return Promise.resolve(
+        opts.groupDoc !== undefined
+          ? jsonResponse(opts.groupDoc)
+          : jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404),
+      );
+    }
+    if (url === "/api/v1/learner/courses/1/code-projects/7/group/members/" && method === "POST") {
+      return Promise.resolve(
+        jsonResponse({
+          enabled: true,
+          group_max_size: 3,
+          enrollment_id: 9,
+          group: {
+            id: 5,
+            members: [
+              { enrollment_id: 9, name: "Learner" },
+              { enrollment_id: 10, name: "Ben" },
+            ],
+          },
+          candidates: [{ enrollment_id: 11, name: "Cid" }],
+        }),
+      );
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -493,5 +518,37 @@ describe("LearnerCodeProjectPage", () => {
     await waitFor(() => {
       expect(card.closest("li")?.className).not.toContain("ring-violet-400");
     });
+  });
+
+  it("shows the group section and adds a member from the roster dropdown", async () => {
+    stubFetch({
+      project: { ...PROJECT, group_submissions: true, group_max_size: 3 },
+      groupDoc: {
+        enabled: true,
+        group_max_size: 3,
+        enrollment_id: 9,
+        group: null,
+        candidates: [
+          { enrollment_id: 10, name: "Ben" },
+          { enrollment_id: 11, name: "Cid" },
+        ],
+      },
+    });
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Your group" })).toBeInTheDocument();
+    expect(screen.getByText(/not in a group/)).toBeInTheDocument();
+    const select = screen.getByLabelText("Add a classmate");
+    await userEvent.selectOptions(select, "10");
+    await userEvent.click(screen.getByRole("button", { name: "Start group" }));
+    // After the POST the refreshed document lists both members.
+    expect(await screen.findByText("Ben")).toBeInTheDocument();
+    expect(screen.getByText("(you)")).toBeInTheDocument();
+  });
+
+  it("hides the group section when group submissions are disabled", async () => {
+    stubFetch({ project: { ...PROJECT, group_submissions: false, group_max_size: null } });
+    renderPage();
+    await screen.findByRole("heading", { name: "Build a parser" });
+    expect(screen.queryByRole("heading", { name: "Your group" })).not.toBeInTheDocument();
   });
 });

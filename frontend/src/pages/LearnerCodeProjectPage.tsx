@@ -3,12 +3,16 @@ import { Link, useParams } from "react-router";
 
 import {
   ApiError,
+  addLearnerGroupMember,
   getLearnerAttemptResults,
+  getLearnerProjectGroup,
   listLearnerAttemptAnnotations,
   listLearnerAttempts,
   listLearnerProjects,
+  removeLearnerGroupMember,
   submitLearnerAttempt,
   type LearnerAttempt,
+  type LearnerGroupDocument,
   type LearnerProject,
   type StudentAnnotation,
   type StudentAttemptResults,
@@ -267,6 +271,10 @@ export function LearnerCodeProjectPage() {
   const [submitting, setSubmitting] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [requirements, setRequirements] = useState("");
+  const [groupDoc, setGroupDoc] = useState<LearnerGroupDocument | null>(null);
+  const [groupError, setGroupError] = useState<string | null>(null);
+  const [groupBusy, setGroupBusy] = useState(false);
+  const [candidateId, setCandidateId] = useState("");
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -286,6 +294,58 @@ export function LearnerCodeProjectPage() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  const loadGroup = useCallback(async () => {
+    if (!courseId || !Number.isInteger(pid)) return;
+    try {
+      setGroupDoc(await getLearnerProjectGroup(courseId, pid));
+      setGroupError(null);
+    } catch (e) {
+      // Groups are optional; a 404 means the feature is off for this
+      // project or the caller lost eligibility — hide the section.
+      if (e instanceof ApiError && e.status === 404) {
+        setGroupDoc(null);
+      } else {
+        setGroupError(errorDetail(e, "Failed to load group."));
+      }
+    }
+  }, [courseId, pid]);
+
+  useEffect(() => {
+    if (project?.group_submissions) {
+      void Promise.resolve().then(loadGroup);
+    }
+  }, [project?.group_submissions, loadGroup]);
+
+  async function handleGroupAdd() {
+    const enrollmentId = Number(candidateId);
+    if (!courseId || !Number.isInteger(pid) || !Number.isInteger(enrollmentId)) return;
+    setGroupBusy(true);
+    setGroupError(null);
+    try {
+      setGroupDoc(await addLearnerGroupMember(courseId, pid, enrollmentId));
+      setCandidateId("");
+      await load();
+    } catch (e) {
+      setGroupError(errorDetail(e, "Failed to add member."));
+    } finally {
+      setGroupBusy(false);
+    }
+  }
+
+  async function handleGroupRemove(enrollmentId: number) {
+    if (!courseId || !Number.isInteger(pid)) return;
+    setGroupBusy(true);
+    setGroupError(null);
+    try {
+      setGroupDoc(await removeLearnerGroupMember(courseId, pid, enrollmentId));
+      await load();
+    } catch (e) {
+      setGroupError(errorDetail(e, "Failed to remove member."));
+    } finally {
+      setGroupBusy(false);
+    }
+  }
 
   // Tick so the cooldown notice/button state expires without a reload.
   const [now, setNow] = useState<number | null>(null);
@@ -432,6 +492,85 @@ export function LearnerCodeProjectPage() {
         ) : null}
       </div>
 
+      {project.group_submissions && groupDoc?.enabled ? (
+        <section
+          aria-labelledby="group-heading"
+          className="rounded-lg border border-slate-200 bg-white p-6"
+        >
+          <h2 id="group-heading" className="text-lg font-semibold">
+            Your group
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Groups of up to {groupDoc.group_max_size ?? "—"} submit together: every member
+            sees the shared attempts, and attempt limits apply to the group.
+          </p>
+          {groupDoc.group ? (
+            <ul className="mt-3 space-y-1">
+              {groupDoc.group.members.map((m) => (
+                <li
+                  key={m.enrollment_id}
+                  className="flex items-center justify-between text-sm"
+                >
+                  <span>
+                    {m.name}
+                    {m.enrollment_id === groupDoc.enrollment_id ? (
+                      <span className="ml-1 text-xs text-slate-500">(you)</span>
+                    ) : null}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={groupBusy}
+                    onClick={() => void handleGroupRemove(m.enrollment_id)}
+                    className="text-xs text-red-700 hover:underline disabled:opacity-50"
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-3 text-sm text-slate-500">
+              You are not in a group — submissions are individual.
+            </p>
+          )}
+          {groupDoc.candidates.length > 0 ? (
+            <div className="mt-3 flex items-end gap-2">
+              <div className="flex-1">
+                <label htmlFor="group-candidate" className="block text-sm font-medium">
+                  Add a classmate
+                </label>
+                <select
+                  id="group-candidate"
+                  value={candidateId}
+                  onChange={(e) => setCandidateId(e.target.value)}
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                >
+                  <option value="">Select a student…</option>
+                  {groupDoc.candidates.map((c) => (
+                    <option key={c.enrollment_id} value={c.enrollment_id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                disabled={groupBusy || candidateId === ""}
+                onClick={() => void handleGroupAdd()}
+                className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+              >
+                {groupDoc.group ? "Add" : "Start group"}
+              </button>
+            </div>
+          ) : null}
+          {groupError ? (
+            <p role="alert" className="mt-2 text-sm text-red-700">
+              {groupError}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
+
       {canSubmit ? (
         <section
           aria-labelledby="submit-heading"
@@ -521,6 +660,11 @@ export function LearnerCodeProjectPage() {
                 >
                   <span className="font-medium">
                     Attempt {a.attempt_number}
+                    {a.group ? (
+                      <span className="ml-2 text-xs font-normal text-slate-500">
+                        group submission by {a.submitted_by_name}
+                      </span>
+                    ) : null}
                     <span className="ml-2 text-xs font-normal text-slate-500">
                       submitted {formatDateTimeInTimeZone(a.submitted_at, tz)}
                     </span>
