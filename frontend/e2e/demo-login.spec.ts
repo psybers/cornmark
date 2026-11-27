@@ -14,8 +14,8 @@ import { expect, test } from "@playwright/test";
 const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const USERS = [
-  { email: "instructor@demo.cornmark.com", name: "Ada Instructor", role: "instructor" },
-  { email: "ta@demo.cornmark.com", name: "Terry Assistant", role: "ta" },
+  { email: "instructor@demo.cornmark.com", role: "instructor" },
+  { email: "ta@demo.cornmark.com", role: "ta" },
 ] as const;
 
 test.describe("demo login/logout against live Django", () => {
@@ -28,9 +28,9 @@ test.describe("demo login/logout against live Django", () => {
       await page.getByLabel("Password").fill("cornmark-demo");
       await page.getByRole("button", { name: "Log in" }).click();
 
-      // Successful login navigates home and the account menu shows the user.
+      // Successful login navigates home and the account menu shows
+      // logout (the navbar no longer displays the user's name).
       await expect(page).toHaveURL("/");
-      await expect(page.getByText(user.name)).toBeVisible();
       await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 
       // The Django session is real: /api/v1/auth/me/ resolves through the
