@@ -197,7 +197,7 @@ urlpatterns = [
         StaffAttemptFilesView.as_view(),
         name="code-project-attempt-files",
     ),
-    # ADR 0063: project group membership (staff correction path).
+    # ADR 0064: project group membership (staff correction path).
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/groups/",
         StaffGroupListCreateView.as_view(),
@@ -265,7 +265,7 @@ urlpatterns = [
         LearnerAttemptDetailView.as_view(),
         name="learner-code-project-attempt-detail",
     ),
-    # ADR 0063: learner group state + membership management.
+    # ADR 0064: learner group state + membership management.
     path(
         "learner/courses/<str:course_id>/code-projects/<int:project_id>/group/",
         LearnerProjectGroupView.as_view(),

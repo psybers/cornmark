@@ -20,6 +20,7 @@ import { VerifyMatchesPage } from "./pages/VerifyMatchesPage";
 import { AppShell } from "./components/AppShell";
 import { CourseDetailPage } from "./pages/CourseDetailPage";
 import { CourseOverviewPage } from "./pages/CourseOverviewPage";
+import { CourseSettingsPage } from "./pages/CourseSettingsPage";
 import { RosterPage } from "./pages/RosterPage";
 import { HomePage } from "./pages/HomePage";
 import { JoinCoursePage } from "./pages/JoinCoursePage";
@@ -34,6 +35,7 @@ export const appRoutes = (
     <Route path="courses/:courseId" element={<CourseOverviewPage />} />
     <Route path="courses/:courseId/exams" element={<CourseDetailPage />} />
     <Route path="courses/:courseId/roster" element={<RosterPage />} />
+    <Route path="courses/:courseId/settings" element={<CourseSettingsPage />} />
     <Route path="courses/:courseId/code-projects" element={<CodeProjectsPage />} />
     <Route
       path="courses/:courseId/code-projects/:projectId"

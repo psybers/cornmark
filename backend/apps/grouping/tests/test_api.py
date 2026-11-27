@@ -752,8 +752,18 @@ def test_region_preview_and_detect_endpoints(
     assert resp["Content-Type"] == "image/png"
 
     monkeypatch.setattr(
-        services, "detect_option_regions", lambda **kw: [{"rect": r["rect"]} for r in _REGIONS]
+        services,
+        "detect_option_suggestions",
+        lambda **kw: {
+            "regions": [{"rect": r["rect"]} for r in _REGIONS],
+            "options": ["A", "B", "C", "D"],
+            "detected_options": 4,
+        },
     )
     resp = client.post(detect_url)
     assert resp.status_code == 200
-    assert resp.json()["regions"] == [{"rect": r["rect"]} for r in _REGIONS]
+    assert resp.json() == {
+        "regions": [{"rect": r["rect"]} for r in _REGIONS],
+        "options": ["A", "B", "C", "D"],
+        "detected_options": 4,
+    }

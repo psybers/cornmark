@@ -2,7 +2,12 @@ import { Link, useParams } from "react-router";
 
 import { HelpLink } from "./HelpLink";
 
-export type CourseTab = "overview" | "exams" | "code-projects" | "roster";
+export type CourseTab =
+  | "overview"
+  | "exams"
+  | "code-projects"
+  | "roster"
+  | "settings";
 
 const TABS: { key: CourseTab; label: string; path: (courseId: string) => string }[] = [
   { key: "overview", label: "Overview", path: (id) => `/courses/${id}` },
@@ -13,6 +18,7 @@ const TABS: { key: CourseTab; label: string; path: (courseId: string) => string 
     path: (id) => `/courses/${id}/code-projects`,
   },
   { key: "roster", label: "Roster", path: (id) => `/courses/${id}/roster` },
+  { key: "settings", label: "Settings", path: (id) => `/courses/${id}/settings` },
 ];
 
 export function CourseTabs({

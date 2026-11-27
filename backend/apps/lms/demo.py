@@ -27,7 +27,7 @@ from django.utils import timezone
 
 from apps.accounts.managers import normalize_email_address
 from apps.accounts.models import User
-from apps.courses.models import Course, CourseMember
+from apps.courses.models import Course, CourseMember, parse_term_name
 from apps.lms import fixtures
 from apps.lms.adapter import ProviderSubmission
 from apps.lms.models import (
@@ -122,6 +122,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
 
     courses: dict[str, Course] = {}
     for provider_course in fixtures.COURSES:
+        lms_term, lms_year = parse_term_name(provider_course.term_name)
         course, _ = Course.objects.get_or_create(
             lms_connection=connection,
             external_course_id=provider_course.provider_course_id,
@@ -130,6 +131,9 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
                 "lms_provider": connection.provider,
                 "lms_institution": connection.base_url,
                 "lms_time_zone": provider_course.time_zone,
+                "lms_description": provider_course.description or "",
+                "lms_term": lms_term,
+                "lms_year": lms_year,
             },
         )
         courses[provider_course.provider_course_id] = course

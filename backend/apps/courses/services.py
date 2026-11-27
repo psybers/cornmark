@@ -6,7 +6,7 @@ can be members, the final instructor cannot be removed or demoted, and
 mutations serialize on the course row.
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from django.db import transaction
 from rest_framework import exceptions
@@ -89,6 +89,36 @@ def change_role(*, member: CourseMember, role: str) -> CourseMember:
         locked_member.role = role
         locked_member.save(update_fields=["role"])
         return locked_member
+
+
+def update_course_settings(*, course: Course, data: dict[str, Any]) -> Course:
+    """Apply instructor course-settings overrides.
+
+    Each provided key sets the matching ``*_override`` field; an explicit
+    ``None`` clears the override so the effective value falls back to the
+    LMS-synced default. A submitted value equal to the current LMS default
+    is also stored as ``None`` — there is no reason to freeze today's
+    provider value as an override that would stop tracking future syncs.
+    """
+    with transaction.atomic():
+        locked = Course.objects.select_for_update().get(pk=course.pk)
+        if "name" in data:
+            value = data["name"]
+            locked.name_override = None if value is None or value == locked.name else value
+        if "description" in data:
+            value = data["description"]
+            locked.description_override = (
+                None if value is None or value == locked.lms_description else value
+            )
+        if "term" in data:
+            value = data["term"]
+            lms_term = locked.lms_term or None
+            locked.term_override = None if value is None or value == lms_term else value
+        if "year" in data:
+            value = data["year"]
+            locked.year_override = None if value is None or value == locked.lms_year else value
+        locked.save()
+        return locked
 
 
 def remove_member(*, member: CourseMember) -> None:

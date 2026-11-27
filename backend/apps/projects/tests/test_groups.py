@@ -1,4 +1,4 @@
-"""ADR 0063 project group submissions tests.
+"""ADR 0064 project group submissions tests.
 
 Covers group settings validation, learner membership management,
 submission scoping (shared attempt history/limits/cooldowns/numbering),

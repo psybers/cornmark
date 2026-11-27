@@ -1,4 +1,4 @@
-"""Project group membership services (ADR 0063).
+"""Project group membership services (ADR 0064).
 
 Per-project learner groups for code projects with
 ``CodeProject.group_submissions`` enabled. Membership is a set of roster
@@ -118,7 +118,7 @@ def candidates_for(
     """Active roster enrollments not already in a project group.
 
     Any active roster student is eligible — including learners without a
-    login account (ADR 0063). Already-grouped students are excluded so
+    login account (ADR 0064). Already-grouped students are excluded so
     the add-member dropdown cannot offer an invalid choice;
     ``exclude_enrollment_id`` drops the caller (self-add is rejected
     anyway, so offering it would only produce an error).

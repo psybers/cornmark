@@ -11,8 +11,10 @@ Two operations:
 - ``detect_option_regions`` finds candidate checkbox/radio outlines
   (hollow squares or circles) inside a rendered template question
   region and returns normalized ``[x, y, w, h]`` rects in reading
-  order. Detection is a *suggestion* only — the instructor reviews,
-  fixes, and saves the regions on the question's answer config.
+  order. ``detect_option_layout`` additionally returns small label-strip
+  crops beside each box for option-identifier OCR. Detection is a
+  *suggestion* only — the instructor reviews, fixes, and saves the
+  regions on the question's answer config.
 - ``measure_marks`` scores each configured option sub-region of a
   student answer crop for the presence of a mark, using the
   student-ink enhanced variant when available (red-tint coverage)
@@ -20,6 +22,7 @@ Two operations:
   region (printed outlines subtract out).
 """
 
+import base64
 import io
 from typing import Any
 
@@ -244,6 +247,84 @@ def detect_option_regions(img: Image.Image) -> list[list[float]]:
     return [c["rect"] for c in ordered[:_MAX_REGIONS]]
 
 
+# --- Option-label crop extraction --------------------------------------------
+#
+# OCR runs on small strips immediately to the right of each detected box,
+# not on the whole question region: the strip starts after the printed
+# outline, so the checkbox cannot contaminate the recognized text, and
+# the crop ends before the next same-row option box when one exists.
+# Labels printed elsewhere (inside/left of the box, above/below) are not
+# recovered — detection remains a suggestion the instructor can edit.
+
+
+def _pixel_rects(regions: list[list[float]], width: int, height: int) -> list[list[int]]:
+    """Normalized ``[x, y, w, h]`` rects → pixel ``[x0, y0, x1, y1]``."""
+    rects: list[list[int]] = []
+    for entry in regions:
+        if not isinstance(entry, list) or len(entry) != 4:
+            continue
+        try:
+            x, y, w, h = (float(v) for v in entry)
+        except (TypeError, ValueError):
+            continue
+        x0 = max(0, min(width - 1, round(x * width)))
+        y0 = max(0, min(height - 1, round(y * height)))
+        x1 = max(x0 + 1, min(width, round((x + w) * width)))
+        y1 = max(y0 + 1, min(height, round((y + h) * height)))
+        rects.append([x0, y0, x1, y1])
+    return rects
+
+
+def _label_crop_pngs(img: Image.Image, regions: list[list[float]]) -> list[str | None]:
+    """Base64 PNG label strips aligned with ``regions`` (``None`` = no crop).
+
+    Each strip covers the text line beside one option box: vertically
+    padded around the box and horizontally bounded by the next
+    same-row option box (or a fixed width when there is none).
+    """
+    width, height = img.size
+    rects = _pixel_rects(regions, width, height)
+    if not rects:
+        return []
+    max_label_width = max(48, round(width * 0.26))
+    crops: list[str | None] = []
+    for index, (x0, y0, x1, y1) in enumerate(rects):
+        box_w = max(1, x1 - x0)
+        box_h = max(1, y1 - y0)
+        center_y = (y0 + y1) / 2
+        next_left = width
+        for other_index, (ox0, oy0, _ox1, oy1) in enumerate(rects):
+            if other_index == index or ox0 < x1 - 1:
+                continue
+            other_h = max(1, oy1 - oy0)
+            other_cy = (oy0 + oy1) / 2
+            if abs(other_cy - center_y) <= max(box_h, other_h) * 1.25:
+                next_left = min(next_left, ox0)
+        start_x = min(width, x1 + max(2, round(box_w * 0.12)))
+        right_limit = next_left - max(2, round(box_w * 0.08)) if next_left < width else width
+        end_x = min(width, right_limit, start_x + max_label_width)
+        if end_x <= start_x + 4:
+            crops.append(None)
+            continue
+        pad_y = max(2, round(box_h * 0.40))
+        crop_box = (start_x, max(0, y0 - pad_y), end_x, min(height, y1 + pad_y))
+        buf = io.BytesIO()
+        img.crop(crop_box).save(buf, "PNG")
+        crops.append(base64.b64encode(buf.getvalue()).decode("ascii"))
+    return crops
+
+
+def detect_option_layout(img: Image.Image) -> dict[str, Any]:
+    """Detect option boxes plus per-option label-strip crops.
+
+    Returns ``{"regions": [[x, y, w, h], ...], "label_crops": [b64|None]}``
+    with both lists aligned in reading order. The crops are template
+    content only — never student data.
+    """
+    regions = detect_option_regions(img)
+    return {"regions": regions, "label_crops": _label_crop_pngs(img, regions)}
+
+
 def _reading_order(candidates: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Sort candidates into reading order: lines top-down, items left-right."""
     if not candidates:
@@ -380,6 +461,12 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
             raise MarksCoreError("Missing image_b64.")
         img = _png_image(_decode(image_b64, "image_b64"))
         return {"regions": detect_option_regions(img)}
+    if op == "detect_options":
+        image_b64 = request.get("image_b64")
+        if not isinstance(image_b64, str):
+            raise MarksCoreError("Missing image_b64.")
+        img = _png_image(_decode(image_b64, "image_b64"))
+        return detect_option_layout(img)
     if op == "measure":
         student_b64 = request.get("student_b64")
         template_b64 = request.get("template_b64")

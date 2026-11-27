@@ -23,7 +23,7 @@ function errorDetail(e: unknown, fallback: string): string {
 }
 
 /**
- * Staff group management for a group-enabled code project (ADR 0063):
+ * Staff group management for a group-enabled code project (ADR 0064):
  * lists every group with live members, lets staff create groups and
  * replace member rosters, and deletes groups that never received a
  * submission. Membership changes invalidate review approval/export, so

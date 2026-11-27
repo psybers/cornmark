@@ -7,7 +7,7 @@ plus that attempt's manual scores. "Eligible" means ``completed`` —
 failed/cancelled attempts produced no gradable automated results and
 pending attempts are not yet gradeable.
 
-Selection scopes (ADR 0063): a group submission's scope is its
+Selection scopes (ADR 0064): a group submission's scope is its
 ``ProjectGroup`` — every member shares one best-attempt selection and
 the score fans out to each member's export row. An individual
 submission's scope is the learner's own ``group``-null attempts. A
@@ -114,7 +114,7 @@ def _scope_attempts_qs(project: CodeProject, attempt: CodeAttempt) -> Any:
 def _scope_members(
     project: CodeProject, group: ProjectGroup | None, submitter_ids: set[int]
 ) -> list[Enrollment]:
-    """Enrollments a group scope's score fans out to (ADR 0063).
+    """Enrollments a group scope's score fans out to (ADR 0064).
 
     Current members plus every enrollment that submitted one of the
     group's attempts — a member who left after submitting keeps their
@@ -139,7 +139,7 @@ def selection_students(project: CodeProject, version: ProjectVersion) -> list[di
     One row per enrollment in each submission scope holding at least one
     ``completed`` attempt — individual scopes emit their single learner,
     group scopes fan the shared selection out to every member (ADR
-    0063). Scopes with no eligible attempts produce no rows — missing
+    0064). Scopes with no eligible attempts produce no rows — missing
     work is reported by ``counts``/``students`` length, never silently
     zeroed.
     """
@@ -204,7 +204,7 @@ def _row_priority(row: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def _dedupe_students_by_enrollment(students: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Collapse multi-scope rows to one per enrollment (ADR 0063).
+    """Collapse multi-scope rows to one per enrollment (ADR 0064).
 
     Each scope selects independently, so a learner with completed
     attempts in both a solo scope and a group scope (or in groups they

@@ -309,7 +309,7 @@ def _consuming_attempts_qs(attempts: QuerySet[CodeAttempt]) -> QuerySet[CodeAtte
 def _scope_attempts(
     project: CodeProject, enrollment: Enrollment, group: ProjectGroup | None
 ) -> QuerySet[CodeAttempt]:
-    """Attempts belonging to the submission scope (ADR 0063).
+    """Attempts belonging to the submission scope (ADR 0064).
 
     A learner in a project group submits *as the group*: limit, cooldown,
     numbering, and idempotency all count the group's shared attempt
@@ -395,7 +395,7 @@ def check_eligibility(
     Called inside the project row lock so simultaneous submissions see a
     consistent attempt history. Attempt limit and cooldown apply to the
     submission scope — the learner's group when grouped, otherwise their
-    individual attempts (ADR 0063). Raises ``ConflictError`` (409) — the
+    individual attempts (ADR 0064). Raises ``ConflictError`` (409) — the
     submission is well-formed but not currently permitted.
     """
     now = timezone.now()
@@ -491,7 +491,7 @@ def submit_attempt(
         locked = CodeProject.objects.select_for_update().get(pk=project.pk)
         # Resolve the submission scope under the project lock: membership
         # mutations take the same lock, so the group cannot change between
-        # this read and the attempt insert (ADR 0063).
+        # this read and the attempt insert (ADR 0064).
         group = _submission_group(locked, enrollment)
 
         # Idempotent replay is checked before eligibility: retrying the
