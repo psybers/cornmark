@@ -729,10 +729,12 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
       due_at: parseInTimeZone(dueAt, timeZone),
       attempt_limit: limit,
       cooldown: cooldownValue === null ? null : cooldown.trim(),
-      required_packages: packages
-        .split("\n")
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0),
+      required_packages: getLanguageUi(project.language).supportsDependencies
+        ? packages
+            .split("\n")
+            .map((line) => line.trim())
+            .filter((line) => line.length > 0)
+        : [],
       expected_revision: project.revision,
     });
     if (ok) setSavedTick(true);
@@ -819,25 +821,27 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
             className={inputClass}
           />
         </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="ps-packages" className={labelClass}>
-            Required packages (one per line)
-          </label>
-          <textarea
-            id="ps-packages"
-            value={packages}
-            onChange={(e) => {
-              setPackages(e.target.value);
-              setSavedTick(false);
-            }}
-            rows={3}
-            className={`${inputClass} font-mono`}
-          />
-          <p className="mt-1 text-xs text-slate-500">
-            Mandatory for every submission; students may add requirements on top. Package
-            resolution against the approved index arrives with the runner phase.
-          </p>
-        </div>
+        {getLanguageUi(project.language).supportsDependencies ? (
+          <div className="sm:col-span-2">
+            <label htmlFor="ps-packages" className={labelClass}>
+              Required packages (one per line)
+            </label>
+            <textarea
+              id="ps-packages"
+              value={packages}
+              onChange={(e) => {
+                setPackages(e.target.value);
+                setSavedTick(false);
+              }}
+              rows={3}
+              className={`${inputClass} font-mono`}
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Mandatory for every submission; students may add requirements on top. Package
+              resolution against the approved index arrives with the runner phase.
+            </p>
+          </div>
+        ) : null}
         <div className="sm:col-span-2">
           <button
             type="submit"
