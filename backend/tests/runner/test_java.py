@@ -137,7 +137,9 @@ def test_java_exec_argv_and_env() -> None:
 def test_java_package_script_mentions_maven_and_proxy() -> None:
     script = _java().package_install_script(RunnerConfig(), system_site=True, extra_requirements=[])
     assert "mvn" in script and "dependency-plugin" in script
-    assert "proxyHost" in script and "/work/libs" in script
+    # Proxy config reaches Maven through a generated settings.xml —
+    # the JVM/resolver ignores HTTP_PROXY and proxyHost system props.
+    assert "maven-settings.xml" in script and "<proxies>" in script and "/work/libs" in script
     assert "/work/m2" in script
 
 
