@@ -82,6 +82,18 @@ def rename_cornmark(apps, schema_editor):
 
     for obj in ProjectVersion.objects.all().iterator():
         renamed = _rename_json(obj.environment, skip_keys=_SKIP_JSON_KEYS)
+        if isinstance(renamed, dict) and renamed.get("status") == "built" and renamed.get("image"):
+            # Recorded env image tags reference the former runner image
+            # namespace and were built on the former sandbox base image.
+            # Reset the doc (keeping the resolved-requirements freeze,
+            # mirroring envbuild.note_image_unavailable) so the version
+            # is rebuilt under the new prefix/base instead of pointing
+            # at an image tag that does not exist on the runner host.
+            reset = {}
+            resolved = renamed.get("resolved_requirements")
+            if isinstance(resolved, str) and resolved:
+                reset["resolved_requirements"] = resolved
+            renamed = reset
         if renamed != obj.environment:
             ProjectVersion.objects.filter(pk=obj.pk).update(environment=renamed)
 
