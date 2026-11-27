@@ -2863,7 +2863,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/answer-questions/{question_id}/detect-option-regions/": {
             "post": {
                 "operationId": "courses_assignments_answer_questions_detect_option_regions_create",
-                "description": "POST auto-detect candidate option mark-regions on the template region.\n\nReturns suggestions only — nothing is persisted; the instructor\nreviews/edits and saves regions via the config PUT (contract §8).",
+                "description": "POST auto-detect option regions and suggest option identifiers.\n\nReturns suggestions only — nothing is persisted; the instructor\nreviews/edits and saves via the config PUT (contract §8). Option\nidentifiers come from OCR on the blank template's label strips when\navailable, with generated placeholders filling any gaps.",
                 "parameters": [
                     {
                         "in": "path",
@@ -23338,7 +23338,7 @@
             },
             "AnswerOptionRegionsDetect": {
                 "type": "object",
-                "description": "Auto-detected option mark-region suggestions (template-side only).",
+                "description": "Auto-detected option mark-region and identifier suggestions.",
                 "properties": {
                     "regions": {
                         "type": "array",
@@ -23346,9 +23346,20 @@
                             "type": "object",
                             "additionalProperties": {}
                         }
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "detected_options": {
+                        "type": "integer"
                     }
                 },
                 "required": [
+                    "detected_options",
+                    "options",
                     "regions"
                 ]
             },
