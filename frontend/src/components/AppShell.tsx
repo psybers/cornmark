@@ -61,19 +61,7 @@ export function AppShell() {
             <img src={logoUrl} alt="" className="h-8 w-auto" />
             CornMark
           </NavLink>
-          <div className="ml-auto flex items-center gap-1">
-            <NavLink
-              to="/help"
-              className={({ isActive }) =>
-                `rounded px-3 py-2 text-sm font-medium ${
-                  isActive
-                    ? "bg-slate-100 text-slate-900"
-                    : "text-slate-700 hover:bg-slate-100"
-                }`
-              }
-            >
-              Help
-            </NavLink>
+          <div className="ml-auto">
             <AccountMenu />
           </div>
         </div>

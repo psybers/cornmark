@@ -2521,3 +2521,9 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Implementation** — new `HelpLink` component (`frontend/src/components/HelpLink.tsx`): a small circular "?" link to `/help/<slug>` with `aria-label="Help: <article title>"` and `title` tooltip; renders nothing for unknown slugs. Placed as a *sibling* of each page `<h1>`/`<h2>` (never inside the heading, so heading accessible names stay clean) inside a `flex items-center gap-2` wrapper. `CourseTabs` gained an optional `helpSlug` prop covering the four top-level course pages. Coverage: home/courses/roster/overview, exams tab, exam template, outline, scan batches, verify matches, grading matrix, answer groups, review totals, grading workspace, code project list/detail/submissions/attempt (staff), learner code projects list/detail, settings, join, register, and login.
 - **Verification** — `pnpm typecheck`, `pnpm lint`, `pnpm test` (391 passed incl. new `HelpLink.test.tsx`), `pnpm build` all clean in the worktree.
 - **Next task** — land and redeploy.
+
+### Header Help link moved into account menu (branch `fix/help-nav-order`)
+
+- **Scope** — user request: for logged-in users the header "Help" link should sit to the right of "Settings".
+- **Change** — the `Help` `NavLink` moved from `AppShell` into `AccountMenu` (new `HelpNavLink`), rendered after Settings and before Log out for staff; learners (no Settings link) see it after their name; logged-out visitors see it next to Log in. Footer link unchanged.
+- **Verification** — `pnpm typecheck`, `pnpm lint`, `pnpm test` (391 passed), all clean in the worktree.
