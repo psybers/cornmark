@@ -2579,3 +2579,13 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — new `MarkdownEditor.test.tsx` case toggles preview on/off, asserts the rendered `<strong>` output, disabled toolbar in preview, and textarea restoration.
 - **Verification** — vitest touched files → 9 passed; full `pnpm test` → 404 passed (49 files); `tsc --noEmit` + ESLint clean on touched files.
 - **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only change; no migration/API drift).
+
+### Code-projects list submission progress (branch `feat/code-projects-submission-progress`)
+
+- **Scope** — user request: the staff code-projects list should show how many students have submitted, out of how many are in the course, with a progress bar.
+- **Backend** — `ProjectListItemSerializer`/`_project_list_item` gain `submitted_count` (distinct *active* enrollments with ≥1 attempt in any state — pending/failed still count as submissions) and `enrolled_count` (active roster `Enrollment` rows for the course). `ProjectListCreateView.get` computes both in two aggregate queries over the already-fetched project set; inactive enrollments count in neither numerator nor denominator so the ratio can't exceed 100%.
+- **Frontend** — `CodeProjectsPage` gains a "Submissions" column rendering `submitted / enrolled` beside a `role="progressbar"` bar (same visual pattern as `GradingPage`'s `ProgressBar`, capped at 100, `0 / 0` when the roster is empty).
+- **API artifacts** — `contracts/openapi.json` + `frontend/src/api/schema.d.ts` regenerated.
+- **Tests** — backend `test_list_reports_submission_progress` (repeat submitter deduped, failed attempt still counts, inactive enrollment excluded from both counts); frontend `CodeProjectsPage.test.tsx` asserts the `2 / 5` text and `aria-valuenow=40`.
+- **Verification** — `pytest apps/projects` → 262 passed (real PostgreSQL; `DATABASE_URL` rebuilt from `POSTGRES_*` — the checked-in URL password is stale on this host); `pnpm test` → 403 passed; `pnpm typecheck`/`lint` clean; `ruff check`/`ruff format` clean; `mypy apps/projects/api.py` clean; `spectacular --validate` clean. `scripts/check-api-drift.sh` regenerates identical artifacts (passes once committed).
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
