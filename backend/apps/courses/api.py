@@ -36,6 +36,7 @@ from apps.exams.models import (
 )
 from apps.grading.models import GradingResult
 from apps.lms.models import Assignment, Enrollment
+from apps.projects.models import CodeProject
 from config.exceptions import ConflictError
 
 
@@ -179,12 +180,12 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
     """Cached LMS assignment metadata for the assignment table (P02-03)."""
 
     id = serializers.CharField(read_only=True)
-    # Phase-readiness flags (annotated on the list queryset) so the UI can
-    # disable links for phases that cannot succeed yet.
+    # List annotations so the UI can gate phase links and project-mapped rows.
     has_template = serializers.BooleanField(read_only=True)
     has_batches = serializers.BooleanField(read_only=True)
     has_confirmed_matches = serializers.BooleanField(read_only=True)
     has_grades = serializers.BooleanField(read_only=True)
+    has_code_project = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Assignment
@@ -200,6 +201,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "has_batches",
             "has_confirmed_matches",
             "has_grades",
+            "has_code_project",
         ]
         read_only_fields: ClassVar[list[str]] = fields
 
@@ -279,6 +281,7 @@ class CourseAssignmentListView(ListAPIView[Assignment]):
             has_grades=Exists(
                 GradingResult.objects.filter(version__submission__assignment=OuterRef("pk"))
             ),
+            has_code_project=Exists(CodeProject.objects.filter(assignment=OuterRef("pk"))),
         )
 
 
