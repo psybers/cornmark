@@ -12,8 +12,10 @@
  *   order: 20
  *   ---
  *
- * Content ships in the frontend bundle, so it is public by construction —
- * `audience` only controls what the index surfaces to each viewer.
+ * Scalar values may carry a trailing `# comment`. Content ships in the
+ * frontend bundle, so it is public by construction — `audience` only
+ * controls what the help index surfaces to learner accounts; article
+ * pages themselves are reachable by anyone (deep links/bookmarks).
  */
 
 export type HelpAudience = "everyone" | "staff" | "learner";
@@ -40,7 +42,12 @@ export function parseHelpArticle(path: string, raw: string): HelpArticle {
   for (const line of metaBlock.split(/\r?\n/)) {
     const idx = line.indexOf(":");
     if (idx === -1) continue;
-    meta[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
+    // Strip a trailing ` # comment` (a `#` mid-value without a preceding
+    // space is kept, e.g. `C#`).
+    meta[line.slice(0, idx).trim()] = line
+      .slice(idx + 1)
+      .replace(/\s+#.*$/, "")
+      .trim();
   }
 
   const file = path.split("/").pop() ?? path;
@@ -79,9 +86,10 @@ export function getHelpArticle(slug: string): HelpArticle | undefined {
 }
 
 /**
- * Articles visible to a viewer. Learner accounts never see staff-only
- * articles; anonymous visitors and staff see everything (content is public
- * anyway — this is a UX filter, not an access control).
+ * Articles shown on the help index. Learner accounts don't see staff-only
+ * articles there; anonymous visitors and staff see everything. This is a
+ * UX curation filter, not access control — article pages are public and
+ * reachable by direct link regardless of audience.
  */
 export function helpArticlesFor(user: { is_learner: boolean } | null): HelpArticle[] {
   if (user?.is_learner) {
