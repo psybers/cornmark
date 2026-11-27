@@ -61,7 +61,19 @@ export function AppShell() {
             <img src={logoUrl} alt="" className="h-8 w-auto" />
             CornMark
           </NavLink>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1">
+            <NavLink
+              to="/help"
+              className={({ isActive }) =>
+                `rounded px-3 py-2 text-sm font-medium ${
+                  isActive
+                    ? "bg-slate-100 text-slate-900"
+                    : "text-slate-700 hover:bg-slate-100"
+                }`
+              }
+            >
+              Help
+            </NavLink>
             <AccountMenu />
           </div>
         </div>
@@ -84,7 +96,10 @@ export function AppShell() {
         <Outlet />
       </main>
       <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-sm text-slate-500">
-        CornMark — exam &amp; code project grading
+        CornMark — exam &amp; code project grading ·{" "}
+        <NavLink to="/help" className="text-sky-700 hover:underline">
+          Help
+        </NavLink>
       </footer>
     </div>
   );
