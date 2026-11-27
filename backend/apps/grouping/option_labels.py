@@ -75,7 +75,11 @@ def option_identifier(text: str) -> str | None:
     end = match.end()
     followed_by_space_or_end = end == len(normalized) or normalized[end].isspace()
     followed_by_punctuation = end < len(normalized) and normalized[end] in _LABEL_PUNCTUATION
-    if not (followed_by_space_or_end or followed_by_punctuation):
+    # A comma is a common label boundary (``A, …``/``1, …``) but is not
+    # label punctuation for the bare-word path — ``Paris, France`` must
+    # not become an identifier while ``Alpha.`` still may.
+    followed_by_comma = end < len(normalized) and normalized[end] == ","
+    if not (followed_by_space_or_end or followed_by_punctuation or followed_by_comma):
         return None
     if len(token) == 1:
         return token

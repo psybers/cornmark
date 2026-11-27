@@ -1397,10 +1397,17 @@ function ConfigSection({
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
+  // Detect may suggest identifiers, but must not clobber ones the
+  // instructor typed themselves.
+  const optionsEditedRef = useRef(false);
 
   async function handleDetect(): Promise<AnswerOptionRegion[]> {
     const detected = await onDetectRegions();
-    if (detected.detected_options > 0 && detected.options.length === detected.regions.length) {
+    if (
+      !optionsEditedRef.current &&
+      detected.detected_options > 0 &&
+      detected.options.length === detected.regions.length
+    ) {
       setForm((current) => ({ ...current, options: detected.options.join(", ") }));
     }
     return detected.regions;
@@ -1460,7 +1467,10 @@ function ConfigSection({
               type="text"
               value={form.options}
               disabled={!canEdit}
-              onChange={(e) => setForm({ ...form, options: e.target.value })}
+              onChange={(e) => {
+                optionsEditedRef.current = true;
+                setForm({ ...form, options: e.target.value });
+              }}
               placeholder="A, B, C, D"
               className="mt-1 block w-full rounded border border-slate-300 px-2 py-1"
             />
