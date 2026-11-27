@@ -124,6 +124,33 @@ describe("LearnerCourses", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("badges rejected and revoked links without making them navigable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubFetch({
+        ...APPROVED_REGISTRATION,
+        course_links: [
+          { ...APPROVED_LINK, status: "rejected", enrollment_state: null },
+          { ...PENDING_LINK, id: "11", status: "revoked" },
+        ],
+      }),
+    );
+    render(
+      <MemoryRouter>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Rejected")).toBeInTheDocument();
+    expect(screen.getByText("Revoked")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Biology 101" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Chemistry 201" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps the invite-code prompt below the list", async () => {
     vi.stubGlobal("fetch", stubFetch(APPROVED_REGISTRATION));
     render(
