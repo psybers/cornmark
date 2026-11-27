@@ -2686,3 +2686,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `test_option_labels.py` gains whole-line word-label accepts (`tainted`, `untainted.`, `(True)`, `False`) and multi-word rejects (`tainted untainted`, `True or false`).
 - **Verification** — `pytest apps/grouping/tests/test_option_labels.py` → 5 passed; `ruff check`/`ruff format --check` clean; `mypy` clean on the touched module. Backend-only heuristic change; no API/contract drift.
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### MC option labels: wider label strips (branch `fix/mc-label-strip-width`)
+
+- **Scope** — follow-up: word-style labels could still lose their last glyph because label strips were capped at 26% of the region width (~87px on a narrow single-line region); `untainted` OCR'd as `untainte`.
+- **Backend** — `marks_core._label_crop_pngs` raises the strip cap to `max(96, min(40% of width, 480px))`; strips remain bounded by the next same-row box and the region edge. Verified against the real template: both strips now OCR `tainted`/`untainted` at confidence 1.0.
+- **Tests** — `test_marks_core.py` gains a regression test asserting word-label ink ends inside the strip rather than against its clipped right edge.
+- **Verification** — `pytest apps/grouping/tests/test_marks_core.py test_option_labels.py` → 16 passed; ruff/format/mypy clean. Sandbox-crop geometry change only; no API/contract drift.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
