@@ -244,6 +244,13 @@ class JavaRuntime(LanguageRuntime):
 
     def exec_env(self) -> list[str]:
         return [
+            # Env images are ``docker commit`` snapshots of the
+            # env-build container, whose env carries the package
+            # stage's minimal PATH — without the JDK entries every
+            # ``java``/``javac`` spawn in the harness fails. Set PATH
+            # explicitly so exec/compile containers never depend on
+            # the baked image env.
+            f"PATH={_TOOLCHAIN_PATH}",
             "PYTHONDONTWRITEBYTECODE=1",
             "PYTHONUNBUFFERED=1",
             "PYTHONPATH=/opt/gradely",
