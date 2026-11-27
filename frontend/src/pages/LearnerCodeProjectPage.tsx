@@ -459,6 +459,10 @@ export function LearnerCodeProjectPage() {
       : project.attempts_remaining === 0
         ? `All ${project.attempt_limit} attempt${project.attempt_limit === 1 ? "" : "s"} used`
         : `${project.attempts_remaining} of ${project.attempt_limit} attempt${project.attempt_limit === 1 ? "" : "s"} remaining`;
+  const groupAtMax =
+    groupDoc?.group != null &&
+    groupDoc.group_max_size !== null &&
+    groupDoc.group.members.length >= groupDoc.group_max_size;
 
   return (
     <div className="space-y-8">
@@ -517,14 +521,33 @@ export function LearnerCodeProjectPage() {
                       <span className="ml-1 text-xs text-slate-500">(you)</span>
                     ) : null}
                   </span>
-                  <button
-                    type="button"
-                    disabled={groupBusy}
-                    onClick={() => void handleGroupRemove(m.enrollment_id)}
-                    className="text-xs text-red-700 hover:underline disabled:opacity-50"
-                  >
-                    Remove
-                  </button>
+                  {m.enrollment_id !== groupDoc.enrollment_id ? (
+                    <button
+                      type="button"
+                      disabled={groupBusy}
+                      onClick={() => void handleGroupRemove(m.enrollment_id)}
+                      aria-label={`Remove ${m.name}`}
+                      title="Remove from group"
+                      className="text-red-600 hover:text-red-800 disabled:opacity-50"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-4 w-4"
+                      >
+                        <path d="M3 6h18" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                        <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                        <line x1="10" x2="10" y1="11" y2="17" />
+                        <line x1="14" x2="14" y1="11" y2="17" />
+                      </svg>
+                    </button>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -543,7 +566,8 @@ export function LearnerCodeProjectPage() {
                   id="group-candidate"
                   value={candidateId}
                   onChange={(e) => setCandidateId(e.target.value)}
-                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                  disabled={groupBusy || groupAtMax}
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm disabled:opacity-50"
                 >
                   <option value="">Select a student…</option>
                   {groupDoc.candidates.map((c) => (
@@ -555,13 +579,19 @@ export function LearnerCodeProjectPage() {
               </div>
               <button
                 type="button"
-                disabled={groupBusy || candidateId === ""}
+                disabled={groupBusy || candidateId === "" || groupAtMax}
                 onClick={() => void handleGroupAdd()}
                 className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
               >
                 {groupDoc.group ? "Add" : "Start group"}
               </button>
             </div>
+          ) : null}
+          {groupAtMax ? (
+            <p className="mt-2 text-xs text-slate-500">
+              This group is full ({groupDoc.group?.members.length ?? 0}/
+              {groupDoc.group_max_size}).
+            </p>
           ) : null}
           {groupError ? (
             <p role="alert" className="mt-2 text-sm text-red-700">

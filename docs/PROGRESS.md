@@ -2705,3 +2705,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `uv run pytest` → 1598 passed (1 pre-existing env-dependent `test_envbuild` deselect — `.env` pins `CORNMARK_CODE_PROJECT_PYTHON_VERSION=3.11.18` vs the test's `3.13` expectation, unrelated); authorization audit covers the new routes; `ruff check`/`ruff format` clean; strict `mypy` clean; `manage.py check` clean; `tsc --noEmit`/ESLint clean; `pnpm vitest run` → 416 passed; `spectacular --validate` 0 errors.
 - **Deploy note** — backend + frontend + migration (`projects.0014`); run `manage.py migrate` on deploy.
 - **Next task** — land, pull `main`, `docker compose up -d --build`, `manage.py migrate`.
+
+### Group-leave UI restrictions (branch `fix/group-member-leave-ui`)
+
+- **Scope** — follow-up to group submissions: learners may no longer remove themselves (a member leaves only when a teammate or staff removes them); the learner member list's text "Remove" link is now a red trash-icon button with `aria-label="Remove {name}"`; add-member widgets (roster select + Add/Start group button) disable with a "This group is full (n/max)." note once the group reaches `group_max_size`.
+- **Backend** — `learner_remove_member` raises `ValidationError` on `target_enrollment_id == enrollment.pk` (learner API → 400); staff remove path unchanged.
+- **Frontend** — `LearnerCodeProjectPage` hides the remove control for "(you)" rows, swaps the link for a red trash icon, and disables add widgets at capacity.
+- **Tests** — `test_groups.py`: self-removal API → 400, teammate-removes-caller flow, service-level self-removal rejection (14 tests); `LearnerCodeProjectPage.test.tsx`: removal offered only for teammates + add widgets disabled at max size (19 tests).
+- **Verification** — `uv run pytest apps/projects/tests/test_groups.py` → 14 passed; ruff/format/mypy/`manage.py check` clean; `tsc --noEmit`/ESLint clean; `pnpm vitest run` → 431 passed.
+- **Next task** — land, pull `main`, `docker compose up -d --build` (frontend rebuild required; no migration).
