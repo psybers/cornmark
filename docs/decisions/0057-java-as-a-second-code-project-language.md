@@ -78,8 +78,11 @@ package proxy.
   frontend `languages.ts` JAVA entry.
 - Proxy allowlist default gains `repo.maven.apache.org` and
   `repo1.maven.org`; the resolve scripts translate `HTTPS_PROXY` into
-  Maven `-Dhttp(s).proxyHost/Port` options themselves (the JVM ignores
-  `*_PROXY` env vars) and pin `-Dmaven.repo.local=/work/m2` because
+  a generated `/work/maven-settings.xml` passed via `mvn -s` (the JVM
+  ignores `*_PROXY` env vars and Maven's resolver transport ignores
+  `proxyHost` system properties — corrected post-merge, see
+  `docs/PROGRESS.md` "Java Maven proxy fix") and pin
+  `-Dmaven.repo.local=/work/m2` because
   the sandbox user has no writable `$HOME`. Package/env-build stages
   replace `PATH`, so scripts export the toolchain PATH explicitly.
 
