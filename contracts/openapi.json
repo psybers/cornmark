@@ -23755,6 +23755,10 @@
                         },
                         "readOnly": true
                     },
+                    "description": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "revision": {
                         "type": "integer",
                         "readOnly": true
@@ -23802,6 +23806,7 @@
                     "attempt_limit",
                     "can_delete",
                     "cooldown",
+                    "description",
                     "due_at",
                     "external_assignment_id",
                     "id",
@@ -26038,6 +26043,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "description": {
+                        "type": "string",
+                        "readOnly": true
+                    },
                     "attempts_used": {
                         "type": "integer",
                         "readOnly": true
@@ -26070,6 +26079,7 @@
                     "attempts_used",
                     "cooldown",
                     "cooldown_until",
+                    "description",
                     "due_at",
                     "id",
                     "language",
@@ -27211,6 +27221,9 @@
                             "maxLength": 200
                         }
                     },
+                    "description": {
+                        "type": "string"
+                    },
                     "expected_revision": {
                         "type": "integer",
                         "minimum": 0
@@ -27407,6 +27420,9 @@
                             "type": "string",
                             "maxLength": 200
                         }
+                    },
+                    "description": {
+                        "type": "string"
                     },
                     "expected_revision": {
                         "type": "integer",

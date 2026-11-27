@@ -180,6 +180,60 @@ def test_create_project_validates_schedule_and_packages(
         services.create_project(course=course, assignment=assignment, attempt_limit=0)
 
 
+def test_project_description_create_update_and_validation(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """Description is a live Markdown setting on create/PATCH."""
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course),
+        data=json.dumps(
+            {
+                "assignment_id": assignment.id,
+                "description": "# Brief\n\nImplement `fizzbuzz`.",
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["description"] == "# Brief\n\nImplement `fizzbuzz`."
+    project_id = resp.json()["id"]
+    revision = resp.json()["revision"]
+
+    # Overlong descriptions are rejected; revision is unchanged by the
+    # failed mutation.
+    resp = client.patch(
+        f"{_url(course)}{project_id}/",
+        data=json.dumps(
+            {
+                "description": "x" * (services.MAX_PROJECT_DESCRIPTION_CHARS + 1),
+                "expected_revision": revision,
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 400, resp.content
+    assert "description" in resp.json()["field_errors"]
+    assert CodeProject.objects.get(pk=project_id).description == "# Brief\n\nImplement `fizzbuzz`."
+
+    resp = client.patch(
+        f"{_url(course)}{project_id}/",
+        data=json.dumps({"description": "", "expected_revision": revision}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["description"] == ""
+    assert CodeProject.objects.get(pk=project_id).description == ""
+
+
+def test_publish_snapshot_records_description(project: CodeProject, owner: User) -> None:
+    """The published version snapshot captures the description live at publish."""
+    services.update_project(project=project, description="# Brief", description_set=True)
+    _publishable(project)
+    version = services.publish_project(project=project, actor=owner)
+    assert version.snapshot["configuration"]["description"] == "# Brief"
+
+
 def test_assignment_list_marks_code_project_linked_assignment(
     client: Client, course: Course, assignment: Assignment, instructor: User, members: None
 ) -> None:

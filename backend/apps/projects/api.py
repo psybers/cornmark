@@ -177,6 +177,7 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     attempt_limit = serializers.IntegerField(allow_null=True, read_only=True)
     cooldown = serializers.DurationField(allow_null=True, read_only=True)
     required_packages = serializers.ListField(child=serializers.CharField(), read_only=True)
+    description = serializers.CharField(read_only=True)
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
@@ -207,6 +208,7 @@ class _ProjectFieldsMixin(serializers.Serializer[dict[str, Any]]):
     required_packages = serializers.ListField(
         child=serializers.CharField(max_length=200), required=False
     )
+    description = serializers.CharField(allow_blank=True, required=False)
     expected_revision = serializers.IntegerField(min_value=0, required=False)
 
 
@@ -336,6 +338,7 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "attempt_limit": project.attempt_limit,
         "cooldown": project.cooldown,
         "required_packages": project.required_packages,
+        "description": project.description,
         "revision": project.revision,
         "can_delete": not project.attempts.exists(),
         "active_version": _version_ref(project.active_version),
@@ -401,6 +404,7 @@ class ProjectListCreateView(APIView):
             attempt_limit=data.get("attempt_limit"),
             cooldown=data.get("cooldown"),
             required_packages=data.get("required_packages"),
+            description=data.get("description"),
         )
         project = services.project_for(course, project.id)
         return Response(project_document(project), status=status.HTTP_201_CREATED)
@@ -450,6 +454,8 @@ class ProjectDetailView(APIView):
             cooldown_set="cooldown" in data,
             required_packages=data.get("required_packages"),
             required_packages_set="required_packages" in data,
+            description=data.get("description"),
+            description_set="description" in data,
         )
         return Response(project_document(services.project_for(project.course, project.id)))
 

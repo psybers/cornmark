@@ -13,6 +13,7 @@ import {
   type StudentAnnotation,
   type StudentAttemptResults,
 } from "../api/client";
+import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { LearnerAttemptReview } from "../components/LearnerAttemptReview";
 import { FilePicker } from "../components/FilePicker";
 import { HelpLink } from "../components/HelpLink";
@@ -423,6 +424,11 @@ export function LearnerCodeProjectPage() {
               : ""}
             .
           </p>
+        ) : null}
+        {project.description.trim() ? (
+          <div className="mt-4 max-w-3xl rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">
+            <AnnotationMarkdown text={project.description} />
+          </div>
         ) : null}
       </div>
 
