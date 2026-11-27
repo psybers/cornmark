@@ -159,7 +159,11 @@ describe("CodeProjectsPage", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
+      "href",
+      "/courses/1/exams",
+    );
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
       "href",
       "/courses/1",
     );

@@ -644,8 +644,11 @@ export function OutlinePage() {
       <div>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <Link to={`/courses/${courseId}`} className="text-sm text-sky-700 hover:underline">
-              ← Assignments
+            <Link
+              to={`/courses/${courseId}/exams`}
+              className="text-sm text-sky-700 hover:underline"
+            >
+              ← Exams
             </Link>
             <h1 className="mt-1 text-2xl font-semibold text-slate-900">Outline</h1>
           </div>

@@ -16,7 +16,7 @@ import { usePageTitle } from "../lib/usePageTitle";
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 
 export function CourseDetailPage() {
-  usePageTitle("Course");
+  usePageTitle("Course exams");
   const { courseId } = useParams<{ courseId: string }>();
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
@@ -76,7 +76,7 @@ export function CourseDetailPage() {
 
   return (
     <div className="space-y-6">
-      <CourseTabs courseName={courseName} active="assignments" />
+      <CourseTabs courseName={courseName} active="exams" />
       {canSync ? (
         <div className="flex justify-end">
           <button

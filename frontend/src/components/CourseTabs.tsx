@@ -1,9 +1,10 @@
 import { Link, useParams } from "react-router";
 
-export type CourseTab = "assignments" | "code-projects" | "roster";
+export type CourseTab = "overview" | "exams" | "code-projects" | "roster";
 
 const TABS: { key: CourseTab; label: string; path: (courseId: string) => string }[] = [
-  { key: "assignments", label: "Assignments", path: (id) => `/courses/${id}` },
+  { key: "overview", label: "Overview", path: (id) => `/courses/${id}` },
+  { key: "exams", label: "Exams", path: (id) => `/courses/${id}/exams` },
   {
     key: "code-projects",
     label: "Code projects",

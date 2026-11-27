@@ -66,6 +66,14 @@ function stubApi(overrides: Record<string, unknown> = {}) {
       ],
     },
     "/api/v1/courses/c1/": { ...COURSE },
+    "/api/v1/courses/c1/roster/": { count: 0, next: null, previous: null, results: [] },
+    "/api/v1/courses/c1/code-projects/": [],
+    "/api/v1/courses/c1/registrations/": {
+      count: 0,
+      next: null,
+      previous: null,
+      results: [],
+    },
     ...overrides,
   };
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
@@ -246,9 +254,9 @@ describe("CoursesPage", () => {
   });
 });
 
-describe("CourseDetailPage", () => {
+describe("CourseExamsPage", () => {
   it("renders the cached assignment table", async () => {
-    renderApp("/courses/c1");
+    renderApp("/courses/c1/exams");
     expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "10.00" })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "Published" })).toBeInTheDocument();
@@ -256,13 +264,18 @@ describe("CourseDetailPage", () => {
     expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
     const courseNav = screen.getByRole("navigation", { name: "Course sections" });
     expect(within(courseNav).getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Assignments",
+      "Overview",
+      "Exams",
       "Code projects",
       "Roster",
     ]);
-    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
       "aria-current",
       "page",
+    );
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "href",
+      "/courses/c1",
     );
     expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
       "href",
@@ -308,7 +321,7 @@ describe("CourseDetailPage", () => {
         ],
       },
     });
-    renderApp("/courses/c1");
+    renderApp("/courses/c1/exams");
 
     expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Build a parser" })).not.toBeInTheDocument();
@@ -336,7 +349,7 @@ describe("CourseDetailPage", () => {
         ],
       },
     });
-    renderApp("/courses/c1");
+    renderApp("/courses/c1/exams");
     await screen.findByRole("cell", { name: "Quiz 1" });
     // Outline and Template stay reachable; later phases are disabled.
     expect(
@@ -351,5 +364,170 @@ describe("CourseDetailPage", () => {
       ).not.toBeInTheDocument();
       expect(screen.getByText(label)).toHaveAttribute("aria-disabled", "true");
     }
+  });
+});
+
+describe("CourseOverviewPage", () => {
+  it("shows roster/join stats and assignment mapping status with grade links", async () => {
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 3,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "11",
+            name: "Midterm",
+            points_possible: "50.00",
+            published: true,
+            external_assignment_id: "ext-11",
+            has_template: true,
+            has_batches: true,
+            has_confirmed_matches: true,
+            has_grades: false,
+            has_code_project: false,
+          },
+          {
+            id: "12",
+            name: "Build a parser",
+            points_possible: "20.00",
+            published: true,
+            external_assignment_id: "ext-12",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: true,
+          },
+          {
+            id: "13",
+            name: "Quiz 1",
+            points_possible: "10.00",
+            published: false,
+            external_assignment_id: "ext-13",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+          },
+        ],
+      },
+      "/api/v1/courses/c1/roster/": {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "e1",
+            student_name: "Ada Lovelace",
+            provider_user_id: "42",
+            sis_user_id: "00123",
+            login_id: "ada",
+            state: "active",
+            needs_review: false,
+            last_synced_at: "2026-01-01T00:00:00Z",
+          },
+          {
+            id: "e2",
+            student_name: "Grace Hopper",
+            provider_user_id: "43",
+            sis_user_id: null,
+            login_id: null,
+            state: "inactive",
+            needs_review: true,
+            last_synced_at: "2026-01-01T00:00:00Z",
+          },
+        ],
+      },
+      "/api/v1/courses/c1/code-projects/": [
+        {
+          id: 7,
+          assignment_id: 12,
+          assignment_name: "Build a parser",
+          points_possible: "20.00",
+          state: "draft",
+          language: "python",
+          open_at: null,
+          due_at: null,
+          attempt_limit: 3,
+          revision: 0,
+          active_version: null,
+          combined_total: "20.00",
+          points_match: true,
+        },
+      ],
+      "/api/v1/courses/c1/registrations/": {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "5",
+            email: "pending@example.com",
+            name: "Pending Student",
+            status: "pending",
+            auto_approved: false,
+            enrollment: null,
+            decided_by_email: null,
+            decided_at: null,
+            created_at: "2026-01-03T10:00:00Z",
+          },
+          {
+            id: "6",
+            email: "joined@example.com",
+            name: "Joined Student",
+            status: "approved",
+            auto_approved: true,
+            enrollment: "e1",
+            decided_by_email: null,
+            decided_at: "2026-01-03T11:00:00Z",
+            created_at: "2026-01-03T10:30:00Z",
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1");
+
+    expect(await screen.findByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByText("Synced students").parentElement).toHaveTextContent("2");
+    expect(screen.getByText("Pending joins").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Joined").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Needs review").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Missing IDs").parentElement).toHaveTextContent("1");
+
+    expect(screen.getByRole("cell", { name: "Midterm" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Exam" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Code project" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Unmapped" })).toBeInTheDocument();
+
+    const gradeLinks = screen
+      .getAllByRole("link", { name: "Grade" })
+      .map((link) => link.getAttribute("href"));
+    expect(gradeLinks).toEqual([
+      "/courses/c1/assignments/11/grading-matrix",
+      "/courses/c1/code-projects/7/submissions",
+    ]);
+    expect(screen.getByRole("link", { name: "Set up" })).toHaveAttribute(
+      "href",
+      "/courses/c1/exams",
+    );
+  });
+
+  it("hides join-request stats from TAs and does not request them", async () => {
+    const fetchMock = stubApi({
+      "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
+    });
+    renderApp("/courses/c1");
+
+    expect(await screen.findByText("Synced students")).toBeInTheDocument();
+    expect(screen.getByText("Pending joins").parentElement).toHaveTextContent("—");
+    expect(screen.getByText("Joined").parentElement).toHaveTextContent("—");
+    const called = (fetchMock.mock.calls as unknown as [string][]).map(([u]) => u);
+    expect(called.some((u) => u.includes("/registrations/"))).toBe(false);
   });
 });
