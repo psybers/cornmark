@@ -286,7 +286,9 @@ def _label_crop_pngs(img: Image.Image, regions: list[list[float]]) -> list[str |
     rects = _pixel_rects(regions, width, height)
     if not rects:
         return []
-    max_label_width = max(48, round(width * 0.26))
+    # Word-style labels ("untainted") need real width — a narrow strip
+    # clips the last glyph and OCR returns a truncated identifier.
+    max_label_width = max(96, min(round(width * 0.40), 480))
     crops: list[str | None] = []
     for index, (x0, y0, x1, y1) in enumerate(rects):
         box_w = max(1, x1 - x0)
