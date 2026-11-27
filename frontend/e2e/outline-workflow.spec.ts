@@ -101,8 +101,8 @@ test.describe("outline editor workflow", () => {
     const { courseId, assignmentId } = await demoCourseAndAssignment(page);
     const outlineUrl = `/courses/${courseId}/assignments/${assignmentId}/outline`;
 
-    // Reach the editor through the course page, like an instructor would.
-    await page.goto(`/courses/${courseId}`);
+    // Reach the editor through the course exams page, like an instructor would.
+    await page.goto(`/courses/${courseId}/exams`);
     await page
       .getByRole("row", { name: /Exam 1 - Written/ })
       .getByRole("link", { name: "Outline" })

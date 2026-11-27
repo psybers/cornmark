@@ -10,7 +10,7 @@ test("app shell renders with accessible landmarks", async ({ page }) => {
 });
 
 test("deep link renders the SPA shell", async ({ page }) => {
-  await page.goto("/courses/42/exams");
+  await page.goto("/courses/42/bogus");
   await expect(
     page.getByRole("heading", { name: "Page not found" })
   ).toBeVisible();
