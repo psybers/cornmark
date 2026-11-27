@@ -2596,6 +2596,7 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `AnswerGroupsPage.tsx`: added `ml-auto` to the button's classes so it sits at the right end of the header row beside "← Grading matrix"; behavior unchanged.
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only change; no migration/API drift).
+
 ### Markdown headings/rules toolbar + styling (branch `md-heading-styles`)
 
 - **Scope** — user asked whether annotation/project-description Markdown supports `#`/`##`/`###` headings and horizontal rules. Parsing already did (react-markdown/CommonMark); this change adds toolbar access and compact styling.
@@ -2603,3 +2604,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `mdTools.test.ts` covers heading line-prefix caret math and rule insertion; `AnnotationMarkdown.test.tsx` asserts `h1`/`h2`/`hr` render.
 - **Verification** — vitest touched files → 20 passed; `tsc --noEmit` + ESLint clean.
 - **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only).
+
+### MC auto-configuration on first Answer groups visit (branch `feat/mc-config-autodetect`)
+
+- **Scope** — user request: the Answer groups page opens every question on the default short-answer config; run the existing option-box detection automatically and switch the config to multiple choice when markers are found, so instructors don't configure MC by hand. Contract §8 amended to record the first-visit auto-apply.
+- **Frontend** — `AnswerGroupsPage` now fires `detectAnswerOptionRegions` after loading a question whose config is still unconfigured (`configured: false`), the viewer can edit, and detection has not already been attempted for that question this mount (once-per-question guard so run selection/retry reloads don't re-spam the endpoint). A plausible result (2–26 well-formed rects) is saved via the normal config PUT with `answer_kind: "multiple_choice"`, generated option identifiers (`A`, `B`, … in detection/reading order), and the detected `option_regions`; the config CAS (`expected_revision: 0`) means a concurrent config write wins and the auto-write 409s harmlessly. A sequence guard discards results that resolve after the viewed question/data reloaded; all failures (no marked region → 400, implausible count, network) leave the defaults untouched. On success a note above the config section tells the reviewer the kind/regions were auto-detected and to check the labels; the saved config remains fully editable and config edits still mark runs stale as before.
+- **Tests** — `AnswerGroupsPage.test.tsx` +4: auto-PUT with generated options/regions on detection, no PUT on <2 regions, no PUT on detection 400, no detection call for an already-configured question.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 31 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 407 passed; `pnpm build` clean. Frontend-only change; no API/contract artifact drift.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.

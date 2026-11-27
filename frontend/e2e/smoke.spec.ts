@@ -5,7 +5,9 @@ test("app shell renders with accessible landmarks", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Welcome to CornMark" })
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "CornMark" })).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "CornMark", exact: true })
+  ).toBeVisible();
   await expect(page.getByRole("main")).toBeVisible();
 });
 

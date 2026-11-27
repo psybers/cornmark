@@ -120,6 +120,24 @@ export function AnswerGroupsPage() {
   const [ink, setInk] = useState<InkVariant>("");
   const [gradeWarningOpen, setGradeWarningOpen] = useState(false);
   const [gradingNav, setGradingNav] = useState(false);
+  // First-visit MC auto-detection note (question-scoped so it never
+  // leaks onto another question's config).
+  const [autoConfigNote, setAutoConfigNote] = useState<{
+    questionId: number;
+    text: string;
+  } | null>(null);
+  const canEditRef = useRef(canEdit);
+  useEffect(() => {
+    canEditRef.current = canEdit;
+  }, [canEdit]);
+  // Invalidates in-flight auto-detection when the viewed question (or
+  // its data) reloads, so a stale suggestion never lands on the wrong
+  // question's config.
+  const questionDataSeq = useRef(0);
+  // Detection runs at most once per question per mount — run
+  // selection/retry reloads must not re-spam the detect endpoint for
+  // questions where it finds nothing.
+  const autoDetectTried = useRef(new Set<number>());
   // Shift+click range anchors, scoped like the selections they drive.
   const splitAnchors = useRef(new Map<number, number>());
   const looseAnchor = useRef<number | null>(null);
@@ -140,9 +158,61 @@ export function AnswerGroupsPage() {
     setCanEdit(course.role === "instructor" || course.role === "ta");
   }, [courseId, aid]);
 
+  /**
+   * First-visit convenience: probe the blank template region for
+   * multiple-choice option boxes and, when a plausible option set is
+   * found, save the detected configuration so the reviewer does not
+   * have to switch the answer kind by hand. Best-effort — detection
+   * needs a single marked region and any failure (or a concurrent
+   * config save, resolved by the config CAS) leaves the defaults in
+   * place. The saved config stays fully editable; option identifiers
+   * are generated letters in detection (reading) order.
+   */
+  const autoDetectMcConfig = useCallback(
+    async (
+      cid: string,
+      aidNum: number,
+      qid: number,
+      expectedRevision: number,
+      seq: number,
+    ) => {
+      try {
+        const { regions } = await detectAnswerOptionRegions(cid, aidNum, qid);
+        const usable = regions.filter(
+          (r) =>
+            Array.isArray(r.rect) &&
+            r.rect.length === 4 &&
+            r.rect.every((v) => typeof v === "number"),
+        );
+        // Two or more aligned option boxes is the MC signal; a lone
+        // ring-like glyph is not enough to override the default, and
+        // very large counts are more likely table/rule artifacts than
+        // an option list (letters cover A–Z).
+        if (usable.length < 2 || usable.length > 26) return;
+        const updated = await updateAnswerQuestionConfig(cid, aidNum, qid, {
+          expected_revision: expectedRevision,
+          answer_kind: "multiple_choice",
+          options: usable.map((_, i) => String.fromCharCode(65 + i)),
+          option_regions: usable,
+        });
+        if (seq !== questionDataSeq.current) return;
+        setConfig(updated);
+        setAutoConfigNote({
+          questionId: qid,
+          text: `Detected ${usable.length} option boxes — this question is now set to multiple choice with the detected option regions. Review the option labels and regions below.`,
+        });
+        announce("Multiple-choice options detected; answer configuration updated.");
+      } catch {
+        /* best-effort: defaults remain */
+      }
+    },
+    [announce],
+  );
+
   const loadQuestionData = useCallback(
     async (qid: number) => {
       if (!courseId || !aid) return;
+      const seq = ++questionDataSeq.current;
       const [cfg, runList] = await Promise.all([
         getAnswerQuestionConfig(courseId, aid, qid),
         listAnswerGroupRuns(courseId, aid, qid),
@@ -165,8 +235,16 @@ export function AnswerGroupsPage() {
         setGroups([]);
         setAnswers([]);
       }
+      if (
+        !cfg.configured &&
+        canEditRef.current &&
+        !autoDetectTried.current.has(qid)
+      ) {
+        autoDetectTried.current.add(qid);
+        void autoDetectMcConfig(courseId, aid, qid, cfg.revision, seq);
+      }
     },
-    [courseId, aid, runId],
+    [courseId, aid, runId, autoDetectMcConfig],
   );
 
   const load = useCallback(async () => {
@@ -841,6 +919,12 @@ export function AnswerGroupsPage() {
           onRetry={() => void handleRunAction("retry")}
         />
       )}
+
+      {autoConfigNote !== null && autoConfigNote.questionId === effectiveQuestionId ? (
+        <p className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          {autoConfigNote.text}
+        </p>
+      ) : null}
 
       {config !== null ? (
         <ConfigSection
