@@ -12,6 +12,10 @@ def test_option_identifier_accepts_common_label_forms() -> None:
     assert option_labels.option_identifier("A1 Option text") == "A1"
     assert option_labels.option_identifier("A-B Option text") == "A-B"
     assert option_labels.option_identifier("A-1 Option text") == "A-1"
+    # Comma is a common label boundary for identifier-shaped tokens.
+    assert option_labels.option_identifier("A, Newton's first law") == "A"
+    assert option_labels.option_identifier("1, first option") == "1"
+    assert option_labels.option_identifier("iv, fourth option") == "iv"
 
 
 def test_option_identifier_rejects_answer_text_and_empty() -> None:
@@ -24,6 +28,9 @@ def test_option_identifier_rejects_answer_text_and_empty() -> None:
     assert option_labels.option_identifier("All of the above") is None
     assert option_labels.option_identifier("Yes we can") is None
     assert option_labels.option_identifier("e.g this example") is None
+    # Comma alone does not make a bare word an identifier.
+    assert option_labels.option_identifier("Paris, France") is None
+    assert option_labels.option_identifier("The, uh, answer") is None
 
 
 def test_complete_option_identifiers_fills_gaps_without_collisions() -> None:

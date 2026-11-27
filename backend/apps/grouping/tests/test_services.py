@@ -1640,6 +1640,44 @@ def test_detect_option_suggestions_falls_back_when_label_ocr_fails(
 
 
 @pytest.mark.django_db
+def test_detect_option_suggestions_maps_partial_label_ocr(
+    assignment: Assignment,
+    question: Question,
+    instructor: User,
+    revision: TemplateRevision,
+    stored_files: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Missing crops and per-crop engine errors keep positional alignment."""
+    seen: dict[str, Any] = {}
+
+    def fake_ocr(
+        pngs: list[bytes], *, tag: str = "identity", mode: str = "full"
+    ) -> list[dict[str, Any]]:
+        seen["pngs"] = pngs
+        return [{"text": "A. First"}, {"error": "engine"}]
+
+    monkeypatch.setattr(services, "template_region_png", lambda *a, **kw: b"REGION-PNG")
+    monkeypatch.setattr(
+        "apps.grouping.marks.detect_option_layout",
+        lambda png: {
+            "regions": [
+                [0.1, 0.2, 0.08, 0.08],
+                [0.3, 0.2, 0.08, 0.08],
+                [0.5, 0.2, 0.08, 0.08],
+            ],
+            "label_crops": [b"L1", None, b"L3"],
+        },
+    )
+    monkeypatch.setattr("apps.exams.ocr.recognize_crops", fake_ocr)
+    result = services.detect_option_suggestions(assignment=assignment, question=question)
+    # Only the two real crops are OCRed; results map back to regions 0/2.
+    assert seen["pngs"] == [b"L1", b"L3"]
+    assert result["options"] == ["A", "B", "C"]
+    assert result["detected_options"] == 1
+
+
+@pytest.mark.django_db
 def test_detect_option_suggestions_requires_marked_region(
     assignment: Assignment, question: Question
 ) -> None:
