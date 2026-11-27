@@ -300,9 +300,16 @@ def test_learner_remove_member(
         actor=user_a,
         target_enrollment_id=enroll_b.pk,
     )
-    # B leaves: A remains in a one-member group.
+    # Self-removal is rejected — a member leaves only when a teammate
+    # or staff removes them.
+    with pytest.raises(exceptions.ValidationError):
+        groups.learner_remove_member(
+            project=project, enrollment=enroll_b, target_enrollment_id=enroll_b.pk
+        )
+    assert groups.group_for(project, enroll_b) is not None
+    # A teammate removes B: A remains in a one-member group.
     groups.learner_remove_member(
-        project=project, enrollment=enroll_b, target_enrollment_id=enroll_b.pk
+        project=project, enrollment=enroll_a, target_enrollment_id=enroll_b.pk
     )
     assert groups.group_for(project, enroll_b) is None
     assert groups.group_for(project, enroll_a) is not None
@@ -329,7 +336,7 @@ def test_learner_group_api_flow(
     members: None,
 ) -> None:
     user_a, enroll_a = _learner(course, connection, "a", "Ada")
-    _ub, enroll_b = _learner(course, connection, "b", "Ben")
+    user_b, enroll_b = _learner(course, connection, "b", "Ben")
     _uc, enroll_c = _learner(course, connection, "c", "Cid")
     project = _group_project(course, assignment, owner)
     client = Client()
@@ -358,9 +365,16 @@ def test_learner_group_api_flow(
     # Candidates now exclude grouped students.
     assert [c["enrollment_id"] for c in resp.json()["candidates"]] == [enroll_c.pk]
 
-    # Remove self → back to individual submissions.
+    # Self-removal is rejected; a teammate can remove the caller instead.
     resp = client.delete(f"{_group_url(course, project)}members/{enroll_a.pk}/")
+    assert resp.status_code == 400
+    b_client = Client()
+    b_client.force_login(user_b)
+    resp = b_client.delete(f"{_group_url(course, project)}members/{enroll_a.pk}/")
     assert resp.status_code == 200
+    assert {m["enrollment_id"] for m in resp.json()["group"]["members"]} == {enroll_b.pk}
+    # A is now ungrouped.
+    resp = client.get(_group_url(course, project))
     assert resp.json()["group"] is None
 
     # Non-learners get 404.
@@ -486,10 +500,10 @@ def test_member_leave_resplits_submission_scope(
     group_attempt, _ = submissions.submit_attempt(
         user=user_a, project=project, prepared=_prepare(project)
     )
-    # B leaves; their next submission is individual and does not count
-    # toward (or see) the group's shared history.
+    # A removes B; their next submission is individual and does not
+    # count toward (or see) the group's shared history.
     groups.learner_remove_member(
-        project=project, enrollment=enroll_b, target_enrollment_id=enroll_b.pk
+        project=project, enrollment=enroll_a, target_enrollment_id=enroll_b.pk
     )
     solo, _ = submissions.submit_attempt(
         user=user_b, project=project, prepared=_prepare(project, "b.py", b"y=2\n")
@@ -653,11 +667,11 @@ def test_selection_fans_group_score_to_members(
         assert row["group_id"] == attempt.group_id
         assert row["selected_attempt_id"] == attempt.pk
         assert row["state"] == "incomplete"  # manual criterion ungraded
-    # A member who never joined gets nothing; a member who leaves without
-    # ever submitting drops out of the fan-out.
+    # A member who never joined gets nothing; a member who is removed
+    # without ever submitting drops out of the fan-out.
     _uc, enroll_c = _learner(course, connection, "c", "Cid")
     groups.learner_remove_member(
-        project=project, enrollment=enroll_b, target_enrollment_id=enroll_b.pk
+        project=project, enrollment=enroll_a, target_enrollment_id=enroll_b.pk
     )
     students = selection.selection_students(project, project.active_version)  # type: ignore[arg-type]
     by_enrollment = {s["enrollment_id"]: s for s in students}
@@ -728,9 +742,9 @@ def test_leaver_sees_group_id_without_current_roster(
     attempt, _ = submissions.submit_attempt(
         user=user_b, project=project, prepared=_prepare(project, "b.py", b"y=2\n")
     )
-    # B leaves; C joins the group afterwards.
+    # A removes B; C joins the group afterwards.
     groups.learner_remove_member(
-        project=project, enrollment=enroll_b, target_enrollment_id=enroll_b.pk
+        project=project, enrollment=enroll_a, target_enrollment_id=enroll_b.pk
     )
     groups.staff_set_members(
         project=project,

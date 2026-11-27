@@ -166,6 +166,20 @@ function stubFetch(opts: StubOptions = {}) {
         }),
       );
     }
+    if (/\/group\/members\/\d+\/$/.test(url) && method === "DELETE") {
+      return Promise.resolve(
+        jsonResponse({
+          enabled: true,
+          group_max_size: 3,
+          enrollment_id: 9,
+          group: { id: 5, members: [{ enrollment_id: 9, name: "Learner" }] },
+          candidates: [
+            { enrollment_id: 10, name: "Ben" },
+            { enrollment_id: 11, name: "Cid" },
+          ],
+        }),
+      );
+    }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -550,5 +564,42 @@ describe("LearnerCodeProjectPage", () => {
     renderPage();
     await screen.findByRole("heading", { name: "Build a parser" });
     expect(screen.queryByRole("heading", { name: "Your group" })).not.toBeInTheDocument();
+  });
+
+  it("offers removal only for teammates and disables adds at max size", async () => {
+    const requests = stubFetch({
+      project: { ...PROJECT, group_submissions: true, group_max_size: 2 },
+      groupDoc: {
+        enabled: true,
+        group_max_size: 2,
+        enrollment_id: 9,
+        group: {
+          id: 5,
+          members: [
+            { enrollment_id: 9, name: "Learner" },
+            { enrollment_id: 10, name: "Ben" },
+          ],
+        },
+        candidates: [{ enrollment_id: 11, name: "Cid" }],
+      },
+    });
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Your group" })).toBeInTheDocument();
+    // At max size (2/2) the add widgets are disabled.
+    expect(screen.getByLabelText("Add a classmate")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    expect(screen.getByText(/group is full/i)).toBeInTheDocument();
+    // The caller has no remove control; the teammate does.
+    expect(
+      screen.queryByRole("button", { name: "Remove Learner" }),
+    ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Remove Ben" }));
+    await waitFor(() => {
+      expect(
+        requests.some(
+          (r) => r.method === "DELETE" && r.url.endsWith("/group/members/10/"),
+        ),
+      ).toBe(true);
+    });
   });
 });
