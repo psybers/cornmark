@@ -1,4 +1,4 @@
-"""Celery application entry point for Gradely.
+"""Celery application entry point for CornMark.
 
 Workers run ``celery -A config worker``; configuration lives in Django
 settings under the ``CELERY_`` namespace (ADR 0009/0013). Task messages
@@ -11,6 +11,6 @@ from celery import Celery
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 
-app = Celery("gradely")
+app = Celery("cornmark")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()

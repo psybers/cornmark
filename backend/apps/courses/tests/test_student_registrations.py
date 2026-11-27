@@ -1089,7 +1089,7 @@ def test_invite_get_token_null_when_ciphertext_under_other_key(
 def test_invite_create_returns_503_without_encryption_key(
     csrf_client: Client, course: Course
 ) -> None:
-    """Without GRADELY_LMS_TOKEN_KEY the code cannot be encrypted at
+    """Without CORNMARK_LMS_TOKEN_KEY the code cannot be encrypted at
     rest, so create fails cleanly instead of 500ing."""
     base = f"{COURSES_URL}{course.pk}/invite/"
     _login(csrf_client, "instructor@example.com")

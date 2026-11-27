@@ -5,7 +5,7 @@ Writes scanN_identity.png (name crop + ID crop stacked) and a fresh
 eval-report.txt inside the fixture directory (private, not committed).
 
 Inputs: scan*.pdf files plus ground-truth.csv (columns file,name,id)
-in $GRADELY_OCR_EVAL_DIR or argv[1] (required — fixtures are
+in $CORNMARK_OCR_EVAL_DIR or argv[1] (required — fixtures are
 private and never committed). Run with the backend environment:
 
     cd backend && uv run python ../scripts/ocr-eval/gen_crops_report.py
@@ -29,9 +29,9 @@ _BACKEND = Path(__file__).resolve().parents[2] / "backend"
 sys.path.insert(0, str(_BACKEND))
 from apps.exams import ocr_core  # noqa: E402
 
-_fixture = os.environ.get("GRADELY_OCR_EVAL_DIR") or (sys.argv[1] if len(sys.argv) > 1 else "")
+_fixture = os.environ.get("CORNMARK_OCR_EVAL_DIR") or (sys.argv[1] if len(sys.argv) > 1 else "")
 if not _fixture:
-    sys.exit("Set GRADELY_OCR_EVAL_DIR or pass the fixture directory as argv[1].")
+    sys.exit("Set CORNMARK_OCR_EVAL_DIR or pass the fixture directory as argv[1].")
 SCANS = Path(_fixture)
 SCALE = 3.0
 ID_BOX = (1304, 180, 1836, 380)
@@ -146,7 +146,7 @@ def main() -> None:
     n = len(rows)
     exact = sum(r["id_exact"] for r in rows)
     summary = [
-        "Gradely P03-05 real-scan OCR evaluation report",
+        "CornMark P03-05 real-scan OCR evaluation report",
         f"engine: RapidOCR PP-OCRv6 (rapidocr {ocr_core.engine_version()}, onnxruntime CPU)",
         f"scans evaluated: {n} (identity row, page 1, 3x render)",
         "",

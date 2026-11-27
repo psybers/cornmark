@@ -392,7 +392,7 @@ export function CourseOverviewPage() {
                     LMS status
                   </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
-                    Gradely mapping
+                    CornMark mapping
                   </th>
                   <th scope="col" className="px-4 py-3 font-semibold">
                     Action

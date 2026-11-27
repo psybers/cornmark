@@ -9,7 +9,7 @@ is incremented by the ``reencrypt_lms_tokens`` rotation command as an
 operational rewrite counter; decryption always tries every configured
 key, so the field is not a decryption input.
 
-``GRADELY_LMS_TOKEN_KEY`` accepts a comma-separated list of Fernet keys:
+``CORNMARK_LMS_TOKEN_KEY`` accepts a comma-separated list of Fernet keys:
 the first key encrypts new ciphertexts and every listed key can decrypt,
 which is what makes rotation possible without downtime. The procedure
 (development docs) is: prepend the new key, deploy, run
@@ -30,12 +30,12 @@ def _fernet() -> MultiFernet:
     keys = [part.strip() for part in raw.split(",") if part.strip()]
     if not keys:
         raise LMSCredentialError(
-            "GRADELY_LMS_TOKEN_KEY is not configured; cannot handle LMS credentials."
+            "CORNMARK_LMS_TOKEN_KEY is not configured; cannot handle LMS credentials."
         )
     try:
         return MultiFernet([Fernet(key.encode()) for key in keys])
     except (ValueError, TypeError) as exc:
-        raise LMSCredentialError("GRADELY_LMS_TOKEN_KEY is not a valid Fernet key.") from exc
+        raise LMSCredentialError("CORNMARK_LMS_TOKEN_KEY is not a valid Fernet key.") from exc
 
 
 def encrypt_token(plaintext: str) -> str:

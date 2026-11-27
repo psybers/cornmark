@@ -2,7 +2,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
-const apiOrigin = process.env.GRADELY_API_ORIGIN ?? "http://localhost:8000";
+const apiOrigin = process.env.CORNMARK_API_ORIGIN ?? "http://localhost:8000";
 
 export default defineConfig(({ command }) => ({
   // Production builds emit assets under /static/ so Django/WhiteNoise can

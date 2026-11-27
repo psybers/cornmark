@@ -8,7 +8,7 @@
 
 ## Context and problem
 
-Gradely needs controlled staff accounts and course-specific access without creating student login accounts from roster imports.
+CornMark needs controlled staff accounts and course-specific access without creating student login accounts from roster imports.
 
 ## Options considered
 

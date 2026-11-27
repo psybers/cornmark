@@ -54,8 +54,8 @@ class LoginIdentity:
 
 
 LOGIN_IDENTITIES: tuple[LoginIdentity, ...] = (
-    LoginIdentity("instructor@demo.gradely.test", "Ada", "Instructor", "instructor"),
-    LoginIdentity("ta@demo.gradely.test", "Terry", "Assistant", "ta"),
+    LoginIdentity("instructor@demo.cornmark.com", "Ada", "Instructor", "instructor"),
+    LoginIdentity("ta@demo.cornmark.com", "Terry", "Assistant", "ta"),
 )
 
 # Provider-side staff identities (what the fake LMS reports for its users).
@@ -64,14 +64,14 @@ STAFF_PROVIDER_USERS: tuple[ProviderUser, ...] = (
         provider_user_id=INSTRUCTOR_PROVIDER_ID,
         name="Ada Instructor",
         sis_user_id="W0000001",
-        login_id="instructor@demo.gradely.test",
+        login_id="instructor@demo.cornmark.com",
         role="teacher",
     ),
     ProviderUser(
         provider_user_id=TA_PROVIDER_ID,
         name="Terry Assistant",
         sis_user_id="W0000002",
-        login_id="ta@demo.gradely.test",
+        login_id="ta@demo.cornmark.com",
         role="ta",
     ),
 )

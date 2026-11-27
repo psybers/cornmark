@@ -10,7 +10,7 @@ versions, and private PDF files under ``PRIVATE_FILE_ROOT/demo/``.
 ``provider="fake"`` connection plus the fixture login users) and reseeds.
 Both functions are invoked exclusively through the ``seed_demo`` /
 ``reset_demo`` management commands, which refuse to run unless
-``settings.DEMO_MODE`` is enabled (``GRADELY_DEMO_MODE=1``),
+``settings.DEMO_MODE`` is enabled (``CORNMARK_DEMO_MODE=1``),
 ``settings.DEBUG`` is on, and the configured default database targets a
 local host — so production or remote databases are never demo-reset even
 if demo mode is mistakenly enabled there.
@@ -42,7 +42,7 @@ from apps.lms.models import (
 
 # Documented development password for the fixture accounts; the commands
 # are demo-mode-gated so this credential can never protect real data.
-DEMO_PASSWORD = "gradely-demo"
+DEMO_PASSWORD = "cornmark-demo"
 
 FAKE_BASE_URL = "fake://offline"
 _DEMO_FILE_PREFIX = "demo"

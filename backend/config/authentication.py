@@ -1,10 +1,10 @@
-"""DRF authentication classes for Gradely."""
+"""DRF authentication classes for CornMark."""
 
 from drf_spectacular.extensions import OpenApiAuthenticationExtension
 from rest_framework.authentication import SessionAuthentication
 
 
-class GradelySessionAuthentication(SessionAuthentication):
+class CornMarkSessionAuthentication(SessionAuthentication):
     """Session auth that returns HTTP 401 (not 403) when unauthenticated.
 
     DRF only sends 401 for unauthenticated requests when the authenticator
@@ -16,10 +16,10 @@ class GradelySessionAuthentication(SessionAuthentication):
         return "Session"
 
 
-class GradelySessionAuthenticationScheme(OpenApiAuthenticationExtension):  # type: ignore[no-untyped-call]
+class CornMarkSessionAuthenticationScheme(OpenApiAuthenticationExtension):  # type: ignore[no-untyped-call]
     """OpenAPI scheme for cookie-session auth (sessionid cookie + CSRF)."""
 
-    target_class = "config.authentication.GradelySessionAuthentication"
+    target_class = "config.authentication.CornMarkSessionAuthentication"
     name = "sessionCookieAuth"
 
     def get_security_definition(self, auto_schema: object) -> dict[str, str]:

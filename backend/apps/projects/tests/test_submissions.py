@@ -2169,7 +2169,7 @@ _DEBUG_PAYLOAD: dict[str, Any] = {
     "runtime_version": "3.13",
     "recorded_at": "2026-11-21T10:00:00Z",
     "status": "ok",
-    "image": "gradely-runner-sandbox:py3.13",
+    "image": "cornmark-runner-sandbox:py3.13",
     "runtime": "runsc",
     "resolved_requirements": "requests==2.31.0\n",
     "timing": {"package_seconds": 1.5, "execution_seconds": 0.25},
@@ -2177,8 +2177,8 @@ _DEBUG_PAYLOAD: dict[str, Any] = {
     "containers": [
         {
             "stage": "exec",
-            "name": "gradely-exec-abc",
-            "image": "gradely-runner-sandbox:py3.13",
+            "name": "cornmark-exec-abc",
+            "image": "cornmark-runner-sandbox:py3.13",
             "exit_code": 0,
             "timed_out": False,
             "duration_seconds": 0.2,

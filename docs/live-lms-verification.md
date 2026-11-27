@@ -2,7 +2,7 @@
 
 Status: **procedure documented; not yet executed.** PLAN.md's Phase 9
 gate requires live passback evidence "against an instructor-authorized
-test assignment" before Gradely may claim live LMS compatibility.
+test assignment" before CornMark may claim live LMS compatibility.
 Until this procedure has been run and its evidence recorded, live
 Canvas deployment remains a **release blocker** — passing fake-adapter
 tests do not establish live behavior.
@@ -14,8 +14,8 @@ tests do not establish live behavior.
   read roster/submissions and post grades (`url:POST|/api/v1/courses/:id/assignments/:assignment_id/submissions/:user_id` style scopes, or the account-level equivalent the deployment uses).
 - At least two enrolled test students with known SIS/login IDs.
 - A Canvas assignment in the test course whose point total matches the
-  Gradely assignment's `points_possible`.
-- A Gradely deployment pointed at the test course's Canvas instance
+  CornMark assignment's `points_possible`.
+- A CornMark deployment pointed at the test course's Canvas instance
   (`base_url` = the institution's Canvas host; host allow-listing in
   `apps/lms/canvas.py` must permit it).
 
@@ -28,7 +28,7 @@ tests do not establish live behavior.
 2. **Sync roster.** Run course roster sync; confirm the test students
    appear as `Student`/`Enrollment` records with their provider user
    IDs — learners are roster records, not login users.
-3. **Bind the assignment.** Link the Gradely assignment to the Canvas
+3. **Bind the assignment.** Link the CornMark assignment to the Canvas
    assignment's external ID. For the uploaded-exam path, configure the
    exam template/identity regions and upload/confirm packets; for the
    import path, sync submissions. Confirmed identity is required —
@@ -55,7 +55,7 @@ tests do not establish live behavior.
 
 ## Evidence to record
 
-- Date, Canvas instance/course/assignment IDs, Gradely assignment ID.
+- Date, Canvas instance/course/assignment IDs, CornMark assignment ID.
 - Export batch ID and per-item outcomes (accepted/failed/uncertain).
 - Canvas-side `posted_grade` values observed per student.
 - Any deviations from expected behavior, with reproduction steps.

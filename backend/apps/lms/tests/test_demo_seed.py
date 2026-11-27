@@ -105,8 +105,8 @@ def test_seed_refuses_remote_database(db: None, demo_env: Path) -> None:
 def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     call_command("seed_demo")
 
-    instructor = User.objects.get(email="instructor@demo.gradely.test")
-    ta = User.objects.get(email="ta@demo.gradely.test")
+    instructor = User.objects.get(email="instructor@demo.cornmark.com")
+    ta = User.objects.get(email="ta@demo.cornmark.com")
     for user in (instructor, ta):
         assert user.check_password(demo.DEMO_PASSWORD)
         assert user.is_active and not user.is_staff and not user.is_superuser
@@ -191,14 +191,14 @@ def test_seed_is_idempotent(db: None, demo_env: Path) -> None:
 
 def test_seed_custom_password(db: None, demo_env: Path) -> None:
     call_command("seed_demo", password="custom-demo-pw")
-    user = User.objects.get(email="instructor@demo.gradely.test")
+    user = User.objects.get(email="instructor@demo.cornmark.com")
     assert user.check_password("custom-demo-pw")
 
 
 def test_reset_restores_fixture_state_and_preserves_other_data(db: None, demo_env: Path) -> None:
     call_command("seed_demo")
     # Mutate demo state and add non-demo data that must survive.
-    User.objects.get(email="ta@demo.gradely.test").set_password("changed")
+    User.objects.get(email="ta@demo.cornmark.com").set_password("changed")
     Student.objects.filter(provider_user_id="fake-student-003").delete()
     User.objects.create_user(email="real@example.com", password="pw")
     Course.objects.create(name="Real Course")
@@ -207,7 +207,7 @@ def test_reset_restores_fixture_state_and_preserves_other_data(db: None, demo_en
 
     assert User.objects.filter(email="real@example.com").exists()
     assert Course.objects.filter(name="Real Course", lms_connection__isnull=True).exists()
-    assert User.objects.get(email="ta@demo.gradely.test").check_password(demo.DEMO_PASSWORD)
+    assert User.objects.get(email="ta@demo.cornmark.com").check_password(demo.DEMO_PASSWORD)
     assert Student.objects.filter(provider_user_id="fake-student-003").exists()
     assert LmsConnection.objects.filter(provider="fake").count() == 1
     # Demo rows were rebuilt, not duplicated.
@@ -217,7 +217,7 @@ def test_reset_restores_fixture_state_and_preserves_other_data(db: None, demo_en
 def test_reset_revokes_sessions(db: None, demo_env: Path) -> None:
     call_command("seed_demo")
     client = Client(enforce_csrf_checks=True)
-    assert _login(client, "instructor@demo.gradely.test").status_code == 200
+    assert _login(client, "instructor@demo.cornmark.com").status_code == 200
     assert client.get(ME_URL).status_code == 200
     assert Session.objects.exists()
 
@@ -231,10 +231,10 @@ def test_seeded_accounts_use_real_auth_api(db: None, demo_env: Path) -> None:
     call_command("seed_demo")
     client = Client(enforce_csrf_checks=True)
 
-    response = _login(client, "instructor@demo.gradely.test")
+    response = _login(client, "instructor@demo.cornmark.com")
     assert response.status_code == 200
     payload = _json(response)
-    assert payload["email"] == "instructor@demo.gradely.test"
+    assert payload["email"] == "instructor@demo.cornmark.com"
     assert "sessionid" not in json.dumps(payload)
 
     courses = _course_results(_json(client.get(COURSES_URL)))
@@ -243,7 +243,7 @@ def test_seeded_accounts_use_real_auth_api(db: None, demo_env: Path) -> None:
 
     # The TA logs in separately and sees the ta role on the same courses.
     ta_client = Client(enforce_csrf_checks=True)
-    assert _login(ta_client, "ta@demo.gradely.test").status_code == 200
+    assert _login(ta_client, "ta@demo.cornmark.com").status_code == 200
     ta_courses = _course_results(_json(ta_client.get(COURSES_URL)))
     assert {c["role"] for c in ta_courses} == {"ta"}
 

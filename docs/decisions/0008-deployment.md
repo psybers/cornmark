@@ -8,7 +8,7 @@
 
 ## Context and problem
 
-Gradely needs a reproducible deployment for the application, worker, database, and private student files.
+CornMark needs a reproducible deployment for the application, worker, database, and private student files.
 
 ## Options considered
 

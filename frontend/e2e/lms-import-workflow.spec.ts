@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * Canvas-import golden path against a live seeded demo backend, using the
  * offline fake provider as the Canvas stand-in (P02 pipeline, P10-06
- * release evidence). Requires GRADELY_DEMO_MODE=1 demo data and a running
+ * release evidence). Requires CORNMARK_DEMO_MODE=1 demo data and a running
  * Celery worker on the sync queue — the jobs below are real persisted
  * jobs consumed by the worker, not eager calls.
  *
@@ -17,18 +17,18 @@ import { expect, test, type Page } from "@playwright/test";
  * Canvas-import golden path from TESTING.md.
  *
  * Run:
- *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
+ *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
- *   cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/lms-import-workflow.spec.ts
+ *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/lms-import-workflow.spec.ts
  */
 
-const LIVE = Boolean(process.env.GRADELY_E2E_LIVE);
+const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const INSTRUCTOR = {
-  email: "instructor@demo.gradely.test",
-  password: "gradely-demo",
+  email: "instructor@demo.cornmark.com",
+  password: "cornmark-demo",
 };
-const TA = { email: "ta@demo.gradely.test", password: "gradely-demo" };
+const TA = { email: "ta@demo.cornmark.com", password: "cornmark-demo" };
 
 type Job = {
   id: number;
@@ -140,7 +140,7 @@ async function runCourseJob(
 }
 
 test.describe("LMS import golden path", () => {
-  test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
+  test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
 
   test("instructor syncs connection, roster, and submission PDFs end to end", async ({
     page,

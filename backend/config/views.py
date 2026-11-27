@@ -1,4 +1,4 @@
-"""API views for Gradely.
+"""API views for CornMark.
 
 Only infrastructure endpoints live here; feature endpoints are added by
 their owning apps under /api/v1/.

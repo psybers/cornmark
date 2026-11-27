@@ -170,7 +170,7 @@ the sandbox image for a non-native architecture on Apple Silicon —
 `SANDBOX_PLATFORM=linux/amd64` + `SANDBOX_TAG_SUFFIX` produce an
 x86_64 sandbox image that Docker Desktop runs under Rosetta emulation,
 so packages with only `manylinux_x86_64` wheels resolve locally. The
-tag's Python version derives from `GRADELY_CODE_PROJECT_PYTHON_VERSION`
+tag's Python version derives from `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
 — the same setting stamped into `ProjectVersion` snapshots — and the
 Compose `RUNNER_IMAGE_TEMPLATE` default folds in the same suffix, so a
 single version knob and a single arch suffix drive both the image build

@@ -21,7 +21,7 @@ Maven — this module enforces *policy*, not full POM grammar.
 
 import re
 
-from gradely_runner.requirements import RequirementsError
+from cornmark_runner.requirements import RequirementsError
 
 MAX_REQUIREMENT_LINE_LENGTH = 2000
 MAX_REQUIREMENTS_BYTES = 256 * 1024

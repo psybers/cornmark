@@ -190,7 +190,7 @@ def _owner_course_role(
 def _find_course(connection: LmsConnection, external_id: str) -> Course | None:
     """Institution-scoped lookup: dedup is by provider identity, not by
     connection, so two instructors syncing the same provider course share
-    one Gradely course (PLAN.md)."""
+    one CornMark course (PLAN.md)."""
     return Course.objects.filter(
         lms_provider=connection.provider,
         lms_institution=connection.base_url,

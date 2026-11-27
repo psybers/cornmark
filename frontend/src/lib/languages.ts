@@ -2,7 +2,7 @@
  * Programming-language UI metadata for code projects.
  *
  * Mirrors the backend registries (`apps/projects/languages.py` on the
- * Django side, `gradely_runner/languages/` in the sandbox runner): the
+ * Django side, `cornmark_runner/languages/` in the sandbox runner): the
  * `language` field on project payloads selects which copy and field
  * hints the UI shows. adding a
  * language means adding one entry here plus the backend/runner

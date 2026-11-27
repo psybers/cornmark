@@ -5173,7 +5173,7 @@ export interface operations {
                     "application/json": components["schemas"]["CsrfToken"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5182,7 +5182,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5191,7 +5191,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5200,7 +5200,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5209,7 +5209,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5243,7 +5243,7 @@ export interface operations {
                     "application/json": components["schemas"]["CurrentUser"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5252,7 +5252,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5261,7 +5261,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5270,7 +5270,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5279,7 +5279,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5288,7 +5288,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5297,7 +5297,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5306,7 +5306,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5333,7 +5333,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5342,7 +5342,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5351,7 +5351,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5360,7 +5360,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5369,7 +5369,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5378,7 +5378,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5387,7 +5387,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5396,7 +5396,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5424,7 +5424,7 @@ export interface operations {
                     "application/json": components["schemas"]["CurrentUser"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5433,7 +5433,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5442,7 +5442,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5451,7 +5451,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5460,7 +5460,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5494,7 +5494,7 @@ export interface operations {
                     "application/json": components["schemas"]["CurrentUser"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -5503,7 +5503,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5512,7 +5512,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5521,7 +5521,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5530,7 +5530,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5539,7 +5539,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -5548,7 +5548,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5557,7 +5557,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5588,7 +5588,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedCourseList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5597,7 +5597,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5606,7 +5606,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5615,7 +5615,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5624,7 +5624,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5654,7 +5654,7 @@ export interface operations {
                     "application/json": components["schemas"]["Course"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5663,7 +5663,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5672,7 +5672,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5681,7 +5681,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5690,7 +5690,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5723,7 +5723,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedAssignmentList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5732,7 +5732,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5741,7 +5741,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5750,7 +5750,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5759,7 +5759,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5791,7 +5791,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupRunDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5800,7 +5800,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5809,7 +5809,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5818,7 +5818,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5827,7 +5827,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5862,7 +5862,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerRecognitionList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5871,7 +5871,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5880,7 +5880,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5889,7 +5889,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5898,7 +5898,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -5933,7 +5933,7 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -5942,7 +5942,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5951,7 +5951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -5960,7 +5960,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -5969,7 +5969,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6007,7 +6007,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6016,7 +6016,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6025,7 +6025,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6034,7 +6034,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6050,7 +6050,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6059,7 +6059,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6068,7 +6068,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6100,7 +6100,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupRun"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6109,7 +6109,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6118,7 +6118,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6127,7 +6127,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6136,7 +6136,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6145,7 +6145,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6154,7 +6154,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6163,7 +6163,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6195,7 +6195,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6204,7 +6204,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6213,7 +6213,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6222,7 +6222,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6231,7 +6231,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6269,7 +6269,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6278,7 +6278,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6287,7 +6287,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6296,7 +6296,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6305,7 +6305,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6314,7 +6314,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6323,7 +6323,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6332,7 +6332,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6365,7 +6365,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6374,7 +6374,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6383,7 +6383,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6392,7 +6392,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6408,7 +6408,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6417,7 +6417,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6426,7 +6426,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6465,7 +6465,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6474,7 +6474,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6483,7 +6483,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6492,7 +6492,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6508,7 +6508,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6517,7 +6517,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6526,7 +6526,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6565,7 +6565,7 @@ export interface operations {
                     "application/json": components["schemas"]["GroupGradeResponse"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6574,7 +6574,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6583,7 +6583,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6592,7 +6592,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6608,7 +6608,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6617,7 +6617,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6626,7 +6626,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6659,7 +6659,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingGroup"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6668,7 +6668,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6677,7 +6677,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6686,7 +6686,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6695,7 +6695,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6734,7 +6734,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6743,7 +6743,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6752,7 +6752,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6761,7 +6761,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6777,7 +6777,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6786,7 +6786,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6795,7 +6795,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6833,7 +6833,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6842,7 +6842,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6851,7 +6851,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6860,7 +6860,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6876,7 +6876,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6885,7 +6885,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6894,7 +6894,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -6926,7 +6926,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupRun"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6935,7 +6935,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -6944,7 +6944,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -6953,7 +6953,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -6962,7 +6962,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -6971,7 +6971,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -6980,7 +6980,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -6989,7 +6989,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7021,7 +7021,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerQuestionConfig"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7030,7 +7030,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7039,7 +7039,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7048,7 +7048,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7057,7 +7057,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7095,7 +7095,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerQuestionConfig"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7104,7 +7104,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7113,7 +7113,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7122,7 +7122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7131,7 +7131,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7140,7 +7140,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7149,7 +7149,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7158,7 +7158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7190,7 +7190,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerOptionRegionsDetect"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7199,7 +7199,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7208,7 +7208,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7217,7 +7217,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7226,7 +7226,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7235,7 +7235,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7244,7 +7244,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7253,7 +7253,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7288,7 +7288,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingGroupList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7297,7 +7297,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7306,7 +7306,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7315,7 +7315,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7324,7 +7324,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7356,7 +7356,7 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7365,7 +7365,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7374,7 +7374,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7383,7 +7383,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7392,7 +7392,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7424,7 +7424,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupRunList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7433,7 +7433,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7442,7 +7442,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7451,7 +7451,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7460,7 +7460,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7492,7 +7492,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnswerGroupRun"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7501,7 +7501,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7510,7 +7510,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7519,7 +7519,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7528,7 +7528,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7537,7 +7537,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7546,7 +7546,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7555,7 +7555,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7586,7 +7586,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScanBatch"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7595,7 +7595,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7604,7 +7604,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7613,7 +7613,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7622,7 +7622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7668,7 +7668,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScanBatch"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7677,7 +7677,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7686,7 +7686,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7695,7 +7695,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7704,7 +7704,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7713,7 +7713,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7722,7 +7722,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7731,7 +7731,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7763,7 +7763,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScanBatchDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7772,7 +7772,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7781,7 +7781,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7790,7 +7790,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7799,7 +7799,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7830,7 +7830,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7839,7 +7839,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7848,7 +7848,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7857,7 +7857,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7866,7 +7866,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7875,7 +7875,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7884,7 +7884,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7893,7 +7893,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -7931,7 +7931,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScanBatchDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7940,7 +7940,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -7949,7 +7949,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -7958,7 +7958,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -7967,7 +7967,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -7976,7 +7976,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -7985,7 +7985,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -7994,7 +7994,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8029,7 +8029,7 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8038,7 +8038,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8047,7 +8047,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8056,7 +8056,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8065,7 +8065,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8111,7 +8111,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8120,7 +8120,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8129,7 +8129,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8138,7 +8138,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8147,7 +8147,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8156,7 +8156,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8165,7 +8165,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8174,7 +8174,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8214,7 +8214,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8223,7 +8223,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8232,7 +8232,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8241,7 +8241,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8250,7 +8250,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8259,7 +8259,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8268,7 +8268,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8277,7 +8277,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8316,7 +8316,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8325,7 +8325,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8334,7 +8334,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8343,7 +8343,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8352,7 +8352,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8361,7 +8361,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8370,7 +8370,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8379,7 +8379,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8418,7 +8418,7 @@ export interface operations {
                     "application/json": components["schemas"]["Job"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8427,7 +8427,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8436,7 +8436,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8445,7 +8445,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8454,7 +8454,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8463,7 +8463,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8472,7 +8472,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8481,7 +8481,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8515,7 +8515,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedExamPacketMatchList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8524,7 +8524,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8533,7 +8533,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8542,7 +8542,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8551,7 +8551,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8589,7 +8589,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExamPacketMatch"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8598,7 +8598,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8607,7 +8607,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8616,7 +8616,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8625,7 +8625,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8634,7 +8634,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8643,7 +8643,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8652,7 +8652,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8688,7 +8688,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8697,7 +8697,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8706,7 +8706,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8715,7 +8715,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8724,7 +8724,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8762,7 +8762,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExamPacketMatch"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -8771,7 +8771,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8780,7 +8780,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8789,7 +8789,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8798,7 +8798,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -8807,7 +8807,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -8816,7 +8816,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8825,7 +8825,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8859,7 +8859,7 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8868,7 +8868,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8877,7 +8877,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8886,7 +8886,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8895,7 +8895,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -8929,7 +8929,7 @@ export interface operations {
                     "application/json": components["schemas"]["IdentityCorrectionPreview"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -8938,7 +8938,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -8947,7 +8947,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -8956,7 +8956,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -8965,7 +8965,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9003,7 +9003,7 @@ export interface operations {
                     "application/json": components["schemas"]["IdentityCorrectionResult"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9012,7 +9012,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9021,7 +9021,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9030,7 +9030,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9039,7 +9039,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9048,7 +9048,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9057,7 +9057,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9066,7 +9066,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9100,7 +9100,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9109,7 +9109,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9118,7 +9118,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9127,7 +9127,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9136,7 +9136,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9174,7 +9174,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExamPacket"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9183,7 +9183,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9192,7 +9192,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9201,7 +9201,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9210,7 +9210,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9219,7 +9219,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9228,7 +9228,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9237,7 +9237,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9272,7 +9272,7 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9281,7 +9281,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9290,7 +9290,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9299,7 +9299,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9308,7 +9308,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9346,7 +9346,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExamPacketMatch"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9355,7 +9355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9364,7 +9364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9373,7 +9373,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9382,7 +9382,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9391,7 +9391,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9400,7 +9400,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9409,7 +9409,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9440,7 +9440,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExamTemplate"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9449,7 +9449,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9458,7 +9458,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9467,7 +9467,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9476,7 +9476,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9514,7 +9514,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExamTemplate"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9523,7 +9523,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9532,7 +9532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9541,7 +9541,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9550,7 +9550,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9559,7 +9559,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9568,7 +9568,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9577,7 +9577,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9615,7 +9615,7 @@ export interface operations {
                     "application/json": components["schemas"]["Revision"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9624,7 +9624,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9633,7 +9633,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9642,7 +9642,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9651,7 +9651,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9660,7 +9660,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9669,7 +9669,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9678,7 +9678,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9711,7 +9711,7 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9720,7 +9720,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9729,7 +9729,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9738,7 +9738,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9747,7 +9747,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9791,7 +9791,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9800,7 +9800,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9809,7 +9809,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9818,7 +9818,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9827,7 +9827,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -9836,7 +9836,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -9845,7 +9845,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9854,7 +9854,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9885,7 +9885,7 @@ export interface operations {
                     "application/json": components["schemas"]["TemplateVersion"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9894,7 +9894,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9903,7 +9903,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -9912,7 +9912,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -9921,7 +9921,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -9966,7 +9966,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -9975,7 +9975,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9984,7 +9984,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9993,7 +9993,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10002,7 +10002,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10011,7 +10011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10020,7 +10020,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10029,7 +10029,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10073,7 +10073,7 @@ export interface operations {
                     "application/json": components["schemas"]["TemplateVersion"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10082,7 +10082,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10091,7 +10091,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10100,7 +10100,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10109,7 +10109,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10118,7 +10118,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10127,7 +10127,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10136,7 +10136,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10180,7 +10180,7 @@ export interface operations {
                     "application/json": components["schemas"]["TemplateVersion"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10189,7 +10189,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10198,7 +10198,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10207,7 +10207,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10216,7 +10216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10225,7 +10225,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10234,7 +10234,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10243,7 +10243,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10274,7 +10274,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExamVerification"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10283,7 +10283,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10292,7 +10292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10301,7 +10301,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10310,7 +10310,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10341,7 +10341,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExportBatch"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10350,7 +10350,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10359,7 +10359,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10368,7 +10368,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10377,7 +10377,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10408,7 +10408,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExportBatch"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10417,7 +10417,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10426,7 +10426,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10435,7 +10435,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10452,7 +10452,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10461,7 +10461,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10470,7 +10470,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10502,7 +10502,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExportBatchDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10511,7 +10511,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10528,7 +10528,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10537,7 +10537,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10569,7 +10569,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExportBatchDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10578,7 +10578,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10587,7 +10587,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10604,7 +10604,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10613,7 +10613,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10622,7 +10622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10631,7 +10631,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10663,7 +10663,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExportBatch"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10672,7 +10672,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10681,7 +10681,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10706,7 +10706,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10715,7 +10715,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10724,7 +10724,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10756,7 +10756,7 @@ export interface operations {
                     "application/json": components["schemas"]["FileRotationResponse"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10765,7 +10765,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10774,7 +10774,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10783,7 +10783,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10792,7 +10792,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10830,7 +10830,7 @@ export interface operations {
                     "application/json": components["schemas"]["FileRotationResponse"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -10839,7 +10839,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10848,7 +10848,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10857,7 +10857,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10866,7 +10866,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -10875,7 +10875,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -10884,7 +10884,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10893,7 +10893,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -10933,7 +10933,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingMatrix"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -10942,7 +10942,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10951,7 +10951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10960,7 +10960,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -10969,7 +10969,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11003,7 +11003,7 @@ export interface operations {
                     "application/json": components["schemas"]["NextUngraded"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11012,7 +11012,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11021,7 +11021,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11030,7 +11030,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11039,7 +11039,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11070,7 +11070,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingProgress"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11079,7 +11079,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11088,7 +11088,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11097,7 +11097,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11106,7 +11106,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11138,7 +11138,7 @@ export interface operations {
                     "application/json": components["schemas"]["SavedComment"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11147,7 +11147,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11156,7 +11156,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11165,7 +11165,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11174,7 +11174,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11205,7 +11205,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingQueue"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11214,7 +11214,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11223,7 +11223,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11232,7 +11232,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11241,7 +11241,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11278,7 +11278,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingResult"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11287,7 +11287,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11296,7 +11296,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11305,7 +11305,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11322,7 +11322,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingResultConflict"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11331,7 +11331,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11340,7 +11340,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11378,7 +11378,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingResult"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11387,7 +11387,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11396,7 +11396,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11405,7 +11405,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11422,7 +11422,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingResultConflict"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11431,7 +11431,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11440,7 +11440,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11472,7 +11472,7 @@ export interface operations {
                     "application/json": components["schemas"]["ResultHistoryEntry"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11481,7 +11481,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11490,7 +11490,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11499,7 +11499,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11508,7 +11508,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11539,7 +11539,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewTotals"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11548,7 +11548,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11557,7 +11557,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11566,7 +11566,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11575,7 +11575,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11606,7 +11606,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewApprovalState"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11615,7 +11615,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11624,7 +11624,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11633,7 +11633,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11642,7 +11642,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11673,7 +11673,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewApproval"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11682,7 +11682,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11691,7 +11691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11700,7 +11700,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11717,7 +11717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11726,7 +11726,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11735,7 +11735,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11766,7 +11766,7 @@ export interface operations {
                     "text/csv": string;
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11775,7 +11775,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11784,7 +11784,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11793,7 +11793,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11802,7 +11802,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11833,7 +11833,7 @@ export interface operations {
                     "application/json": components["schemas"]["ExportPreview"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11842,7 +11842,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11851,7 +11851,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11860,7 +11860,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11869,7 +11869,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -11906,7 +11906,7 @@ export interface operations {
                     "application/json": components["schemas"]["ScorePreview"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -11915,7 +11915,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -11924,7 +11924,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11933,7 +11933,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -11942,7 +11942,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11951,7 +11951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -11960,7 +11960,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -11969,7 +11969,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12011,7 +12011,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12020,7 +12020,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12029,7 +12029,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12038,7 +12038,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12047,7 +12047,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12089,7 +12089,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12098,7 +12098,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12107,7 +12107,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12116,7 +12116,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12125,7 +12125,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12163,7 +12163,7 @@ export interface operations {
                     "application/json": components["schemas"]["ViewerStateResponse"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12172,7 +12172,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12181,7 +12181,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12190,7 +12190,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12199,7 +12199,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12208,7 +12208,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -12217,7 +12217,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12226,7 +12226,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12258,7 +12258,7 @@ export interface operations {
                     "application/json": components["schemas"]["GradingVersionWorkspace"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12267,7 +12267,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12276,7 +12276,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12285,7 +12285,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12294,7 +12294,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12325,7 +12325,7 @@ export interface operations {
                     "application/json": components["schemas"]["Outline"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12334,7 +12334,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12343,7 +12343,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12352,7 +12352,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12361,7 +12361,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12398,7 +12398,7 @@ export interface operations {
                     "application/json": components["schemas"]["Outline"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12407,7 +12407,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12416,7 +12416,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12425,7 +12425,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12434,7 +12434,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12443,7 +12443,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -12452,7 +12452,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12461,7 +12461,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12492,7 +12492,7 @@ export interface operations {
                     "application/json": components["schemas"]["Outline"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12501,7 +12501,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12510,7 +12510,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12519,7 +12519,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12528,7 +12528,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12537,7 +12537,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -12546,7 +12546,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12555,7 +12555,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12592,7 +12592,7 @@ export interface operations {
                     "application/json": components["schemas"]["Outline"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12601,7 +12601,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12610,7 +12610,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12619,7 +12619,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12628,7 +12628,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12637,7 +12637,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -12646,7 +12646,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12655,7 +12655,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12690,7 +12690,7 @@ export interface operations {
                     "application/json": components["schemas"]["Outline"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12699,7 +12699,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12708,7 +12708,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12717,7 +12717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12726,7 +12726,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12735,7 +12735,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -12744,7 +12744,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12753,7 +12753,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12791,7 +12791,7 @@ export interface operations {
                     "application/json": components["schemas"]["Outline"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12800,7 +12800,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12809,7 +12809,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12818,7 +12818,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12827,7 +12827,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12836,7 +12836,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -12845,7 +12845,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12854,7 +12854,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12886,7 +12886,7 @@ export interface operations {
                     "application/json": components["schemas"]["Rubric"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12895,7 +12895,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12904,7 +12904,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12913,7 +12913,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -12922,7 +12922,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -12960,7 +12960,7 @@ export interface operations {
                     "application/json": components["schemas"]["Rubric"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12969,7 +12969,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -12978,7 +12978,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12987,7 +12987,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -12996,7 +12996,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13005,7 +13005,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -13014,7 +13014,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13023,7 +13023,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13061,7 +13061,7 @@ export interface operations {
                     "application/json": components["schemas"]["Rubric"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13070,7 +13070,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13079,7 +13079,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13088,7 +13088,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13097,7 +13097,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13106,7 +13106,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -13115,7 +13115,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13124,7 +13124,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13162,7 +13162,7 @@ export interface operations {
                     "application/json": components["schemas"]["Rubric"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13171,7 +13171,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13180,7 +13180,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13189,7 +13189,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13198,7 +13198,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13207,7 +13207,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -13216,7 +13216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13225,7 +13225,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13261,7 +13261,7 @@ export interface operations {
                     "application/json": components["schemas"]["Rubric"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13270,7 +13270,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13279,7 +13279,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13288,7 +13288,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13297,7 +13297,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13306,7 +13306,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -13315,7 +13315,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13324,7 +13324,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13363,7 +13363,7 @@ export interface operations {
                     "application/json": components["schemas"]["Rubric"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13372,7 +13372,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13381,7 +13381,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13390,7 +13390,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13399,7 +13399,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13408,7 +13408,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -13417,7 +13417,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13426,7 +13426,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13458,7 +13458,7 @@ export interface operations {
                     "application/json": components["schemas"]["SubmissionExclusionResponse"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13467,7 +13467,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13476,7 +13476,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13485,7 +13485,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13494,7 +13494,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13503,7 +13503,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -13512,7 +13512,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13521,7 +13521,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13559,7 +13559,7 @@ export interface operations {
                     "application/json": components["schemas"]["SubmissionExclusionResponse"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13568,7 +13568,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13577,7 +13577,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13586,7 +13586,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13595,7 +13595,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13604,7 +13604,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -13613,7 +13613,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13622,7 +13622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13654,7 +13654,7 @@ export interface operations {
                     "application/json": components["schemas"]["SubmissionExclusionResponse"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13663,7 +13663,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13672,7 +13672,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13681,7 +13681,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13690,7 +13690,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13699,7 +13699,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -13708,7 +13708,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13717,7 +13717,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13747,7 +13747,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeLanguage"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13756,7 +13756,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13765,7 +13765,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13774,7 +13774,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13783,7 +13783,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13813,7 +13813,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectListItem"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13822,7 +13822,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13831,7 +13831,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13840,7 +13840,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13849,7 +13849,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13885,7 +13885,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -13894,7 +13894,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13903,7 +13903,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13912,7 +13912,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -13921,7 +13921,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13930,7 +13930,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -13939,7 +13939,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -13948,7 +13948,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -13979,7 +13979,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -13988,7 +13988,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -13997,7 +13997,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14006,7 +14006,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14015,7 +14015,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14045,7 +14045,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14054,7 +14054,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14063,7 +14063,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14072,7 +14072,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14081,7 +14081,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14090,7 +14090,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -14099,7 +14099,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14108,7 +14108,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14145,7 +14145,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14154,7 +14154,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14163,7 +14163,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14172,7 +14172,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14181,7 +14181,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14190,7 +14190,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -14199,7 +14199,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14208,7 +14208,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14239,7 +14239,7 @@ export interface operations {
                     "application/json": components["schemas"]["StaffAttempt"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14248,7 +14248,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14257,7 +14257,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14266,7 +14266,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14275,7 +14275,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14307,7 +14307,7 @@ export interface operations {
                     "application/json": components["schemas"]["StaffAttempt"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14316,7 +14316,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14325,7 +14325,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14334,7 +14334,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14343,7 +14343,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14375,7 +14375,7 @@ export interface operations {
                     "application/json": components["schemas"]["Annotation"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14384,7 +14384,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14393,7 +14393,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14402,7 +14402,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14411,7 +14411,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14449,7 +14449,7 @@ export interface operations {
                     "application/json": components["schemas"]["Annotation"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14458,7 +14458,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14467,7 +14467,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14476,7 +14476,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14485,7 +14485,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14494,7 +14494,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -14503,7 +14503,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14512,7 +14512,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14545,7 +14545,7 @@ export interface operations {
                     "application/json": components["schemas"]["Annotation"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14554,7 +14554,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14563,7 +14563,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14572,7 +14572,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14581,7 +14581,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14614,7 +14614,7 @@ export interface operations {
                     "application/json": components["schemas"]["Annotation"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14623,7 +14623,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14632,7 +14632,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14641,7 +14641,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14650,7 +14650,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14659,7 +14659,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -14668,7 +14668,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14677,7 +14677,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14716,7 +14716,7 @@ export interface operations {
                     "application/json": components["schemas"]["Annotation"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -14725,7 +14725,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14734,7 +14734,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14743,7 +14743,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14752,7 +14752,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -14761,7 +14761,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -14770,7 +14770,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14779,7 +14779,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14812,7 +14812,7 @@ export interface operations {
                     "application/json": components["schemas"]["AnnotationEntry"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14821,7 +14821,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14830,7 +14830,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14839,7 +14839,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14848,7 +14848,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14880,7 +14880,7 @@ export interface operations {
                     "application/json": components["schemas"]["AttemptDebug"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14889,7 +14889,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14898,7 +14898,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14907,7 +14907,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14916,7 +14916,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -14948,7 +14948,7 @@ export interface operations {
                     "application/json": components["schemas"]["SourceFilesDocument"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14957,7 +14957,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14966,7 +14966,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -14975,7 +14975,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -14984,7 +14984,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15016,7 +15016,7 @@ export interface operations {
                     "application/json": components["schemas"]["StaffAttemptResults"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15025,7 +15025,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15034,7 +15034,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15043,7 +15043,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15052,7 +15052,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15090,7 +15090,7 @@ export interface operations {
                     "application/json": components["schemas"]["StaffAttempt"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15099,7 +15099,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15108,7 +15108,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15117,7 +15117,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15126,7 +15126,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15135,7 +15135,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -15144,7 +15144,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15153,7 +15153,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15188,7 +15188,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15197,7 +15197,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15206,7 +15206,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15215,7 +15215,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15224,7 +15224,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15256,7 +15256,7 @@ export interface operations {
                     "application/json": components["schemas"]["StaffCriterionScore"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15265,7 +15265,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15274,7 +15274,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15283,7 +15283,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15292,7 +15292,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15325,7 +15325,7 @@ export interface operations {
                     "application/json": components["schemas"]["ManualScore"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15334,7 +15334,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15343,7 +15343,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15352,7 +15352,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15361,7 +15361,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15400,7 +15400,7 @@ export interface operations {
                     "application/json": components["schemas"]["ManualScore"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15409,7 +15409,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15418,7 +15418,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15427,7 +15427,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15436,7 +15436,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15445,7 +15445,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -15454,7 +15454,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15463,7 +15463,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15496,7 +15496,7 @@ export interface operations {
                     "application/json": components["schemas"]["ManualScoreEntry"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15505,7 +15505,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15514,7 +15514,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15523,7 +15523,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15532,7 +15532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15564,7 +15564,7 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15573,7 +15573,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15582,7 +15582,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15591,7 +15591,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15600,7 +15600,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15637,7 +15637,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15646,7 +15646,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15655,7 +15655,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15664,7 +15664,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15673,7 +15673,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15682,7 +15682,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -15691,7 +15691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15700,7 +15700,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15732,7 +15732,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15741,7 +15741,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15750,7 +15750,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15759,7 +15759,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15768,7 +15768,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15777,7 +15777,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -15786,7 +15786,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15795,7 +15795,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15833,7 +15833,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15842,7 +15842,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15851,7 +15851,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15860,7 +15860,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15869,7 +15869,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15878,7 +15878,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -15887,7 +15887,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15896,7 +15896,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -15933,7 +15933,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -15942,7 +15942,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -15951,7 +15951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -15960,7 +15960,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -15969,7 +15969,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -15978,7 +15978,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -15987,7 +15987,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -15996,7 +15996,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16027,7 +16027,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectExportBatch"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16036,7 +16036,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16045,7 +16045,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16054,7 +16054,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16063,7 +16063,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16094,7 +16094,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectExportBatch"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16103,7 +16103,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16112,7 +16112,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16121,7 +16121,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16140,7 +16140,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -16149,7 +16149,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16158,7 +16158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16190,7 +16190,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectExportBatchDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16199,7 +16199,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16218,7 +16218,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16227,7 +16227,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16259,7 +16259,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectExportBatchDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16268,7 +16268,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16277,7 +16277,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16296,7 +16296,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16305,7 +16305,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -16314,7 +16314,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16323,7 +16323,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16355,7 +16355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectExportBatch"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16364,7 +16364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16373,7 +16373,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16402,7 +16402,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -16411,7 +16411,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16420,7 +16420,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16457,7 +16457,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16466,7 +16466,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16475,7 +16475,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16484,7 +16484,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16493,7 +16493,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16502,7 +16502,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -16511,7 +16511,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16520,7 +16520,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16551,7 +16551,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16560,7 +16560,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16569,7 +16569,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16578,7 +16578,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16587,7 +16587,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16596,7 +16596,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -16605,7 +16605,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16614,7 +16614,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16651,7 +16651,7 @@ export interface operations {
                     "application/json": components["schemas"]["RegradeStatus"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16660,7 +16660,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16669,7 +16669,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16678,7 +16678,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16687,7 +16687,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16696,7 +16696,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -16705,7 +16705,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16714,7 +16714,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16745,7 +16745,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReleaseState"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16754,7 +16754,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16763,7 +16763,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16772,7 +16772,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16781,7 +16781,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16818,7 +16818,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReleaseState"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16827,7 +16827,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16836,7 +16836,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16845,7 +16845,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16854,7 +16854,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -16863,7 +16863,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -16872,7 +16872,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16881,7 +16881,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16912,7 +16912,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewDocument"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -16921,7 +16921,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -16930,7 +16930,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -16939,7 +16939,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -16948,7 +16948,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -16985,7 +16985,7 @@ export interface operations {
                     "application/json": components["schemas"]["Approval"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -16994,7 +16994,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17003,7 +17003,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17012,7 +17012,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17031,7 +17031,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -17040,7 +17040,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17049,7 +17049,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17086,7 +17086,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17095,7 +17095,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17104,7 +17104,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17113,7 +17113,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17122,7 +17122,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17131,7 +17131,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -17140,7 +17140,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17149,7 +17149,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17181,7 +17181,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17190,7 +17190,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17199,7 +17199,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17208,7 +17208,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17217,7 +17217,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17226,7 +17226,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -17235,7 +17235,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17244,7 +17244,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17282,7 +17282,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17291,7 +17291,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17300,7 +17300,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17309,7 +17309,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17318,7 +17318,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17327,7 +17327,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -17336,7 +17336,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17345,7 +17345,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17382,7 +17382,7 @@ export interface operations {
                     "application/json": components["schemas"]["CodeProject"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17391,7 +17391,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17400,7 +17400,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17409,7 +17409,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17418,7 +17418,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17427,7 +17427,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -17436,7 +17436,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17445,7 +17445,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17476,7 +17476,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectVersion"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17485,7 +17485,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17494,7 +17494,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17503,7 +17503,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17512,7 +17512,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17544,7 +17544,7 @@ export interface operations {
                     "application/json": components["schemas"]["ProjectVersionDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17553,7 +17553,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17562,7 +17562,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17571,7 +17571,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17580,7 +17580,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17610,7 +17610,7 @@ export interface operations {
                     "application/json": components["schemas"]["CourseInvite"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17619,7 +17619,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17628,7 +17628,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17637,7 +17637,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17646,7 +17646,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17682,7 +17682,7 @@ export interface operations {
                     "application/json": components["schemas"]["CourseInviteToken"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17691,7 +17691,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17700,7 +17700,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17709,7 +17709,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17718,7 +17718,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17727,7 +17727,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -17736,7 +17736,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17745,7 +17745,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17774,7 +17774,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17783,7 +17783,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17792,7 +17792,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17801,7 +17801,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17810,7 +17810,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17819,7 +17819,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -17828,7 +17828,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17837,7 +17837,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17873,7 +17873,7 @@ export interface operations {
                     "application/json": components["schemas"]["CourseInvite"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17882,7 +17882,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17891,7 +17891,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17900,7 +17900,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -17909,7 +17909,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -17918,7 +17918,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -17927,7 +17927,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -17936,7 +17936,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -17972,7 +17972,7 @@ export interface operations {
                     "application/json": components["schemas"]["CourseInviteToken"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -17981,7 +17981,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -17990,7 +17990,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -17999,7 +17999,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18008,7 +18008,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18017,7 +18017,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18026,7 +18026,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18035,7 +18035,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18068,7 +18068,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedJobList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18077,7 +18077,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18086,7 +18086,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18095,7 +18095,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18104,7 +18104,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18140,7 +18140,7 @@ export interface operations {
                     "application/json": components["schemas"]["Job"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18149,7 +18149,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18158,7 +18158,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18167,7 +18167,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18176,7 +18176,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18185,7 +18185,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18194,7 +18194,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18203,7 +18203,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18234,7 +18234,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18243,7 +18243,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18252,7 +18252,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18261,7 +18261,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18270,7 +18270,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18301,7 +18301,7 @@ export interface operations {
                     "application/json": components["schemas"]["Job"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18310,7 +18310,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18319,7 +18319,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18328,7 +18328,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18337,7 +18337,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18346,7 +18346,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18355,7 +18355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18364,7 +18364,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18397,7 +18397,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedCourseMemberList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18406,7 +18406,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18415,7 +18415,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18424,7 +18424,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18433,7 +18433,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18469,7 +18469,7 @@ export interface operations {
                     "application/json": components["schemas"]["CourseMember"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18478,7 +18478,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18487,7 +18487,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18496,7 +18496,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18505,7 +18505,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18514,7 +18514,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18523,7 +18523,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18532,7 +18532,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18562,7 +18562,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18571,7 +18571,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18580,7 +18580,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18589,7 +18589,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18598,7 +18598,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18607,7 +18607,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18616,7 +18616,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18625,7 +18625,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18662,7 +18662,7 @@ export interface operations {
                     "application/json": components["schemas"]["CourseMember"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18671,7 +18671,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18680,7 +18680,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18689,7 +18689,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18698,7 +18698,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18707,7 +18707,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18716,7 +18716,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18725,7 +18725,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18758,7 +18758,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedCourseJoinRequestList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18767,7 +18767,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18776,7 +18776,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18785,7 +18785,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18794,7 +18794,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18831,7 +18831,7 @@ export interface operations {
                     "application/json": components["schemas"]["CourseJoinRequest"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18840,7 +18840,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18849,7 +18849,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18858,7 +18858,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18867,7 +18867,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18876,7 +18876,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18885,7 +18885,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18894,7 +18894,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -18925,7 +18925,7 @@ export interface operations {
                     "application/json": components["schemas"]["CourseJoinRequest"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -18934,7 +18934,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -18943,7 +18943,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -18952,7 +18952,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18961,7 +18961,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -18970,7 +18970,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -18979,7 +18979,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -18988,7 +18988,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19019,7 +19019,7 @@ export interface operations {
                     "application/json": components["schemas"]["CourseJoinRequest"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -19028,7 +19028,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19037,7 +19037,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19046,7 +19046,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19055,7 +19055,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19064,7 +19064,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -19073,7 +19073,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19082,7 +19082,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19115,7 +19115,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedRosterEnrollmentList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19124,7 +19124,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19133,7 +19133,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19142,7 +19142,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19151,7 +19151,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19182,7 +19182,7 @@ export interface operations {
                     "application/json": string;
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19191,7 +19191,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19200,7 +19200,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19209,7 +19209,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19218,7 +19218,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19254,7 +19254,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19263,7 +19263,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19272,7 +19272,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19281,7 +19281,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19311,7 +19311,7 @@ export interface operations {
                     "application/json": components["schemas"]["InviteInfo"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19320,7 +19320,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19329,7 +19329,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19338,7 +19338,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19347,7 +19347,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19383,7 +19383,7 @@ export interface operations {
                     "application/json": components["schemas"]["JoinSubmit"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -19392,7 +19392,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19401,7 +19401,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19410,7 +19410,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19419,7 +19419,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19428,7 +19428,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -19437,7 +19437,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19446,7 +19446,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19476,7 +19476,7 @@ export interface operations {
                     "application/json": components["schemas"]["LearnerProject"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19485,7 +19485,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19494,7 +19494,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19503,7 +19503,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19512,7 +19512,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19543,7 +19543,7 @@ export interface operations {
                     "application/json": components["schemas"]["LearnerAttempt"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19552,7 +19552,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19561,7 +19561,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19570,7 +19570,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19579,7 +19579,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19619,7 +19619,7 @@ export interface operations {
                     "application/json": components["schemas"]["LearnerAttempt"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -19628,7 +19628,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19637,7 +19637,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19646,7 +19646,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19655,7 +19655,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -19664,7 +19664,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -19673,7 +19673,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19682,7 +19682,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19714,7 +19714,7 @@ export interface operations {
                     "application/json": components["schemas"]["LearnerAttempt"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19723,7 +19723,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19732,7 +19732,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19741,7 +19741,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19750,7 +19750,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19782,7 +19782,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudentAnnotation"][];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19791,7 +19791,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19800,7 +19800,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19809,7 +19809,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19818,7 +19818,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19850,7 +19850,7 @@ export interface operations {
                     "application/json": components["schemas"]["SourceFilesDocument"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19859,7 +19859,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19868,7 +19868,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19877,7 +19877,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19886,7 +19886,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19918,7 +19918,7 @@ export interface operations {
                     "application/json": components["schemas"]["StudentAttemptResults"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19927,7 +19927,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -19936,7 +19936,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -19945,7 +19945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -19954,7 +19954,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -19985,7 +19985,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedLearnerEnrollmentList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -19994,7 +19994,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20003,7 +20003,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20012,7 +20012,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20021,7 +20021,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20049,7 +20049,7 @@ export interface operations {
                     "application/json": components["schemas"]["LearnerRegistration"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20058,7 +20058,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20067,7 +20067,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20076,7 +20076,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20085,7 +20085,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20116,7 +20116,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedLmsConnectionList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20125,7 +20125,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20134,7 +20134,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20143,7 +20143,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20152,7 +20152,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20186,7 +20186,7 @@ export interface operations {
                     "application/json": components["schemas"]["LmsConnection"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -20195,7 +20195,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20204,7 +20204,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20213,7 +20213,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20222,7 +20222,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20231,7 +20231,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -20240,7 +20240,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20249,7 +20249,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20279,7 +20279,7 @@ export interface operations {
                     "application/json": components["schemas"]["LmsConnection"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20288,7 +20288,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20297,7 +20297,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20306,7 +20306,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20315,7 +20315,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20344,7 +20344,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -20353,7 +20353,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20362,7 +20362,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20371,7 +20371,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20380,7 +20380,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20389,7 +20389,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -20398,7 +20398,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20407,7 +20407,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20443,7 +20443,7 @@ export interface operations {
                     "application/json": components["schemas"]["LmsConnection"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -20452,7 +20452,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20461,7 +20461,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20470,7 +20470,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20479,7 +20479,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20488,7 +20488,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -20497,7 +20497,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20506,7 +20506,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20539,7 +20539,7 @@ export interface operations {
                     "application/json": components["schemas"]["PaginatedJobList"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20548,7 +20548,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20557,7 +20557,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20566,7 +20566,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20575,7 +20575,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20606,7 +20606,7 @@ export interface operations {
                     "application/json": components["schemas"]["JobDetail"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20615,7 +20615,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20624,7 +20624,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20633,7 +20633,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20642,7 +20642,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20680,7 +20680,7 @@ export interface operations {
                     "application/json": components["schemas"]["Job"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -20689,7 +20689,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20698,7 +20698,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20707,7 +20707,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20716,7 +20716,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20725,7 +20725,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -20734,7 +20734,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20743,7 +20743,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -20777,7 +20777,7 @@ export interface operations {
                     "application/json": components["schemas"]["RegistrationSubmit"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -20786,7 +20786,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -20795,7 +20795,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -20804,7 +20804,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -20813,7 +20813,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -20822,7 +20822,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -20831,7 +20831,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -20840,7 +20840,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Standard Gradely error envelope: {code, detail, field_errors?, request_id}. */
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             500: {
                 headers: {
                     [name: string]: unknown;

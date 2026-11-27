@@ -1,4 +1,4 @@
-# Gradely operations runbook
+# CornMark operations runbook
 
 Deployment, upgrade, backup/restore, and ownership procedures for the
 Docker Compose stack defined in `docker-compose.yml` (ADR 0008/0009/0013).
@@ -27,13 +27,13 @@ build-profile target, not a running service):
 | `heavy-worker` | same image | Celery worker, `--concurrency=1`, queue `heavy` — CPU-bound PDF/OCR kinds (`jobs.run_job_heavy`, e.g. `exams.ocr_match`) | none |
 | `beat` | same image | Celery beat — `jobs.sweep_dispatch` every 30 s republishes jobs whose `dispatch_pending` intent outlived the grace period (ADR 0017) | none |
 | `runner` | `backend/runner_service.Dockerfile` | Isolated code-runner service (M5, ADR 0039): narrow HTTP contract `GET /healthz`, `POST /v1/runs`, `POST /v1/environments`, `POST /v1/environments/prune`, `GET /v1/runs/{request_id}/debug`; launches gVisor (`runsc`) sandbox containers via the mounted Docker socket; per-request workspaces under `RUNNER_WORK_DIR` (host path mounted at the identical path) | none (internal only) |
-| `runner-proxy` | same image | Allowlisting HTTP/CONNECT egress proxy for package installs (`python -m gradely_runner.proxy`); sole peer of install containers on the `internal: true` `runner-pkg` network | none |
+| `runner-proxy` | same image | Allowlisting HTTP/CONNECT egress proxy for package installs (`python -m cornmark_runner.proxy`); sole peer of install containers on the `internal: true` `runner-pkg` network | none |
 | `runner-worker` | same image as `web` | Celery worker, `--concurrency=2`, queue `runner` — code-project job kinds (registered by later P16 issues) so sandbox waits cannot starve routine/heavy work | none |
 | `db` | `postgres:17-alpine` | PostgreSQL — authoritative store for all application records, jobs, progress, audit | none (internal only) |
 | `rabbitmq` | `rabbitmq:3.13-management` | AMQP broker — internal only; management UI on `127.0.0.1:15672` | `127.0.0.1:15672` |
 
 Build-profile target `sandbox-image` (`backend/sandbox.python.Dockerfile` — each language runtime declares its sandbox Dockerfile via `LanguageRuntime.sandbox_dockerfile()`;
-profile `sandbox`) produces `gradely-runner-sandbox:py3.13` — the
+profile `sandbox`) produces `cornmark-runner-sandbox:py3.13` — the
 untrusted-execution image the runner launches per request. It is never
 started by `up`; build it explicitly (§11).
 
@@ -76,8 +76,8 @@ Required by Compose interpolation (`:?` fails fast if unset):
 | `RABBITMQ_DEFAULT_PASS` | Broker user password | Broker is internal-only but credentials are still required |
 | `DJANGO_ALLOWED_HOSTS` | Host header allowlist | Must include the public hostname in production |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | CSRF origin allowlist | `https://<public-host>` once TLS exists |
-| `GRADELY_LMS_TOKEN_KEY` | Fernet key(s) for LMS tokens | Comma-separated for rotation (see §8) |
-| `GRADELY_LMS_ALLOWED_HOSTS` | Approved Canvas API hosts | Required before any Canvas connection |
+| `CORNMARK_LMS_TOKEN_KEY` | Fernet key(s) for LMS tokens | Comma-separated for rotation (see §8) |
+| `CORNMARK_LMS_ALLOWED_HOSTS` | Approved Canvas API hosts | Required before any Canvas connection |
 
 Optional production settings (defaults already secure when
 `DJANGO_DEBUG=0`): `DJANGO_SESSION_COOKIE_SECURE`,
@@ -90,7 +90,7 @@ Optional production settings (defaults already secure when
 secure-cookie/SSL defaults (`DJANGO_SESSION_COOKIE_SECURE=0`,
 `DJANGO_CSRF_COOKIE_SECURE=0`, `DJANGO_SECURE_SSL_REDIRECT=0`) because it
 is plain HTTP on localhost — a production override must re-enable them
-(see §3). `GRADELY_DEMO_MODE` must remain unset/false in production;
+(see §3). `CORNMARK_DEMO_MODE` must remain unset/false in production;
 `seed_demo`/`reset_demo` additionally require `DJANGO_DEBUG=1` and a
 local database host, but the flag itself must never be enabled where live
 LMS writes are possible.
@@ -240,19 +240,19 @@ cd "$(dirname "$0")"   # run from the directory holding .env
 # disturb another run's marker (each run only ever removes its own
 # .backup.lock.held.<run-id>).
 RUN_ID="$(date +%s)-$$"
-if docker container inspect gradely-backup-lock >/dev/null 2>&1; then
+if docker container inspect cornmark-backup-lock >/dev/null 2>&1; then
   if [ "$(docker container inspect -f '{{.State.Running}}' \
-       gradely-backup-lock)" = "true" ]; then
-    echo "another backup holds gradely-backup-lock; refusing to start" >&2
+       cornmark-backup-lock)" = "true" ]; then
+    echo "another backup holds cornmark-backup-lock; refusing to start" >&2
     exit 1
   fi
   # Stopped leftover from a crashed run — clear it so the fixed name
   # does not block this backup.
-  docker rm gradely-backup-lock >/dev/null
+  docker rm cornmark-backup-lock >/dev/null
 fi
-docker run -d --name gradely-backup-lock \
+docker run -d --name cornmark-backup-lock \
   -e RUN_ID="$RUN_ID" \
-  -v gradely_private-files:/data alpine \
+  -v cornmark_private-files:/data alpine \
   sh -c 'rm -f /data/.backup.lock.held.* \
     && exec 9>/data/.backup.lock \
     && flock -x 9 \
@@ -262,7 +262,7 @@ docker run -d --name gradely-backup-lock \
 # -d returns before flock is acquired, so do not skip this.
 lock_held=0
 for _ in $(seq 1 60); do
-  if docker run --rm -e RUN_ID="$RUN_ID" -v gradely_private-files:/data \
+  if docker run --rm -e RUN_ID="$RUN_ID" -v cornmark_private-files:/data \
       alpine test -f "/data/.backup.lock.held.$RUN_ID"; then
     lock_held=1; break
   fi
@@ -274,8 +274,8 @@ if [ "$lock_held" != 1 ]; then
   # (it would hold it indefinitely and block future backups via the
   # name conflict), and remove this run's readiness marker — the
   # per-run filename means this cannot touch another run's marker.
-  docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
-  docker run --rm -v gradely_private-files:/data alpine \
+  docker rm -f cornmark-backup-lock >/dev/null 2>&1 || true
+  docker run --rm -v cornmark_private-files:/data alpine \
     rm -f "/data/.backup.lock.held.$RUN_ID"
   exit 1
 fi
@@ -286,10 +286,10 @@ FILES_ARCHIVE=""
 release_lock() {
   # Remove THIS run's readiness marker (per-run filename — cannot
   # touch another run's) regardless of outcome.
-  docker run --rm -v gradely_private-files:/data alpine \
+  docker run --rm -v cornmark_private-files:/data alpine \
     rm -f "/data/.backup.lock.held.$RUN_ID"
   if [ "$backup_ok" = 1 ]; then
-    docker rm -f gradely-backup-lock >/dev/null 2>&1 || true
+    docker rm -f cornmark-backup-lock >/dev/null 2>&1 || true
   else
     # FAIL CLOSED: leave the lock container running so cleanup keeps
     # deferring. Remove the partial archives so nobody restores a
@@ -300,8 +300,8 @@ release_lock() {
 BACKUP FAILED — .backup.lock is intentionally still held, so
 cleanup_private_files keeps deferring. Investigate the error above,
 fix the cause, then release manually:
-  docker rm -f gradely-backup-lock
-  docker run --rm -v gradely_private-files:/data alpine \
+  docker rm -f cornmark-backup-lock
+  docker run --rm -v cornmark_private-files:/data alpine \
     rm -f '/data/.backup.lock.held.*'
 MSG
   fi
@@ -309,8 +309,8 @@ MSG
 trap release_lock EXIT
 
 STAMP=$(date +%F)
-DB_ARCHIVE="gradely-db-${STAMP}.sql.gz"
-FILES_ARCHIVE="gradely-files-${STAMP}.tar.gz"
+DB_ARCHIVE="cornmark-db-${STAMP}.sql.gz"
+FILES_ARCHIVE="cornmark-files-${STAMP}.tar.gz"
 
 # ORDER MATTERS — database dump FIRST, file archive SECOND. Private
 # files are write-once and never deleted, so every file a dumped row
@@ -327,7 +327,7 @@ docker compose exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
 # that gzip exited 0 on partial input.
 gzip -t "$DB_ARCHIVE"
 
-docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
+docker run --rm -v cornmark_private-files:/data -v "$PWD":/backup alpine \
   tar czf "/backup/$FILES_ARCHIVE" --exclude='.backup.lock*' -C /data .
 # Archive validity: tar must be able to list the whole stream.
 docker run --rm -v "$PWD":/backup alpine tar tzf "/backup/$FILES_ARCHIVE" \
@@ -384,12 +384,12 @@ docker compose exec -T db sh -c \
 # error (same sh -c wrapper so the container expands POSTGRES_*;
 # use the timestamped pair matching your chosen recovery point):
 set -o pipefail   # bash/zsh: so a failed psql/gunzip fails the pipeline
-gunzip -c gradely-db-YYYY-MM-DD.sql.gz | \
+gunzip -c cornmark-db-YYYY-MM-DD.sql.gz | \
   docker compose exec -T db sh -c \
   'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1'
 # Private files (into a fresh or emptied volume):
-docker run --rm -v gradely_private-files:/data -v "$PWD":/backup alpine \
-  sh -c 'rm -rf /data/* && tar xzf /backup/gradely-files-YYYY-MM-DD.tar.gz -C /data'
+docker run --rm -v cornmark_private-files:/data -v "$PWD":/backup alpine \
+  sh -c 'rm -rf /data/* && tar xzf /backup/cornmark-files-YYYY-MM-DD.tar.gz -C /data'
 docker compose up -d
 ```
 
@@ -494,7 +494,7 @@ their `JobItem`s before resuming grading work.
   `docker compose up -d` so workers reconnect with the new credential.
   Change the live user and the app env together or workers lose the
   broker.
-- `GRADELY_LMS_TOKEN_KEY` (LMS token encryption): prepend the new key
+- `CORNMARK_LMS_TOKEN_KEY` (LMS token encryption): prepend the new key
   (`<new>,<old>`), deploy, run
   `docker compose exec web python manage.py reencrypt_lms_tokens`,
   confirm zero failures, then set the variable to `<new>` alone and
@@ -575,7 +575,7 @@ Blockers that must be cleared before a production deployment:
 - [ ] TLS reverse proxy configured; secure-cookie/SSL-redirect overrides removed (§3)
 - [ ] `check --deploy` clean on the production host; W005/W021 decided
 - [ ] `.env` secrets generated uniquely; `.env` never committed
-- [ ] `GRADELY_LMS_TOKEN_KEY` + `GRADELY_LMS_ALLOWED_HOSTS` set if Canvas used
+- [ ] `CORNMARK_LMS_TOKEN_KEY` + `CORNMARK_LMS_ALLOWED_HOSTS` set if Canvas used
 - [x] Backup schedule, RPO/RTO, and restore-test cadence **recorded** (§6 — daily snapshots shipped off-host for RPO 24 h)
 - [ ] Off-host backup destination **designated** — location plus encryption-at-rest and access controls confirmed (§6; backups contain student PDFs and must be encrypted and access-restricted)
 - [x] Retention/deletion/audit owners **assigned by role** (§9 — academic data owner, course instructor, deployment operator; named individuals designated at deployment)
@@ -584,11 +584,11 @@ Blockers that must be cleared before a production deployment:
 - [ ] Live Canvas read/passback verified per `docs/live-lms-verification.md`
       (release blocker from P09-06 while unexecuted)
 - [ ] Workload measurements and release budgets recorded (P10-05)
-- [ ] `GRADELY_DEMO_MODE` unset/false
+- [ ] `CORNMARK_DEMO_MODE` unset/false
 - [ ] gVisor `runsc` installed on the Docker host and verified
       (`docker info` Runtimes lists it; §11) — the runner fails closed
       without it
-- [ ] Sandbox image built for every `GRADELY_CODE_PROJECT_PYTHON_VERSION`
+- [ ] Sandbox image built for every `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
       in use (`docker compose --profile sandbox build sandbox-image`,
       §11); `RUNNER_WORK_DIR` points at a daemon-visible host path
 - [ ] `runner`, `runner-proxy`, `runner-worker` services up;
@@ -596,7 +596,7 @@ Blockers that must be cleared before a production deployment:
       `RUNNER_AUTH_TOKEN` set whenever the runner is reachable beyond
       the Compose network
 - [ ] `RUNNER_PACKAGE_NETWORK` matches the `runner-pkg` network's real
-      name (pinned to `gradely-runner-pkg` in `docker-compose.yml`); a
+      name (pinned to `cornmark-runner-pkg` in `docker-compose.yml`); a
       package-requiring submission resolves dependencies end to end
 - [ ] `RUNNER_LIVE=1` live-boundary suite green on the deployment host
       or recorded CI run (`.github/workflows/runner-live.yml`, §11)
@@ -633,17 +633,17 @@ nothing; there is no fallback runtime.
    <https://gvisor.dev/docs/user_guide/install/> — and verify:
    `docker info --format '{{json .Runtimes}}'` lists `runsc`.
 2. Build the sandbox image (unprivileged `65534` user, Python
-   3.13 + pytest pinned by `RUNNER_PYTEST_VERSION`, `gradely_runner`
-   harness at `/opt/gradely`):
+   3.13 + pytest pinned by `RUNNER_PYTEST_VERSION`, `cornmark_runner`
+   harness at `/opt/cornmark`):
 
    ```sh
    docker compose --profile sandbox build sandbox-image
    # or directly: docker build -f backend/sandbox.python.Dockerfile \
-   #   -t gradely-runner-sandbox:py3.13 .
+   #   -t cornmark-runner-sandbox:py3.13 .
    ```
 
    Additional Python versions get their own tag via
-   `RUNNER_IMAGE_TEMPLATE` (e.g. `gradely-runner-sandbox:py{version}`);
+   `RUNNER_IMAGE_TEMPLATE` (e.g. `cornmark-runner-sandbox:py{version}`);
    a missing image yields `image_unavailable`, also fail-closed.
    Each language owns its sandbox Dockerfile — the language runtime
    declares it via `LanguageRuntime.sandbox_dockerfile()` (Python:
@@ -663,7 +663,7 @@ nothing; there is no fallback runtime.
 
    **Java:** `backend/sandbox.java.Dockerfile` (`eclipse-temurin` JDK,
    Maven, baked JUnit console-standalone jar) builds
-   `gradely-runner-sandbox:java<ver>` via `RUNNER_JAVA_IMAGE_TEMPLATE`
+   `cornmark-runner-sandbox:java<ver>` via `RUNNER_JAVA_IMAGE_TEMPLATE`
    (default `java{version}`); set `SANDBOX_DOCKERFILE` +
    `SANDBOX_IMAGE`/`RUNNER_JAVA_IMAGE_TEMPLATE` together when building
    it through the Compose `sandbox-image` target. Java submissions
@@ -673,7 +673,7 @@ nothing; there is no fallback runtime.
    included in the `RUNNER_PACKAGE_ALLOWED_HOSTS` default for this
    reason (ADR 0057).
 
-   **Supported Python version:** `GRADELY_CODE_PROJECT_PYTHON_VERSION`
+   **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
    snapshot and sent with every run request; the runner resolves the
    image as `RUNNER_IMAGE_TEMPLATE.format(version=...)`. Change the
@@ -686,7 +686,7 @@ nothing; there is no fallback runtime.
    target accepts `SANDBOX_PLATFORM` (passed to the build as
    `--platform`) and `SANDBOX_TAG_SUFFIX` (tag suffix, e.g. `-amd64`);
    the tag's Python version always comes from
-   `GRADELY_CODE_PROJECT_PYTHON_VERSION`, the same setting stamped into
+   `CORNMARK_CODE_PROJECT_PYTHON_VERSION`, the same setting stamped into
    `ProjectVersion` snapshots, and `SANDBOX_IMAGE` remains a full-tag
    override escape hatch. The intended use is Apple Silicon Docker
    Desktop building `linux/amd64` sandbox images under Rosetta
@@ -716,17 +716,17 @@ nothing; there is no fallback runtime.
    IP so proxy restarts are picked up automatically.
 
    Install containers join the package network **by Docker network
-   name** (`RUNNER_PACKAGE_NETWORK`, default `gradely-runner-pkg`),
+   name** (`RUNNER_PACKAGE_NETWORK`, default `cornmark-runner-pkg`),
    resolved by the Docker daemon — not by Compose service DNS. The
    shipped `docker-compose.yml` pins the network's real name to
-   `gradely-runner-pkg` via `name:` so the default works regardless of
+   `cornmark-runner-pkg` via `name:` so the default works regardless of
    the checkout directory; a Compose network without an explicit
    `name:` would be `<project>_runner-pkg` and installs would fail.
    For a co-located (non-Compose) deployment create the network
-   yourself (`docker network create --internal gradely-runner-pkg`,
+   yourself (`docker network create --internal cornmark-runner-pkg`,
    as `.github/workflows/runner-live.yml` does) or set
    `RUNNER_PACKAGE_NETWORK` to the name you created. The proxy can also
-   run in-process inside `gradely_runner.server` (it starts one
+   run in-process inside `cornmark_runner.server` (it starts one
    automatically when the allowlist is non-empty); the Compose stack
    instead uses the dedicated `runner-proxy` service so untrusted build
    code on `runner-pkg` can never reach the `/v1/runs` API. For a
@@ -740,19 +740,19 @@ nothing; there is no fallback runtime.
    container at the **identical** path (Compose does this). The Docker
    daemon resolves bind-mount sources on the host, so per-request
    workspaces created by the runner must live under a directory the
-   daemon can see; the default `/var/lib/gradely/runner-work` works on
+   daemon can see; the default `/var/lib/cornmark/runner-work` works on
    Linux hosts, while Docker Desktop operators should point
    `RUNNER_WORK_DIR` at a shared location (e.g. under `/tmp` or
    `/Users`). Leaving it unset is only correct when running
-   `gradely_runner.server` directly on the Docker host.
+   `cornmark_runner.server` directly on the Docker host.
 
 ### Configuration
 
-App side (`web`/`worker`/`runner-worker`): `GRADELY_CODE_RUNNER_URL`
-(default `http://runner:8080`), `GRADELY_CODE_RUNNER_TOKEN` (optional
+App side (`web`/`worker`/`runner-worker`): `CORNMARK_CODE_RUNNER_URL`
+(default `http://runner:8080`), `CORNMARK_CODE_RUNNER_TOKEN` (optional
 shared bearer; set `RUNNER_AUTH_TOKEN` on the runner to the same value —
 required for any remotely reachable runner),
-`GRADELY_CODE_RUNNER_TIMEOUT_SECONDS` (must exceed
+`CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS` (must exceed
 `RUNNER_MAX_RUN_SECONDS` + `RUNNER_PACKAGE_TIMEOUT_SECONDS`).
 
 Runner side (`RUNNER_*`, see `.env.example`): `RUNNER_WORK_DIR`
@@ -788,7 +788,7 @@ restart preserves records (they live on the host work dir); wiping
 
 Each published `ProjectVersion` gets a derived sandbox image
 `<RUNNER_ENV_IMAGE_PREFIX>:py<ver>-<hash>` (default prefix
-`gradely-runner-env`) containing the version's instructor
+`cornmark-runner-env`) containing the version's instructor
 `required_packages` plus the pinned pytest. The tag hash covers the
 Python version, the validated requirement lines, the pytest pin, and
 the base image's content ID — a sandbox-image rebuild (harness fix,
@@ -808,7 +808,7 @@ staff-retryable); there is no silent per-attempt fallback.
 Env builds and prunes are capped by `RUNNER_ENV_MAX_CONCURRENT`
 (default 1) independent of the run semaphore — excess requests get
 `503 busy` and are retried by the app's lazy/publish triggers.
-`GRADELY_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS` (default 1900) is the
+`CORNMARK_CODE_RUNNER_ENV_BUILD_TIMEOUT_SECONDS` (default 1900) is the
 app-side HTTP timeout for build calls and must exceed
 `RUNNER_ENV_BUILD_TIMEOUT_SECONDS`.
 
@@ -887,24 +887,24 @@ three levels:
   `RUNNER_MAX_TEST_TIMEOUT_SECONDS` capping each test and
   `RUNNER_MAX_OUTPUT_BYTES`/`RUNNER_MAX_ARCHIVE_BYTES` bounding
   payloads. Keep
-  `GRADELY_CODE_RUNNER_TIMEOUT_SECONDS` > `RUNNER_MAX_RUN_SECONDS` +
+  `CORNMARK_CODE_RUNNER_TIMEOUT_SECONDS` > `RUNNER_MAX_RUN_SECONDS` +
   `RUNNER_PACKAGE_TIMEOUT_SECONDS` or the app gives up before the
   runner's own limits fire.
 
 ### Artifact retention and cleanup
 
 - **Runner workspaces:** each `/v1/runs` request gets a fresh
-  `gradely-run-*` directory under `RUNNER_WORK_DIR` (source archive,
+  `cornmark-run-*` directory under `RUNNER_WORK_DIR` (source archive,
   requirements, optional `venv`, sanitized `spec.json`); the service
   deletes it in a `finally` after every request — success or failure.
   Contents are student code plus installed packages and are never
   archived. A runner *process* crash (SIGKILL) can orphan a workspace
-  and leave its `gradely-pkg-*`/`gradely-exec-*` containers running
+  and leave its `cornmark-pkg-*`/`cornmark-exec-*` containers running
   (they are resource-capped but have no self-imposed wall clock — the
   runner normally enforces it). On runner restart or host reboot,
-  sweep leftovers: `docker ps -a --filter name=gradely-` and remove
-  stale `gradely-pkg-*`/`gradely-exec-*` containers, and delete
-  `gradely-run-*` directories under `RUNNER_WORK_DIR` older than the
+  sweep leftovers: `docker ps -a --filter name=cornmark-` and remove
+  stale `cornmark-pkg-*`/`cornmark-exec-*` containers, and delete
+  `cornmark-run-*` directories under `RUNNER_WORK_DIR` older than the
   longest possible run (`RUNNER_MAX_RUN_SECONDS` +
   `RUNNER_PACKAGE_TIMEOUT_SECONDS`). There is no automatic sweeper.
   The sibling `debug/` tree holds bounded staff-debug records (above);
@@ -964,12 +964,12 @@ three levels:
 ### Separate-host topology
 
 The same contract supports an operator-provisioned remote runner host:
-run `gradely_runner.server` there (e.g. the `runner` Compose service
+run `cornmark_runner.server` there (e.g. the `runner` Compose service
 published on a private interface or a VM), install runsc + build the
 sandbox image on that host, set `RUNNER_AUTH_TOKEN`, and point
-`GRADELY_CODE_RUNNER_URL` at it. The package network/proxy topology is
-unchanged — run `gradely_runner.proxy` as a separate container on both
-networks (the Compose `runner-proxy` service) and `gradely_runner.server`
+`CORNMARK_CODE_RUNNER_URL` at it. The package network/proxy topology is
+unchanged — run `cornmark_runner.proxy` as a separate container on both
+networks (the Compose `runner-proxy` service) and `cornmark_runner.server`
 on the API host only.
 
 ### Live verification

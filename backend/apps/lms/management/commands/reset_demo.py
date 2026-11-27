@@ -10,7 +10,7 @@ class Command(DemoCommand):
     help = (
         "Delete demo-owned rows (fake-provider data and fixture users), "
         "flush sessions, and reseed the deterministic offline demo dataset. "
-        "Requires GRADELY_DEMO_MODE=1."
+        "Requires CORNMARK_DEMO_MODE=1."
     )
 
     def handle(self, *args: Any, **options: Any) -> None:

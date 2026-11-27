@@ -18,7 +18,7 @@
 
 ## Decision
 
-`CourseInvite` gains `token_encrypted` (TextField, nullable), a Fernet ciphertext of the raw token produced by `apps.lms.crypto` under the existing `GRADELY_LMS_TOKEN_KEY` deployment key. `create_for_course` and `rotate` populate it; `CourseInviteSerializer` decrypts it into `token`/`invite_path` on every instructor read (GET/PATCH/create/rotate responses). Migration `courses/0010` adds the column and rotates every pre-existing invite — old tokens cannot be recovered from hashes, so each invite receives a fresh code (previously shared codes stop working, identical to a manual rotate). `reencrypt_lms_tokens` was extended to rewrite invite ciphertexts during key rotation. Undecryptable/missing ciphertext serializes as `null` rather than failing the request.
+`CourseInvite` gains `token_encrypted` (TextField, nullable), a Fernet ciphertext of the raw token produced by `apps.lms.crypto` under the existing `CORNMARK_LMS_TOKEN_KEY` deployment key. `create_for_course` and `rotate` populate it; `CourseInviteSerializer` decrypts it into `token`/`invite_path` on every instructor read (GET/PATCH/create/rotate responses). Migration `courses/0010` adds the column and rotates every pre-existing invite — old tokens cannot be recovered from hashes, so each invite receives a fresh code (previously shared codes stop working, identical to a manual rotate). `reencrypt_lms_tokens` was extended to rewrite invite ciphertexts during key rotation. Undecryptable/missing ciphertext serializes as `null` rather than failing the request.
 
 ## Rationale
 
@@ -26,8 +26,8 @@ Reusing the existing Fernet infrastructure and managed key avoids a second key t
 
 ## Consequences and tradeoffs
 
-- The join code is now recoverable by anyone who can read the database *and* holds `GRADELY_LMS_TOKEN_KEY` — a larger blast radius than hash-only storage. Mitigated by the same encryption-at-rest and key-rotation controls as LMS credentials; backups now contain decryptable join codes.
-- Deployments using course invites must set `GRADELY_LMS_TOKEN_KEY` **before running migrations** — `courses/0010` encrypts rotated tokens during the data migration and aborts on a non-empty invite table without it (empty databases are unaffected). Create/rotate without the key now returns a clean 503 (`invite_crypto_unavailable`) rather than a 500.
+- The join code is now recoverable by anyone who can read the database *and* holds `CORNMARK_LMS_TOKEN_KEY` — a larger blast radius than hash-only storage. Mitigated by the same encryption-at-rest and key-rotation controls as LMS credentials; backups now contain decryptable join codes.
+- Deployments using course invites must set `CORNMARK_LMS_TOKEN_KEY` **before running migrations** — `courses/0010` encrypts rotated tokens during the data migration and aborts on a non-empty invite table without it (empty databases are unaffected). Create/rotate without the key now returns a clean 503 (`invite_crypto_unavailable`) rather than a 500.
 - Existing invites are rotated by migration `0010`; any codes already distributed before upgrade stop working and must be re-shared from the roster page.
 - `SECRET_KEY`/Fernet key loss or rotation without running `reencrypt_lms_tokens` leaves `token`/`invite_path` null; the UI prompts the instructor to rotate.
-- Tests: invite lifecycle/GET-null coverage in `test_student_registrations.py`; invite rewrite coverage in `test_reencrypt.py`; a session fixture supplies a throwaway Fernet key where CI does not set `GRADELY_LMS_TOKEN_KEY`.
+- Tests: invite lifecycle/GET-null coverage in `test_student_registrations.py`; invite rewrite coverage in `test_reencrypt.py`; a session fixture supplies a throwaway Fernet key where CI does not set `CORNMARK_LMS_TOKEN_KEY`.

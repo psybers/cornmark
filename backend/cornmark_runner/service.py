@@ -42,10 +42,10 @@ from typing import Any
 
 import httpx
 
-from gradely_runner import archive, contract, debug, languages, literals, matchers
-from gradely_runner.dockerapi import DockerClient, DockerError
-from gradely_runner.languages.base import LanguageRuntime
-from gradely_runner.proxy import PackageProxy, proxy_env
+from cornmark_runner import archive, contract, debug, languages, literals, matchers
+from cornmark_runner.dockerapi import DockerClient, DockerError
+from cornmark_runner.languages.base import LanguageRuntime
+from cornmark_runner.proxy import PackageProxy, proxy_env
 
 SANDBOX_USER = "65534:65534"
 PYTEST_VERSION = "9.2.0"
@@ -58,7 +58,7 @@ DETAIL_VALUE_CHARS = 2000
 DETAIL_ARG_CHARS = 500
 # Worker stdout interleaves student prints with the result-marker
 # protocol line; the marker is harness plumbing, never program output.
-_WORKER_MARKER_PREFIX = "__GRADELY_RESULT__"
+_WORKER_MARKER_PREFIX = "__CORNMARK_RESULT__"
 
 
 def _detail_tail(value: Any, limit: int = DETAIL_STREAM_CHARS) -> str:
@@ -108,11 +108,11 @@ class RunnerConfig:
     # weakens the gVisor boundary — never set it outside local
     # development. See docs/operations.md §11 and ADR 0039.
     allow_runc: bool = False
-    image_template: str = "gradely-runner-sandbox:py{version}"
+    image_template: str = "cornmark-runner-sandbox:py{version}"
     # Per-language sandbox image naming: JavaRuntime formats its own
     # template (``java{version}``) since the Python-shaped default
     # cannot express it.
-    java_image_template: str = "gradely-runner-sandbox:java{version}"
+    java_image_template: str = "cornmark-runner-sandbox:java{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -120,7 +120,7 @@ class RunnerConfig:
     # this). Empty falls back to the system temp dir — correct only
     # when the runner runs directly on the Docker host.
     work_dir: str = ""
-    package_network: str = "gradely-runner-pkg"
+    package_network: str = "cornmark-runner-pkg"
     package_index_url: str = "https://pypi.org/simple"
     package_allowed_hosts: tuple[str, ...] = (
         "pypi.org",
@@ -145,7 +145,7 @@ class RunnerConfig:
     # Prebuilt per-version environment images (ADR 0044): derived images
     # are tagged ``<env_image_prefix>:py<ver>-<reqhash>``; builds reuse
     # the isolated package stage then ``docker commit`` the layer.
-    env_image_prefix: str = "gradely-runner-env"
+    env_image_prefix: str = "cornmark-runner-env"
     env_build_timeout_seconds: int = 1800
     # Env builds are the heaviest runner operation; they get their own
     # small semaphore (independent of RUNNER_MAX_CONCURRENT runs) so a
@@ -213,13 +213,13 @@ class RunnerConfig:
             docker_socket=s("RUNNER_DOCKER_SOCKET", "/var/run/docker.sock"),
             runtime=s("RUNNER_RUNTIME", "runsc"),
             allow_runc=b("RUNNER_ALLOW_RUNC"),
-            image_template=s("RUNNER_IMAGE_TEMPLATE", "gradely-runner-sandbox:py{version}"),
+            image_template=s("RUNNER_IMAGE_TEMPLATE", "cornmark-runner-sandbox:py{version}"),
             java_image_template=s(
                 "RUNNER_JAVA_IMAGE_TEMPLATE",
-                "gradely-runner-sandbox:java{version}",
+                "cornmark-runner-sandbox:java{version}",
             ),
             work_dir=s("RUNNER_WORK_DIR", ""),
-            package_network=s("RUNNER_PACKAGE_NETWORK", "gradely-runner-pkg"),
+            package_network=s("RUNNER_PACKAGE_NETWORK", "cornmark-runner-pkg"),
             package_index_url=s("RUNNER_PACKAGE_INDEX_URL", "https://pypi.org/simple"),
             package_allowed_hosts=hosts,
             proxy_host=s("RUNNER_PROXY_HOST", "runner"),
@@ -232,7 +232,7 @@ class RunnerConfig:
             jt_tmpfs_size=s("RUNNER_JT_TMPFS_SIZE", "64m"),
             package_tmpfs_size=s("RUNNER_PACKAGE_TMPFS_SIZE", "1g"),
             package_timeout_seconds=i("RUNNER_PACKAGE_TIMEOUT_SECONDS", 600),
-            env_image_prefix=s("RUNNER_ENV_IMAGE_PREFIX", "gradely-runner-env"),
+            env_image_prefix=s("RUNNER_ENV_IMAGE_PREFIX", "cornmark-runner-env"),
             env_build_timeout_seconds=i("RUNNER_ENV_BUILD_TIMEOUT_SECONDS", 1800),
             env_max_concurrent=i("RUNNER_ENV_MAX_CONCURRENT", 1),
             env_prune_grace_seconds=i("RUNNER_ENV_PRUNE_GRACE_SECONDS", 3600),
@@ -481,7 +481,7 @@ class RunnerService:
             return 200, contract.error_response(
                 request.request_id,
                 "invalid_environment_image",
-                "environment_image must be a gradely-runner-env tag",
+                "environment_image must be a cornmark-runner-env tag",
             )
         record["image"] = image
         try:
@@ -501,7 +501,7 @@ class RunnerService:
             )
         record["runtime"] = runtime
 
-        workdir = Path(tempfile.mkdtemp(prefix="gradely-run-", dir=self.config.work_dir or None))
+        workdir = Path(tempfile.mkdtemp(prefix="cornmark-run-", dir=self.config.work_dir or None))
         containers: list[str] = []
         try:
             os.chmod(workdir, 0o777)
@@ -795,7 +795,7 @@ class RunnerService:
                 request.request_id, "infrastructure", f"docker error: {exc}"
             )
 
-        workdir = Path(tempfile.mkdtemp(prefix="gradely-env-", dir=cfg.work_dir or None))
+        workdir = Path(tempfile.mkdtemp(prefix="cornmark-env-", dir=cfg.work_dir or None))
         containers: list[str] = []
         started = time.monotonic()
         try:
@@ -818,7 +818,7 @@ class RunnerService:
             try:
                 code, err_kind, log_tail = self._timed_container(
                     image=base_image,
-                    name=f"gradely-envbuild-{uuid.uuid4().hex[:12]}",
+                    name=f"cornmark-envbuild-{uuid.uuid4().hex[:12]}",
                     cmd=["sh", "-c", lang.environment_build_script(cfg, req_lines)],
                     env=env,
                     binds=[f"{workdir}:/work"],
@@ -1018,7 +1018,7 @@ class RunnerService:
         try:
             code, err_kind, log_tail = self._timed_container(
                 image=image,
-                name=f"gradely-pkg-{uuid.uuid4().hex[:12]}",
+                name=f"cornmark-pkg-{uuid.uuid4().hex[:12]}",
                 cmd=cmd,
                 env=env,
                 binds=[f"{workdir}:/work"],
@@ -1203,7 +1203,7 @@ class RunnerService:
             binds.append(f"{env_bind[0]}:{env_bind[1]}")
         code, err_kind, log_tail = self._timed_container(
             image=image,
-            name=f"gradely-compile-{uuid.uuid4().hex[:12]}",
+            name=f"cornmark-compile-{uuid.uuid4().hex[:12]}",
             cmd=argv,
             env=list(lang.exec_env()),
             binds=binds,
@@ -1259,7 +1259,7 @@ class RunnerService:
         env = list(lang.exec_env())
         code, err_kind, log_tail = self._timed_container(
             image=image,
-            name=f"gradely-exec-{uuid.uuid4().hex[:12]}",
+            name=f"cornmark-exec-{uuid.uuid4().hex[:12]}",
             cmd=lang.exec_argv(),
             env=env,
             binds=binds,

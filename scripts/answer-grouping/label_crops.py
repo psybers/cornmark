@@ -1048,7 +1048,7 @@ class Handler(BaseHTTPRequestHandler):
     store = None  # set by main()
     crops_root = None  # Path
     index_html = INDEX_HTML
-    server_version = "GradelyLabeler/1.0"
+    server_version = "CornMarkLabeler/1.0"
 
     def log_message(self, fmt, *args):  # quieter logs
         sys.stderr.write(f"{self.address_string()} - {fmt % args}\n")

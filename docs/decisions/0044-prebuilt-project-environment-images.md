@@ -44,7 +44,7 @@ or a native build flakes.
   with the existing policy module, installs them into the base
   sandbox image's system site-packages inside the isolated package
   network, captures `pip freeze`, and commits the container to
-  `gradely-runner-env:py<ver>-<hash>` where the hash covers the
+  `cornmark-runner-env:py<ver>-<hash>` where the hash covers the
   Python version, the validated requirement lines, the pytest pin,
   and the base image's content ID (so a sandbox-image rebuild forces
   env rebuilds rather than keeping a stale harness). Idempotent on
@@ -67,7 +67,7 @@ or a native build flakes.
   leave the version unbuilt and are recovered by the
   `projects.sweep_env_builds` beat sweep; regrade enqueues deferred
   on an unbuilt environment are funneled through build completion.
-- `projects.env_prune` removes `gradely-runner-env:*` images not
+- `projects.env_prune` removes `cornmark-runner-env:*` images not
   referenced by an active version or a version with in-flight
   attempts.
 
