@@ -2499,3 +2499,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Landing** — pushed directly to `main` as `b8dc15d`; primary checkout fast-forwarded and `docker compose up -d --build` completed. `curl http://127.0.0.1:8000/api/v1/health/` returned `{"status":"ok"}`.
 - **Deploy note** — frontend-only; the stack rebuild shipped the new bundle.
 - **Next task** — verify the Java placeholder in the running UI; no further action required.
+
+### Code-project language-support guide (branch `docs/code-language-support`)
+
+- **Scope** — user request: document every step needed to add a new programming language to CornMark code projects, covering backend, runner contract/sandbox, and frontend.
+- **Docs** — added `docs/code-language-support.md`, grounded in the Python/Java implementations and ADRs 0039/0044/0048/0051/0053/0055/0057. It covers the two registries (`apps.projects.languages.ProjectLanguage`, `cornmark_runner.languages.LanguageRuntime`), runtime-version setting/Compose plumbing, shared dependency-policy modules, sandbox Dockerfile and `RunnerConfig` image template, in-sandbox harness/result protocol, package-proxy hosts, `LanguageUi` frontend metadata, tests, rollout availability via `ProjectLanguageConfig`, deployment order, and common pitfalls.
+- **Verification** — docs-only change; `git diff --cached --check` clean; the guide's 8 relative Markdown links were checked against `docs/decisions/*` and `docs/operations.md`. No code/test suites run.
+- **Next task** — review/merge; no runtime changes.
