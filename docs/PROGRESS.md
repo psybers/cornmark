@@ -2562,6 +2562,16 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Deploy note** — build the C sandbox image before C projects can run: `SANDBOX_DOCKERFILE=backend/sandbox.c.Dockerfile SANDBOX_IMAGE=cornmark-runner-sandbox:c14 docker compose --profile sandbox build sandbox-image` (or `docker build -f backend/sandbox.c.Dockerfile -t cornmark-runner-sandbox:c14 .`); `RUNNER_C_IMAGE_TEMPLATE` defaults to `cornmark-runner-sandbox:c{version}`. C submissions compile `.c`→`.o` in the compile stage; no package stage runs.
 - **Next task** — land, rebuild sandbox image, exercise a real C submission end-to-end.
 
+### C++ as a fourth code-project language (branch `feat/cpp-language`)
+
+- **Scope** — user request: add C++ as another programming language for code projects per `docs/code-language-support.md`. User-approved semantics: language key `cpp`, GCC major `runtime_version` (default `"14"`, `gnu++20` dialect), no external packages (manifest rejected via shared `cdeps`), **reuse the C sandbox image** (`cornmark-runner-sandbox:c14` already ships `g++` + baked GoogleTest), extended function-test signature subset with per-case overload resolution. ADR [0062](decisions/0062-cpp-as-a-fourth-code-project-language.md) (Accepted).
+- **Runner** — `cornmark_runner/languages/cpp.py` (`CppRuntime`): `.cpp`/`.cc`/`.cxx`/`.c++`/`.C` impl members plus `.hpp`/`.hh`/`.hxx`/`.h` headers, archive-relative impl entrypoints containing `main`, `cpp{version}` env-image tag, `g++ -std=gnu++20 -c` compile stage into `/work/build` with the same `-Dmain=cornmark_program_main_<sha1(rel)[:16]>` rename and extension-preserving object names as C. `sandbox_image` resolves `RunnerConfig.cpp_image_template` (`RUNNER_CPP_IMAGE_TEMPLATE`, default `cornmark-runner-sandbox:c{version}` — same tag as C).
+- **Harness** — new `cornmark_runner/cpp_harness.py` importing the language-neutral machinery from `c_harness` (protocol encoding, `_run`, object/digest/include helpers, gtest XML parsing, worker-marker extraction, integrity checks, jt cleanup) and implementing only the C++-specific parts: a `_function_definitions_cpp` scanner that also skips `noexcept`/cv/ref-qualifier/`override`/`final` epilogues, a multiset specifier classifier supporting `bool`, `std::string` (by value or `const &`), `const T &`, `char *`/`const char *`, and the C integer types (rejecting mutable/rvalue refs, other pointers, `std::vector`/typedefs/`auto`/namespaces/classes → `unsupported_signature`/`function_not_found`), per-case overload resolution by literal-kind scoring, a generated `worker.cpp` (same stdin protocol + tagged-JSON encoding, `std::string`-aware emitters), and a C++ `main` trampoline generated from the entrypoint's detected parameter list. All C review hardening carries over: `-idirafter` student includes, SHA-256 binary checks per case, per-test `/work/jt` reclamation + final wipe, exit-0-without-marker → student `Exit`, `main` rejected as function target.
+- **App/frontend** — `CppProjectLanguage` adapter (`.cpp`/`.hpp` sources, C-identifier targets minus `main` and `::`-qualified names, same wrapper-dir stripping as C/Java, `CODE_PROJECT_CPP_VERSION` default `"14"`); runner + app registries; `languages.ts` CPP entry (GoogleTest hints without `extern "C"`, `supportsDependencies: false`).
+- **Verification** — `tests/runner/test_cpp.py` 24 passed; `tests/runner/test_cpp_harness.py` 9 passed + 1 gtest-gated skip (real g++ locally: function int/`std::string`/`const char*`/overload resolution, cli trampoline, tampered-binary refusal, exit-0 classification, crash → `Crash`, jt cleanup); `apps/projects/tests/test_projects.py` language tests pass; frontend vitest pending; ruff/mypy pending.
+- **Deploy note** — no new image needed: `cornmark-runner-sandbox:c14` already contains `g++` and `libgtest.a`; rebuild the image anyway so the baked `cornmark_runner` package picks up `cpp_harness.py`/`cpp.py` (`docker build -f backend/sandbox.c.Dockerfile -t cornmark-runner-sandbox:c14 .`). `RUNNER_CPP_IMAGE_TEMPLATE` defaults to `cornmark-runner-sandbox:c{version}`.
+- **Next task** — land, rebuild the shared sandbox image, exercise a real C++ submission end-to-end.
+
 ### Code-project Markdown description (branch `project-description`)
 
 - **Scope** — user request: let code projects carry a description, edited with the Markdown-enabled editor, shown to students at the top of the project page.
@@ -2612,6 +2622,23 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `AnswerGroupsPage.test.tsx` +4: auto-PUT with generated options/regions on detection, no PUT on <2 regions, no PUT on detection 400, no detection call for an already-configured question.
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 31 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 407 passed; `pnpm build` clean. Frontend-only change; no API/contract artifact drift.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### Auto-open answer config after MC auto-detection (branch `feat/mc-config-autodetect-open`)
+
+- **Scope** — user follow-up on the MC auto-configuration: expand the "Answer configuration" section when detection auto-applies so the reviewer can immediately verify the option identifiers/regions.
+- **Frontend** — `ConfigSection` gains an `open` prop rendered on its `<details>`; the page passes it while the auto-detect note is shown for the viewed question, and a successful manual config save clears the note so the section does not reopen after save.
+- **Tests** — the auto-configure case now asserts the `<details>` carries `open`.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 31 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy note** — frontend-only; rebuild `web`.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### Invite copy buttons on the course overview page (branch `feat/overview-invite-copy`)
+
+- **Scope** — user request: on the staff course overview's "Student join invite" section, move the Copy link button inside the link row (right-aligned) and add a matching copy button for the invite code itself; both use a copy icon instead of text.
+- **Frontend** — `CourseOverviewPage.tsx` gains a `CopyIconButton` (clipboard SVG, `aria-label`/`title`, `navigator.clipboard.writeText`). The token and join-URL rows are now flex boxes with the mono text left and the icon button right-aligned inside the same rounded box; the standalone "Copy link" button is removed and the "Manage invite on Roster →" link remains.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run src/pages` → 216 passed. Frontend-only; no API/contract drift.
+- **Deploy note** — frontend-only; rebuild `web`.
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
 
 ### Student homepage course list (branch `feat/student-homepage`)

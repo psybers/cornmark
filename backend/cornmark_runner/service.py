@@ -116,6 +116,9 @@ class RunnerConfig:
     # C submissions format their own template (``c{version}``) since the
     # Python-shaped default cannot express it (ADR 0061).
     c_image_template: str = "cornmark-runner-sandbox:c{version}"
+    # C++ shares the C sandbox image (g++ + baked GoogleTest), so the
+    # default template is the same ``c{version}`` tag (ADR 0062).
+    cpp_image_template: str = "cornmark-runner-sandbox:c{version}"
     # Host-visible directory for per-request workspaces. Bind-mount
     # sources are resolved by the Docker *daemon* on the host, so when
     # the runner itself runs containerized this must be a path mounted
@@ -223,6 +226,10 @@ class RunnerConfig:
             ),
             c_image_template=s(
                 "RUNNER_C_IMAGE_TEMPLATE",
+                "cornmark-runner-sandbox:c{version}",
+            ),
+            cpp_image_template=s(
+                "RUNNER_CPP_IMAGE_TEMPLATE",
                 "cornmark-runner-sandbox:c{version}",
             ),
             work_dir=s("RUNNER_WORK_DIR", ""),

@@ -268,24 +268,25 @@ def test_encode_arg_and_protocol(tmp_path: Path) -> None:
     spec = _src(tmp_path)
     sig, _ = c_harness._discover_function_c(spec, "add")
     assert sig is not None
-    data, err = c_harness._protocol_bytes(sig, ["1", "2"])
-    assert err is None and data == b"2\ni\t1\ni\t2\n"
+    nonce = "ab" * 16
+    data, err = c_harness._protocol_bytes(sig, ["1", "2"], nonce)
+    assert err is None and data == b"nonce " + nonce.encode() + b"\n2\ni\t1\ni\t2\n"
     # Wrong arity → TypeError worker error.
-    _, err = c_harness._protocol_bytes(sig, ["1"])
+    _, err = c_harness._protocol_bytes(sig, ["1"], nonce)
     assert err is not None and err["error"]["type"] == "TypeError"
     # Bad literal → BadLiteral (config error upstream).
-    _, err = c_harness._protocol_bytes(sig, ["not-a-literal", "2"])
+    _, err = c_harness._protocol_bytes(sig, ["not-a-literal", "2"], nonce)
     assert err is not None and err["error"]["type"] == "BadLiteral"
     # String signature accepts str/bytes/None.
     sig2, _ = c_harness._discover_function_c(spec, "greet")
     assert sig2 is not None
-    data, err = c_harness._protocol_bytes(sig2, ['"world"'])
+    data, err = c_harness._protocol_bytes(sig2, ['"world"'], nonce)
     assert err is None and data is not None and b"s\t776f726c64" in data
-    data, err = c_harness._protocol_bytes(sig2, ["None"])
+    data, err = c_harness._protocol_bytes(sig2, ["None"], nonce)
     assert err is None and data is not None and data.endswith(b"n\t\n")
-    _, err = c_harness._protocol_bytes(sig2, ["123"])
+    _, err = c_harness._protocol_bytes(sig2, ["123"], nonce)
     assert err is not None and err["error"]["type"] == "TypeError"
     # Out-of-range int → TypeError.
-    _, err = c_harness._protocol_bytes(sig, ["99999999999999999999", "1"])
+    _, err = c_harness._protocol_bytes(sig, ["99999999999999999999", "1"], nonce)
     assert err is not None and err["error"]["type"] == "TypeError"
     assert literals.literal_eval_source("1", where="argument") == 1
