@@ -36,8 +36,14 @@ std::string shout(const std::string &s) {
 
 const char *whisper(const char *s) { return s; }
 
+/* Mutable char * params must bind from the worker's char * payload. */
+int first_byte(char *s) { return s ? (unsigned char)s[0] : -1; }
+
 int pick(int x) { return x; }
 int pick(double x) { return (int)(x * 10); }
+
+/* noexcept(expr) epilogue must not hide the definition. */
+int thrice(int x) noexcept(sizeof(int) > 0) { return x * 3; }
 
 int main(int argc, char **argv) {
     printf("args:%d\\n", argc - 1);
@@ -143,17 +149,34 @@ def test_function_int_string_and_overload(tmp_path: Path) -> None:
                 "target_function": "pick",
                 "cases": [{"arguments": ["4"]}, {"arguments": ["2.5"]}],
             },
+            {
+                "id": "t4",
+                "kind": "function",
+                "target_function": "first_byte",
+                "cases": [{"arguments": ['"A"']}, {"arguments": ["None"]}],
+            },
+            {
+                "id": "t5",
+                "kind": "function",
+                "target_function": "thrice",
+                "cases": [{"arguments": ["7"]}],
+            },
         ],
     )
     doc = _run(spec)
     assert doc["ok"] is True
-    t1, t2, t3 = doc["tests"]
+    t1, t2, t3, t4, t5 = doc["tests"]
     assert t1["cases"][0]["worker"]["result"] == {"t": "int", "v": 5}
     # std::string round-trips through the hex protocol.
     assert t2["cases"][0]["worker"]["result"] == {"t": "str", "v": "yo!"}
     # Overload resolution: int literal → int overload, float → double.
     assert t3["cases"][0]["worker"]["result"] == {"t": "int", "v": 4}
     assert t3["cases"][1]["worker"]["result"] == {"t": "int", "v": 25}
+    # Mutable char * param receives the decoded buffer (or nullptr).
+    assert t4["cases"][0]["worker"]["result"] == {"t": "int", "v": ord("A")}
+    assert t4["cases"][1]["worker"]["result"] == {"t": "int", "v": -1}
+    # noexcept(expr) definitions are discovered.
+    assert t5["cases"][0]["worker"]["result"] == {"t": "int", "v": 21}
 
 
 def test_function_cstring_null(tmp_path: Path) -> None:
