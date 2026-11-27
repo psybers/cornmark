@@ -25,6 +25,7 @@ import {
   type StaffAttempt,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
+import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -442,6 +443,11 @@ export function CodeProjectSubmissionsPage() {
                     <span className="ml-2 text-xs text-slate-500">
                       {s.provider_user_id}
                     </span>
+                    {s.group_id !== null ? (
+                      <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+                        group #{s.group_id}
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-3 py-2">{s.state}</td>
                   <td className="px-3 py-2">
@@ -511,6 +517,27 @@ export function CodeProjectSubmissionsPage() {
         )}
       </section>
 
+      {project.group_submissions ? (
+        <section
+          aria-labelledby="groups-heading"
+          className="rounded-lg border border-slate-200 bg-white p-6"
+        >
+          <h2 id="groups-heading" className="text-lg font-semibold">
+            Groups
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            Max group size {project.group_max_size ?? "—"}. Group members share
+            submissions and the exported grade.
+          </p>
+          <ProjectGroupsPanel
+            courseId={courseId!}
+            projectId={pid}
+            maxSize={project.group_max_size}
+            onChanged={() => void load()}
+          />
+        </section>
+      ) : null}
+
       <section
         aria-labelledby="attempts-heading"
         className="rounded-lg border border-slate-200 bg-white p-6"
@@ -554,6 +581,11 @@ export function CodeProjectSubmissionsPage() {
                       {a.submitted_by_email ? (
                         <span className="ml-1 text-xs text-slate-500">
                           ({a.submitted_by_email})
+                        </span>
+                      ) : null}
+                      {a.group ? (
+                        <span className="block text-xs text-slate-500">
+                          Group: {a.group.members.map((m) => m.name).join(", ")}
                         </span>
                       ) : null}
                     </td>

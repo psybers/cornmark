@@ -139,6 +139,22 @@ def _environment_info(project: CodeProject) -> dict[str, Any]:
 # --- Project CRUD ---
 
 
+def _validate_group_settings(
+    group_submissions: bool, group_max_size: int | None
+) -> tuple[bool, int | None]:
+    """Group submissions require an explicit max size of at least 2."""
+    if group_submissions:
+        if group_max_size is None:
+            raise exceptions.ValidationError(
+                {"group_max_size": "Required when group submissions are enabled."}
+            )
+        if group_max_size < 2:
+            raise exceptions.ValidationError(
+                {"group_max_size": "Must be at least 2 for group submissions."}
+            )
+    return group_submissions, group_max_size
+
+
 def create_project(
     *,
     course: Course,
@@ -150,6 +166,8 @@ def create_project(
     cooldown: Any = None,
     required_packages: Any = None,
     description: Any = None,
+    group_submissions: bool = False,
+    group_max_size: int | None = None,
 ) -> CodeProject:
     """Create a draft code project linked to an existing course assignment."""
     lang = languages.get_language(language)
@@ -160,6 +178,7 @@ def create_project(
     _validate_schedule(open_at, due_at)
     packages = _validate_packages(required_packages)
     description = _validate_description(description)
+    group_submissions, group_max_size = _validate_group_settings(group_submissions, group_max_size)
     if attempt_limit is not None and attempt_limit < 1:
         raise exceptions.ValidationError({"attempt_limit": "Must be at least 1."})
     if cooldown is not None and cooldown <= timedelta(0):
@@ -179,6 +198,8 @@ def create_project(
             cooldown=cooldown,
             required_packages=packages,
             description=description,
+            group_submissions=group_submissions,
+            group_max_size=group_max_size,
         )
     except IntegrityError as exc:
         # The exists() check above races a concurrent create; the
@@ -202,6 +223,10 @@ def update_project(
     required_packages_set: bool = False,
     description: Any = None,
     description_set: bool = False,
+    group_submissions: bool | None = None,
+    group_submissions_set: bool = False,
+    group_max_size: int | None = None,
+    group_max_size_set: bool = False,
 ) -> CodeProject:
     """Apply a partial project-config edit under the project row lock."""
     with transaction.atomic():
@@ -216,6 +241,11 @@ def update_project(
             raise exceptions.ValidationError({"attempt_limit": "Must be at least 1."})
         if cooldown_set and cooldown is not None and cooldown <= timedelta(0):
             raise exceptions.ValidationError({"cooldown": "Must be a positive duration."})
+        eff_group_submissions = (
+            bool(group_submissions) if group_submissions_set else locked.group_submissions
+        )
+        eff_group_max_size = group_max_size if group_max_size_set else locked.group_max_size
+        _validate_group_settings(eff_group_submissions, eff_group_max_size)
         fields: list[str] = []
         if open_at_set:
             locked.open_at = open_at
@@ -235,6 +265,12 @@ def update_project(
         if description_set:
             locked.description = _validate_description(description)
             fields.append("description")
+        if group_submissions_set:
+            locked.group_submissions = bool(eff_group_submissions)
+            fields.append("group_submissions")
+        if group_max_size_set:
+            locked.group_max_size = eff_group_max_size
+            fields.append("group_max_size")
         _bump(locked, fields)
     return locked
 
@@ -688,6 +724,8 @@ def configuration_snapshot(project: CodeProject) -> dict[str, Any]:
             "cooldown_seconds": (project.cooldown.total_seconds() if project.cooldown else None),
             "required_packages": project.required_packages,
             "description": project.description,
+            "group_submissions": project.group_submissions,
+            "group_max_size": project.group_max_size,
         },
         "tests": [_test_snapshot(t) for t in project.tests.all()],
         "manual_criteria": [_criterion_snapshot(c) for c in project.manual_criteria.all()],

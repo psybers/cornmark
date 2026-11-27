@@ -83,6 +83,21 @@ class CodeProject(models.Model):
             "the project page once published; editable like the other live settings."
         ),
     )
+    group_submissions = models.BooleanField(
+        default=False,
+        help_text=(
+            "Allow learners to form project groups; a group submission is "
+            "shared by all members and attempt limits/cooldowns apply per group."
+        ),
+    )
+    group_max_size = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Maximum members per group (including the submitting learner); "
+            "required (>= 2) while group_submissions is enabled."
+        ),
+    )
     # Programming language of the project (``apps.projects.languages``
     # registry; ``python`` today). Fixed at creation: published
     # ``ProjectVersion`` snapshots and retained attempts pin the runtime
@@ -115,6 +130,11 @@ class CodeProject(models.Model):
                 | Q(due_at__isnull=True)
                 | Q(due_at__gt=models.F("open_at")),
                 name="codeproject_due_after_open",
+            ),
+            models.CheckConstraint(
+                condition=Q(group_submissions=False)
+                | (Q(group_max_size__isnull=False) & Q(group_max_size__gte=2)),
+                name="codeproject_group_size_when_enabled",
             ),
         )
 
@@ -319,6 +339,71 @@ class ManualCriterion(models.Model):
         return f"{self.name} ({self.project_id})"
 
 
+class ProjectGroup(models.Model):
+    """One learner-formed submission group within a code project.
+
+    Groups are per-project (ADR 0063): a learner may belong to a different
+    group in each project. Membership lives in ``ProjectGroupMember`` and
+    may change at any time — attempts keep their pinned ``group``
+    reference, so a group's attempt history (and its per-group attempt
+    limits) follows the group, not the current roster. Groups are never
+    hard-deleted once attempts reference them; emptying the last member
+    leaves the row so those attempts stay attributed.
+    """
+
+    project = models.ForeignKey(
+        CodeProject, on_delete=models.CASCADE, related_name="submission_groups"
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"group {self.pk} ({self.project_id})"
+
+
+class ProjectGroupMember(models.Model):
+    """One roster enrollment's membership in a ``ProjectGroup``.
+
+    ``project`` is denormalized from ``group.project`` so the
+    ``(project, enrollment)`` uniqueness — a learner belongs to at most
+    one group per project — is a plain database constraint; services
+    always set it from the group's project. Members are roster
+    ``Enrollment`` rows, not login users: learners without an approved
+    registration may be added but cannot sign in to see group work.
+    """
+
+    group = models.ForeignKey(ProjectGroup, on_delete=models.CASCADE, related_name="members")
+    project = models.ForeignKey(
+        CodeProject, on_delete=models.CASCADE, related_name="group_memberships"
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.CASCADE, related_name="project_group_memberships"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(fields=("group", "enrollment"), name="uniq_group_member"),
+            models.UniqueConstraint(
+                fields=("project", "enrollment"), name="uniq_project_group_member"
+            ),
+        )
+        indexes = (models.Index(fields=("project", "enrollment")),)
+
+    def __str__(self) -> str:
+        return f"{self.enrollment_id} in group {self.group_id}"
+
+
 class CodeAttempt(models.Model):
     """One immutable accepted (or terminally failed) student submission.
 
@@ -362,9 +447,23 @@ class CodeAttempt(models.Model):
 
     project = models.ForeignKey(CodeProject, on_delete=models.CASCADE, related_name="attempts")
     # The learner's roster enrollment backing the approved registration
-    # (ADR 0038); ``submitted_by`` is the login that uploaded.
+    # (ADR 0038); ``submitted_by`` is the login that uploaded. For a group
+    # submission this is the *submitting* member's enrollment — the group
+    # (``group`` below) is the shared submission identity.
     enrollment = models.ForeignKey(
         "lms.Enrollment", on_delete=models.CASCADE, related_name="code_attempts"
+    )
+    group = models.ForeignKey(
+        ProjectGroup,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="attempts",
+        help_text=(
+            "Submission group this attempt belongs to; null for individual "
+            "submissions. Attempt limits/cooldown/numbering are per group "
+            "when set (ADR 0063)."
+        ),
     )
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -380,7 +479,12 @@ class CodeAttempt(models.Model):
         help_text="Immutable published snapshot this attempt runs against.",
     )
     attempt_number = models.PositiveIntegerField(
-        help_text="Per-(project, enrollment) submission ordinal, assigned under the project lock."
+        help_text=(
+            "Submission ordinal within the attempt's scope — per "
+            "(project, enrollment) for individual attempts, per "
+            "(project, group) for group attempts — assigned under the "
+            "project lock."
+        )
     )
     submission_key = models.CharField(
         max_length=128,
@@ -427,28 +531,55 @@ class CodeAttempt(models.Model):
     class Meta:
         ordering = ("-submitted_at", "-id")
         constraints = (
+            # Attempt ordinals are scoped: individual attempts number per
+            # (project, enrollment); group attempts number per
+            # (project, group) so every member sees one shared sequence.
             models.UniqueConstraint(
                 fields=("project", "enrollment", "attempt_number"),
-                name="uniq_attempt_number",
+                condition=Q(group__isnull=True),
+                name="uniq_attempt_number_solo",
+            ),
+            models.UniqueConstraint(
+                fields=("project", "group", "attempt_number"),
+                condition=Q(group__isnull=False),
+                name="uniq_attempt_number_group",
             ),
             # Idempotent replays of the same client key return the
-            # original attempt; blank keys never collide.
+            # original attempt; blank keys never collide. Keys dedupe
+            # within the submission scope — per enrollment for solo
+            # attempts, per group for group attempts.
             models.UniqueConstraint(
                 fields=("project", "enrollment", "submission_key"),
-                condition=~models.Q(submission_key=""),
-                name="uniq_attempt_submission_key",
+                condition=Q(group__isnull=True) & ~models.Q(submission_key=""),
+                name="uniq_attempt_submission_key_solo",
+            ),
+            models.UniqueConstraint(
+                fields=("project", "group", "submission_key"),
+                condition=Q(group__isnull=False) & ~models.Q(submission_key=""),
+                name="uniq_attempt_submission_key_group",
             ),
             # An in-flight (pending) attempt deduplicates byte-identical
-            # resubmissions; completed/failed attempts may be resubmitted.
+            # resubmissions within its scope; completed/failed attempts
+            # may be resubmitted.
             models.UniqueConstraint(
                 fields=("project", "enrollment", "archive_checksum"),
-                condition=models.Q(state="pending") & ~models.Q(archive_checksum=""),
-                name="uniq_pending_attempt_checksum",
+                condition=Q(state="pending")
+                & Q(group__isnull=True)
+                & ~models.Q(archive_checksum=""),
+                name="uniq_pending_attempt_checksum_solo",
+            ),
+            models.UniqueConstraint(
+                fields=("project", "group", "archive_checksum"),
+                condition=Q(state="pending")
+                & Q(group__isnull=False)
+                & ~models.Q(archive_checksum=""),
+                name="uniq_pending_attempt_checksum_group",
             ),
         )
         indexes = (
             models.Index(fields=("project", "enrollment", "state")),
             models.Index(fields=("enrollment", "project")),
+            models.Index(fields=("project", "group")),
         )
 
     def __str__(self) -> str:

@@ -37,6 +37,7 @@ class SelectionStudentSerializer(serializers.Serializer[dict[str, Any]]):
     student_name = serializers.CharField(read_only=True)
     provider_user_id = serializers.CharField(read_only=True)
     enrollment_state = serializers.CharField(read_only=True)
+    group_id = serializers.IntegerField(allow_null=True, read_only=True)
     state = serializers.CharField(read_only=True)
     pending_regrade_attempts = serializers.IntegerField(read_only=True)
     selected_attempt_id = serializers.IntegerField(allow_null=True, read_only=True)

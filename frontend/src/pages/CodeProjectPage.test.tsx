@@ -34,6 +34,8 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     cooldown: null,
     required_packages: [],
     description: "",
+    group_submissions: false,
+    group_max_size: null,
     revision: 3,
     can_delete: true,
     active_version: null,
@@ -343,6 +345,33 @@ describe("CodeProjectPage", () => {
       expect(patch?.body).toMatchObject({
         description: "# Brief\n\nImplement `fizzbuzz`.",
         expected_revision: 3,
+      });
+    });
+  });
+
+  it("requires a max group size when enabling group submissions", async () => {
+    const { requests } = stubFetch({
+      project: makeProject({ group_submissions: true, group_max_size: null }),
+    });
+    renderPage();
+    await screen.findByText("unit");
+    fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Group max size is required",
+    );
+    expect(
+      requests.some((r) => r.method === "PATCH"),
+    ).toBe(false);
+    // Supplying a size submits both fields.
+    fireEvent.change(document.getElementById("ps-group-max")!, {
+      target: { value: "4" },
+    });
+    fireEvent.submit(document.getElementById("ps-description")!.closest("form")!);
+    await waitFor(() => {
+      const patch = requests.find((r) => r.method === "PATCH");
+      expect(patch?.body).toMatchObject({
+        group_submissions: true,
+        group_max_size: 4,
       });
     });
   });

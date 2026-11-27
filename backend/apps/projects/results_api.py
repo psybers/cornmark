@@ -35,7 +35,11 @@ from apps.projects.models import (
     SourceAnnotation,
     TestRun,
 )
-from apps.projects.submissions_api import TestRunSerializer, _learner_project
+from apps.projects.submissions_api import (
+    TestRunSerializer,
+    _learner_attempts_qs,
+    _learner_project,
+)
 from apps.storage import UnsafeObjectKeyError, default_store
 
 # --- Serializers ---
@@ -258,12 +262,8 @@ def _learner_attempt(
         raise Http404
     enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
     attempt = get_object_or_404(
-        CodeAttempt.objects.select_related(
-            "project", "project_version", "enrollment"
-        ).prefetch_related("runs", "manual_scores"),
+        _learner_attempts_qs(project, enrollment).prefetch_related("runs", "manual_scores"),
         pk=attempt_id,
-        project=project,
-        enrollment=enrollment,
     )
     return course, project, attempt
 
