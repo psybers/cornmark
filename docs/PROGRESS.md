@@ -2723,3 +2723,9 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `test_anonymous_grading.py` roster cases now assert real names + real-name search persist with the toggle on.
 - **Verification** — `pytest apps/courses` → see run; ruff/mypy clean.
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### Anonymous grading: suppress submitter email on staff attempt views (direct to main)
+
+- **Scope** — user request: on the code submission page, student emails deanonymize learners when anonymous grading is on.
+- **Backend** — `_staff_attempt_dict` emits `submitted_by_email: null` while `attempt.enrollment.course.anonymous_grading` is set (staff list/detail/retry payloads); learner views unchanged. Test added in `test_submissions.py`.
+- **Verification** — `pytest apps/projects/tests/test_submissions.py -k staff_attempt_api` → 2 passed; ruff/format/mypy clean.
