@@ -93,6 +93,7 @@ test.describe("narrow viewport (375px) core flows", () => {
     const routes = [
       "/",
       `/courses/${courseId}`,
+      `/courses/${courseId}/exams`,
       `/courses/${courseId}/roster`,
       `${base}/outline`,
       `${base}/verify-matches`,
