@@ -2426,3 +2426,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `CoursesPage.test.tsx` asserts the rendered tab order inside the course navigation.
 - **Verification** — `pnpm vitest run src/pages/CoursesPage.test.tsx` → 10 passed; `pnpm test` → 354 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Course overview and Exams route (branch `course-overview`)
+
+- **Scope** — user request: move the assignment workflow from `/courses/:courseId` to `/courses/:courseId/exams`, rename that tab to Exams, and make the old course route a placeholder overview listing every synced LMS assignment with its Gradely mapping status plus course/student statistics.
+- **Frontend** — added `CourseOverviewPage` at the course root. It loads the course, all synced assignments, the full roster, code projects, and instructor-only join requests; shows synced/active/inactive/needs-review/missing-ID stats plus pending/joined counts for instructors, last sync timestamps, and an LMS-assignment table with Published/Unpublished, mapping (Exam/Code project/Unmapped), and a Grade/Set up action. Exam rows link to the grading matrix; code-project rows link to project submissions; unmapped rows link to Exams setup. `CourseTabs` now orders Overview, Exams, Code projects, Roster; the former assignment page (`CourseDetailPage`) is routed at `/exams` with the Exams tab active, and Outline/Exam-template back links now return to `/exams` as "← Exams".
+- **Tests** — `CoursesPage.test.tsx` covers the Exams tab route/order, code-project filtering on the Exams page, overview stats/mapping/action links, and TA hiding of join-request stats/requests; `RosterPage.test.tsx` and `CodeProjectsPage.test.tsx` updated for the new tab labels/hrefs.
+- **Verification** — `pnpm vitest run src/pages/CoursesPage.test.tsx src/pages/RosterPage.test.tsx src/pages/CodeProjectsPage.test.tsx src/App.test.tsx` → 37 passed; `pnpm test` → 356 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.

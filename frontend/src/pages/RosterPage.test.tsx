@@ -100,7 +100,11 @@ describe("RosterPage", () => {
       "aria-current",
       "page",
     );
-    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Exams" })).toHaveAttribute(
+      "href",
+      "/courses/c1/exams",
+    );
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
       "href",
       "/courses/c1",
     );
