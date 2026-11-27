@@ -62,7 +62,7 @@ export function MarkdownField({
           <MarkdownModeToggle showPreview={showPreview} onToggle={setShowPreview} />
         ) : null}
       </div>
-      {showPreview ? (
+      {preview && showPreview ? (
         <div className="min-h-24 rounded border border-slate-200 bg-white px-3 py-2 text-sm">
           {value.trim() ? (
             <AnnotationMarkdown text={value} />
