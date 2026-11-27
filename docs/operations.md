@@ -673,6 +673,22 @@ nothing; there is no fallback runtime.
    included in the `RUNNER_PACKAGE_ALLOWED_HOSTS` default for this
    reason (ADR 0057).
 
+   **C:** `backend/sandbox.c.Dockerfile` (Debian trixie `gcc`/`g++`,
+   python3 for the trusted harness control plane, GoogleTest compiled
+   once at image build — no cmake) builds
+   `cornmark-runner-sandbox:c<ver>` via `RUNNER_C_IMAGE_TEMPLATE`
+   (default `c{version}`); set `SANDBOX_DOCKERFILE` +
+   `SANDBOX_IMAGE`/`RUNNER_C_IMAGE_TEMPLATE` together when building
+   it through the Compose `sandbox-image` target. C submissions
+   compile every `.c` under the archive into `/work/build` objects in
+   the compile stage (each file's `main` renamed to a unique symbol —
+   no linker flags needed) and support **no external packages**: any
+   non-comment line in `dependencies.txt` is rejected at validation
+   (ADR 0061). `unit_test` cases are C++ (`.cc`) GoogleTest sources
+   compiled with `g++` against the project objects; function tests
+   use the shared Python-literal argument format coerced onto the
+   discovered C signature.
+
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
    snapshot and sent with every run request; the runner resolves the

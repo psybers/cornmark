@@ -54,6 +54,7 @@ x-backend-env: &backend-env
   # ProjectVersion snapshots AND used by the sandbox-image tag above.
   CORNMARK_CODE_PROJECT_PYTHON_VERSION: ${CORNMARK_CODE_PROJECT_PYTHON_VERSION:-}
   CORNMARK_CODE_PROJECT_JAVA_VERSION: ${CORNMARK_CODE_PROJECT_JAVA_VERSION:-}
+  CORNMARK_CODE_PROJECT_C_VERSION: ${CORNMARK_CODE_PROJECT_C_VERSION:-}
   # Plain-HTTP localhost reference deployment: disable the production
   # secure-cookie/SSL defaults until TLS termination exists (Phase 10).
   DJANGO_SESSION_COOKIE_SECURE: "0"
@@ -218,6 +219,7 @@ services:
       # explicitly only to escape this default.
       RUNNER_IMAGE_TEMPLATE: ${RUNNER_IMAGE_TEMPLATE:-cornmark-runner-sandbox:py{version}${SANDBOX_TAG_SUFFIX:-}}
       RUNNER_JAVA_IMAGE_TEMPLATE: ${RUNNER_JAVA_IMAGE_TEMPLATE:-cornmark-runner-sandbox:java{version}${SANDBOX_TAG_SUFFIX:-}}
+      RUNNER_C_IMAGE_TEMPLATE: ${RUNNER_C_IMAGE_TEMPLATE:-cornmark-runner-sandbox:c{version}${SANDBOX_TAG_SUFFIX:-}}
       # Host path mounted into this container at the identical path so
       # per-request workspaces are visible to the Docker daemon when it
       # resolves bind-mount sources (see RUNNER_WORK_DIR in

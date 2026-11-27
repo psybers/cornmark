@@ -16,6 +16,12 @@ export interface LanguageUi {
   label: string;
   /** Noun phrase for dependency fields, e.g. `"Python packages"`. */
   dependencyLabel: string;
+  /**
+   * Whether the language accepts dependency manifests at all. When
+   * false the requirements/package inputs are hidden — the backend
+   * rejects manifests outright (e.g. C, ADR 0061).
+   */
+  supportsDependencies: boolean;
   /** Placeholder for the dependency-manifest input. */
   requirementsPlaceholder: string;
   /** Hint under function-case argument inputs. */
@@ -46,6 +52,7 @@ const PYTHON: LanguageUi = {
   name: "python",
   label: "Python",
   dependencyLabel: "Python packages",
+  supportsDependencies: true,
   requirementsPlaceholder: "List packages, one per line, in pip requirements.txt format",
   argumentHint: "Each argument is a Python literal (strings quoted) or a JSON value; validated server-side.",
   entrypointGuard: "if __name__ == '__main__':",
@@ -61,6 +68,7 @@ const JAVA: LanguageUi = {
   name: "java",
   label: "Java",
   dependencyLabel: "Java libraries (Maven)",
+  supportsDependencies: true,
   requirementsPlaceholder:
     "Maven coordinates, one per line, e.g. com.google.guava:guava:33.4.8-jre",
   argumentHint:
@@ -76,9 +84,28 @@ const JAVA: LanguageUi = {
     "import static org.junit.jupiter.api.Assertions.assertEquals;\n\nimport org.junit.jupiter.api.Test;\n\npublic class CalculatorTest {\n    @Test\n    public void adds() {\n        assertEquals(3, Calculator.add(1, 2));\n    }\n}",
 };
 
+const C: LanguageUi = {
+  name: "c",
+  label: "C",
+  dependencyLabel: "C libraries",
+  supportsDependencies: false,
+  requirementsPlaceholder: "(C projects do not support external packages)",
+  argumentHint:
+    "Each argument is a Python-style literal (int, float, bool, string, or null) or a JSON value; validated server-side.",
+  entrypointGuard: null,
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "GoogleTest",
+  unitTestSourceHint:
+    "Write a C++ GoogleTest suite (.cc source compiled with g++ and linked against the project objects). Wrap project functions in extern \"C\" declarations and provide a main() that calls RUN_ALL_TESTS().",
+  unitTestSourcePlaceholder:
+    '#include <gtest/gtest.h>\n\nextern "C" int add(int a, int b);\n\nTEST(CalcTest, Adds) {\n    EXPECT_EQ(add(1, 2), 3);\n}\n\nint main(int argc, char** argv) {\n    ::testing::InitGoogleTest(&argc, argv);\n    return RUN_ALL_TESTS();\n}',
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
+  c: C,
 };
 
 /**
