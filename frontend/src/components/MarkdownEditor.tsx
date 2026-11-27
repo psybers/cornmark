@@ -65,12 +65,19 @@ export function MarkdownEditor({
   }, []);
 
   // Grow with content up to a cap so longer comments stay visible.
+  // showPreview is a dep because the textarea remounts when toggling
+  // back from preview and needs its height restored.
   useEffect(() => {
     const ta = inputRef.current;
     if (!ta || ta.scrollHeight === 0) return;
     ta.style.height = "auto";
     ta.style.height = `${Math.min(ta.scrollHeight, MAX_EDITOR_HEIGHT)}px`;
-  }, [value]);
+  }, [value, showPreview]);
+
+  // Returning from preview remounts the textarea; hand focus back to it.
+  useEffect(() => {
+    if (!showPreview) inputRef.current?.focus();
+  }, [showPreview]);
 
   function submit() {
     if (value.trim()) onSubmit();
