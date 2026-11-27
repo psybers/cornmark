@@ -86,8 +86,9 @@ Required attributes:
 - `name` — registry key and `CodeProject.language` value.
 - `label` — display label for project pages.
 - `source_label` — archive error fragment, e.g. `"Rust (.rs)"`.
-- `required_packages_placeholder` — example lines shown in instructor and
-  learner dependency fields via `project_language_options()`.
+- `required_packages_placeholder` — example lines shown in the
+  instructor project-create dependency field via
+  `project_language_options()` (learner copy comes from `LanguageUi`).
 
 Required methods and what they affect:
 
@@ -137,8 +138,8 @@ _REGISTRY: dict[str, ProjectLanguage] = {
 }
 ```
 
-Leave `DEFAULT_LANGUAGE` as `"python"` unless the product intentionally
-changes the default for new projects and legacy snapshots.
+Leave the app-side `DEFAULT_LANGUAGE` as `"python"` unless the product
+intentionally changes the default for new projects and legacy snapshots.
 
 No model migration is needed: `CodeProject.language` and
 `ProjectLanguageConfig.name` are plain character fields, and the API's
@@ -181,8 +182,7 @@ Then document/pass it through:
 - `.env.example` — add the `CORNMARK_CODE_PROJECT_<LANG>_VERSION` entry
   near the Python/Java project settings.
 - `docker-compose.yml` — add it to the shared `x-backend-env` anchor so
-  `web`, `worker`, `heavy-worker`, `beat`, and `runner-worker` all see the
-  same value.
+  every backend service that consumes the anchor sees the same value.
 
 The version recorded at publish time is immutable for that
 `ProjectVersion`; changing the env var affects only newly published
@@ -218,7 +218,8 @@ register(_yourlang.YourLanguageRuntime())
 The service pipeline is already language-neutral: it extracts the archive,
 validates requirements, writes the manifest, optionally installs packages,
 optionally compiles, writes `/work/spec.json`, runs `exec_argv`, parses the
-last JSON result line, and evaluates outcomes outside the sandbox.
+last parseable `{`-prefixed stdout line as the result document, and
+evaluates outcomes outside the sandbox.
 
 Implement every abstract method deliberately:
 
@@ -420,9 +421,10 @@ Contract requirements:
   }
   ```
 
-  The service parses the last `{`-prefixed stdout line. Diagnostics go to
-  stderr. `resolved_requirements` should be the frozen/resolved dependency
-  set when known (Java lists resolved jars; Python runs `pip freeze`).
+  The service scans stdout in reverse for the last parseable
+  `{`-prefixed line. Diagnostics go to stderr.
+  `resolved_requirements` should be the frozen/resolved dependency set
+  when known (Java lists resolved jars; Python runs `pip freeze`).
   The `/v1/runs` `prepare` kind (distinct from `/v1/environments/build`)
   has no tests but still executes the harness, so the harness must handle
   an empty `tests` list and still return `resolved_requirements`.

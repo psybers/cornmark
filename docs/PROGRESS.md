@@ -2496,8 +2496,9 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `LanguageUi` gained `unitTestSourcePlaceholder`; Python keeps the existing pytest example and Java now shows a JUnit `org.junit.jupiter.api.Test`/`Assertions.assertEquals` class example. `ProjectTestForm` renders the selected project's language placeholder instead of the hardcoded Python source.
 - **Tests** — `CodeProjectPage.test.tsx` parameterizes Python and Java projects and asserts the unit-test textarea placeholder for each language.
 - **Verification** — `pnpm vitest run src/pages/CodeProjectPage.test.tsx` → 9 passed; `pnpm test` → 364 passed (42 files); `pnpm typecheck`, `pnpm lint`, `pnpm build`, and `git diff --check` clean. Backend/API checks not run: frontend-only UI metadata change with no contract or behavior changes.
-- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
-- **Next task** — PR review/CI/merge; redeploy stack after merge.
+- **Landing** — pushed directly to `main` as `b8dc15d`; primary checkout fast-forwarded and `docker compose up -d --build` completed. `curl http://127.0.0.1:8000/api/v1/health/` returned `{"status":"ok"}`.
+- **Deploy note** — frontend-only; the stack rebuild shipped the new bundle.
+- **Next task** — verify the Java placeholder in the running UI; no further action required.
 
 ### Code-project language-support guide (branch `docs/code-language-support`)
 
