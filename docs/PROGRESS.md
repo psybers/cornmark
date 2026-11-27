@@ -2391,3 +2391,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `AnswerGroupsPage.test.tsx` asserts both rendered group cards show the member count without "revision" text.
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm test` → 353 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Hide code-project assignments from course assignment table (branch `course-unmapped-assignments`)
+
+- **Scope** — user request: on the course page's assignment list, hide assignments already mapped to a code project.
+- **Backend** — `CourseAssignmentListView` now annotates each cached assignment with `has_code_project` via the existing one-to-one `CodeProject.assignment` relation; `AssignmentSerializer` exposes the flag. The shared endpoint still returns every assignment so project creation and rubric consumers keep their existing behavior. `contracts/openapi.json` and `frontend/src/api/schema.d.ts` regenerated.
+- **Frontend** — `CourseDetailPage.tsx` filters `has_code_project` rows out of the assignment table and shows a distinct empty state when every synced assignment is project-mapped.
+- **Tests** — `test_projects.py` covers the new API flag for linked/unlinked assignments; `CoursesPage.test.tsx` covers hiding a mapped assignment while keeping unmapped rows visible.
+- **Verification** — `pytest apps/projects/tests/test_projects.py` → 34 passed against a throwaway PostgreSQL container; `ruff check`/`ruff format --check`/`mypy` clean on touched backend files; `manage.py check` clean; `pnpm vitest run src/pages/CoursesPage.test.tsx` → 10 passed; `pnpm test` → 354 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean; API artifacts regenerated.
+- **Deploy note** — backend + frontend; `docker compose up -d --build` required (no migrations).

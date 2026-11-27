@@ -73,6 +73,8 @@ export function CourseDetailPage() {
     return <LoadingState label="Loading assignments…" />;
   }
 
+  const visibleAssignments = assignments.filter((a) => !a.has_code_project);
+
   return (
     <div className="space-y-6">
       <div>
@@ -124,10 +126,14 @@ export function CourseDetailPage() {
         </p>
       ) : null}
 
-      {assignments.length === 0 ? (
+      {visibleAssignments.length === 0 ? (
         <EmptyState
-          title="No assignments yet"
-          description="Assignments appear here after a sync imports them from the LMS."
+          title={assignments.length === 0 ? "No assignments yet" : "No unmapped assignments"}
+          description={
+            assignments.length === 0
+              ? "Assignments appear here after a sync imports them from the LMS."
+              : "Assignments linked to code projects are managed under Code projects."
+          }
         />
       ) : (
         <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
@@ -149,7 +155,7 @@ export function CourseDetailPage() {
               </tr>
             </thead>
             <tbody>
-              {assignments.map((a) => (
+              {visibleAssignments.map((a) => (
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-4 py-3">{a.name}</td>
                   <td className="px-4 py-3">{a.points_possible}</td>
