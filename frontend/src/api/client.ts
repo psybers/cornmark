@@ -435,7 +435,7 @@ export function updateExamTemplateRevisionForm(
   );
 }
 
-// --- Exam template versions (ADR 0059) -----------------------------------
+// --- Exam template versions (ADR 0058) -----------------------------------
 
 export type TemplateVersion =
   components["schemas"]["TemplateVersion"];
@@ -633,7 +633,7 @@ export function uploadScanBatch(
   });
 }
 
-/** OCR the scan's marker regions and suggest an exam version (ADR 0059). */
+/** OCR the scan's marker regions and suggest an exam version (ADR 0058). */
 export function suggestScanBatchVersion(
   courseId: string,
   assignmentId: number,
