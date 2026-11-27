@@ -2678,6 +2678,23 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `pytest apps/grouping/tests -q` → 161 passed inside an ephemeral Compose-network container running the worktree backend against the shared PostgreSQL service (the host `localhost:5432` Postgres has unrelated credentials); `ruff check`/`ruff format --check` clean; strict `mypy` clean on touched modules; `manage.py check` clean. Frontend `pnpm typecheck`, `pnpm lint`, and `pnpm test` → 422 passed; `pnpm build` clean; `scripts/check-api-drift.sh` clean.
 - **Limitations** — label strips are read only to the right of each detected box; labels printed inside/left of boxes or above/below are not recovered. OCR output remains a suggestion and can still be edited before saving.
 - **Next task** — land, pull `main`, and `docker compose up -d --build` (backend API/service plus frontend bundle).
+
+### MC option labels: whole-line word identifiers (branch `fix/mc-word-option-labels`)
+
+- **Scope** — follow-up to the MC option-identifier OCR suggestions: exams whose options are labeled by words (e.g. `tainted`/`untainted`, `True`/`False`) had every strip rejected by the conservative bare-word rule, so auto-config silently fell back to generated `A`, `B`.
+- **Backend** — `option_labels.option_identifier` now accepts a strip whose entire content is a single word (edge punctuation ignored, ≤24 chars) as the identifier, covering word-style labels with or without trailing punctuation. Multi-word lines still require identifier structure/punctuation, so answer text cannot become an identifier.
+- **Tests** — `test_option_labels.py` gains whole-line word-label accepts (`tainted`, `untainted.`, `(True)`, `False`) and multi-word rejects (`tainted untainted`, `True or false`).
+- **Verification** — `pytest apps/grouping/tests/test_option_labels.py` → 5 passed; `ruff check`/`ruff format --check` clean; `mypy` clean on the touched module. Backend-only heuristic change; no API/contract drift.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### MC option labels: wider label strips (branch `fix/mc-label-strip-width`)
+
+- **Scope** — follow-up: word-style labels could still lose their last glyph because label strips were capped at 26% of the region width (~87px on a narrow single-line region); `untainted` OCR'd as `untainte`.
+- **Backend** — `marks_core._label_crop_pngs` raises the strip cap to `max(96, min(40% of width, 480px))`; strips remain bounded by the next same-row box and the region edge. Verified against the real template: both strips now OCR `tainted`/`untainted` at confidence 1.0.
+- **Tests** — `test_marks_core.py` gains a regression test asserting word-label ink ends inside the strip rather than against its clipped right edge.
+- **Verification** — `pytest apps/grouping/tests/test_marks_core.py test_option_labels.py` → 16 passed; ruff/format/mypy clean. Sandbox-crop geometry change only; no API/contract drift.
+- **Next task** — land, pull `main`, `docker compose up -d --build`.
+
 ### Code-project group submissions (branch `feat/code-project-groups`, ADR 0064)
 
 - **Scope** — optional per-project group submissions: staff set `group_submissions` + `group_max_size` (≥2) on a code project; approved learners form groups from the course roster (any active roster student, including non-login roster rows); members share submissions, attempt visibility, limits/cooldowns/numbering, and the exported grade fans out per member. Staff see/edit group membership on the submissions page; learners manage their own group.
