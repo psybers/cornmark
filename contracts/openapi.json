@@ -25333,9 +25333,13 @@
                         "maximum": 2100,
                         "minimum": 1900,
                         "nullable": true
+                    },
+                    "anonymous_grading": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
+                    "anonymous_grading",
                     "description",
                     "lms_description",
                     "lms_name",
@@ -28574,7 +28578,7 @@
             },
             "PatchedCourseSettingsUpdate": {
                 "type": "object",
-                "description": "Instructor override write. Explicit ``null`` clears that field's\noverride, reverting it to the LMS-synced default; omitted keys are\nleft unchanged (PATCH semantics).",
+                "description": "Instructor settings write. Explicit ``null`` clears that field's\noverride, reverting it to the LMS-synced default; omitted keys are\nleft unchanged (PATCH semantics). ``anonymous_grading`` is a plain\nCornMark toggle, not an LMS-backed override.",
                 "properties": {
                     "name": {
                         "type": "string",
@@ -28603,6 +28607,9 @@
                         "maximum": 2100,
                         "minimum": 1900,
                         "nullable": true
+                    },
+                    "anonymous_grading": {
+                        "type": "boolean"
                     }
                 }
             },

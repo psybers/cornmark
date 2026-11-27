@@ -123,11 +123,20 @@ def approve_review(*, project: CodeProject, actor: User) -> ProjectReviewApprova
                 "finish manual grading first."
             )
         destination = _export_destination(locked)
+        # Audit snapshots keep the learner's real name even when the
+        # course anonymizes staff views (ADR 0065); ``student_name`` on
+        # the selection dicts is the display name.
+        real_names = {
+            e.pk: e.student.name
+            for e in Enrollment.objects.filter(
+                pk__in=[s["enrollment_id"] for s in students]
+            ).select_related("student")
+        }
         snapshot_students = [
             {
                 "enrollment_id": s["enrollment_id"],
                 "attempt_id": s["selected_attempt_id"],
-                "student_name": s["student_name"],
+                "student_name": real_names.get(s["enrollment_id"], s["student_name"]),
                 "provider_user_id": s["provider_user_id"],
                 "group_id": s.get("group_id"),
                 "state": s["state"],
@@ -276,7 +285,7 @@ def start_export(*, project: CodeProject, actor: User) -> ProjectExportBatch:
                 attempt_id=target.get("attempt_id"),
                 enrollment=enrollment,
                 position=position,
-                student_name=target["student_name"],
+                student_name=enrollment.student.name,
                 provider_user_id=target["provider_user_id"],
                 intended_total=Decimal(str(target["total"])),
             )
@@ -502,6 +511,18 @@ def export_batches(*, project: CodeProject) -> list[dict[str, Any]]:
     ]
 
 
+def _export_item_display_name(item: ProjectExportItem) -> str:
+    """Staff-facing name for an export item: the enrollment's display
+    name (anonymized when the course setting is on). The stored
+    ``student_name`` snapshot is the audit record and stays real; it is
+    only the fallback when the enrollment link was deleted."""
+    if item.enrollment is not None:
+        return item.enrollment.display_name
+    if item.attempt is not None and item.attempt.enrollment is not None:
+        return item.attempt.enrollment.display_name
+    return item.student_name
+
+
 def export_batch_detail(*, project: CodeProject, batch_id: int) -> dict[str, Any] | None:
     """One batch with its per-learner outcomes, or None when absent."""
     batch = (
@@ -516,14 +537,19 @@ def export_batch_detail(*, project: CodeProject, batch_id: int) -> dict[str, Any
             "id": i.pk,
             "attempt_id": i.attempt_id,
             "enrollment_id": i.enrollment_id,
-            "student_name": i.student_name,
+            "student_name": _export_item_display_name(i),
             "provider_user_id": i.provider_user_id,
             "intended_total": str(i.intended_total),
             "status": i.status,
             "attempts": i.attempts,
             "error": i.error or None,
         }
-        for i in batch.items.all()
+        for i in batch.items.select_related(
+            "enrollment__student",
+            "enrollment__course",
+            "attempt__enrollment__student",
+            "attempt__enrollment__course",
+        ).all()
     ]
     return {
         "id": batch.pk,

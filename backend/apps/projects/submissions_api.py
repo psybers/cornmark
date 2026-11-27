@@ -18,10 +18,12 @@ Two scopes share this module:
   resolved requirements, and the immutable source archive download.
 """
 
+from __future__ import annotations
+
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -283,8 +285,21 @@ def _attempt_group_summary(
     is_member = viewer_enrollment is None or any(
         m.enrollment_id == viewer_enrollment.pk for m in members
     )
+    # Staff payloads (no viewer enrollment) show each member's display
+    # name — the anon id while the course anonymizes grading (ADR 0065);
+    # learner payloads always show real names.
     rows: list[dict[str, Any]] = (
-        [{"enrollment_id": m.enrollment_id, "name": m.enrollment.student.name} for m in members]
+        [
+            {
+                "enrollment_id": m.enrollment_id,
+                "name": (
+                    m.enrollment.student.name
+                    if viewer_enrollment is not None
+                    else m.enrollment.display_name
+                ),
+            }
+            for m in members
+        ]
         if is_member
         else []
     )
@@ -339,7 +354,7 @@ def _staff_attempt_dict(attempt: CodeAttempt, *, include_runs: bool) -> dict[str
         "state": attempt.state,
         "failure_kind": attempt.failure_kind,
         "failure_detail": attempt.failure_detail,
-        "student_name": attempt.enrollment.student.name,
+        "student_name": attempt.enrollment.display_name,
         "submitted_by_email": (attempt.submitted_by.email if attempt.submitted_by else None),
         "group": _attempt_group_summary(attempt),
         "project_version": attempt.project_version.version,
@@ -540,14 +555,28 @@ class LearnerAttemptDetailView(APIView):
 # --- Staff views ---
 
 
+def _group_members_prefetch() -> Prefetch[Any]:
+    """Group members with the enrollment chain ``display_name`` needs."""
+    return Prefetch(
+        "group__members",
+        queryset=ProjectGroupMember.objects.select_related(
+            "enrollment__student", "enrollment__course"
+        ),
+    )
+
+
 def _attempt_or_404(
     request: Request, course_id: str, project_id: int, attempt_id: int
 ) -> tuple[CodeProject, CodeAttempt]:
     _course, project, _membership = _project(request, course_id, project_id)
     attempt = get_object_or_404(
         CodeAttempt.objects.select_related(
-            "project_version", "enrollment__student", "submitted_by", "group"
-        ).prefetch_related("runs", "group__members__enrollment__student"),
+            "project_version",
+            "enrollment__student",
+            "enrollment__course",
+            "submitted_by",
+            "group",
+        ).prefetch_related("runs", _group_members_prefetch()),
         pk=attempt_id,
         project=project,
     )
@@ -564,8 +593,14 @@ class StaffAttemptListView(APIView):
         _course, project, _membership = _project(request, course_id, project_id)
         attempts = (
             CodeAttempt.objects.filter(project=project)
-            .select_related("project_version", "enrollment__student", "submitted_by", "group")
-            .prefetch_related("runs", "group__members__enrollment__student")
+            .select_related(
+                "project_version",
+                "enrollment__student",
+                "enrollment__course",
+                "submitted_by",
+                "group",
+            )
+            .prefetch_related("runs", _group_members_prefetch())
             .order_by("-submitted_at", "-id")
         )
         return Response([_staff_attempt_dict(a, include_runs=False) for a in attempts])
@@ -597,9 +632,13 @@ class StaffAttemptRetryView(APIView):
         submissions.retry_attempt(attempt=attempt)
         retried = (
             CodeAttempt.objects.select_related(
-                "project_version", "enrollment__student", "submitted_by", "group"
+                "project_version",
+                "enrollment__student",
+                "enrollment__course",
+                "submitted_by",
+                "group",
             )
-            .prefetch_related("runs", "group__members__enrollment__student")
+            .prefetch_related("runs", _group_members_prefetch())
             .get(pk=attempt.pk)
         )
         return Response(_staff_attempt_dict(retried, include_runs=True))

@@ -34,6 +34,7 @@ const SETTINGS = {
   lms_description: "Cells and genetics (from Canvas).",
   lms_term: "fall",
   lms_year: 2025,
+  anonymous_grading: false,
 };
 
 function stubApi(overrides: Record<string, unknown> = {}) {
@@ -146,6 +147,25 @@ describe("CourseSettingsPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Bio 101 (renamed)" }),
     ).toBeInTheDocument();
+  });
+
+  it("lets an instructor toggle anonymous grading", async () => {
+    const fetchMock = stubApi();
+    renderApp("/courses/c1/settings");
+    const checkbox = await screen.findByRole("checkbox", {
+      name: /anonymous grading/i,
+    });
+    expect(checkbox).not.toBeChecked();
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
+      ([, init]) => init?.method === "PATCH",
+    );
+    expect(JSON.parse(String(patch?.[1].body))).toMatchObject({
+      anonymous_grading: true,
+    });
   });
 
   it("reset returns every field to the LMS defaults", async () => {

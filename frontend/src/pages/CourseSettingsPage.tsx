@@ -51,6 +51,7 @@ export function CourseSettingsPage() {
   const [description, setDescription] = useState("");
   const [term, setTerm] = useState<TermValue | "">("");
   const [year, setYear] = useState("");
+  const [anonymousGrading, setAnonymousGrading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -68,6 +69,7 @@ export function CourseSettingsPage() {
       setDescription(courseSettings.description);
       setTerm((courseSettings.term as TermValue | null) ?? "");
       setYear(courseSettings.year === null ? "" : String(courseSettings.year));
+      setAnonymousGrading(courseSettings.anonymous_grading);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load course settings.");
@@ -90,6 +92,7 @@ export function CourseSettingsPage() {
     setDescription("");
     setTerm("");
     setYear("");
+    setAnonymousGrading(false);
     setFormError(null);
     setSaved(false);
     setSaving(false);
@@ -128,6 +131,7 @@ export function CourseSettingsPage() {
       description,
       term: term === "" ? null : term,
       year: parsedYear,
+      anonymous_grading: anonymousGrading,
     };
     setSaving(true);
     try {
@@ -140,6 +144,7 @@ export function CourseSettingsPage() {
       setDescription(updated.description);
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
+      setAnonymousGrading(updated.anonymous_grading);
       setSaved(true);
     } catch (e) {
       setFormError(errorDetail(e));
@@ -168,6 +173,7 @@ export function CourseSettingsPage() {
       setDescription(updated.description);
       setTerm((updated.term as TermValue | null) ?? "");
       setYear(updated.year === null ? "" : String(updated.year));
+      setAnonymousGrading(updated.anonymous_grading);
       setSaved(true);
     } catch (e) {
       setFormError(errorDetail(e));
@@ -301,6 +307,26 @@ export function CourseSettingsPage() {
               </div>
             </div>
 
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={anonymousGrading}
+                onChange={(e) => {
+                  setAnonymousGrading(e.target.checked);
+                  setSaved(false);
+                }}
+                className="mt-0.5"
+              />
+              <span>
+                <span className="font-medium">Anonymous grading</span>
+                <span className="mt-0.5 block text-xs text-slate-500">
+                  Staff see each student's random identifier instead of
+                  their name. Students always see real names. This is a
+                  CornMark setting — it is not affected by LMS defaults.
+                </span>
+              </span>
+            </label>
+
             <div className="flex items-center gap-3">
               <button
                 type="submit"
@@ -355,6 +381,12 @@ export function CourseSettingsPage() {
                 <dt className="text-slate-600">Year</dt>
                 <dd className="font-medium">{settings.year ?? "—"}</dd>
               </div>
+            </div>
+            <div>
+              <dt className="text-slate-600">Anonymous grading</dt>
+              <dd className="font-medium">
+                {settings.anonymous_grading ? "On" : "Off"}
+              </dd>
             </div>
             <p className="text-xs text-slate-500">
               Only course instructors can change these settings.
