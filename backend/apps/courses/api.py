@@ -220,10 +220,15 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
 
 
 class RosterEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):
-    """Cached roster row for the course roster page (P02-04)."""
+    """Cached roster row for the course roster page (P02-04).
+
+    Always shows the real name — the roster is the staff reference for
+    *who* is enrolled, even while anonymous grading anonymizes grading
+    surfaces (ADR 0065).
+    """
 
     id = serializers.CharField(read_only=True)
-    student_name = serializers.CharField(source="display_name", read_only=True)
+    student_name = serializers.CharField(source="student.name", read_only=True)
     provider_user_id = serializers.CharField(source="student.provider_user_id", read_only=True)
     sis_user_id = serializers.CharField(source="student.sis_user_id", read_only=True)
     login_id = serializers.CharField(source="student.login_id", read_only=True)
@@ -260,16 +265,8 @@ class CourseRosterView(ListAPIView[Enrollment]):
         )
         q = (self.request.query_params.get("q") or "").strip()
         if q:
-            # Anonymous grading shows anon ids, not names — searching
-            # real names would be a deanonymization oracle, so only the
-            # displayed identifier (plus the ID columns below) matches.
-            name_filter = (
-                models.Q(anon_id__icontains=q)
-                if self.course.anonymous_grading
-                else models.Q(student__name__icontains=q)
-            )
             qs = qs.filter(
-                name_filter
+                models.Q(student__name__icontains=q)
                 | models.Q(student__login_id__icontains=q)
                 | models.Q(student__sis_user_id__icontains=q)
                 | models.Q(student__provider_user_id__icontains=q)
