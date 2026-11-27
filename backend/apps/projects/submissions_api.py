@@ -18,6 +18,8 @@ Two scopes share this module:
   resolved requirements, and the immutable source archive download.
 """
 
+from __future__ import annotations
+
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
@@ -553,7 +555,7 @@ class LearnerAttemptDetailView(APIView):
 # --- Staff views ---
 
 
-def _group_members_prefetch() -> Prefetch:
+def _group_members_prefetch() -> Prefetch[Any]:
     """Group members with the enrollment chain ``display_name`` needs."""
     return Prefetch(
         "group__members",

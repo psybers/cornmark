@@ -124,7 +124,7 @@ def approve_review(*, project: CodeProject, actor: User) -> ProjectReviewApprova
             )
         destination = _export_destination(locked)
         # Audit snapshots keep the learner's real name even when the
-        # course anonymizes staff views (ADR 0064); ``student_name`` on
+        # course anonymizes staff views (ADR 0065); ``student_name`` on
         # the selection dicts is the display name.
         real_names = {
             e.pk: e.student.name
