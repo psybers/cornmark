@@ -320,6 +320,7 @@ function TemplateEditor({
         <>
           {canEdit ? (
             <VersionMetaPanel
+              key={version.id}
               courseId={courseId}
               aid={aid}
               version={version}

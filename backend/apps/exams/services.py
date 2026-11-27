@@ -270,6 +270,13 @@ def update_version_questions(
     """
     from apps.grading.models import GradingResult
 
+    # Lock the assignment row first — the same lock ``_save_result``
+    # holds while it checks question applicability — so a grading save
+    # cannot commit between our graded-result check below and the
+    # applicable-set update. Lock order is assignment -> version,
+    # matching the grading save path.
+    version = TemplateVersion.objects.select_related("template").get(pk=version.pk)
+    Assignment.objects.select_for_update().get(pk=version.template.assignment_id)
     version = TemplateVersion.objects.select_for_update().get(pk=version.pk)
     template = version.template
     if version.revision != expected_revision:
@@ -782,6 +789,8 @@ def set_batch_version(*, batch: ScanBatch, version: TemplateVersion, actor: Any)
             "Batch already has packets; delete the batch and re-upload "
             "under the correct version instead."
         )
+    if batch.status not in (BatchStatus.QUEUED, BatchStatus.FAILED):
+        raise TemplateError("Batch version can only change before splitting has started.")
     revision = version.current_revision
     if revision is None:
         raise TemplateError("Template version has no current revision.")
@@ -1185,23 +1194,34 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
         batch_id = int(item.key)
     except (TypeError, ValueError):
         raise TemplateError("Unrecognized batch-split item key.") from None
-    batch = ScanBatch.objects.select_related("template__assignment").filter(pk=batch_id).first()
-    if batch is None or batch.status == BatchStatus.READY:
-        return
-    template = batch.template
-    # packet_size is pinned at upload; the fallback covers rows created
-    # before pinning existed.
-    packet_size = batch.packet_size or 0
-    if packet_size <= 0:
-        current = batch_current_revision(batch)
-        packet_size = current.page_count if current else 0
-    if packet_size <= 0:
-        batch.status = BatchStatus.FAILED
-        batch.error = "Batch has no pinned packet size and the template has no revision."
-        batch.save(update_fields=["status", "error"])
-        return
-    batch.status = BatchStatus.PROCESSING
-    batch.save(update_fields=["status"])
+    # The batch row lock is held across the QUEUED/FAILED -> PROCESSING
+    # transition so a concurrent set_batch_version (same lock, and it
+    # rejects PROCESSING batches) cannot swap the version between this
+    # read and packet creation — packets would otherwise be pinned to a
+    # stale version/packet_size (ADR 0058).
+    with transaction.atomic():
+        batch = (
+            ScanBatch.objects.select_for_update()
+            .select_related("template__assignment")
+            .filter(pk=batch_id)
+            .first()
+        )
+        if batch is None or batch.status == BatchStatus.READY:
+            return
+        template = batch.template
+        # packet_size is pinned at upload; the fallback covers rows
+        # created before pinning existed.
+        packet_size = batch.packet_size or 0
+        if packet_size <= 0:
+            current = batch_current_revision(batch)
+            packet_size = current.page_count if current else 0
+        if packet_size <= 0:
+            batch.status = BatchStatus.FAILED
+            batch.error = "Batch has no pinned packet size and the template has no revision."
+            batch.save(update_fields=["status", "error"])
+            return
+        batch.status = BatchStatus.PROCESSING
+        batch.save(update_fields=["status"])
     try:
         pdf_bytes = default_store.open(batch.object_key).read()
         orders = _chunk_orders(batch.effective_page_order(), packet_size)
