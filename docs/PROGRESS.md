@@ -2596,3 +2596,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Frontend** — `AnswerGroupsPage.tsx`: added `ml-auto` to the button's classes so it sits at the right end of the header row beside "← Grading matrix"; behavior unchanged.
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only change; no migration/API drift).
+### Markdown headings/rules toolbar + styling (branch `md-heading-styles`)
+
+- **Scope** — user asked whether annotation/project-description Markdown supports `#`/`##`/`###` headings and horizontal rules. Parsing already did (react-markdown/CommonMark); this change adds toolbar access and compact styling.
+- **Frontend** — `lib/mdTools.ts` gains an `insert` tool kind (literal text at caret) plus four tools: H1/H2/H3 (`linePrefix` `# `/`## `/`### `, same mechanism as lists) and a `---` horizontal-rule tool inserting `\n\n---\n\n`. `index.css` `.annotation-body` gains compact `h1`–`h6` and `hr` rules matching the existing tight margins (previously browser defaults).
+- **Tests** — `mdTools.test.ts` covers heading line-prefix caret math and rule insertion; `AnnotationMarkdown.test.tsx` asserts `h1`/`h2`/`hr` render.
+- **Verification** — vitest touched files → 20 passed; `tsc --noEmit` + ESLint clean.
+- **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only).
