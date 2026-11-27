@@ -37,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import sys
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
@@ -524,13 +525,53 @@ def _objects(build_dir: Path) -> list[Path]:
     return sorted(p for p in build_dir.rglob("*.o") if p.is_file())
 
 
+def _file_digest(path: Path) -> str | None:
+    """SHA-256 of a linked test binary, or ``None`` if unreadable."""
+    try:
+        return hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def _tampered_outcome() -> dict[str, Any]:
+    """Case outcome when a linked binary changed after it was built.
+
+    ``/work/jt`` is writable by student code, so a previous case could
+    replace a cached binary; refuse to execute it rather than run
+    attacker-controlled code under the harness's authority.
+    """
+    return {
+        "exit_code": 1,
+        "stdout": "",
+        "stderr": "[cornmark] test binary was modified after linking; refusing to run it",
+        "timed_out": False,
+        "output_exceeded": False,
+        "spawn_error": None,
+        "truncated": False,
+    }
+
+
+def _binary_intact(path: Path, digest: str | None) -> bool:
+    return digest is not None and _file_digest(path) == digest
+
+
 def _obj_for_source(build_dir: Path, rel: str) -> Path:
-    stem = rel[: -len(".c")] if rel.lower().endswith(".c") else rel
-    return build_dir / f"{stem}.o"
+    # Mirrors the compile script's ``${rel%.*}.${rel##*.}.o`` mapping —
+    # the extension stays in the object name so ``foo.c`` and ``foo.C``
+    # cannot clobber each other's objects.
+    stem, _, ext = rel.rpartition(".")
+    return build_dir / f"{stem}.{ext}.o"
 
 
 def _include_args(spec: dict[str, Any]) -> list[str]:
-    """``-I`` flags covering the source root and every source dir."""
+    """``-idirafter`` flags covering the source root and every source dir.
+
+    Trusted translation units (``worker.c``, ``test.cc``) must never let
+    student headers shadow system or baked GoogleTest headers, so
+    student directories are appended *after* the system include path:
+    ``#include <project.h>`` still resolves, but a student
+    ``gtest/gtest.h`` or ``stdio.h`` cannot win over the real ones.
+    """
     cached = spec.get("_c_include_args")
     if isinstance(cached, list):
         return cached
@@ -541,7 +582,9 @@ def _include_args(spec: dict[str, Any]) -> list[str]:
             dirs.add(path)
         if len(dirs) > 400:
             break
-    args = [f"-I{src_dir}"] + [f"-I{d}" for d in sorted(dirs, key=str)]
+    args: list[str] = []
+    for d in sorted(dirs, key=str):
+        args += ["-idirafter", str(d)]
     spec["_c_include_args"] = args
     return args
 
@@ -653,17 +696,21 @@ def _run_cli_c(
                 }
             )
         return {"cases": cases, "entrypoint": rel}
+    digest = _file_digest(binary)
     cases_out = []
     for case_index, case in enumerate(test.get("cases") or []):
         stdin_text = case.get("stdin") or ""
-        outcome = _run(
-            [str(binary), *[str(a) for a in case.get("args") or []]],
-            stdin=stdin_text.encode("utf-8"),
-            cwd=Path(spec["work_dir"]),
-            env=_c_env(spec),
-            timeout=timeout,
-            max_output=max_output,
-        )
+        if _binary_intact(binary, digest):
+            outcome = _run(
+                [str(binary), *[str(a) for a in case.get("args") or []]],
+                stdin=stdin_text.encode("utf-8"),
+                cwd=Path(spec["work_dir"]),
+                env=_c_env(spec),
+                timeout=timeout,
+                max_output=max_output,
+            )
+        else:
+            outcome = _tampered_outcome()
         _trace_c_cli(rel, case, case_index, outcome)
         cases_out.append(
             {
@@ -771,6 +818,10 @@ def _run_unit_test_c(
     # Trailing slash: gtest treats xml:<dir>/ as a directory and writes
     # test_detail.xml inside; without it the path is a literal filename.
     env["GTEST_OUTPUT"] = f"xml:{report_dir}/"
+    # The binary was just linked by the compile step above and no
+    # student code has run since, so no integrity re-check is needed
+    # (unlike the per-case cli/function binaries, which are cached
+    # across cases that execute student code).
     outcome = _run(
         [str(binary)],
         stdin=None,
@@ -1115,7 +1166,10 @@ def _encode_arg(ctype: _CType, value: Any) -> tuple[str, str]:
     if ctype.kind in ("float", "double"):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise _ArgTypeError("expected a numeric argument")
-        return ("d", repr(float(value)))
+        try:
+            return ("d", repr(float(value)))
+        except (OverflowError, ValueError) as exc:
+            raise _ArgTypeError("number argument out of range") from exc
     if ctype.kind == "bool":
         if not isinstance(value, bool):
             raise _ArgTypeError("expected a boolean argument")
@@ -1124,7 +1178,10 @@ def _encode_arg(ctype: _CType, value: Any) -> tuple[str, str]:
         if value is None:
             return ("n", "")
         if isinstance(value, str):
-            raw = value.encode("utf-8")
+            try:
+                raw = value.encode("utf-8")
+            except UnicodeEncodeError as exc:
+                raise _ArgTypeError("string argument is not valid UTF-8") from exc
         elif isinstance(value, bytes):
             raw = value
         else:
@@ -1182,15 +1239,29 @@ def _extract_worker(outcome: dict[str, Any]) -> dict[str, Any]:
         parsed.get("ok") is False
         and err.get("type") == "ProtocolError"
         and "no result marker" in str(err.get("message") or "")
-        and outcome.get("exit_code") not in (0, None)
     ):
-        return {
-            "ok": False,
-            "error": {
-                "type": "Crash",
-                "message": f"worker exited with status {outcome.get('exit_code')}",
-            },
-        }
+        exit_code = outcome.get("exit_code")
+        if exit_code not in (0, None):
+            return {
+                "ok": False,
+                "error": {
+                    "type": "Crash",
+                    "message": f"worker exited with status {exit_code}",
+                },
+            }
+        if exit_code == 0:
+            # Exit status 0 with no marker means the forked child
+            # called exit()/_exit() (or closed stdout) instead of
+            # returning — a student failure, not a broken worker.
+            # ``None`` (timeout/spawn failure) stays a ProtocolError;
+            # infra classification upstream reports those anyway.
+            return {
+                "ok": False,
+                "error": {
+                    "type": "Exit",
+                    "message": "student code exited without returning a result",
+                },
+            }
     return parsed
 
 
@@ -1201,8 +1272,8 @@ def _extract_worker(outcome: dict[str, Any]) -> dict[str, Any]:
 
 def _build_function_worker(
     spec: dict[str, Any], sig: _Signature, timeout: float, max_output: int
-) -> tuple[Path | None, dict[str, Any] | None]:
-    """Generate + compile + link the worker; returns (binary, error)."""
+) -> tuple[Path | None, dict[str, Any] | None, str | None]:
+    """Generate + compile + link the worker; returns (binary, error, digest)."""
     jt_dir = (
         Path(spec["work_dir"])
         / "jt"
@@ -1247,7 +1318,7 @@ def _build_function_worker(
         or compile_outcome["output_exceeded"]
         or compile_outcome["exit_code"] != 0
     ):
-        return None, _link_failure(compile_outcome)
+        return None, _link_failure(compile_outcome), None
     link = _run(
         [GCC, "-o", str(binary), str(worker_o), *others, "-lm"],
         stdin=None,
@@ -1257,8 +1328,8 @@ def _build_function_worker(
         max_output=max_output,
     )
     if link["spawn_error"] or link["timed_out"] or link["exit_code"] != 0:
-        return None, _link_failure(link)
-    return binary, None
+        return None, _link_failure(link), None
+    return binary, None, _file_digest(binary)
 
 
 def _run_function_c(
@@ -1267,9 +1338,13 @@ def _run_function_c(
     timeout: float,
     max_output: int,
     function_cache: dict[str, tuple[_Signature | None, str | None]],
-    worker_cache: dict[str, tuple[Path | None, dict[str, Any] | None]],
+    worker_cache: dict[str, tuple[Path | None, dict[str, Any] | None, str | None]],
 ) -> dict[str, Any]:
     target = str(test.get("target_function") or "")
+    # ``main`` is renamed by the compile stage and calling it from the
+    # worker would recurse into the worker's own entrypoint.
+    if target == "main":
+        return {"error": "function_not_found", "cases": []}
     if target not in function_cache:
         function_cache[target] = _discover_function_c(spec, target)
     sig, disc_err = function_cache[target]
@@ -1277,7 +1352,7 @@ def _run_function_c(
         return {"error": disc_err or "function_not_found", "cases": []}
     if target not in worker_cache:
         worker_cache[target] = _build_function_worker(spec, sig, timeout, max_output)
-    binary, build_err = worker_cache[target]
+    binary, build_err, digest = worker_cache[target]
     if binary is None:
         err = build_err or {}
         worker_error = {
@@ -1334,15 +1409,25 @@ def _run_function_c(
             }
             worker = arg_error
         else:
-            outcome = _run(
-                [str(binary)],
-                stdin=stdin_bytes,
-                cwd=Path(spec["work_dir"]),
-                env=_c_env(spec),
-                timeout=timeout,
-                max_output=max_output,
-            )
-            worker = _extract_worker(outcome)
+            if _binary_intact(binary, digest):
+                outcome = _run(
+                    [str(binary)],
+                    stdin=stdin_bytes,
+                    cwd=Path(spec["work_dir"]),
+                    env=_c_env(spec),
+                    timeout=timeout,
+                    max_output=max_output,
+                )
+                worker = _extract_worker(outcome)
+            else:
+                outcome = _tampered_outcome()
+                worker = {
+                    "ok": False,
+                    "error": {
+                        "type": "TamperedBinary",
+                        "message": "worker binary was modified after linking",
+                    },
+                }
         _trace_c_function(sig, target, arg_sources, case_index, outcome, worker)
         cases_out.append(
             {
@@ -1427,7 +1512,7 @@ def run(spec_path: str) -> dict[str, Any]:
     resolved_requirements = _freeze_requirements_c(spec)
 
     function_cache: dict[str, tuple[_Signature | None, str | None]] = {}
-    worker_cache: dict[str, tuple[Path | None, dict[str, Any] | None]] = {}
+    worker_cache: dict[str, tuple[Path | None, dict[str, Any] | None, str | None]] = {}
     results: list[dict[str, Any]] = []
 
     for test in tests:
@@ -1463,6 +1548,11 @@ def run(spec_path: str) -> dict[str, Any]:
         except Exception as exc:  # harness bug must not kill the batch
             base.update({"error": f"harness_error:{type(exc).__name__}", "cases": []})
         results.append(base)
+
+    # /work/jt holds harness-built binaries and generated sources; wipe
+    # it so student code cannot inspect or replay trusted artifacts
+    # after the run. Errors are ignored — the workdir is ephemeral.
+    shutil.rmtree(Path(spec["work_dir"]) / "jt", ignore_errors=True)
 
     return {
         "ok": True,

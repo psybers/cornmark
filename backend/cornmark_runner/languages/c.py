@@ -43,9 +43,10 @@ _COMPILE_SCRIPT = (
     "export PATH=" + _TOOLCHAIN_PATH + "; "
     "cd /work/src && find . -type f -iname '*.c' "
     "-exec sh -c '"
-    'f="$1"; rel="${f#./}"; o="/work/build/${rel%.*}.o"; '
-    # ${rel%.*} strips the final extension for both .c and .C, matching
-    # _obj_for_source in c_harness.py; the -Dmain hash input is $rel
+    'f="$1"; rel="${f#./}"; o="/work/build/${rel%.*}.${rel##*.}.o"; '
+    # ${rel%.*}.${rel##*.} keeps the extension in the object name
+    # (calc.c → calc.c.o) so foo.c and foo.C cannot collide; matches
+    # _obj_for_source in c_harness.py. The -Dmain hash input is $rel
     # *with* extension, matching _main_symbol in c_harness.py.
     'sym="cornmark_program_main_$(printf "%s" "$rel" | sha1sum | cut -c1-16)"; '
     'mkdir -p "$(dirname "$o")"; '
