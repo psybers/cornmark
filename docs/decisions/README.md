@@ -78,6 +78,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0058](0058-multi-version-exam-templates.md) | Multi-version exam templates | Accepted |
 | [0059](0059-retrievable-course-join-codes.md) | Retrievable course join codes via encrypted token storage | Accepted |
 | [0060](0060-cornmark-rename.md) | Product rename to CornMark | Accepted |
+| [0061](0061-c-as-a-third-code-project-language.md) | C as a third code-project language | Accepted |
 
 ## Pending decisions
 

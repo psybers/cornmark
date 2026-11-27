@@ -97,6 +97,11 @@ const DEFAULT_LANGUAGES = [
     label: "Java",
     required_packages_placeholder: "com.google.guava:guava:33.3.1-jre",
   },
+  {
+    name: "c",
+    label: "C",
+    required_packages_placeholder: "(C projects do not support external packages)",
+  },
 ];
 
 function stubFetch(onPost?: (body: unknown) => Response, languages = DEFAULT_LANGUAGES) {
@@ -231,6 +236,26 @@ describe("CodeProjectsPage", () => {
     expect(packages.placeholder).toBe("numpy>=1.26\npandas");
     fireEvent.change(screen.getByLabelText("Language"), { target: { value: "java" } });
     expect(packages.placeholder).toBe("com.google.guava:guava:33.3.1-jre");
+  });
+
+  it("hides required packages for C and posts an empty list", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByText("Project 1");
+    fireEvent.click(screen.getByRole("button", { name: "New project" }));
+    fireEvent.change(screen.getByLabelText(/Canvas assignment/), {
+      target: { value: "6" },
+    });
+    fireEvent.change(screen.getByLabelText("Language"), { target: { value: "c" } });
+    expect(screen.queryByLabelText(/Required packages/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create project" }));
+    await waitFor(() =>
+      expect(
+        requests.some((r) => r.url.endsWith("/code-projects/") && r.method === "POST"),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.body).toMatchObject({ language: "c", required_packages: [] });
   });
 
   it("disables already-linked assignments in the selector", async () => {

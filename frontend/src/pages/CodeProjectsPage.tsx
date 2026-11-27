@@ -14,6 +14,7 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -230,6 +231,7 @@ function CreateProjectForm({
   const [error, setError] = useState<string | null>(null);
   const packagesPlaceholder = languages.find((l) => l.name === language)
     ?.required_packages_placeholder;
+  const supportsDependencies = getLanguageUi(language).supportsDependencies;
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -251,10 +253,12 @@ function CreateProjectForm({
         attempt_limit: limit,
         // DurationField accepts a plain seconds count.
         cooldown: cooldown === null ? null : String(cooldown),
-        required_packages: packages
-          .split("\n")
-          .map((line) => line.trim())
-          .filter((line) => line.length > 0),
+        required_packages: supportsDependencies
+          ? packages
+              .split("\n")
+              .map((line) => line.trim())
+              .filter((line) => line.length > 0)
+          : [],
       });
       onCreated(project);
     } catch (e) {
@@ -394,23 +398,25 @@ function CreateProjectForm({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
         </div>
-        <div>
-          <label htmlFor="cp-packages" className="block text-sm font-medium">
-            Required packages (one per line, optional)
-          </label>
-          <textarea
-            id="cp-packages"
-            value={packages}
-            onChange={(e) => setPackages(e.target.value)}
-            rows={3}
-            placeholder={packagesPlaceholder}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-sm"
-          />
-          <p className="mt-1 text-xs text-slate-500">
-            Instructor-mandated packages every submission must satisfy; student requirements may
-            only add to these.
-          </p>
-        </div>
+        {supportsDependencies ? (
+          <div>
+            <label htmlFor="cp-packages" className="block text-sm font-medium">
+              Required packages (one per line, optional)
+            </label>
+            <textarea
+              id="cp-packages"
+              value={packages}
+              onChange={(e) => setPackages(e.target.value)}
+              rows={3}
+              placeholder={packagesPlaceholder}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 font-mono text-sm"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Instructor-mandated packages every submission must satisfy; student requirements may
+              only add to these.
+            </p>
+          </div>
+        ) : null}
       </div>
       <div className="flex gap-2">
         <button

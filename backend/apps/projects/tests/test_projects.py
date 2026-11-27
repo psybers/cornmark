@@ -647,15 +647,15 @@ def test_code_languages_endpoint_lists_enabled_only(
     url = f"/api/v1/courses/{course.id}/code-languages/"
     resp = client.get(url)
     assert resp.status_code == 200, resp.content
-    assert {o["name"] for o in resp.json()} == {"python", "java"}
+    assert {o["name"] for o in resp.json()} == {"c", "java", "python"}
 
     config = ProjectLanguageConfig.objects.get(name="python")
     config.enabled = False
     config.save()
     resp = client.get(url)
     assert resp.status_code == 200, resp.content
-    # Java has no config row → still enabled by default.
-    assert [o["name"] for o in resp.json()] == ["java"]
+    # Java/C have no config rows → still enabled by default.
+    assert [o["name"] for o in resp.json()] == ["c", "java"]
 
     config.label = "Python 3"
     config.save()
@@ -663,11 +663,12 @@ def test_code_languages_endpoint_lists_enabled_only(
     config.save()
     resp = client.get(url)
     options = {o["name"]: o["label"] for o in resp.json()}
-    assert options == {"python": "Python 3", "java": "Java"}
+    assert options == {"c": "C", "java": "Java", "python": "Python 3"}
 
     placeholders = {o["name"]: o["required_packages_placeholder"] for o in resp.json()}
     assert placeholders["python"] == "numpy>=1.26\npandas"
     assert placeholders["java"] == "com.google.guava:guava:33.3.1-jre"
+    assert placeholders["c"] == "(C projects do not support external packages)"
 
 
 def test_code_languages_endpoint_requires_membership(
@@ -696,7 +697,7 @@ def test_disabled_language_keeps_existing_project_usable(
 ) -> None:
     """Disabling a language does not break existing projects."""
     project = services.create_project(course=course, assignment=assignment, language="python")
-    for name in ("python", "java"):
+    for name in ("python", "java", "c"):
         config = ProjectLanguageConfig.objects.get_or_create(name=name)[0]
         config.enabled = False
         config.save()
@@ -755,6 +756,56 @@ def test_java_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
 def test_create_java_project(course: Course, assignment: Assignment) -> None:
     project = services.create_project(course=course, assignment=assignment, language="java")
     assert project.language == "java"
+
+
+def test_c_language_adapter_rules() -> None:
+    """CProjectLanguage: .c/.h sources, no packages, C idents (ADR 0061)."""
+    lang = languages.get_language("c")
+    assert lang.name == "c" and lang.label == "C"
+    assert lang.runtime_version() == "14"
+    assert lang.is_source_filename("main.c")
+    assert lang.is_source_filename("util.h")
+    assert not lang.is_source_filename("main.py")
+    assert lang.is_source_member("src/util.h")
+    assert lang.requirements_member_name() == "dependencies.txt"
+    # C accepts no dependencies: any non-comment manifest content fails.
+    assert lang.validate_dependencies(None) == []
+    assert lang.validate_dependencies("# only a comment\n") == []
+    from cornmark_runner.requirements import RequirementsError
+
+    with pytest.raises(RequirementsError):
+        lang.validate_dependencies("zlib")
+    assert lang.is_valid_target_function("add")
+    assert lang.is_valid_target_function("_private")
+    assert not lang.is_valid_target_function("add-these")
+    assert not lang.is_valid_target_function("")
+
+
+def test_c_normalize_archive_strips_wrapper(tmp_path: Path) -> None:
+    """Wrapper dirs are stripped wholesale — same rule as Java."""
+    import io
+    import zipfile
+
+    lang = languages.get_language("c")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("proj/src/main.c", "int main(void) { return 0; }")
+        zf.writestr("proj/src/util.c", "int add(int a, int b) { return a + b; }")
+        zf.writestr("proj/src/util.h", "int add(int a, int b);")
+        zf.writestr("proj/notes.txt", "wrapper marker")
+    buf.seek(0)
+    files = [i for i in zipfile.ZipFile(buf).infolist() if not i.is_dir()]
+    buf.seek(0)
+    out = lang.normalize_archive(buf.read(), files)
+    names = set(zipfile.ZipFile(io.BytesIO(out)).namelist())
+    assert "src/main.c" in names
+    assert "src/util.h" in names
+    assert not any(n.startswith("proj/") for n in names)
+
+
+def test_create_c_project(course: Course, assignment: Assignment) -> None:
+    project = services.create_project(course=course, assignment=assignment, language="c")
+    assert project.language == "c"
 
 
 def test_language_config_admin_superuser_only(db: None) -> None:

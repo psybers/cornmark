@@ -13,7 +13,7 @@ harness) live in ``cornmark_runner.languages`` — the runner service's own
 registry — so each side owns its layer while sharing the low-level
 primitives in ``cornmark_runner`` (``archive``, ``requirements``).
 
-``python`` and ``java`` are registered; adding a language means adding one
+``python``, ``java``, and ``c`` are registered; adding a language means adding one
 adapter here plus one ``cornmark_runner.languages`` runtime and a
 ``CodeProject.language`` value — no schema or API-shape change beyond
 the language identifier itself.
@@ -29,6 +29,7 @@ from typing import Any, Protocol, runtime_checkable
 from django.conf import settings
 from rest_framework import exceptions
 
+from cornmark_runner import cdeps as runner_cdeps
 from cornmark_runner import maven as runner_maven
 from cornmark_runner import requirements as runner_requirements
 
@@ -287,9 +288,86 @@ class JavaProjectLanguage:
         return buffer.getvalue()
 
 
+class CProjectLanguage:
+    """C11/C17: ``.c``/``.h`` sources, no external packages (ADR 0061)."""
+
+    name = "c"
+    label = "C"
+    source_label = "C (.c/.h)"
+    required_packages_placeholder = "(C projects do not support external packages)"
+
+    def runtime_version(self) -> str:
+        return str(settings.CODE_PROJECT_C_VERSION)
+
+    def is_source_filename(self, filename: str) -> bool:
+        return filename.lower().endswith((".c", ".h"))
+
+    def is_source_member(self, filename: str) -> bool:
+        return filename.lower().endswith((".c", ".h"))
+
+    def upload_error(self) -> str:
+        return "Upload a C (.c or .h) file or ZIP."
+
+    def requirements_member_name(self) -> str:
+        # Kept so a stray manifest member is read and explicitly
+        # rejected by validate_dependencies rather than silently ignored.
+        return "dependencies.txt"
+
+    def validate_dependencies(self, text: str | None) -> list[str]:
+        return runner_cdeps.validate_dependencies(text)
+
+    def render_dependencies(self, lines: list[str]) -> str:
+        return runner_cdeps.dependencies_to_text(lines)
+
+    def dependency_key(self, line: str) -> str:
+        return runner_cdeps.dependency_key(line)
+
+    def is_valid_target_function(self, name: str) -> bool:
+        # ``main`` is the program entrypoint, not a testable function —
+        # the compile stage renames it and the worker would recurse.
+        stripped = name.strip()
+        return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", stripped)) and stripped != "main"
+
+    def normalize_archive(self, archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
+        """Strip the common leading directory chain from every member.
+
+        Same rule as Java: ``#include "x.h"`` resolves relative to the
+        including file, so a shared wrapper prefix is pure noise once
+        removed. Returns the original bytes when no stripping applies.
+        """
+        dir_parts = [PurePosixPath(info.filename).parts[:-1] for info in files]
+        if not dir_parts:
+            return archive_bytes
+        common = dir_parts[0]
+        for parts in dir_parts[1:]:
+            depth = 0
+            while depth < len(common) and depth < len(parts) and common[depth] == parts[depth]:
+                depth += 1
+            common = common[:depth]
+            if not common:
+                return archive_bytes
+        if not common:
+            return archive_bytes
+
+        buffer = io.BytesIO()
+        with (
+            zipfile.ZipFile(io.BytesIO(archive_bytes)) as src,
+            zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as dst,
+        ):
+            for info in files:
+                rel = PurePosixPath(info.filename).parts[len(common) :]
+                if not rel:
+                    continue
+                new_info = zipfile.ZipInfo("/".join(rel), date_time=(1980, 1, 1, 0, 0, 0))
+                new_info.compress_type = zipfile.ZIP_DEFLATED
+                dst.writestr(new_info, src.read(info))
+        return buffer.getvalue()
+
+
 _REGISTRY: dict[str, ProjectLanguage] = {
     PythonProjectLanguage.name: PythonProjectLanguage(),
     JavaProjectLanguage.name: JavaProjectLanguage(),
+    CProjectLanguage.name: CProjectLanguage(),
 }
 
 
