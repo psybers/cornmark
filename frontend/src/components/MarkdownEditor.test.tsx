@@ -61,6 +61,21 @@ describe("MarkdownEditor", () => {
     expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
+  it("toggles a rendered Markdown preview", async () => {
+    renderEditor({ value: "**bold** comment" });
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+
+    expect(
+      screen.queryByPlaceholderText("Annotation comment"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("bold").tagName).toBe("STRONG");
+    expect(screen.getByTitle("Bold")).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Write" }));
+    expect(ta()).toBeInTheDocument();
+    expect(screen.getByTitle("Bold")).toBeEnabled();
+  });
+
   it("inserts Markdown markers around the selection via the toolbar", async () => {
     function Harness() {
       const [value, setValue] = useState("hello world");
