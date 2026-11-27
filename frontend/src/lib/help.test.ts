@@ -44,6 +44,15 @@ describe("parseHelpArticle", () => {
     expect(article.body).toContain("No frontmatter.");
   });
 
+  it("strips trailing # comments from frontmatter values", () => {
+    const article = parseHelpArticle(
+      "a.md",
+      "---\ntitle: T # the title\naudience: staff # staff-only\n---\n\nBody.",
+    );
+    expect(article.title).toBe("T");
+    expect(article.audience).toBe("staff");
+  });
+
   it("falls back to everyone for an unknown audience", () => {
     const article = parseHelpArticle(
       "a.md",

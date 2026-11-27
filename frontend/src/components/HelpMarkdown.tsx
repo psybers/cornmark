@@ -16,10 +16,12 @@ function HelpLink(props: ComponentProps<"a"> & { node?: unknown }) {
   const rest = { ...props };
   delete rest.node;
   const { href: rawHref, children, ...anchorProps } = rest;
-  // Articles cross-link by filename (`other-article.md`); resolve to the
-  // SPA route for that article.
-  const href = rawHref?.endsWith(".md")
-    ? `/help/${rawHref.split("/").pop()!.replace(/\.md$/, "")}`
+  // Articles cross-link by filename (`other-article.md`, optionally with a
+  // `?`/`#` suffix); resolve relative .md links to the SPA route for that
+  // article. Absolute URLs — including external .md files — are untouched.
+  const mdMatch = rawHref ? /^([^\s/?#]+\/)*[^\s/?#]+\.md(?:[?#].*)?$/.exec(rawHref) : null;
+  const href = mdMatch
+    ? `/help/${mdMatch[0].split(/[?#]/)[0].split("/").pop()!.replace(/\.md$/, "")}`
     : rawHref;
   if (href?.startsWith("/")) {
     return (

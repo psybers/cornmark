@@ -60,40 +60,44 @@ export function HelpPage() {
           className="w-full rounded border border-slate-300 px-3 py-2 text-sm"
         />
       </div>
-      {!checked ? (
-        <p className="mt-6 text-sm text-slate-500">Loading…</p>
-      ) : groups.length === 0 ? (
-        <p className="mt-6 text-sm text-slate-600">
-          No articles match &ldquo;{query}&rdquo;.
-        </p>
-      ) : (
-        groups.map(([category, items]) => (
-          <section key={category} className="mt-8">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-              {category}
-            </h2>
-            <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-              {items.map((article) => (
-                <li key={article.slug}>
-                  <Link
-                    to={`/help/${article.slug}`}
-                    className="block px-4 py-3 hover:bg-slate-50"
-                  >
-                    <span className="block text-sm font-medium text-slate-900">
-                      {article.title}
-                    </span>
-                    {article.description ? (
-                      <span className="mt-0.5 block text-sm text-slate-600">
-                        {article.description}
+      <div aria-live="polite">
+        {!checked ? (
+          <p className="mt-6 text-sm text-slate-500">Loading…</p>
+        ) : articles.length === 0 ? (
+          <p className="mt-6 text-sm text-slate-600">
+            {query
+              ? `No articles match “${query}”.`
+              : "No help articles yet."}
+          </p>
+        ) : (
+          groups.map(([category, items]) => (
+            <section key={category} className="mt-8">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                {category}
+              </h2>
+              <ul className="mt-2 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+                {items.map((article) => (
+                  <li key={article.slug}>
+                    <Link
+                      to={`/help/${article.slug}`}
+                      className="block px-4 py-3 hover:bg-slate-50"
+                    >
+                      <span className="block text-sm font-medium text-slate-900">
+                        {article.title}
                       </span>
-                    ) : null}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))
-      )}
+                      {article.description ? (
+                        <span className="mt-0.5 block text-sm text-slate-600">
+                          {article.description}
+                        </span>
+                      ) : null}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
+        )}
+      </div>
     </div>
   );
 }
