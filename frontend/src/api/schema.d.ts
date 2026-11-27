@@ -4971,7 +4971,13 @@ export interface components {
                 [key: string]: unknown;
             };
         };
-        /** @description Cached roster row for the course roster page (P02-04). */
+        /**
+         * @description Cached roster row for the course roster page (P02-04).
+         *
+         *     Always shows the real name — the roster is the staff reference for
+         *     *who* is enrolled, even while anonymous grading anonymizes grading
+         *     surfaces (ADR 0065).
+         */
         RosterEnrollment: {
             readonly id: string;
             readonly student_name: string;
