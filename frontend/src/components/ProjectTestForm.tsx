@@ -194,7 +194,7 @@ export function ProjectTestForm({
             rows={8}
             spellCheck={false}
             className={`${inputClass} font-mono`}
-            placeholder={"def test_add():\n    assert add(1, 2) == 3"}
+            placeholder={lang.unitTestSourcePlaceholder}
           />
           <p className="mt-1 text-xs text-slate-500">{lang.unitTestSourceHint}</p>
         </div>

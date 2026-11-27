@@ -230,6 +230,30 @@ describe("CodeProjectPage", () => {
     );
   });
 
+  it.each([
+    {
+      language: "python",
+      placeholder: "def test_add():\n    assert add(1, 2) == 3",
+    },
+    {
+      language: "java",
+      placeholder:
+        "import static org.junit.jupiter.api.Assertions.assertEquals;\n\nimport org.junit.jupiter.api.Test;\n\npublic class CalculatorTest {\n    @Test\n    public void adds() {\n        assertEquals(3, Calculator.add(1, 2));\n    }\n}",
+    },
+  ])(
+    "shows the $language unit-test source placeholder",
+    async ({ language, placeholder }) => {
+      stubFetch({ project: makeProject({ language }) });
+      renderPage();
+      await screen.findByText("unit");
+      fireEvent.click(screen.getByRole("button", { name: "Add test" }));
+      const source = screen.getByLabelText(
+        /Unit-test source/,
+      ) as HTMLTextAreaElement;
+      expect(source.placeholder).toBe(placeholder);
+    },
+  );
+
   it("creates a function test with literal and matcher cases", async () => {
     const { requests } = stubFetch({
       onRequest: (url, init) => {
