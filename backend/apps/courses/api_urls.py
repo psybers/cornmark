@@ -15,6 +15,7 @@ from apps.courses.api import (
     CourseRegistrationRejectView,
     CourseRegistrationRevokeView,
     CourseRosterView,
+    CourseSettingsView,
     LearnerEnrollmentListView,
     LearnerRegistrationView,
 )
@@ -31,6 +32,11 @@ urlpatterns = [
         "courses/<str:course_id>/roster/",
         CourseRosterView.as_view(),
         name="course-roster-list",
+    ),
+    path(
+        "courses/<str:course_id>/settings/",
+        CourseSettingsView.as_view(),
+        name="course-settings",
     ),
     path(
         "courses/<str:course_id>/members/",

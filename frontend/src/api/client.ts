@@ -204,6 +204,27 @@ export function getCourse(courseId: string): Promise<CourseDetail> {
   return apiFetch<CourseDetail>(`/api/v1/courses/${courseId}/`);
 }
 
+// --- Course settings --------------------------------------------------------
+
+export type CourseSettings = components["schemas"]["CourseSettings"];
+export type CourseSettingsUpdate = components["schemas"]["PatchedCourseSettingsUpdate"];
+
+export function getCourseSettings(courseId: string): Promise<CourseSettings> {
+  return apiFetch<CourseSettings>(`/api/v1/courses/${courseId}/settings/`);
+}
+
+/** Update instructor course-settings overrides; `null` clears a field back
+ * to its LMS-synced default. */
+export function updateCourseSettings(
+  courseId: string,
+  data: CourseSettingsUpdate,
+): Promise<CourseSettings> {
+  return apiFetch<CourseSettings>(`/api/v1/courses/${courseId}/settings/`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
 export function listAssignments(courseId: string): Promise<AssignmentListResponse> {
   return apiFetch<AssignmentListResponse>(`/api/v1/courses/${courseId}/assignments/`);
 }

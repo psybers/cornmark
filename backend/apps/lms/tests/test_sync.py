@@ -763,6 +763,73 @@ def test_ta_sync_does_not_mutate_existing_course_fields(
 
 
 @pytest.mark.django_db
+def test_sync_refreshes_lms_settings_defaults_but_preserves_overrides(
+    owner: User, db: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Metadata sync rewrites only the ``lms_*``/``name`` defaults; the
+    instructor's settings overrides keep winning for display."""
+    conn = LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://offline",
+        status=LmsConnection.Status.ACTIVE,
+    )
+    course = Course.objects.create(
+        name="Old LMS Name",
+        lms_connection=conn,
+        external_course_id="shared-1",
+        lms_provider="fake",
+        lms_institution="fake://offline",
+        lms_description="old description",
+        lms_term="spring",
+        lms_year=2024,
+        name_override="Instructor Name",
+        term_override="winter",
+        year_override=2030,
+    )
+
+    monkeypatch.setattr(
+        "apps.lms.sync.adapter_for_connection",
+        lambda c: _FakeSyncAdapter(
+            courses=[
+                [
+                    ProviderCourse(
+                        "shared-1",
+                        "New LMS Name",
+                        description="new description",
+                        term_name="Fall 2026",
+                    )
+                ]
+            ],
+            rosters={
+                "shared-1": [ProviderUser(provider_user_id="u1", name="Owner", role="teacher")]
+            },
+        ),
+    )
+    monkeypatch.setattr("apps.lms.sync.time.sleep", lambda s: None)
+    job = Job.objects.create(
+        kind=sync.KIND_CONNECTION,
+        lms_connection=conn,
+        requested_by=owner,
+        dedup_key="t-settings",
+    )
+    sync.sync_connection_metadata(JobItem.objects.create(job=job, key="d", position=0), job)
+
+    course.refresh_from_db()
+    assert course.name == "New LMS Name"
+    assert course.lms_description == "new description"
+    assert course.lms_term == "fall"
+    assert course.lms_year == 2026
+    # Overrides are untouched and still win.
+    assert course.name_override == "Instructor Name"
+    assert course.term_override == "winter"
+    assert course.year_override == 2030
+    assert course.display_name == "Instructor Name"
+    assert course.term == "winter"
+    assert course.year == 2030
+
+
+@pytest.mark.django_db
 def test_sync_preserves_explicit_membership_removal(
     owner: User, db: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

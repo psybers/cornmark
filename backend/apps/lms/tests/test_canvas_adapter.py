@@ -208,6 +208,32 @@ class TestRequests:
         assert page.items[0].course_code == "BIO101"
         assert page.next_page is None
 
+    def test_list_courses_requests_term_and_description_includes(self) -> None:
+        seen: list[httpx.Request] = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "id": 7,
+                        "name": "Biology 101",
+                        "public_description": "Public course description.",
+                        "term": {"id": 3, "name": "Fall 2025", "start_at": None},
+                    },
+                    {"id": 8, "name": "No extras", "term": None},
+                ],
+            )
+
+        page = make_adapter(handler).list_courses(per_page=50)
+        assert seen[0].url.params.get_list("include[]") == ["term", "public_description"]
+        first, second = page.items
+        assert first.description == "Public course description."
+        assert first.term_name == "Fall 2025"
+        assert second.description is None
+        assert second.term_name is None
+
     def test_pagination_follows_link_header(self) -> None:
         pages = {
             1: httpx.Response(

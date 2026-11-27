@@ -7,6 +7,7 @@ LMS adapter in Phase 2.
 """
 
 import hashlib
+import re
 import secrets
 
 from django.db import models, transaction
@@ -17,6 +18,12 @@ from apps.lms.crypto import encrypt_token
 
 
 class Course(models.Model):
+    class Term(models.TextChoices):
+        SPRING = "spring", _("Spring")
+        SUMMER = "summer", _("Summer")
+        FALL = "fall", _("Fall")
+        WINTER = "winter", _("Winter")
+
     name = models.CharField(max_length=255)
     # External provider identity and designated sync connection (PLAN.md §3).
     # Null for manually created courses; populated by LMS sync/demo seed.
@@ -51,6 +58,18 @@ class Course(models.Model):
     # Last successful course-level roster sync specifically (P02-04);
     # last_sync_at covers metadata syncs generally.
     last_roster_sync_at = models.DateTimeField(null=True, blank=True)
+    # Course settings (course settings page): instructor-owned overrides
+    # layered over provider-supplied defaults. ``*_override`` NULL means
+    # "use the LMS default"; ``lms_*`` fields are rewritten by metadata
+    # sync and never by the settings API. ``name`` itself is the LMS
+    # name — the display name falls back to it.
+    name_override = models.CharField(max_length=255, null=True, blank=True)
+    description_override = models.TextField(null=True, blank=True)
+    term_override = models.CharField(max_length=10, choices=Term.choices, null=True, blank=True)
+    year_override = models.PositiveSmallIntegerField(null=True, blank=True)
+    lms_description = models.TextField(blank=True, default="")
+    lms_term = models.CharField(max_length=10, choices=Term.choices, blank=True, default="")
+    lms_year = models.PositiveSmallIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -68,8 +87,58 @@ class Course(models.Model):
             ),
         )
 
+    @property
+    def display_name(self) -> str:
+        """Effective course name: instructor override or the LMS name."""
+        return self.name_override or self.name
+
+    @property
+    def description(self) -> str:
+        """Effective description: override, else the LMS-provided text."""
+        if self.description_override is not None:
+            return self.description_override
+        return self.lms_description
+
+    @property
+    def term(self) -> str | None:
+        """Effective term (``Term`` value) or ``None`` when unset."""
+        return self.term_override or self.lms_term or None
+
+    @property
+    def year(self) -> int | None:
+        """Effective academic year or ``None`` when unset."""
+        if self.year_override is not None:
+            return self.year_override
+        return self.lms_year
+
     def __str__(self) -> str:
-        return self.name
+        return self.display_name
+
+
+_TERM_NAME_RE = re.compile(r"\b(spring|summer|fall|autumn|winter)\b", re.IGNORECASE)
+_YEAR_NAME_RE = re.compile(r"\b(19\d{2}|20\d{2})\b")
+_TERM_ALIASES = {"autumn": Course.Term.FALL}
+
+
+def parse_term_name(term_name: str | None) -> tuple[str, int | None]:
+    """Best-effort parse of a provider term label into ``(term, year)``.
+
+    Provider term names are free text (Canvas enrollment terms are
+    institution-defined, e.g. "Fall 2025" or "2026 Spring"). Returns
+    ``("", None)`` when no recognizable season appears; the year is the
+    first ``19xx``/``20xx`` match (academic-year labels like "2025-2026"
+    resolve to 2025) and stays ``None`` when absent.
+    """
+    if not term_name:
+        return "", None
+    season_match = _TERM_NAME_RE.search(term_name)
+    term = ""
+    if season_match:
+        season = season_match.group(1).lower()
+        term = _TERM_ALIASES.get(season, season)
+    year_match = _YEAR_NAME_RE.search(term_name)
+    year = int(year_match.group(1)) if year_match else None
+    return term, year
 
 
 class CourseMember(models.Model):

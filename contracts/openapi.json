@@ -20152,6 +20152,225 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/settings/": {
+            "get": {
+                "operationId": "courses_settings_retrieve",
+                "description": "Read course settings (any member); write is instructor-only.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CourseSettings"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "courses_settings_partial_update",
+                "description": "Read course settings (any member); write is instructor-only.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedCourseSettingsUpdate"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedCourseSettingsUpdate"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PatchedCourseSettingsUpdate"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CourseSettings"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/submission-files/{file_id}/": {
             "get": {
                 "operationId": "courses_submission_files_retrieve",
@@ -23848,7 +24067,7 @@
             },
             "Course": {
                 "type": "object",
-                "description": "Course with the requesting user's role.",
+                "description": "Course with the requesting user's role.\n\n``name``/``description``/``term``/``year`` are the *effective* course\nsettings — instructor overrides layered over LMS-synced defaults —\nso every page that displays them shows what the settings page shows.",
                 "properties": {
                     "id": {
                         "type": "string",
@@ -23857,6 +24076,29 @@
                     "name": {
                         "type": "string",
                         "readOnly": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "term": {
+                        "enum": [
+                            "spring",
+                            "summer",
+                            "fall",
+                            "winter",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `spring` - Spring\n* `summer` - Summer\n* `fall` - Fall\n* `winter` - Winter",
+                        "x-spec-enum-id": "c9a73893281b7d25",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "year": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
                     },
                     "role": {
                         "type": "string",
@@ -23899,6 +24141,7 @@
                     }
                 },
                 "required": [
+                    "description",
                     "has_lms",
                     "id",
                     "last_roster_sync_at",
@@ -23908,7 +24151,9 @@
                     "lms_time_zone",
                     "name",
                     "role",
-                    "sync_stale"
+                    "sync_stale",
+                    "term",
+                    "year"
                 ]
             },
             "CourseInvite": {
@@ -24107,6 +24352,72 @@
                     "id",
                     "role",
                     "user"
+                ]
+            },
+            "CourseSettings": {
+                "type": "object",
+                "description": "Effective course settings plus the LMS-provided defaults.\n\n``name``/``description``/``term``/``year`` are what pages display;\n``lms_*`` exposes the provider-synced defaults the instructor can\nfall back to by clearing an override.",
+                "properties": {
+                    "name": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    },
+                    "term": {
+                        "enum": [
+                            "spring",
+                            "summer",
+                            "fall",
+                            "winter",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `spring` - Spring\n* `summer` - Summer\n* `fall` - Fall\n* `winter` - Winter",
+                        "x-spec-enum-id": "c9a73893281b7d25",
+                        "nullable": true
+                    },
+                    "year": {
+                        "type": "integer",
+                        "maximum": 2100,
+                        "minimum": 1900,
+                        "nullable": true
+                    },
+                    "lms_name": {
+                        "type": "string"
+                    },
+                    "lms_description": {
+                        "type": "string"
+                    },
+                    "lms_term": {
+                        "enum": [
+                            "spring",
+                            "summer",
+                            "fall",
+                            "winter",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `spring` - Spring\n* `summer` - Summer\n* `fall` - Fall\n* `winter` - Winter",
+                        "x-spec-enum-id": "c9a73893281b7d25",
+                        "nullable": true
+                    },
+                    "lms_year": {
+                        "type": "integer",
+                        "maximum": 2100,
+                        "minimum": 1900,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "description",
+                    "lms_description",
+                    "lms_name",
+                    "lms_term",
+                    "lms_year",
+                    "name",
+                    "term",
+                    "year"
                 ]
             },
             "CriterionCreate": {
@@ -27169,6 +27480,40 @@
                         "type": "string",
                         "description": "* `manual` - Manual approval\n* `auto` - Auto-approve on roster match",
                         "x-spec-enum-id": "31a59733f54dddb8"
+                    }
+                }
+            },
+            "PatchedCourseSettingsUpdate": {
+                "type": "object",
+                "description": "Instructor override write. Explicit ``null`` clears that field's\noverride, reverting it to the LMS-synced default; omitted keys are\nleft unchanged (PATCH semantics).",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 255
+                    },
+                    "description": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "term": {
+                        "enum": [
+                            "spring",
+                            "summer",
+                            "fall",
+                            "winter",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `spring` - Spring\n* `summer` - Summer\n* `fall` - Fall\n* `winter` - Winter",
+                        "x-spec-enum-id": "c9a73893281b7d25",
+                        "nullable": true
+                    },
+                    "year": {
+                        "type": "integer",
+                        "maximum": 2100,
+                        "minimum": 1900,
+                        "nullable": true
                     }
                 }
             },
