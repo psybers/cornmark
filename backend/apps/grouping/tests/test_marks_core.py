@@ -164,6 +164,31 @@ def test_run_request_detect_options_returns_aligned_label_crops() -> None:
         assert img.size[0] > 0 and img.size[1] > 0
 
 
+def test_label_crop_width_covers_word_labels() -> None:
+    """Regression: narrow strips clipped the last glyph of word labels
+    (``untainted`` → ``untainte``)."""
+    img = Image.new("RGB", (335, 63), (255, 255, 255))
+    d = ImageDraw.Draw(img)
+    # Two hollow option boxes side by side, matching the real layout.
+    for x in (22, 171):
+        d.rectangle([x, 24, x + 17, 41], outline=(0, 0, 0), width=2)
+    # Word-label ink after the right-hand box out to x=300 — wider than
+    # the old 26%-of-width strip allowed.
+    d.rectangle([200, 28, 300, 36], fill=(0, 0, 0))
+    regions = [
+        [22 / 335, 24 / 63, 17 / 335, 17 / 63],
+        [171 / 335, 24 / 63, 17 / 335, 17 / 63],
+    ]
+    crops = marks_core._label_crop_pngs(img, regions)
+    assert crops[1] is not None
+    crop = Image.open(io.BytesIO(base64.b64decode(crops[1]))).convert("L")
+    ink = crop.point(lambda p: 255 - p)
+    bbox = ink.getbbox()
+    assert bbox is not None
+    # Ink must end inside the strip, not against its right edge.
+    assert bbox[2] <= crop.width - 3
+
+
 def test_run_request_detect_and_measure_roundtrip() -> None:
     tpl = _template()
     stu = _mark_x(tpl, col=0, row=1)
