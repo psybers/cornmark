@@ -11,7 +11,7 @@ the JDK toolchain instead of the Python interpreter:
   ``public static void main(String[])``; each case is a fresh
   ``java -cp … <class> <args>`` subprocess (discovered via the
   ``CornMark index`` helper when the spec omits ``entrypoint``).
-- ``function`` — a unique class declaring a compatible static method is
+- ``function`` — a unique class declaring a compatible method is
   located via the index, then each case is a ``CornMark worker``
   subprocess that parses the Python-literal argument sources, invokes
   the method reflectively, and emits the shared

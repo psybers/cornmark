@@ -50,7 +50,7 @@ _TOOLCHAIN_PATH = "/opt/java/openjdk/bin:/opt/maven/bin:/usr/local/bin:/usr/bin:
 _COMPILE_SCRIPT = (
     f"export PATH={_TOOLCHAIN_PATH}; "
     "find /work/src -type f -iname '*.java' -exec "
-    f"javac -encoding UTF-8 -nowarn -cp '{CLASSPATH}' -d /work/build {{}} +"
+    f"javac -verbose -encoding UTF-8 -nowarn -cp '{CLASSPATH}' -d /work/build {{}} +"
 )
 
 # Maven proxy config derived from the proxy env the service injects.
