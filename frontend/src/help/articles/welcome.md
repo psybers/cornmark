@@ -1,0 +1,25 @@
+---
+title: Welcome to CornMark
+description: What CornMark does and who it's for.
+audience: everyone
+category: Getting started
+order: 1
+---
+
+CornMark is a grading workspace for courses that combine **written exams** and **code projects**.
+
+## What it does
+
+- **Exam grading:** import scanned exam PDFs (or pull submissions from Canvas), match each scanned packet to a student on the roster, grade question-by-question against a rubric, review results, and export approved totals back to Canvas.
+- **Code projects:** publish programming assignments with automated tests, let students submit code, run submissions through a sandboxed test harness, and release per-test feedback.
+
+## Who uses it
+
+- **Instructors** set up courses, exams, rubrics, and projects; verify student matches; approve reviews; and control grade export.
+- **TAs** help with grading and review but cannot change course setup, membership, exam matching, or exports.
+- **Students** self-register for code projects, submit attempts, and view released feedback. Students do not grade or see unreleased test details.
+
+## Where to start
+
+- Instructors and TAs: read [Courses, roles, and joining](courses-and-roles.md) and the [exam grading workflow](exam-grading-workflow.md) overview.
+- Students: see [Code projects for students](code-projects-learner.md).
