@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -101,7 +101,11 @@ describe("AppShell", () => {
       }),
     ).toBeInTheDocument();
     expect(document.activeElement).toBe(main);
-    expect(document.title).toBe("CornMark — Exam & code project grading");
+    // The title flips to the signed-out landing title in an effect after
+    // the async session probe resolves — wait for it rather than racing it.
+    await waitFor(() =>
+      expect(document.title).toBe("CornMark — Exam & code project grading"),
+    );
   });
 
   it("shows a recognizable offline banner on offline/online events", () => {

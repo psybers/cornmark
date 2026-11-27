@@ -2543,3 +2543,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Change** — `e2e/exam-workflow.spec.ts` (2 gotos), `e2e/outline-workflow.spec.ts` (1 goto) now target `/courses/<id>/exams`; `e2e/narrow-viewport.spec.ts` route list gains the `/exams` page; `e2e/smoke.spec.ts` deep-link path changed to `/courses/42/bogus` (still unmatched → `NotFoundPage`).
 - **Verification** — `pnpm typecheck` and `eslint e2e/` clean in the worktree. Live Playwright specs require the seeded demo backend + Celery worker; verified by CI on push.
 - **Next task** — land, pull `main`, redeploy (spec-only change; no app bundle impact).
+
+### Flaky document-title assertion (branch `fix/app-test-title-flake`)
+
+- **Scope** — CI `Frontend (tsc, ESLint, Vitest, build)` flake on `main`: `App.test.tsx` "moves focus to the main landmark on route changes" asserted `document.title` synchronously after the signed-out landing heading appeared, racing the `usePageTitle` effect that flips the title once the async `/auth/me/` probe resolves.
+- **Change** — wrapped the title assertion in `waitFor` so it polls until the effect-applied title lands.
+- **Verification** — `pnpm test` (392 passed), `pnpm typecheck`, `eslint` clean in the primary checkout before the move to this worktree.
+- **Next task** — land; spec/test-only change, no redeploy impact beyond the standard post-push rebuild.
