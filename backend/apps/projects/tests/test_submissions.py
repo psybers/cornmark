@@ -1498,6 +1498,32 @@ def test_staff_attempt_api(
     assert client.get(_staff_attempts_url(course, project)).status_code == 404
 
 
+def test_staff_attempt_api_hides_submitter_email_when_anonymous(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+    instructor: User,
+    members: None,
+) -> None:
+    """ADR 0065: the submitter's login email deanonymizes the learner —
+    staff attempt payloads suppress it while the course anonymizes."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    submissions.submit_attempt(user=user, project=project, prepared=_prepare(project))
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+    client.force_login(instructor)
+
+    listing = client.get(_staff_attempts_url(course, project))
+    rows = listing.json()
+    assert rows[0]["student_name"] != "Learner"
+    assert rows[0]["submitted_by_email"] is None
+    assert "learner@example.com" not in listing.content.decode()
+
+
 # --- Staff attempt retry (infrastructure failures only) ---
 
 
