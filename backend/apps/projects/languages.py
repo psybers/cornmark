@@ -325,7 +325,8 @@ class CProjectLanguage:
     def is_valid_target_function(self, name: str) -> bool:
         # ``main`` is the program entrypoint, not a testable function —
         # the compile stage renames it and the worker would recurse.
-        return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name.strip())) and name.strip() != "main"
+        stripped = name.strip()
+        return bool(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", stripped)) and stripped != "main"
 
     def normalize_archive(self, archive_bytes: bytes, files: list[zipfile.ZipInfo]) -> bytes:
         """Strip the common leading directory chain from every member.
