@@ -66,7 +66,9 @@ _SETTINGS_A = (
     "<proxy><id>gradely-http</id><active>true</active><protocol>http</protocol><host>"
 )
 _SETTINGS_B = "</host><port>"
-_SETTINGS_C = "</port></proxy><proxy><id>gradely-https</id><active>true</active><protocol>https</protocol><host>"
+_SETTINGS_C1 = "</port></proxy>"
+_SETTINGS_C2 = "<proxy><id>gradely-https</id><active>true</active><protocol>https</protocol><host>"
+_SETTINGS_C = _SETTINGS_C1 + _SETTINGS_C2
 _SETTINGS_D = "</host><port>"
 _SETTINGS_E = "</port></proxy></proxies></settings>"
 
