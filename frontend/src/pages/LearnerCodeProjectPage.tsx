@@ -328,6 +328,7 @@ export function LearnerCodeProjectPage() {
       await load();
     } catch (e) {
       setGroupError(errorDetail(e, "Failed to add member."));
+      void loadGroup();
     } finally {
       setGroupBusy(false);
     }
@@ -342,6 +343,7 @@ export function LearnerCodeProjectPage() {
       await load();
     } catch (e) {
       setGroupError(errorDetail(e, "Failed to remove member."));
+      void loadGroup();
     } finally {
       setGroupBusy(false);
     }
@@ -510,7 +512,7 @@ export function LearnerCodeProjectPage() {
           </p>
           {groupDoc.group ? (
             <ul className="mt-3 space-y-1">
-              {groupDoc.group.members.map((m) => (
+              {groupDoc.group.members.map((m, i) => (
                 <li
                   key={m.enrollment_id}
                   className="flex items-center justify-between text-sm"
@@ -526,9 +528,9 @@ export function LearnerCodeProjectPage() {
                       type="button"
                       disabled={groupBusy}
                       onClick={() => void handleGroupRemove(m.enrollment_id)}
-                      aria-label={`Remove ${m.name}`}
+                      aria-label={`Remove ${m.name} (member ${i + 1})`}
                       title="Remove from group"
-                      className="text-red-600 hover:text-red-800 disabled:opacity-50"
+                      className="rounded p-1 text-red-600 hover:bg-red-50 hover:text-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 disabled:opacity-50"
                     >
                       <svg
                         aria-hidden="true"
@@ -556,6 +558,13 @@ export function LearnerCodeProjectPage() {
               You are not in a group — submissions are individual.
             </p>
           )}
+          {groupDoc.group ? (
+            <p className="mt-2 text-xs text-slate-500">
+              {groupDoc.group.members.length > 1
+                ? "You can't remove yourself — ask a teammate or your instructor to remove you."
+                : "You can't remove yourself — ask your instructor to remove you."}
+            </p>
+          ) : null}
           {groupDoc.candidates.length > 0 ? (
             <div className="mt-3 flex items-end gap-2">
               <div className="flex-1">

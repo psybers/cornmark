@@ -2398,7 +2398,7 @@ export function addLearnerGroupMember(
   });
 }
 
-/** Remove a member (self included) from the caller's group. */
+/** Remove another member (no self-removal) from the caller's group. */
 export function removeLearnerGroupMember(
   courseId: string,
   projectId: number,

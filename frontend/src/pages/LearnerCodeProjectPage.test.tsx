@@ -591,9 +591,9 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.getByText(/group is full/i)).toBeInTheDocument();
     // The caller has no remove control; the teammate does.
     expect(
-      screen.queryByRole("button", { name: "Remove Learner" }),
+      screen.queryByRole("button", { name: /Remove Learner/ }),
     ).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Remove Ben" }));
+    await userEvent.click(screen.getByRole("button", { name: /Remove Ben/ }));
     await waitFor(() => {
       expect(
         requests.some(
@@ -601,5 +601,28 @@ describe("LearnerCodeProjectPage", () => {
         ),
       ).toBe(true);
     });
+  });
+
+  it("keeps add widgets enabled just below max size", async () => {
+    stubFetch({
+      project: { ...PROJECT, group_submissions: true, group_max_size: 3 },
+      groupDoc: {
+        enabled: true,
+        group_max_size: 3,
+        enrollment_id: 9,
+        group: {
+          id: 5,
+          members: [
+            { enrollment_id: 9, name: "Learner" },
+            { enrollment_id: 10, name: "Ben" },
+          ],
+        },
+        candidates: [{ enrollment_id: 11, name: "Cid" }],
+      },
+    });
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Your group" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Add a classmate")).toBeEnabled();
+    expect(screen.queryByText(/group is full/i)).not.toBeInTheDocument();
   });
 });
