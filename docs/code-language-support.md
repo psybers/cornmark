@@ -482,8 +482,9 @@ Edit `frontend/src/lib/languages.ts`:
   - `entrypointGuard` — language-specific CLI discovery hint, or `null`;
   - `matcherHint` — matcher expressions are still the shared safe Python
     expression language evaluated service-side;
-  - `unitTestRunner` and `unitTestSourceHint` for the language's test
-    framework and discovery rules.
+  - `unitTestRunner`, `unitTestSourceHint`, and
+    `unitTestSourcePlaceholder` for the language's test framework,
+    discovery rules, and example source shown in the textarea.
 
 `getLanguageUi()` falls back to Python for unknown values, so older
 payloads remain safe, but a registered language should have real copy.
@@ -574,8 +575,8 @@ Update existing fixtures/mocks as needed:
 
 - `CodeProjectsPage.test.tsx` — language options and create payload when
   the selector is exercised.
-- `LearnerCodeProjectPage.test.tsx` / `CodeProjectPage.test.tsx` — labels
-  and dependency copy if fixtures cover them.
+- `LearnerCodeProjectPage.test.tsx` / `CodeProjectPage.test.tsx` — labels,
+  dependency copy, and unit-test placeholder if fixtures cover them.
 - `codeHighlight.test.ts` — only if a new Prism mapping was added.
 
 A small `languages` unit test is reasonable if the project wants direct
