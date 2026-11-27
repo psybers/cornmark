@@ -43,6 +43,8 @@ from config.exceptions import ConflictError
 POINT_QUANTUM = Decimal("0.01")
 MAX_POINTS = Decimal("999999.99")
 ZERO = Decimal("0")
+# Markdown project description bound (rendered to students verbatim).
+MAX_PROJECT_DESCRIPTION_CHARS = 20000
 
 
 def _decimal(value: Any, field: str) -> Decimal:
@@ -101,6 +103,19 @@ def _validate_packages(packages: Any) -> list[str]:
     return clean
 
 
+def _validate_description(value: Any) -> str:
+    """Normalize the optional Markdown project description."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise exceptions.ValidationError({"description": "Must be text."})
+    if len(value) > MAX_PROJECT_DESCRIPTION_CHARS:
+        raise exceptions.ValidationError(
+            {"description": f"Must be at most {MAX_PROJECT_DESCRIPTION_CHARS} characters."}
+        )
+    return value
+
+
 def _environment_info(project: CodeProject) -> dict[str, Any]:
     """Operator environment snapshot recorded into every published version.
 
@@ -134,6 +149,7 @@ def create_project(
     attempt_limit: int | None = None,
     cooldown: Any = None,
     required_packages: Any = None,
+    description: Any = None,
 ) -> CodeProject:
     """Create a draft code project linked to an existing course assignment."""
     lang = languages.get_language(language)
@@ -143,6 +159,7 @@ def create_project(
         )
     _validate_schedule(open_at, due_at)
     packages = _validate_packages(required_packages)
+    description = _validate_description(description)
     if attempt_limit is not None and attempt_limit < 1:
         raise exceptions.ValidationError({"attempt_limit": "Must be at least 1."})
     if cooldown is not None and cooldown <= timedelta(0):
@@ -161,6 +178,7 @@ def create_project(
             attempt_limit=attempt_limit,
             cooldown=cooldown,
             required_packages=packages,
+            description=description,
         )
     except IntegrityError as exc:
         # The exists() check above races a concurrent create; the
@@ -182,6 +200,8 @@ def update_project(
     cooldown_set: bool = False,
     required_packages: Any = None,
     required_packages_set: bool = False,
+    description: Any = None,
+    description_set: bool = False,
 ) -> CodeProject:
     """Apply a partial project-config edit under the project row lock."""
     with transaction.atomic():
@@ -212,6 +232,9 @@ def update_project(
         if required_packages_set:
             locked.required_packages = _validate_packages(required_packages)
             fields.append("required_packages")
+        if description_set:
+            locked.description = _validate_description(description)
+            fields.append("description")
         _bump(locked, fields)
     return locked
 
@@ -664,6 +687,7 @@ def configuration_snapshot(project: CodeProject) -> dict[str, Any]:
             "attempt_limit": project.attempt_limit,
             "cooldown_seconds": (project.cooldown.total_seconds() if project.cooldown else None),
             "required_packages": project.required_packages,
+            "description": project.description,
         },
         "tests": [_test_snapshot(t) for t in project.tests.all()],
         "manual_criteria": [_criterion_snapshot(c) for c in project.manual_criteria.all()],
