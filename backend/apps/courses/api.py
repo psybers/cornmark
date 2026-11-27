@@ -260,8 +260,11 @@ class CourseRosterView(ListAPIView[Enrollment]):
         )
         q = (self.request.query_params.get("q") or "").strip()
         if q:
+            # Anonymous grading shows anon ids, not names — searching
+            # real names would be a deanonymization oracle, so only the
+            # displayed identifier (plus the ID columns below) matches.
             name_filter = (
-                models.Q(student__name__icontains=q) | models.Q(anon_id__icontains=q)
+                models.Q(anon_id__icontains=q)
                 if self.course.anonymous_grading
                 else models.Q(student__name__icontains=q)
             )

@@ -61,8 +61,12 @@ not leak through search, stored snapshots, or audit fields.
   answer-group member/recognition serializers, and the dict producers
   in grading/grouping/projects services plus project submissions and
   export reads) emit `enrollment.display_name`. Roster and packet-list
-  `q` search additionally matches `anon_id__icontains` only when the
-  course has anonymous grading enabled. Querysets gained
+  `q` search match **only** `anon_id` when the setting is on — matching
+  real names would be a deanonymization oracle (a grader who knows a
+  name could look up the identifier). Provider/SIS/login ID columns
+  remain visible and searchable on the roster; they are direct
+  identifiers whose display is unchanged by this decision (instructors
+  need them for matching workflows). Querysets gained
   `enrollment__course` in `select_related`/`prefetch_related` so
   `display_name` stays N+1-free.
 - Learner-facing surfaces (student views of own work, join requests,
@@ -92,6 +96,14 @@ without exposing them on staff screens.
   names instantly since nothing is overwritten.
 - `anon_id` is not a secret — it is visible to staff and stable — but
   it is only 8 chars, so it is an identifier, not authentication.
+- Direct identifiers (provider user ID, SIS ID, login ID) remain
+  visible on staff surfaces and in join-request approval payloads —
+  instructors need them to verify claimed identity, and the join
+  approval workflow inherently shows the claimed registration name
+  next to the enrollment. This ADR anonymizes *display names* only;
+  suppressing ID columns is a separate product decision.
+- Review CSV row order sorts by the displayed name so real-name
+  alphabetical ordering cannot leak through row position.
 - Any new staff-facing name field must use `display_name`; reviewer
   guidance and the ADR make this the contract. LMS sync, exam
   matching, and admin `__str__` correctly keep real names.

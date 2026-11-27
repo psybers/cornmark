@@ -756,6 +756,7 @@ def _version_for_workspace(
     version = get_object_or_404(
         SubmissionVersion.objects.select_related(
             "submission__enrollment__student",
+            "submission__enrollment__course",
             "submission__assignment",
             "exam_packet__batch__split_revision",
             "exam_packet__template__current_revision",
