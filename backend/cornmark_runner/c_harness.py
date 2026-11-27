@@ -37,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import secrets
 import shutil
 import sys
 import xml.etree.ElementTree as ET
@@ -104,12 +105,38 @@ _TYPE_KEYWORDS = {
 }
 
 
-def _strip_c(text: str) -> str:
+# C++ raw string introducers: optional u8/u/U/L prefix + R"delim(.
+# The delimiter is at most 16 chars and excludes whitespace, parens,
+# and backslashes (d-char-sequence rules).
+_RAW_STRING_RE = re.compile(r'(?:u8|u|U|L)?R"([^ \t\n()\\]{0,16})\(')
+
+
+def _cpp_digit_separator(text: str, i: int, nxt: str) -> bool:
+    """True when ``text[i] == "'"`` sits inside a C++ numeric literal.
+
+    A pp-number may contain ``'`` between digits; the token before the
+    apostrophe must be a numeric-looking run (starts with a digit,
+    contains only identifier chars, ``.`` and ``_``) and the next char
+    must continue it. Char-literal prefixes like ``L'a'`` fail because
+    ``L`` does not start with a digit.
+    """
+    if not nxt.isalnum():
+        return False
+    j = i - 1
+    while j >= 0 and (text[j].isalnum() or text[j] in "._"):
+        j -= 1
+    run = text[j + 1 : i]
+    return bool(run) and run[0].isdigit()
+
+
+def _strip_c(text: str, *, cpp: bool = False) -> str:
     """Blank out comments, string literals, and char literals.
 
     Keeps newlines and overall length so offsets still line up; the
     result is safe to regex over (no ``name(`` inside a string or
-    comment can spoof a definition).
+    comment can spoof a definition). With ``cpp=True`` the scanner
+    additionally understands C++ digit separators (``1'000``) and raw
+    strings (``R"delim(…)delim"``).
     """
     out = list(text)
     i, n = 0, len(text)
@@ -134,6 +161,24 @@ def _strip_c(text: str) -> str:
                 i += 1
                 continue
             line_start = False
+            if (
+                cpp
+                and c in "uULR"
+                and not (i > 0 and (text[i - 1].isalnum() or text[i - 1] == "_"))
+            ):
+                m = _RAW_STRING_RE.match(text, i)
+                if m is not None:
+                    delim = m.group(1)
+                    term = ")" + delim + '"'
+                    end = text.find(term, m.end())
+                    stop = n if end < 0 else end + len(term)
+                    while i < stop:
+                        if text[i] == "\n":
+                            line_start = True
+                        else:
+                            out[i] = " "
+                        i += 1
+                    continue
             if c == "/" and nxt == "/":
                 state = "line"
                 out[i] = out[i + 1] = " "
@@ -150,6 +195,13 @@ def _strip_c(text: str) -> str:
                 i += 1
                 continue
             if c == "'":
+                # C++ digit separators (1'000, 0xFF'FF) put an
+                # apostrophe inside a numeric literal — not a char
+                # literal. Detected by a numeric run immediately before
+                # the quote (``L'a'``/``u8'a'`` prefixes stay literals).
+                if cpp and _cpp_digit_separator(text, i, nxt):
+                    i += 1
+                    continue
                 state = "char"
                 out[i] = " "
                 i += 1
@@ -901,7 +953,8 @@ static int cm_valid_utf8(const unsigned char *s, size_t n) {
 
 _WORKER_EMIT_C = r"""
 static void cm_emit_raw(const char *json) {
-    printf("__CORNMARK_RESULT__ %s\n", json);
+    cm_marker_prefix();
+    printf("%s\n", json);
     fflush(stdout);
 }
 
@@ -915,12 +968,14 @@ static void cm_emit_bool(int v) {
 }
 
 static void cm_emit_int(long long v) {
-    printf("__CORNMARK_RESULT__ {\"ok\":true,\"result\":{\"t\":\"int\",\"v\":%lld}}\n", v);
+    cm_marker_prefix();
+    printf("{\"ok\":true,\"result\":{\"t\":\"int\",\"v\":%lld}}\n", v);
     fflush(stdout);
 }
 
 static void cm_emit_uint(unsigned long long v) {
-    printf("__CORNMARK_RESULT__ {\"ok\":true,\"result\":{\"t\":\"int\",\"v\":%llu}}\n", v);
+    cm_marker_prefix();
+    printf("{\"ok\":true,\"result\":{\"t\":\"int\",\"v\":%llu}}\n", v);
     fflush(stdout);
 }
 
@@ -929,7 +984,8 @@ static void cm_emit_float(double v) {
         cm_emit_error("UnsupportedResult", "non-finite float result");
         return;
     }
-    printf("__CORNMARK_RESULT__ {\"ok\":true,\"result\":{\"t\":\"float\",\"v\":%.17g}}\n", v);
+    cm_marker_prefix();
+    printf("{\"ok\":true,\"result\":{\"t\":\"float\",\"v\":%.17g}}\n", v);
     fflush(stdout);
 }
 
@@ -947,7 +1003,8 @@ static void cm_emit_cstr(const char *s) {
         cm_emit_error("UnsupportedResult", "result string is not valid UTF-8");
         return;
     }
-    fputs("__CORNMARK_RESULT__ {\"ok\":true,\"result\":{\"t\":\"str\",\"v\":", stdout);
+    cm_marker_prefix();
+    fputs("{\"ok\":true,\"result\":{\"t\":\"str\",\"v\":", stdout);
     cm_put_json_escaped((const unsigned char *)s, n);
     fputs("}}\n", stdout);
     fflush(stdout);
@@ -966,6 +1023,7 @@ def _worker_source(sig: _Signature, include_rel: str | None, src_root: str = "/w
         "#include <math.h>",
         "#include <unistd.h>",
         "#include <sys/wait.h>",
+        "#include <signal.h>",
         "",
     ]
     if include_rel is not None:
@@ -989,6 +1047,28 @@ def _worker_source(sig: _Signature, include_rel: str | None, src_root: str = "/w
         "#define CM_MAX_ARGS 64",
         "#define CM_MAX_STR (1024 * 1024)",
         "",
+        # Per-case nonce delivered on stdin; every result marker is
+        # tagged with it so student-spawned processes cannot forge a
+        # result by printing marker lines to inherited stdout. Stored
+        # as raw bytes — the hex form exists only transiently inside
+        # cm_marker_prefix, never as a scannable string in memory.
+        "static unsigned char cm_nonce[16];",
+        "",
+        "static void cm_nonce_hex(char out[33]) {",
+        '    static const char *d = "0123456789abcdef";',
+        "    for (int i = 0; i < 16; i++) {",
+        "        out[2 * i] = d[cm_nonce[i] >> 4];",
+        "        out[2 * i + 1] = d[cm_nonce[i] & 15];",
+        "    }",
+        "    out[32] = 0;",
+        "}",
+        "",
+        "static void cm_marker_prefix(void) {",
+        "    char h[33];",
+        "    cm_nonce_hex(h);",
+        '    printf("__CORNMARK_RESULT__ %s ", h);',
+        "}",
+        "",
         "static void cm_put_json_escaped(const unsigned char *s, size_t n) {",
         "    putchar('\"');",
         "    for (size_t i = 0; i < n; i++) {",
@@ -1007,7 +1087,8 @@ def _worker_source(sig: _Signature, include_rel: str | None, src_root: str = "/w
         _hex_decode_c(),
         _utf8_valid_c(),
         "static void cm_emit_error(const char *type, const char *message) {",
-        '    fputs("__CORNMARK_RESULT__ {\\"ok\\":false,\\"error\\":{\\"type\\":", stdout);',
+        "    cm_marker_prefix();",
+        '    fputs("{\\"ok\\":false,\\"error\\":{\\"type\\":", stdout);',
         "    cm_put_json_escaped((const unsigned char *)type, strlen(type));",
         '    fputs(",\\"message\\":", stdout);',
         "    cm_put_json_escaped((const unsigned char *)message, strlen(message));",
@@ -1039,6 +1120,22 @@ def _worker_source(sig: _Signature, include_rel: str | None, src_root: str = "/w
         "    buf[len] = 0;",
         "    char *p = buf;",
         "    char *nl = memchr(p, '\\n', len);",
+        '    if (!nl) { free(buf); cm_bad_spec("missing nonce"); return 2; }',
+        "    *nl = 0;",
+        '    if (strncmp(p, "nonce ", 6) != 0 || strlen(p) != 38) {',
+        '        free(buf); cm_bad_spec("bad nonce line"); return 2;',
+        "    }",
+        "    size_t nn = 0;",
+        "    unsigned char *nb = cm_hex_decode(p + 6, &nn);",
+        "    if (!nb || nn != 16) { if (nb) free(nb);",
+        '        free(buf); cm_bad_spec("bad nonce"); return 2; }',
+        "    memcpy(cm_nonce, nb, 16);",
+        "    free(nb);",
+        # Scrub the nonce hex text so it cannot be recovered from the
+        # freed stdin buffer by student code scanning memory.
+        "    memset(p, 0, (size_t)(nl - p) + 1);",
+        "    p = nl + 1;",
+        "    nl = memchr(p, '\\n', (buf + len) - p);",
         '    if (!nl) { free(buf); cm_bad_spec("missing argument count"); return 2; }',
         "    *nl = 0;",
         "    long nargs = strtol(p, NULL, 10);",
@@ -1102,10 +1199,17 @@ def _worker_source(sig: _Signature, include_rel: str | None, src_root: str = "/w
         parts.append("")
     call_args = ", ".join(f"v{i}" for i in range(len(sig.params)))
     parts += [
+        # All typed arguments are decoded by now; scrub the stdin
+        # buffer (nonce + argument payloads) before it is freed so
+        # student code cannot recover the nonce from freed memory.
+        "    memset(buf, 0, len + 1);",
         "    free(buf);",
         "    pid_t pid = fork();",
         '    if (pid < 0) { cm_emit_error("ProtocolError", "fork failed"); return 2; }',
         "    if (pid == 0) {",
+        "        /* Own process group so the parent can reap every",
+        "           descendant the student call spawns. */",
+        "        setpgid(0, 0);",
         "        /* CHILD: invoke the student function and report. */",
     ]
     parts += _child_report(sig, call_args)
@@ -1115,6 +1219,9 @@ def _worker_source(sig: _Signature, include_rel: str | None, src_root: str = "/w
         "    }",
         "    int status = 0;",
         "    while (waitpid(pid, &status, 0) < 0) {}",
+        "    /* Reap any student-spawned descendants still alive in the",
+        "       child's process group before this worker exits. */",
+        "    kill(-pid, SIGKILL);",
         "    if (WIFSIGNALED(status)) {",
         "        char msg[96];",
         '        snprintf(msg, sizeof msg, "student code terminated by signal %d", WTERMSIG(status));',
@@ -1201,9 +1308,14 @@ class _ArgTypeError(Exception):
 
 
 def _protocol_bytes(
-    sig: _Signature, arg_sources: list[str]
+    sig: _Signature, arg_sources: list[str], nonce: str
 ) -> tuple[bytes | None, dict[str, Any] | None]:
-    """Build the worker stdin protocol, or a worker error dict."""
+    """Build the worker stdin protocol, or a worker error dict.
+
+    The first line carries a per-case ``nonce`` the worker echoes in
+    its result marker; the runner only accepts markers tagged with it,
+    so student-spawned processes cannot forge results on stdout.
+    """
     if len(arg_sources) != len(sig.params):
         return None, {
             "ok": False,
@@ -1212,7 +1324,7 @@ def _protocol_bytes(
                 "message": f"expected {len(sig.params)} argument(s), got {len(arg_sources)}",
             },
         }
-    lines = [str(len(sig.params))]
+    lines = [f"nonce {nonce}", str(len(sig.params))]
     try:
         for ctype, src in zip(sig.params, arg_sources, strict=True):
             try:
@@ -1235,9 +1347,9 @@ def _protocol_bytes(
     return data, None
 
 
-def _extract_worker(outcome: dict[str, Any]) -> dict[str, Any]:
+def _extract_worker(outcome: dict[str, Any], nonce: str) -> dict[str, Any]:
     """Worker marker parse; a crashed worker is a student failure."""
-    parsed = _h._extract_worker_result(outcome["stdout"])
+    parsed = _h._extract_worker_result_nonce(outcome["stdout"], nonce)
     err = parsed.get("error") or {}
     if (
         parsed.get("ok") is False
@@ -1400,7 +1512,8 @@ def _run_function_c(
             else ""
             for item in case.get("arguments") or []
         ]
-        stdin_bytes, arg_error = _protocol_bytes(sig, arg_sources)
+        nonce = secrets.token_hex(16)
+        stdin_bytes, arg_error = _protocol_bytes(sig, arg_sources, nonce)
         if arg_error is not None:
             outcome = {
                 "exit_code": 0,
@@ -1422,7 +1535,7 @@ def _run_function_c(
                     timeout=timeout,
                     max_output=max_output,
                 )
-                worker = _extract_worker(outcome)
+                worker = _extract_worker(outcome, nonce)
             else:
                 outcome = _tampered_outcome()
                 worker = {
