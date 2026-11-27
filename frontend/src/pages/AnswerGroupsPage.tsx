@@ -134,6 +134,10 @@ export function AnswerGroupsPage() {
   // its data) reloads, so a stale suggestion never lands on the wrong
   // question's config.
   const questionDataSeq = useRef(0);
+  // Detection runs at most once per question per mount — run
+  // selection/retry reloads must not re-spam the detect endpoint for
+  // questions where it finds nothing.
+  const autoDetectTried = useRef(new Set<number>());
   // Shift+click range anchors, scoped like the selections they drive.
   const splitAnchors = useRef(new Map<number, number>());
   const looseAnchor = useRef<number | null>(null);
@@ -160,7 +164,7 @@ export function AnswerGroupsPage() {
    * found, save the detected configuration so the reviewer does not
    * have to switch the answer kind by hand. Best-effort — detection
    * needs a single marked region and any failure (or a concurrent
-   * manual save, caught by the config CAS) leaves the defaults in
+   * config save, resolved by the config CAS) leaves the defaults in
    * place. The saved config stays fully editable; option identifiers
    * are generated letters in detection (reading) order.
    */
@@ -231,7 +235,12 @@ export function AnswerGroupsPage() {
         setGroups([]);
         setAnswers([]);
       }
-      if (!cfg.configured && canEditRef.current) {
+      if (
+        !cfg.configured &&
+        canEditRef.current &&
+        !autoDetectTried.current.has(qid)
+      ) {
+        autoDetectTried.current.add(qid);
         void autoDetectMcConfig(courseId, aid, qid, cfg.revision, seq);
       }
     },

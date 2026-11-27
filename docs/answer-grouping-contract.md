@@ -214,12 +214,12 @@ Staleness rules:
   analysis; region edits are ordinary config changes (§5 staleness).
   As a first-visit convenience, when a question still has the default
   (never-saved) configuration the Answer groups page runs this
-  detection on load and, if a plausible option set is found (2–26
-  boxes), saves it directly as the multiple-choice configuration with
-  generated option identifiers; the result remains fully
-  instructor-editable, detection failure or an implausible count
-  leaves the defaults untouched, and a concurrent manual save wins
-  via the config CAS.
+  detection on first load (at most once per question per page view)
+  and, if a plausible option set is found (2–26 boxes), saves it
+  directly as the multiple-choice configuration with generated option
+  identifiers; the result remains fully instructor-editable, detection
+  failure or an implausible count leaves the defaults untouched, and
+  concurrent config writes resolve through the normal CAS.
 - Recognizers run **locally** — no external model APIs and no runtime
   model downloads of student data (PLAN.md §3). The recognizer bake-off
   and selection are Phase 11 deliverables recorded in a numbered ADR.
