@@ -2572,12 +2572,20 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `pytest apps/projects/tests/test_projects.py` → 39 passed; `pytest apps/projects/tests/test_submissions.py` → 94 passed (real PostgreSQL via `cornmark-pg-forward`; `DATABASE_URL` rebuilt from `POSTGRES_*` because the checked-in URL password is stale on this host). `ruff check`/`ruff format --check` clean; strict `mypy apps/projects` clean; `pnpm typecheck`/`lint` clean; vitest touched files → 34 passed; `spectacular --validate` clean. `scripts/check-api-drift.sh` regenerates identical artifacts (passes once committed — the working-tree diff it reports is the uncommitted regeneration itself).
 - **Next task** — land, pull `main`, `docker compose up -d --build` (migration `0013` applies via the `migrate` service; frontend bundle ships the new editor/learner view).
 
+### Annotation editor Write/Preview toggle (branch `editor-preview`)
+
+- **Scope** — user request: give the floating add/edit annotation `MarkdownEditor` popover the same Write/Preview toggle introduced for the project description field.
+- **Frontend** — new `components/MarkdownModeToggle.tsx` holds the shared segmented Write/Preview control; `MarkdownField` now consumes it (no behavior change). `MarkdownEditor` gained a `showPreview` state: the toolbar tools disable in preview, the textarea swaps for a scrollable `AnnotationMarkdown` render (`max-h-60`), the submit button stays available, and the Enter-to-submit hint hides while previewing. Escape/cancel unchanged.
+- **Tests** — new `MarkdownEditor.test.tsx` case toggles preview on/off, asserts the rendered `<strong>` output, disabled toolbar in preview, and textarea restoration.
+- **Verification** — vitest touched files → 9 passed; full `pnpm test` → 404 passed (49 files); `tsc --noEmit` + ESLint clean on touched files.
+- **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only change; no migration/API drift).
+
 ### Code-projects list submission progress (branch `feat/code-projects-submission-progress`)
 
 - **Scope** — user request: the staff code-projects list should show how many students have submitted, out of how many are in the course, with a progress bar.
 - **Backend** — `ProjectListItemSerializer`/`_project_list_item` gain `submitted_count` (distinct *active* enrollments with ≥1 attempt in any state — pending/failed still count as submissions) and `enrolled_count` (active roster `Enrollment` rows for the course). `ProjectListCreateView.get` computes both in two aggregate queries over the already-fetched project set; inactive enrollments count in neither numerator nor denominator so the ratio can't exceed 100%.
-- **Frontend** — `CodeProjectsPage` gains a "Submissions" column rendering `submitted / enrolled` beside a `role="progressbar"` bar (same visual pattern as `GradingPage`'s `ProgressBar`, capped at 100, `—`-less `0 / 0` when the roster is empty).
+- **Frontend** — `CodeProjectsPage` gains a "Submissions" column rendering `submitted / enrolled` beside a `role="progressbar"` bar (same visual pattern as `GradingPage`'s `ProgressBar`, capped at 100, `0 / 0` when the roster is empty).
 - **API artifacts** — `contracts/openapi.json` + `frontend/src/api/schema.d.ts` regenerated.
-- **Tests** — backend `test_list_reports_submission_progress` (repeat submitter deduped, inactive enrollment excluded from both counts); frontend `CodeProjectsPage.test.tsx` asserts the `2 / 5` text and `aria-valuenow=40`.
+- **Tests** — backend `test_list_reports_submission_progress` (repeat submitter deduped, failed attempt still counts, inactive enrollment excluded from both counts); frontend `CodeProjectsPage.test.tsx` asserts the `2 / 5` text and `aria-valuenow=40`.
 - **Verification** — `pytest apps/projects` → 262 passed (real PostgreSQL; `DATABASE_URL` rebuilt from `POSTGRES_*` — the checked-in URL password is stale on this host); `pnpm test` → 403 passed; `pnpm typecheck`/`lint` clean; `ruff check`/`ruff format` clean; `mypy apps/projects/api.py` clean; `spectacular --validate` clean. `scripts/check-api-drift.sh` regenerates identical artifacts (passes once committed).
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
