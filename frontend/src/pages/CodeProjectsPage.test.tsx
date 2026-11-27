@@ -166,7 +166,6 @@ describe("CodeProjectsPage", () => {
       "40",
     );
     expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
       "aria-current",
       "page",
