@@ -9,6 +9,10 @@ Phase 2 adds connections management, jobs, file serving, and the remaining
 Point values use DecimalField(max_digits=8, decimal_places=2) per ADR 0014.
 """
 
+import secrets
+import string
+from typing import Any
+
 from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
@@ -100,6 +104,11 @@ class Enrollment(models.Model):
     )
     student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="enrollments")
     state = models.CharField(max_length=20, choices=State.choices, default=State.ACTIVE)
+    # Random per-course staff-facing identifier ("XXXX XXXX", letters
+    # and digits) shown instead of the student's name while the course's
+    # anonymous-grading setting is on (ADR 0065). Generated once and
+    # stable across toggles; unique within the course.
+    anon_id = models.CharField(max_length=9, blank=True, default="")
     # Set when roster sync observes an identity change (name/SIS/login ID)
     # or an enrollment state transition, so instructors can review it
     # (PLAN.md: refresh flags enrollment/identity changes for review).
@@ -111,7 +120,48 @@ class Enrollment(models.Model):
         ordering = ("student__name", "id")
         constraints = (
             models.UniqueConstraint(fields=("course", "student"), name="unique_course_enrollment"),
+            models.UniqueConstraint(
+                fields=("course", "anon_id"),
+                condition=models.Q(anon_id__gt=""),
+                name="unique_course_anon_id",
+            ),
         )
+
+    _ANON_CHARS = string.ascii_uppercase + string.digits
+
+    def _generate_anon_id(self) -> str:
+        for _attempt in range(100):
+            candidate = " ".join(
+                "".join(secrets.choice(self._ANON_CHARS) for _ in range(4)) for _ in range(2)
+            )
+            clash = (
+                type(self)
+                .objects.filter(course_id=self.course_id, anon_id=candidate)
+                .exclude(pk=self.pk)
+                .exists()
+            )
+            if not clash:
+                return candidate
+        raise RuntimeError("Could not allocate a unique anonymous identifier.")
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        # Only generate when the value can actually be persisted: a full
+        # save, an explicit ``anon_id`` in ``update_fields``, or a new row.
+        update_fields = kwargs.get("update_fields")
+        if not self.anon_id and (
+            self._state.adding or update_fields is None or "anon_id" in update_fields
+        ):
+            self.anon_id = self._generate_anon_id()
+        super().save(*args, **kwargs)
+
+    @property
+    def display_name(self) -> str:
+        """Name shown to staff: the random identifier while the course's
+        anonymous-grading setting is on, else the student's real name.
+        Learner-facing surfaces must keep using ``student.name``."""
+        if self.course.anonymous_grading and self.anon_id:
+            return self.anon_id
+        return self.student.name
 
     def __str__(self) -> str:
         return f"{self.student.name} in {self.course.name}"

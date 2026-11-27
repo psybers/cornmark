@@ -3568,6 +3568,7 @@ export interface components {
              */
             lms_term: "spring" | "summer" | "fall" | "winter" | null;
             lms_year: number | null;
+            anonymous_grading: boolean;
         };
         CriterionCreate: {
             name: string;
@@ -4524,9 +4525,10 @@ export interface components {
             approval_mode?: "manual" | "auto";
         };
         /**
-         * @description Instructor override write. Explicit ``null`` clears that field's
+         * @description Instructor settings write. Explicit ``null`` clears that field's
          *     override, reverting it to the LMS-synced default; omitted keys are
-         *     left unchanged (PATCH semantics).
+         *     left unchanged (PATCH semantics). ``anonymous_grading`` is a plain
+         *     CornMark toggle, not an LMS-backed override.
          */
         PatchedCourseSettingsUpdate: {
             name?: string | null;
@@ -4540,6 +4542,7 @@ export interface components {
              */
             term?: "spring" | "summer" | "fall" | "winter" | null;
             year?: number | null;
+            anonymous_grading?: boolean;
         };
         PatchedCriterionUpdate: {
             name?: string;

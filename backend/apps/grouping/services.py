@@ -2241,7 +2241,10 @@ def _group_members(group: AnswerGroup) -> list[AnswerGroupMember]:
     """A group's members in display order with student/version provenance."""
     return list(
         AnswerGroupMember.objects.filter(group=group)
-        .select_related("submission_version__submission__enrollment__student")
+        .select_related(
+            "submission_version__submission__enrollment__student",
+            "submission_version__submission__enrollment__course",
+        )
         .order_by("position", "id")
     )
 
@@ -2295,7 +2298,7 @@ def _grading_group_payload(
             {
                 "submission_version_id": member.submission_version_id,
                 "submission_id": member.submission_version.submission_id,
-                "student_name": (member.submission_version.submission.enrollment.student.name),
+                "student_name": (member.submission_version.submission.enrollment.display_name),
                 "result": result_docs.get(member.submission_version_id),
             }
             for member in members
@@ -2327,7 +2330,10 @@ def finalized_grading_groups(
         return []
     members = list(
         AnswerGroupMember.objects.filter(group__in=groups)
-        .select_related("submission_version__submission__enrollment__student")
+        .select_related(
+            "submission_version__submission__enrollment__student",
+            "submission_version__submission__enrollment__course",
+        )
         .order_by("group_id", "position", "id")
     )
     by_group: dict[int, list[AnswerGroupMember]] = {}
