@@ -748,7 +748,7 @@ def test_anonymous_grading_keeps_real_name_in_export_snapshot(
     learner: Any,
     instructor: User,
 ) -> None:
-    """ADR 0064: the approval snapshot and export items are the audit
+    """ADR 0065: the approval snapshot and export items are the audit
     record — they keep the real name even while staff views show the
     enrollment's anon id."""
     user, enrollment = learner
