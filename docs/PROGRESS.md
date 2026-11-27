@@ -2400,3 +2400,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `test_projects.py` covers the new API flag for linked/unlinked assignments; `CoursesPage.test.tsx` covers hiding a mapped assignment while keeping unmapped rows visible.
 - **Verification** — `pytest apps/projects/tests/test_projects.py` → 34 passed against a throwaway PostgreSQL container; `ruff check`/`ruff format --check`/`mypy` clean on touched backend files; `manage.py check` clean; `pnpm vitest run src/pages/CoursesPage.test.tsx` → 10 passed; `pnpm test` → 354 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean; API artifacts regenerated.
 - **Deploy note** — backend + frontend; `docker compose up -d --build` required (no migrations).
+
+### Course section tabs (branch `course-tabs`)
+
+- **Scope** — user request: combine the course assignment page, roster page, and code-project listing page into three tabs under the course name, with each page linking back to Courses.
+- **Frontend** — added `CourseTabs`, a shared course header with a `← Courses` link, course-name heading, and Assignments/Roster/Code projects navigation. `CourseDetailPage`, `RosterPage`, and `CodeProjectsPage` now use it; roster/code-project pages changed their back links from the course page to Courses, and the assignment page's old roster/code-project links were removed. Page-specific actions and content remain unchanged.
+- **Tests** — `CoursesPage.test.tsx`, `RosterPage.test.tsx`, and `CodeProjectsPage.test.tsx` cover the course-name heading, Courses back link, tab hrefs, and active-tab state.
+- **Verification** — `pnpm vitest run src/pages/CoursesPage.test.tsx src/pages/RosterPage.test.tsx src/pages/CodeProjectsPage.test.tsx` → 24 passed; `pnpm test` → 354 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.

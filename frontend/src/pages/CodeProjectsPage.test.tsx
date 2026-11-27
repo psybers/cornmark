@@ -153,6 +153,20 @@ describe("CodeProjectsPage", () => {
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.getByText("10.00 / 10.00")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+      "href",
+      "/courses/1",
+    );
+    expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
+      "href",
+      "/courses/1/roster",
+    );
   });
 
   it("creates a project linked to an existing assignment", async () => {
