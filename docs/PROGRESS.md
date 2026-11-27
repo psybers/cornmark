@@ -2375,3 +2375,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `AnswerGroupsPage.test.tsx` +1: a two-leaf outline asserts the crop image URL follows the selected question (`5` → `6`). `stubApi` gained an `outline` override and default question-6 config/run responses.
 - **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm test` → 353 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Answer configuration summary cleanup (branch `config-revision-label`)
+
+- **Scope** — user request: drop the `revision X` text from the collapsed Answer configuration summary on Answer groups.
+- **Frontend** — `AnswerGroupsPage.tsx` `ConfigSection` summary now shows only the answer kind and `(defaults)` when unconfigured; the internal CAS `config.revision` remains unchanged and is still sent on saves.
+- **Tests** — `AnswerGroupsPage.test.tsx` asserts the configuration summary does not contain "revision".
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm test` → 353 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
