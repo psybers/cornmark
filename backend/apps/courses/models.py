@@ -70,6 +70,11 @@ class Course(models.Model):
     lms_description = models.TextField(blank=True, default="")
     lms_term = models.CharField(max_length=10, choices=Term.choices, blank=True, default="")
     lms_year = models.PositiveSmallIntegerField(null=True, blank=True)
+    # CornMark-owned toggle (not LMS-synced, not an override): when on,
+    # staff-facing surfaces show each enrollment's random ``anon_id``
+    # instead of the student's name; learner views always show the real
+    # name (ADR 0065).
+    anonymous_grading = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

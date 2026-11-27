@@ -502,6 +502,18 @@ def export_batches(*, project: CodeProject) -> list[dict[str, Any]]:
     ]
 
 
+def _export_item_display_name(item: ProjectExportItem) -> str:
+    """Staff-facing name for an export item: the enrollment's display
+    name (anonymized when the course setting is on). The stored
+    ``student_name`` snapshot is the audit record and stays real; it is
+    only the fallback when the enrollment link was deleted."""
+    if item.enrollment is not None:
+        return item.enrollment.display_name
+    if item.attempt is not None and item.attempt.enrollment is not None:
+        return item.attempt.enrollment.display_name
+    return item.student_name
+
+
 def export_batch_detail(*, project: CodeProject, batch_id: int) -> dict[str, Any] | None:
     """One batch with its per-learner outcomes, or None when absent."""
     batch = (
@@ -516,14 +528,19 @@ def export_batch_detail(*, project: CodeProject, batch_id: int) -> dict[str, Any
             "id": i.pk,
             "attempt_id": i.attempt_id,
             "enrollment_id": i.enrollment_id,
-            "student_name": i.student_name,
+            "student_name": _export_item_display_name(i),
             "provider_user_id": i.provider_user_id,
             "intended_total": str(i.intended_total),
             "status": i.status,
             "attempts": i.attempts,
             "error": i.error or None,
         }
-        for i in batch.items.all()
+        for i in batch.items.select_related(
+            "enrollment__student",
+            "enrollment__course",
+            "attempt__enrollment__student",
+            "attempt__enrollment__course",
+        ).all()
     ]
     return {
         "id": batch.pk,

@@ -693,7 +693,7 @@ class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
 
 class ExamPacketSerializer(serializers.ModelSerializer[ExamPacket]):
     student_name = serializers.CharField(
-        source="enrollment.student.name", read_only=True, default=None
+        source="enrollment.display_name", read_only=True, default=None
     )
 
     class Meta:
@@ -823,7 +823,9 @@ class ScanBatchDetailView(APIView):
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         batch = get_object_or_404(
-            ScanBatch.objects.prefetch_related("packets__enrollment__student"),
+            ScanBatch.objects.prefetch_related(
+                "packets__enrollment__student", "packets__enrollment__course"
+            ),
             pk=batch_id,
             template=template,
         )
@@ -1005,12 +1007,12 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
 
     batch_id = serializers.IntegerField(read_only=True)
     student_name = serializers.CharField(
-        source="enrollment.student.name", read_only=True, default=None
+        source="enrollment.display_name", read_only=True, default=None
     )
     enrollment_id = serializers.IntegerField(read_only=True, allow_null=True)
     suggested_enrollment_id = serializers.IntegerField(read_only=True, allow_null=True)
     suggested_student_name = serializers.CharField(
-        source="suggested_enrollment.student.name",
+        source="suggested_enrollment.display_name",
         read_only=True,
         default=None,
     )
@@ -1123,6 +1125,9 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
                 "version__current_revision",
                 "batch__version__current_revision",
                 "enrollment__student",
+                "enrollment__course",
+                "suggested_enrollment__student",
+                "suggested_enrollment__course",
                 "template__current_revision",
             )
             .order_by("batch_id", "packet_index")
@@ -1135,7 +1140,12 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
             qs = qs.filter(batch_id=int(batch_id))
         q = (self.request.query_params.get("q") or "").strip()
         if q:
-            qs = qs.filter(enrollment__student__name__icontains=q)
+            name_filter = (
+                Q(enrollment__student__name__icontains=q) | Q(enrollment__anon_id__icontains=q)
+                if self.course.anonymous_grading
+                else Q(enrollment__student__name__icontains=q)
+            )
+            qs = qs.filter(name_filter)
         suggestion = self.request.query_params.get("suggestion")
         if suggestion in ("suggested", "ambiguous", "unresolved"):
             qs = qs.filter(suggestion__status=suggestion)
@@ -1185,6 +1195,7 @@ def _packet_for_assignment(
             "batch__version__current_revision",
             "template__current_revision",
             "enrollment__student",
+            "enrollment__course",
             "assignment",
         ),
         pk=packet_id,

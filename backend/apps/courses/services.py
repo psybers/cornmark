@@ -117,6 +117,8 @@ def update_course_settings(*, course: Course, data: dict[str, Any]) -> Course:
         if "year" in data:
             value = data["year"]
             locked.year_override = None if value is None or value == locked.lms_year else value
+        if "anonymous_grading" in data:
+            locked.anonymous_grading = bool(data["anonymous_grading"])
         locked.save()
         return locked
 
