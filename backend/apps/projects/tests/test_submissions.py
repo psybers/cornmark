@@ -1426,6 +1426,21 @@ def test_learner_project_includes_markdown_description(
     row = next(p for p in resp.json() if p["id"] == project.id)
     assert row["description"] == "# Brief\n\nImplement `fizzbuzz`."
 
+    # A never-published project's description stays staff-side.
+    other_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-draft",
+        name="Draft project",
+        points_possible=Decimal("5"),
+    )
+    draft = services.create_project(
+        course=course, assignment=other_assignment, description="staff notes"
+    )
+    resp = client.get(f"{LEARNER_BASE.format(course=course.pk)}/")
+    row = next(p for p in resp.json() if p["id"] == draft.id)
+    assert row["published"] is False
+    assert row["description"] == ""
+
 
 def test_learner_api_rejects_non_learner_and_guests(
     client: Client,

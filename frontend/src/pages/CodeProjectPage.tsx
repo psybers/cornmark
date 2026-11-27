@@ -826,7 +826,9 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
           />
         </div>
         <div className="sm:col-span-2">
-          <span className={labelClass}>Description (Markdown, shown to students)</span>
+          <label htmlFor="ps-description" className={labelClass}>
+            Description (Markdown, shown to students)
+          </label>
           <div className="mt-1">
             <MarkdownField
               id="ps-description"
