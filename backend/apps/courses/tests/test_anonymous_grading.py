@@ -138,43 +138,27 @@ def test_settings_patch_anonymous_grading_outsider_rejected(
     assert response.status_code == 404
 
 
-def test_roster_anonymizes_names_when_enabled(
+def test_roster_keeps_real_names_when_enabled(
     csrf_client: Client, course: Course, enrollment: Enrollment
 ) -> None:
+    """The roster is the staff identity reference — it always shows real
+    names even while anonymous grading anonymizes grading surfaces."""
     _login(csrf_client, "instructor@example.com")
-    before = _json(csrf_client.get(_roster_url(course)))
-    assert before["results"][0]["student_name"] == "Real Name"
-
     course.anonymous_grading = True
     course.save(update_fields=["anonymous_grading"])
     after = _json(csrf_client.get(_roster_url(course)))
     row = after["results"][0]
-    assert row["student_name"] == enrollment.anon_id
-    assert "Real Name" not in json.dumps(after)
+    assert row["student_name"] == "Real Name"
 
 
-def test_roster_search_matches_anon_id_when_enabled(
+def test_roster_search_matches_real_name_when_enabled(
     csrf_client: Client, course: Course, enrollment: Enrollment
 ) -> None:
-    _login(csrf_client, "instructor@example.com")
-    course.anonymous_grading = True
-    course.save(update_fields=["anonymous_grading"])
-    enrollment.refresh_from_db()
-    fragment = enrollment.anon_id.split(" ")[0]
-    response = _json(csrf_client.get(_roster_url(course), {"q": fragment}))
-    assert response["count"] == 1
-
-
-def test_roster_search_by_real_name_returns_nothing_when_enabled(
-    csrf_client: Client, course: Course, enrollment: Enrollment
-) -> None:
-    """Searching a real name must not deanonymize: only the displayed
-    anon id is searchable while the toggle is on."""
     _login(csrf_client, "instructor@example.com")
     course.anonymous_grading = True
     course.save(update_fields=["anonymous_grading"])
     response = _json(csrf_client.get(_roster_url(course), {"q": "Real Name"}))
-    assert response["count"] == 0
+    assert response["count"] == 1
 
 
 def test_settings_patch_anonymous_grading_ta_rejected(csrf_client: Client, course: Course) -> None:
