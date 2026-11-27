@@ -94,6 +94,20 @@ describe("RosterPage", () => {
     expect(screen.getAllByText("missing").length).toBeGreaterThan(0); // login_id null
     expect(screen.getByText(/1 learner missing institutional identifiers/)).toBeInTheDocument();
     expect(screen.getByText(/Last synced/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
+      "href",
+      "/courses/c1",
+    );
+    expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
+      "href",
+      "/courses/c1/code-projects",
+    );
   });
 
   it("fetches all roster pages, not just the first", async () => {

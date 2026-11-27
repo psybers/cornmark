@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" alt="Gradely logo" width="220" /></p>
+
 # Gradely
 
 PDF exam grading for instructors and TAs: connect a course roster from Canvas, import or scan-match exam submissions, build a rubric, grade, review, and export scores back to Canvas.

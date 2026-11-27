@@ -214,6 +214,7 @@ const NEXT_UNGRADED = {
 
 interface StubOptions {
   course?: Record<string, unknown>;
+  outline?: unknown;
   runStatus?: string;
   stale?: boolean;
   groups?: unknown;
@@ -234,6 +235,7 @@ function stubApi(opts: StubOptions = {}) {
       : {}),
   };
   const groups = opts.groups ?? GROUPS;
+  const outline = opts.outline ?? OUTLINE;
   const calls: { method: string; url: string; body: unknown }[] = [];
   let deletedGroupId: number | null = null;
   let deletedMemberIds = new Set<number>();
@@ -279,7 +281,7 @@ function stubApi(opts: StubOptions = {}) {
       }
       if (url === "/api/v1/courses/c1/") return Promise.resolve(jsonResponse(course));
       if (url === "/api/v1/courses/c1/assignments/7/outline/") {
-        return Promise.resolve(jsonResponse(OUTLINE));
+        return Promise.resolve(jsonResponse(outline));
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-questions/5/config/") {
         if (method === "PUT") return Promise.resolve(jsonResponse(CONFIG));
@@ -290,6 +292,14 @@ function stubApi(opts: StubOptions = {}) {
         return Promise.resolve(
           jsonResponse(opts.emptyRuns ? { results: [] } : { results: [RUN_SUMMARY] }),
         );
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-questions/6/config/") {
+        return Promise.resolve(
+          jsonResponse({ ...CONFIG, id: null, question_id: 6, configured: false, revision: 0 }),
+        );
+      }
+      if (url === "/api/v1/courses/c1/assignments/7/answer-questions/6/runs/") {
+        return Promise.resolve(jsonResponse({ results: [] }));
       }
       if (url === "/api/v1/courses/c1/assignments/7/answer-group-runs/9/") {
         return Promise.resolve(jsonResponse(runDetail));
@@ -365,9 +375,14 @@ describe("AnswerGroupsPage", () => {
     stubApi();
     renderApp();
 
-    expect(
-      await screen.findByRole("article", { name: "Group Hand grouped" }),
-    ).toBeInTheDocument();
+    const manualGroup = await screen.findByRole("article", {
+      name: "Group Hand grouped",
+    });
+    const machineGroup = screen.getByRole("article", { name: "Group 101" });
+    expect(manualGroup).toBeInTheDocument();
+    expect(within(machineGroup).getByText("2 answers")).toBeInTheDocument();
+    expect(machineGroup).not.toHaveTextContent("revision");
+    expect(manualGroup).not.toHaveTextContent("revision");
     expect(screen.getByText("Machine proposal")).toBeInTheDocument();
     expect(screen.getByText("Finalized")).toBeInTheDocument();
     // Member names + links into the grading workspace.
@@ -385,6 +400,39 @@ describe("AnswerGroupsPage", () => {
     expect(screen.getByText(/Not comparable \(2\)/)).toBeInTheDocument();
     // Non-comparable answers still offer a manual "move to" override.
     expect(screen.getByLabelText("Move answer 506 to group")).toBeInTheDocument();
+  });
+
+  it("shows the selected question's template crop", async () => {
+    stubApi({
+      outline: {
+        ...OUTLINE,
+        questions: [
+          OUTLINE.questions[0],
+          { ...OUTLINE.questions[0], id: 6, title: "Question 2", position: 1 },
+        ],
+        summary: { leaf_total: "10", leaf_count: 2 },
+      },
+    });
+    const user = userEvent.setup();
+    renderApp();
+
+    const firstCrop = await screen.findByRole("img", {
+      name: "Template crop for Question 1",
+    });
+    expect(firstCrop).toHaveAttribute(
+      "src",
+      "/api/v1/courses/c1/assignments/7/answer-questions/5/region-preview/",
+    );
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Question" }), "6");
+
+    const secondCrop = await screen.findByRole("img", {
+      name: "Template crop for Question 2",
+    });
+    expect(secondCrop).toHaveAttribute(
+      "src",
+      "/api/v1/courses/c1/assignments/7/answer-questions/6/region-preview/",
+    );
   });
 
   it("simplifies integer math keys in group headers", async () => {
@@ -416,6 +464,7 @@ describe("AnswerGroupsPage", () => {
     // without any run having been created.
     const summary = await screen.findByText("Answer configuration");
     expect(summary).toBeInTheDocument();
+    expect(summary).not.toHaveTextContent("revision");
     expect(summary.closest("details")).not.toHaveAttribute("open");
   });
 

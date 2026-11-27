@@ -23434,12 +23434,17 @@
                     "has_grades": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "has_code_project": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
                     "due_at",
                     "external_assignment_id",
                     "has_batches",
+                    "has_code_project",
                     "has_confirmed_matches",
                     "has_grades",
                     "has_template",

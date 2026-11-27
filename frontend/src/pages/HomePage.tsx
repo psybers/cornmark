@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { ApiError, getMe } from "../api/client";
+import logoUrl from "../assets/logo.svg";
 import { LearnerStatus } from "../components/LearnerStatus";
 import { CoursesPage } from "./CoursesPage";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -46,6 +47,9 @@ export function HomePage() {
 
   return (
     <div className="space-y-8">
+      {anonymous === true ? (
+        <img src={logoUrl} alt="" className="mx-auto h-56 w-auto" />
+      ) : null}
       <section aria-labelledby="welcome-heading">
         <h1 id="welcome-heading" className="text-2xl font-bold">
           Welcome to Gradely
