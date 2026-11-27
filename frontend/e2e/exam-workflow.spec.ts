@@ -86,9 +86,9 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     const assignment = assignments.find((a) => a.name === "Exam 1 - Written");
     expect(assignment, "seeded uploaded-exam assignment").toBeTruthy();
 
-    // Walk the UI: course page → exam template → scan batches →
+    // Walk the UI: course exams page → exam template → scan batches →
     // Verify Matches.
-    await page.goto(`/courses/${course!.id}`);
+    await page.goto(`/courses/${course!.id}/exams`);
     await page
       .getByRole("row", { name: /Exam 1 - Written/ })
       .getByRole("link", { name: "Template" })
@@ -250,7 +250,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     const assignment = assignments.find((a) => a.name === "Midterm - Written");
     expect(assignment, "seeded midterm assignment").toBeTruthy();
 
-    await page.goto(`/courses/${course!.id}`);
+    await page.goto(`/courses/${course!.id}/exams`);
     await page
       .getByRole("row", { name: /Midterm - Written/ })
       .getByRole("link", { name: "Template" })

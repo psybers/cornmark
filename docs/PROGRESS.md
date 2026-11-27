@@ -2536,3 +2536,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `test_java_harness.py` +3 (instance invoke, missing no-arg ctor → `TypeError`, mixed static/instance overload resolution); `pytest tests/runner/test_java_harness.py` → 13 passed (real JDK), `test_java.py` → 30 passed; `javac` compiles `CornMark.java`; ruff check/format clean; mypy clean on touched modules.
 - **Deploy note** — rebuild `cornmark-runner` (`runner_service.Dockerfile` bakes `cornmark_runner` for the compile script) and `cornmark-runner-sandbox:java25` (`sandbox.java.Dockerfile` bakes the harness + `CornMark.java`); env-image tags hash the base image ID so existing env images rebuild automatically. Then retry the submission.
 - **Next task** — land, rebuild images, re-run submission 14 to confirm `add` resolves and compile logs appear.
+
+### CI e2e fix — course exams route (branch `fix/ci-e2e-failures`)
+
+- **Scope** — CI `Browser live workflows` jobs failing on `main` after the course overview/exams split (570de17): `/courses/:courseId` now renders `CourseOverviewPage`; the assignments table moved to `/courses/:courseId/exams` (`CourseDetailPage`). Live specs still navigated to the old path, so row link clicks (`Outline`, `Template`) timed out, and the smoke deep-link test hit a now-real route instead of `NotFoundPage`.
+- **Change** — `e2e/exam-workflow.spec.ts` (2 gotos), `e2e/outline-workflow.spec.ts` (1 goto) now target `/courses/<id>/exams`; `e2e/narrow-viewport.spec.ts` route list gains the `/exams` page; `e2e/smoke.spec.ts` deep-link path changed to `/courses/42/bogus` (still unmatched → `NotFoundPage`).
+- **Verification** — `pnpm typecheck` and `eslint e2e/` clean in the worktree. Live Playwright specs require the seeded demo backend + Celery worker; verified by CI on push.
+- **Next task** — land, pull `main`, redeploy (spec-only change; no app bundle impact).
