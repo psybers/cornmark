@@ -63,12 +63,10 @@ _COMPILE_SCRIPT = (
 _SETTINGS_A = (
     '<?xml version="1.0" encoding="UTF-8"?>'
     '<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"><proxies>'
-    "<proxy><id>gradely</id><active>true</active><protocol>http</protocol><host>"
+    "<proxy><id>gradely-http</id><active>true</active><protocol>http</protocol><host>"
 )
 _SETTINGS_B = "</host><port>"
-_SETTINGS_C = (
-    "</port></proxy><proxy><id>gradely</id><active>true</active><protocol>https</protocol><host>"
-)
+_SETTINGS_C = "</port></proxy><proxy><id>gradely-https</id><active>true</active><protocol>https</protocol><host>"
 _SETTINGS_D = "</host><port>"
 _SETTINGS_E = "</port></proxy></proxies></settings>"
 
