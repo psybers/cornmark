@@ -135,6 +135,10 @@ def test_java_exec_argv_and_env() -> None:
     assert argv[1].endswith("java_harness.py")
     env = rt.exec_env()
     assert any(e.startswith("PYTHONPATH=/opt/gradely") for e in env)
+    # Env images bake the package stage's minimal PATH via docker
+    # commit; the JDK toolchain must be re-asserted for java/javac.
+    path = next(e for e in env if e.startswith("PATH="))
+    assert "/opt/java/openjdk/bin" in path
 
 
 def test_java_package_script_mentions_maven_and_proxy() -> None:
