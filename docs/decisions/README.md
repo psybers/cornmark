@@ -80,6 +80,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0060](0060-cornmark-rename.md) | Product rename to CornMark | Accepted |
 | [0061](0061-c-as-a-third-code-project-language.md) | C as a third code-project language | Accepted |
 | [0062](0062-cpp-as-a-fourth-code-project-language.md) | C++ as a fourth code-project language | Accepted |
+| [0063](0063-course-settings-with-lms-defaults.md) | Course settings with LMS defaults and instructor overrides | Accepted |
 
 ## Pending decisions
 

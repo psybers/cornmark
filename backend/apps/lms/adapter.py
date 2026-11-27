@@ -109,6 +109,14 @@ class ProviderCourse:
     # Provider course timezone (IANA name, e.g. Canvas ``time_zone``);
     # assignment dates are displayed by the provider in this zone.
     time_zone: str | None = None
+    # Provider-supplied course description text (Canvas
+    # ``public_description`` via ``include[]``); ``None`` when the
+    # provider does not supply one.
+    description: str | None = None
+    # Raw provider term label (Canvas enrollment term ``name``, e.g.
+    # "Fall 2025"); CornMark parses it into its own term/year settings —
+    # providers do not share a term vocabulary.
+    term_name: str | None = None
 
 
 @dataclass(frozen=True)

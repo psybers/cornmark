@@ -1,0 +1,199 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import App from "../App";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "c1",
+  name: "Bio 101",
+  description: "Cells and genetics (from Canvas).",
+  term: "fall",
+  year: 2025,
+  role: "instructor",
+  has_lms: true,
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: "2026-01-01T00:00:00Z",
+  sync_stale: false,
+};
+
+const SETTINGS = {
+  name: "Bio 101",
+  description: "Cells and genetics (from Canvas).",
+  term: "fall",
+  year: 2025,
+  lms_name: "Bio 101",
+  lms_description: "Cells and genetics (from Canvas).",
+  lms_term: "fall",
+  lms_year: 2025,
+};
+
+function stubApi(overrides: Record<string, unknown> = {}) {
+  const routes: Record<string, unknown> = {
+    "/api/v1/auth/me/": { detail: "unauthenticated", code: "unauthenticated", request_id: "t" },
+    "/api/v1/auth/csrf/": { csrf_token: "test-token" },
+    "/api/v1/courses/c1/": { ...COURSE },
+    "/api/v1/courses/c1/settings/": { ...SETTINGS },
+    ...overrides,
+  };
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    // Longest-prefix match so /settings/ isn't swallowed by /courses/c1/.
+    const key = Object.keys(routes)
+      .sort((a, b) => b.length - a.length)
+      .find((k) => url === k || url.startsWith(`${k}?`) || url.startsWith(`${k}/`));
+    const body = key
+      ? routes[key]
+      : { detail: "not found", code: "not_found", request_id: "t" };
+    const method = init?.method ?? "GET";
+    if (method !== "GET" && key === "/api/v1/courses/c1/settings/") {
+      const payload = JSON.parse(String(init?.body ?? "{}")) as Record<
+        string,
+        unknown
+      >;
+      const merged: Record<string, unknown> = { ...SETTINGS, ...payload };
+      // Mirror backend semantics: null clears the override back to lms_*.
+      for (const field of ["name", "description", "term", "year"] as const) {
+        if (payload[field] === null) {
+          merged[field] = SETTINGS[`lms_${field}`];
+        }
+      }
+      return Promise.resolve(jsonResponse(merged));
+    }
+    const isError =
+      typeof body === "object" &&
+      body !== null &&
+      "code" in body &&
+      (body.code === "unauthenticated" || body.code === "not_found");
+    const status =
+      typeof body === "object" &&
+      body !== null &&
+      "code" in body &&
+      body.code === "unauthenticated"
+        ? 401
+        : isError
+          ? 404
+          : 200;
+    return Promise.resolve(jsonResponse(body, status));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+function renderApp(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  stubApi();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("CourseSettingsPage", () => {
+  it("shows effective values with LMS defaults and a Settings tab", async () => {
+    renderApp("/courses/c1/settings");
+    expect(await screen.findByLabelText("Course name")).toHaveValue("Bio 101");
+    expect(screen.getByLabelText("Description")).toHaveValue(
+      "Cells and genetics (from Canvas).",
+    );
+    expect(screen.getByLabelText("Term")).toHaveValue("fall");
+    expect(screen.getByLabelText("Year")).toHaveValue(2025);
+    expect(screen.getAllByText(/LMS default:/).length).toBe(4);
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.getByRole("link", { name: "Roster" })).toHaveAttribute(
+      "href",
+      "/courses/c1/roster",
+    );
+  });
+
+  it("lets an instructor save overrides", async () => {
+    const fetchMock = stubApi();
+    renderApp("/courses/c1/settings");
+    const nameInput = await screen.findByLabelText("Course name");
+    fireEvent.change(nameInput, { target: { value: "Bio 101 (renamed)" } });
+    fireEvent.change(screen.getByLabelText("Term"), { target: { value: "spring" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+
+    expect(await screen.findByText("Settings saved.")).toBeInTheDocument();
+    const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
+      ([, init]) => init?.method === "PATCH",
+    );
+    expect(patch).toBeDefined();
+    expect(JSON.parse(String(patch?.[1].body))).toMatchObject({
+      name: "Bio 101 (renamed)",
+      term: "spring",
+      year: 2025,
+    });
+    // The course heading reflects the new display name.
+    expect(
+      await screen.findByRole("heading", { name: "Bio 101 (renamed)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("reset returns every field to the LMS defaults", async () => {
+    const fetchMock = stubApi({
+      "/api/v1/courses/c1/settings/": {
+        ...SETTINGS,
+        name: "Custom Name",
+        term: "winter",
+        year: 2030,
+      },
+    });
+    renderApp("/courses/c1/settings");
+    await screen.findByLabelText("Course name");
+    fireEvent.click(screen.getByRole("button", { name: "Reset to LMS defaults" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Course name")).toHaveValue("Bio 101");
+    });
+    const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
+      ([, init]) => init?.method === "PATCH",
+    );
+    expect(JSON.parse(String(patch?.[1].body))).toEqual({
+      name: null,
+      description: null,
+      term: null,
+      year: null,
+    });
+  });
+
+  it("shows read-only values to TAs", async () => {
+    stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
+    renderApp("/courses/c1/settings");
+    expect(await screen.findByText("Cells and genetics (from Canvas).")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Course name")).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Only course instructors can change these settings."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an error state when settings cannot load", async () => {
+    stubApi({
+      "/api/v1/courses/c1/settings/": {
+        detail: "nope",
+        code: "not_found",
+        request_id: "t",
+      },
+    });
+    renderApp("/courses/c1/settings");
+    expect(await screen.findByText("Something went wrong")).toBeInTheDocument();
+  });
+});
