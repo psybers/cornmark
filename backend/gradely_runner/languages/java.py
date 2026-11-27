@@ -53,19 +53,37 @@ _COMPILE_SCRIPT = (
     f"javac -encoding UTF-8 -nowarn -cp '{CLASSPATH}' -d /work/build {{}} +"
 )
 
-# Maven opts derived from the proxy env the service injects: the JVM
-# does not honor HTTP_PROXY/HTTPS_PROXY itself, so translate them into
-# the standard proxy system properties for Maven's HTTP transport.
-_PROXY_OPTS = (
+# Maven proxy config derived from the proxy env the service injects.
+# The JVM ignores HTTP_PROXY/HTTPS_PROXY and Maven's resolver transport
+# does not map the http(s).proxyHost system properties either, so the
+# only reliable channel is a generated settings.xml passed with
+# ``mvn -s``. The file lives under /work, which is a bind mount in both
+# the package and env-build stages, so it never lands in committed env
+# images. Emitted only when the proxy env carries a host:port pair.
+_SETTINGS_A = (
+    '<?xml version="1.0" encoding="UTF-8"?>'
+    '<settings xmlns="http://maven.apache.org/SETTINGS/1.0.0"><proxies>'
+    "<proxy><id>gradely</id><active>true</active><protocol>http</protocol><host>"
+)
+_SETTINGS_B = "</host><port>"
+_SETTINGS_C = (
+    "</port></proxy><proxy><id>gradely</id><active>true</active><protocol>https</protocol><host>"
+)
+_SETTINGS_D = "</host><port>"
+_SETTINGS_E = "</port></proxy></proxies></settings>"
+
+_PROXY_SETTINGS = (
     "export PATH=" + _TOOLCHAIN_PATH + "; "
-    'P="${HTTPS_PROXY:-${HTTP_PROXY:-}}"; '
-    'H="${P#http://}"; H="${H#https://}"; '
-    # -Dmaven.repo.local keeps the local repo inside writable /work —
-    # the sandbox user has no usable $HOME, and env-build bind mounts
-    # mean /work/m2 content is never committed into the image.
-    'MAVEN_OPTS="-Dmaven.repo.local=/work/m2 -Dhttp.proxyHost=${H%%:*} '
-    "-Dhttp.proxyPort=${H##*:} -Dhttps.proxyHost=${H%%:*} "
-    '-Dhttps.proxyPort=${H##*:}"; export MAVEN_OPTS'
+    'P="${HTTPS_PROXY:-${HTTP_PROXY:-}}"; H="${P#http://}"; H="${H#https://}"; '
+    "hp=${H%%:*}; pp=${H##*:}; "
+    # No port in the proxy URL → hp == pp; skip settings generation.
+    'if [ -n "$hp" ] && [ -n "$pp" ] && [ "$pp" != "$hp" ]; then '
+    "{ printf '%s' '" + _SETTINGS_A + "'; printf '%s' \"$hp\"; "
+    "printf '%s' '" + _SETTINGS_B + "'; printf '%s' \"$pp\"; "
+    "printf '%s' '" + _SETTINGS_C + "'; printf '%s' \"$hp\"; "
+    "printf '%s' '" + _SETTINGS_D + "'; printf '%s' \"$pp\"; "
+    "printf '%s' '" + _SETTINGS_E + "'; } > /work/maven-settings.xml; "
+    'S="-s /work/maven-settings.xml"; else S=; fi; '
 )
 
 _MAVEN_DEP_PLUGIN = "3.8.1"
@@ -153,7 +171,7 @@ class JavaRuntime(LanguageRuntime):
         """
         return (
             "set -e; "
-            f"{_PROXY_OPTS}; export MAVEN_OPTS; "
+            f"{_PROXY_SETTINGS}"
             "{ printf '%s' '" + _POM_PREFIX + "'; "
             "while IFS= read -r line; do "
             "  g=${line%%:*}; r1=${line#*:}; a=${r1%%:*}; r2=${r1#*:}; "
@@ -166,7 +184,9 @@ class JavaRuntime(LanguageRuntime):
             "done < /work/dependencies.txt; "
             "printf '%s' '" + _POM_SUFFIX + "'; } > /work/pom.xml; "
             f"mkdir -p {output_dir}; "
-            "mvn -q -B -Dmaven.repo.local=/work/m2 -f /work/pom.xml "
+            # $S is intentionally unquoted: it expands to
+            # "-s /work/maven-settings.xml" or nothing.
+            "mvn -q -B $S -Dmaven.repo.local=/work/m2 -f /work/pom.xml "
             f"org.apache.maven.plugins:maven-dependency-plugin:{_MAVEN_DEP_PLUGIN}:"
             "copy-dependencies "
             f"-DoutputDirectory={output_dir} -Dmdep.includeScope=runtime; "
