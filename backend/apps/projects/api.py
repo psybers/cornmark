@@ -16,6 +16,7 @@ compare-and-swap guard: a stale value returns 409 with the current
 from typing import Any, cast
 
 from django.conf import settings
+from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
@@ -27,9 +28,10 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
-from apps.lms.models import Assignment
+from apps.lms.models import Assignment, Enrollment
 from apps.projects import languages, services
 from apps.projects.models import (
+    CodeAttempt,
     CodeProject,
     ManualCriterion,
     ProjectTest,
@@ -143,6 +145,8 @@ class ProjectListItemSerializer(serializers.Serializer[dict[str, Any]]):
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
     combined_total = serializers.CharField(read_only=True)
     points_match = serializers.BooleanField(read_only=True)
+    submitted_count = serializers.IntegerField(read_only=True)
+    enrolled_count = serializers.IntegerField(read_only=True)
 
 
 class CodeLanguageSerializer(serializers.Serializer[dict[str, Any]]):
@@ -348,7 +352,9 @@ def project_document(project: CodeProject) -> dict[str, Any]:
     }
 
 
-def _project_list_item(project: CodeProject) -> dict[str, Any]:
+def _project_list_item(
+    project: CodeProject, submitted_count: int, enrolled_count: int
+) -> dict[str, Any]:
     """Compact list row — avoids ``project_document``'s ``can_delete``
     ``attempts.exists()`` query, which the list never displays."""
     totals = services.configuration_totals(project)
@@ -366,6 +372,8 @@ def _project_list_item(project: CodeProject) -> dict[str, Any]:
         "active_version": _version_ref(project.active_version),
         "combined_total": totals["combined_total"],
         "points_match": totals["points_match"],
+        "submitted_count": submitted_count,
+        "enrolled_count": enrolled_count,
     }
 
 
@@ -380,13 +388,29 @@ class ProjectListCreateView(APIView):
     @extend_schema(responses={200: ProjectListItemSerializer(many=True)})
     def get(self, request: Request, course_id: str) -> Response:
         course, _membership = _course_and_member(request, course_id)
-        projects = (
+        projects = list(
             CodeProject.objects.filter(course=course)
             .select_related("assignment", "active_version", "active_version__published_by")
             .prefetch_related("tests", "manual_criteria")
             .order_by("id")
         )
-        return Response([_project_list_item(p) for p in projects])
+        # Distinct active learners with at least one attempt (any state —
+        # a pending/failed attempt is still a submission) over the
+        # course's active roster enrollments.
+        submitted = {
+            row["project_id"]: row["n"]
+            for row in CodeAttempt.objects.filter(
+                project__in=projects, enrollment__state=Enrollment.State.ACTIVE
+            )
+            .values("project_id")
+            .annotate(n=Count("enrollment", distinct=True))
+        }
+        enrolled_count = Enrollment.objects.filter(
+            course=course, state=Enrollment.State.ACTIVE
+        ).count()
+        return Response(
+            [_project_list_item(p, submitted.get(p.id, 0), enrolled_count) for p in projects]
+        )
 
     @extend_schema(request=ProjectCreateSerializer, responses={201: CodeProjectSerializer})
     def post(self, request: Request, course_id: str) -> Response:

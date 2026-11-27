@@ -27698,6 +27698,14 @@
                     "points_match": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "submitted_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "enrolled_count": {
+                        "type": "integer",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -27707,13 +27715,15 @@
                     "attempt_limit",
                     "combined_total",
                     "due_at",
+                    "enrolled_count",
                     "id",
                     "language",
                     "open_at",
                     "points_match",
                     "points_possible",
                     "revision",
-                    "state"
+                    "state",
+                    "submitted_count"
                 ]
             },
             "ProjectTest": {

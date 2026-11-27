@@ -38,6 +38,8 @@ const PROJECT_LIST_ITEM = {
   active_version: null,
   combined_total: "10.00",
   points_match: true,
+  submitted_count: 2,
+  enrolled_count: 5,
 };
 
 const ASSIGNMENTS = {
@@ -158,6 +160,11 @@ describe("CodeProjectsPage", () => {
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
     expect(screen.getByText("10.00 / 10.00")).toBeInTheDocument();
+    expect(screen.getByText("2 / 5")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Submissions progress" })).toHaveAttribute(
+      "aria-valuenow",
+      "40",
+    );
     expect(screen.getByRole("heading", { name: "Bio 101" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "← Courses" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
