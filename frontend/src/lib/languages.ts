@@ -102,10 +102,29 @@ const C: LanguageUi = {
     '#include <gtest/gtest.h>\n\nextern "C" int add(int a, int b);\n\nTEST(CalcTest, Adds) {\n    EXPECT_EQ(add(1, 2), 3);\n}\n\nint main(int argc, char** argv) {\n    ::testing::InitGoogleTest(&argc, argv);\n    return RUN_ALL_TESTS();\n}',
 };
 
+const CPP: LanguageUi = {
+  name: "cpp",
+  label: "C++",
+  dependencyLabel: "C++ libraries",
+  supportsDependencies: false,
+  requirementsPlaceholder: "(C++ projects do not support external packages)",
+  argumentHint:
+    "Each argument is a Python-style literal (int, float, bool, string, or null) or a JSON value; validated server-side.",
+  entrypointGuard: null,
+  matcherHint:
+    "Safe Python expression evaluated with $result bound to the return value; passes when truthy. Allowed: literals, arithmetic/boolean operators, subscripting, conditionals, and calls to approved builtins plus re, math, json — no imports, lambdas, or comprehensions.",
+  unitTestRunner: "GoogleTest",
+  unitTestSourceHint:
+    "Write a C++ GoogleTest suite (compiled with g++ -std=gnu++20 and linked against the project objects). Declare the project functions you test and provide a main() that calls RUN_ALL_TESTS().",
+  unitTestSourcePlaceholder:
+    '#include <gtest/gtest.h>\n\nint add(int a, int b);\n\nTEST(CalcTest, Adds) {\n    EXPECT_EQ(add(1, 2), 3);\n}\n\nint main(int argc, char** argv) {\n    ::testing::InitGoogleTest(&argc, argv);\n    return RUN_ALL_TESTS();\n}',
+};
+
 const REGISTRY: Record<string, LanguageUi> = {
   python: PYTHON,
   java: JAVA,
   c: C,
+  cpp: CPP,
 };
 
 /**

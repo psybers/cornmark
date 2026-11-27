@@ -689,6 +689,24 @@ nothing; there is no fallback runtime.
    use the shared Python-literal argument format coerced onto the
    discovered C signature.
 
+   **C++:** shares the C sandbox image — `backend/sandbox.c.Dockerfile`
+   already ships `g++` and the baked GoogleTest archive, so
+   `cornmark-runner-sandbox:c<ver>` serves both languages
+   (`RUNNER_CPP_IMAGE_TEMPLATE` defaults to the same `c{version}` tag;
+   `CORNMARK_CODE_PROJECT_CPP_VERSION` should match the C version).
+   C++ submissions compile every `.cpp`/`.cc`/`.cxx`/`.c++`/`.C` source
+   with `g++ -std=gnu++20` into `/work/build` objects in the compile
+   stage (same `main`-renaming scheme as C) and support **no external
+   packages** — the `dependencies.txt` manifest is rejected at
+   validation, same as C (ADR 0062). `unit_test` cases are ordinary
+   C++ GoogleTest sources (no `extern "C"` needed); function tests use
+   the shared Python-literal argument format with an extended subset:
+   `std::string` (by value or `const &`), `const T &`, `bool`, the C++
+   integer types, `float`/`double`, and `char *`/`const char *` —
+   including per-case **overload resolution** across same-name
+   definitions. Mutable references, namespaces, classes/templates, and
+   other constructs outside the subset report `unsupported_signature`.
+
    **Supported Python version:** `CORNMARK_CODE_PROJECT_PYTHON_VERSION`
    (default `3.13`) is recorded into each published `ProjectVersion`
    snapshot and sent with every run request; the runner resolves the
