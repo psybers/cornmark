@@ -218,6 +218,173 @@ def test_function_missing_and_ambiguous(tmp_path: Path, monkeypatch: pytest.Monk
     assert by_id["ambig"]["error"] == "ambiguous_function"
 
 
+INSTANCE_JAVA = """package com.example;
+
+public class Instance {
+    private int calls;
+
+    public int combine(int a, int b) {
+        calls += 1;
+        return a * 10 + b;
+    }
+
+    public int calls() { return calls; }
+}
+"""
+
+NO_CTOR_JAVA = """package com.example;
+
+public class NoCtor {
+    public NoCtor(int seed) {}
+
+    public int twice(int v) { return v * 2; }
+}
+"""
+
+MIXED_JAVA = """package com.example;
+
+public class Mixed {
+    public static int pick(int x) { return x; }
+    public int pick(String s) { return s.length(); }
+}
+"""
+
+
+def _add_source(ws: dict[str, str], name: str, source: str) -> None:
+    path = Path(ws["src_dir"]) / "com" / "example" / name
+    path.write_text(source)
+    subprocess.run(
+        [
+            "javac",
+            "-cp",
+            java_harness.CLASSPATH,
+            "-d",
+            ws["build_dir"],
+            str(path),
+        ],
+        check=True,
+    )
+
+
+def _run_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ws: dict[str, str],
+    target: str,
+    args: list[str],
+) -> dict[str, Any]:
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(
+        json.dumps(
+            {
+                "src_dir": ws["src_dir"],
+                "work_dir": ws["work_dir"],
+                "build_dir": ws["build_dir"],
+                "language": "java",
+                "entrypoint": None,
+                "max_output_bytes": 1024 * 1024,
+                "tests": [
+                    {
+                        "id": "t1",
+                        "kind": "function",
+                        "target_function": target,
+                        "timeout_seconds": 30,
+                        "cases": [{"arguments": args}],
+                    }
+                ],
+            }
+        )
+    )
+    doc: dict[str, Any] = java_harness.run(str(spec_path))
+    worker: dict[str, Any] = doc["tests"][0]["cases"][0]["worker"]
+    return worker
+
+
+def test_function_invokes_instance_method(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    ws = _workspace(tmp_path, monkeypatch)
+    _add_source(ws, "Instance.java", INSTANCE_JAVA)
+    worker = _run_one(tmp_path, monkeypatch, ws, "combine", ["3", "4"])
+    assert worker["ok"] is True
+    assert worker["result"] == {"t": "int", "v": 34}
+
+
+def test_function_instance_method_without_ctor_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws = _workspace(tmp_path, monkeypatch)
+    _add_source(ws, "NoCtor.java", NO_CTOR_JAVA)
+    worker = _run_one(tmp_path, monkeypatch, ws, "twice", ["21"])
+    assert worker["ok"] is False
+    assert worker["error"]["type"] == "TypeError"
+    assert "no no-arg constructor" in worker["error"]["message"]
+
+
+def test_function_static_and_instance_overloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws = _workspace(tmp_path, monkeypatch)
+    _add_source(ws, "Mixed.java", MIXED_JAVA)
+    # String arg resolves to the instance overload; int arg to static.
+    worker = _run_one(tmp_path, monkeypatch, ws, "pick", ['"abcd"'])
+    assert worker["ok"] is True
+    assert worker["result"] == {"t": "int", "v": 4}
+    worker2 = _run_one(tmp_path, monkeypatch, ws, "pick", ["7"])
+    assert worker2["ok"] is True
+    assert worker2["result"] == {"t": "int", "v": 7}
+
+
+NESTED_JAVA = """package com.example;
+
+import java.util.Comparator;
+
+public class WithHelpers {
+    public int score(int x) { return x + 100; }
+
+    public static Comparator<Integer> cmp() {
+        return new Comparator<Integer>() {
+            public int compare(Integer a, Integer b) { return a - b; }
+        };
+    }
+
+    class Inner {
+        public int score(int x) { return x - 100; }
+    }
+}
+"""
+
+RANGE_JAVA = """package com.example;
+
+public class Range {
+    public static int widen(int x) { return x; }
+    public static long widen(long x) { return x * 2; }
+}
+"""
+
+
+def test_function_ignores_anonymous_and_inner_classes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The anonymous Comparator.compare and Inner.score must not make
+    # discovery ambiguous or unreachable; only WithHelpers.score counts.
+    ws = _workspace(tmp_path, monkeypatch)
+    _add_source(ws, "WithHelpers.java", NESTED_JAVA)
+    worker = _run_one(tmp_path, monkeypatch, ws, "score", ["1"])
+    assert worker["ok"] is True
+    assert worker["result"] == {"t": "int", "v": 101}
+
+
+def test_function_overload_skips_uncoercible_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 5_000_000_000 overflows int but fits long: the int overload's
+    # coercion failure must not poison the viable long overload.
+    ws = _workspace(tmp_path, monkeypatch)
+    _add_source(ws, "Range.java", RANGE_JAVA)
+    worker = _run_one(tmp_path, monkeypatch, ws, "widen", ["5000000000"])
+    assert worker["ok"] is True
+    assert worker["result"] == {"t": "int", "v": 10000000000}
+
+
 def test_cli_discovers_main_and_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     spec = _spec(
         tmp_path,
