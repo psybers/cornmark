@@ -384,6 +384,7 @@ export function VerifyMatchesPage() {
                         Packet {p.packet_index + 1}
                         <span className="ml-2 text-xs font-normal text-slate-500">
                           batch {p.batch_id}
+                          {p.version_label ? ` · v${p.version_label}` : ""}
                           {p.status !== "candidate"
                             ? ` · currently ${p.status}`
                             : ""}
@@ -727,7 +728,9 @@ function PacketCard({
           <h2 className="font-medium">
             Packet {packet.packet_index + 1}
             <span className="ml-2 text-xs font-normal text-slate-500">
-              batch {packet.batch_id} · pages {formatPageRanges(packet.page_map)}
+              batch {packet.batch_id}
+              {packet.version_label ? ` · v${packet.version_label}` : ""} · pages{" "}
+              {formatPageRanges(packet.page_map)}
             </span>
           </h2>
         </div>

@@ -31,6 +31,7 @@ from apps.exams.models import (
     RegionKind,
     ScanBatch,
     TemplateRevision,
+    TemplateVersion,
 )
 from apps.exams.render import (
     extract_crops as extract_crops,
@@ -93,12 +94,17 @@ def _validate_regions(
     if not isinstance(regions, list) or len(regions) > MAX_REGIONS:
         raise TemplateError("Regions must be a list of at most 200 entries.")
     out: list[dict[str, Any]] = []
+    marker_count = 0
     for region in regions:
         if not isinstance(region, dict):
             raise TemplateError("Each region must be an object.")
         kind = region.get("kind")
         if kind not in RegionKind.values:
-            raise TemplateError("Region kind must be 'name', 'id', or 'question'.")
+            raise TemplateError("Region kind must be 'name', 'id', 'question', or 'marker'.")
+        if kind == RegionKind.MARKER.value:
+            marker_count += 1
+            if marker_count > 1:
+                raise TemplateError("At most one version-marker region per revision.")
         raw_page = region.get("page")
         try:
             page = int(str(raw_page))
@@ -154,8 +160,8 @@ def _validate_settings(settings: Any) -> dict[str, Any]:
 
 @transaction.atomic
 def create_template(*, assignment: Assignment, actor: Any, pdf_bytes: bytes) -> ExamTemplate:
-    """Upload a blank template PDF; creates template + revision 1 and
-    switches the assignment to uploaded-scan ingestion."""
+    """Upload a blank template PDF; creates template + default version
+    (revision 1) and switches the assignment to uploaded-scan ingestion."""
     require_roster_synced(assignment.course)
     if hasattr(assignment, "exam_template"):
         raise exceptions.ValidationError("This assignment already has an exam template.")
@@ -172,8 +178,12 @@ def create_template(*, assignment: Assignment, actor: Any, pdf_bytes: bytes) -> 
 
     object_key, digest = _store_pdf(assignment.course_id, assignment.pk, pdf_bytes)
     template = ExamTemplate.objects.create(assignment=assignment, created_by=actor)
+    version = TemplateVersion.objects.create(
+        template=template, label="A", position=0, created_by=actor
+    )
     rev = TemplateRevision.objects.create(
         template=template,
+        version=version,
         revision=1,
         object_key=object_key,
         sha256=digest,
@@ -183,6 +193,10 @@ def create_template(*, assignment: Assignment, actor: Any, pdf_bytes: bytes) -> 
         settings={},
         created_by=actor,
     )
+    version.current_revision = rev
+    version.save(update_fields=["current_revision", "updated_at"])
+    version.applicable_questions = _leaf_question_ids(assignment)
+    version.save(update_fields=["applicable_questions"])
     template.current_revision = rev
     template.save(update_fields=["current_revision", "updated_at"])
     Assignment.objects.filter(pk=assignment.pk).update(ingestion_mode="uploaded_scans")
@@ -190,37 +204,645 @@ def create_template(*, assignment: Assignment, actor: Any, pdf_bytes: bytes) -> 
     return template
 
 
+def _leaf_question_ids(assignment: Assignment) -> list[int]:
+    """Leaf (non-parent) question IDs on the assignment, in outline order."""
+    parent_ids = Question.objects.filter(assignment=assignment, children__isnull=False).values_list(
+        "pk", flat=True
+    )
+    return [
+        int(pk)
+        for pk in Question.objects.filter(assignment=assignment)
+        .exclude(pk__in=parent_ids)
+        .order_by("position", "id")
+        .values_list("pk", flat=True)
+    ]
+
+
+def _next_version_label(template: ExamTemplate) -> str:
+    """Next unused single-letter label (A..Z, then A2, B2, ...)."""
+    used = set(template.versions.values_list("label", flat=True))
+    for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        if letter not in used:
+            return letter
+    n = 2
+    while True:
+        for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            candidate = f"{letter}{n}"
+            if candidate not in used:
+                return candidate
+        n += 1
+
+
+def _version_marker_region(regions: Any) -> dict[str, Any] | None:
+    for region in regions or []:
+        if isinstance(region, dict) and region.get("kind") == RegionKind.MARKER.value:
+            return region
+    return None
+
+
+def version_has_marker(version: TemplateVersion) -> bool:
+    """True when the version's current revision marks a marker region
+    and the version has expected marker text (ADR 0058)."""
+    revision = version.current_revision
+    return bool(
+        revision is not None
+        and _version_marker_region(revision.regions) is not None
+        and version.marker_text.strip()
+    )
+
+
+@transaction.atomic
+def update_version_questions(
+    *,
+    version: TemplateVersion,
+    actor: Any,
+    expected_revision: int,
+    question_ids: Any,
+) -> TemplateVersion:
+    """Replace a version's applicable-question set (ADR 0058).
+
+    ``question_ids`` must be leaf questions on the assignment. Once any
+    affected (version, question) pair has a persisted ``GradingResult``
+    the change is rejected — removing a question after grading would
+    silently change denominators; adding is always safe but uses the
+    same locked path for simplicity once results exist anywhere on the
+    version's packets.
+    """
+    from apps.grading.models import GradingResult
+
+    # Lock the assignment row first — the same lock ``_save_result``
+    # holds while it checks question applicability — so a grading save
+    # cannot commit between our graded-result check below and the
+    # applicable-set update. Lock order is assignment -> version,
+    # matching the grading save path.
+    version = TemplateVersion.objects.select_related("template").get(pk=version.pk)
+    Assignment.objects.select_for_update().get(pk=version.template.assignment_id)
+    version = TemplateVersion.objects.select_for_update().get(pk=version.pk)
+    template = version.template
+    if version.revision != expected_revision:
+        raise ConflictError("Version changed since this edit was loaded; reload and retry.")
+    if not isinstance(question_ids, list):
+        raise TemplateError("question_ids must be a list.")
+    leaf_ids = set(_leaf_question_ids(template.assignment))
+    cleaned: list[int] = []
+    for raw in question_ids:
+        try:
+            qid = int(str(raw))
+        except (TypeError, ValueError):
+            raise TemplateError("question_ids must be integers.") from None
+        if qid not in leaf_ids:
+            raise TemplateError("question_ids must be leaf questions on this assignment.")
+        if qid not in cleaned:
+            cleaned.append(qid)
+    old = {int(q) for q in (version.applicable_questions or [])}
+    new = set(cleaned)
+    removed = old - new
+    if removed:
+        # Any graded result on a packet of this version for a removed
+        # question blocks the change (PLAN.md §3 lock-after-grading).
+        from apps.lms.models import SubmissionVersion
+
+        packet_ids = list(version.exam_packets.values_list("pk", flat=True))
+        sv_ids = list(
+            SubmissionVersion.objects.filter(exam_packet_id__in=packet_ids).values_list(
+                "pk", flat=True
+            )
+        )
+        if (
+            sv_ids
+            and GradingResult.objects.filter(
+                version_id__in=sv_ids, question_id__in=removed
+            ).exists()
+        ):
+            raise ConflictError(
+                "Cannot remove questions that already have graded results "
+                "on this version's submissions."
+            )
+    version.applicable_questions = cleaned
+    version.revision += 1
+    version.save(update_fields=["applicable_questions", "revision", "updated_at"])
+    # Applicability changes denominators/review state and grouping
+    # universes — invalidate like any other grading-relevant mutation.
+    Assignment.objects.filter(pk=template.assignment_id).update(
+        grading_revision=F("grading_revision") + 1
+    )
+    try:
+        from apps.grouping import services as grouping_services
+
+        grouping_services.mark_stale_for_assignment(template.assignment, reason="template_version")
+    except Exception:
+        logger.exception("Grouping staleness marking failed for version %s", version.pk)
+    return version
+
+
+_MARKER_TEXT_RE = re.compile(r"[^0-9a-z]+")
+
+
+def normalize_marker_text(text: str) -> str:
+    """Comparison form for version-marker text: lowercase alphanumerics."""
+    return _MARKER_TEXT_RE.sub("", text.casefold())
+
+
+def _require_version_markers(
+    template: ExamTemplate, *, extra: TemplateVersion | None = None
+) -> None:
+    """Every version must carry a marker region + expected text once the
+    exam has more than one version (ADR 0058)."""
+    versions = list(template.versions.all())
+    if extra is not None:
+        versions.append(extra)
+    if len(versions) < 2:
+        return
+    missing = [v.label for v in versions if not version_has_marker(v)]
+    if missing:
+        raise TemplateError(
+            "Every exam version needs a marker region and marker text once "
+            f"the exam has multiple versions; missing on: {', '.join(missing)}."
+        )
+
+
+def _remap_regions_for_permutation(
+    regions: Any, perm: list[int]
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Move each region's page through ``perm`` (``perm[new] = source``).
+
+    Returns ``(regions, dropped)`` — question regions whose
+    ``question_id`` no longer resolves are kept (validation happens on
+    the assignment, not the page), but regions on pages outside the new
+    page count are dropped and reported.
+    """
+    inverse = {src: new for new, src in enumerate(perm)}
+    out: list[dict[str, Any]] = []
+    dropped: list[str] = []
+    for region in regions or []:
+        if not isinstance(region, dict):
+            continue
+        entry = dict(region)
+        try:
+            src_page = int(entry.get("page", -1))
+        except (TypeError, ValueError):
+            dropped.append(str(entry.get("kind", "region")))
+            continue
+        new_page = inverse.get(src_page)
+        if new_page is None:
+            dropped.append(f"{entry.get('kind', 'region')}@p{src_page}")
+            continue
+        entry["page"] = new_page
+        out.append(entry)
+    return out, dropped
+
+
+def _validate_page_permutation(page_order: Any, page_count: int) -> list[int]:
+    if (
+        not isinstance(page_order, list)
+        or len(page_order) != page_count
+        or any(not isinstance(p, int) or isinstance(p, bool) for p in page_order)
+        or sorted(page_order) != list(range(page_count))
+    ):
+        raise TemplateError("page_order must be a permutation of the source page indices.")
+    return list(page_order)
+
+
+def _create_version_shell(
+    *,
+    template: ExamTemplate,
+    actor: Any,
+    label: str | None,
+    marker_text: str,
+    applicable_questions: list[int] | None,
+) -> TemplateVersion:
+    """Shared validation + row creation for the version-creation paths."""
+    template = ExamTemplate.objects.select_for_update().get(pk=template.pk)
+    count = template.versions.count()
+    resolved_label = (label or "").strip() or _next_version_label(template)
+    if template.versions.filter(label=resolved_label).exists():
+        raise TemplateError(f"A version labeled '{resolved_label}' already exists.")
+    normalized_marker = normalize_marker_text(marker_text or "")
+    version = TemplateVersion(
+        template=template,
+        label=resolved_label,
+        position=count,
+        marker_text=normalized_marker,
+        applicable_questions=(
+            applicable_questions
+            if applicable_questions is not None
+            else _leaf_question_ids(template.assignment)
+        ),
+        created_by=actor,
+    )
+    # Marker requirement applies once the exam will have >1 version:
+    # every existing version must already carry marker region + text;
+    # the new version's own marker is verified after its first
+    # revision exists (``_require_version_markers``).
+    existing = list(template.versions.all())
+    if len(existing) + 1 > 1:
+        for v in existing:
+            if not version_has_marker(v):
+                raise TemplateError(
+                    f"Version '{v.label}' lacks a marker region/text; add one "
+                    "before creating additional versions."
+                )
+    version.save()
+    return version
+
+
+@transaction.atomic
+def create_version_reorder(
+    *,
+    template: ExamTemplate,
+    actor: Any,
+    source_version_id: int,
+    page_order: Any,
+    label: str | None = None,
+    marker_text: str = "",
+) -> TemplateVersion:
+    """Create a version that is a pure page reorder of ``source_version``.
+
+    The new blank PDF is generated by reordering the source revision's
+    pages; every region (identity/question/marker) is remapped through
+    the inverse permutation, so no re-marking is needed. The caller
+    supplies the new version's marker text; a marker *region* is
+    inherited from the source revision when present.
+    """
+    template = ExamTemplate.objects.select_for_update().get(pk=template.pk)
+    source = get_version(template, source_version_id)
+    source_rev = source.current_revision
+    if source_rev is None:
+        raise TemplateError("Source version has no current revision.")
+    perm = _validate_page_permutation(page_order, source_rev.page_count)
+
+    src_pdf = default_store.open(source_rev.object_key).read()
+    reordered = extract_packet_pdfs(src_pdf, [perm])
+    if len(reordered) != 1:
+        raise TemplateError("Page reorder produced an unexpected page count.")
+    new_pdf = reordered[0]
+    try:
+        new_page_count = validate_pdf_bytes(new_pdf)
+    except PdfValidationError as exc:
+        raise TemplateError(str(exc)) from exc
+    new_dims = template_page_dimensions(new_pdf)
+    new_regions, dropped = _remap_regions_for_permutation(source_rev.regions, perm)
+    if dropped:
+        raise TemplateError(f"Region remap dropped entries: {', '.join(dropped)}.")
+    new_regions = _validate_regions(new_regions, new_page_count, template.assignment)
+
+    version = _create_version_shell(
+        template=template,
+        actor=actor,
+        label=label,
+        marker_text=marker_text,
+        applicable_questions=list(source.applicable_questions or []),
+    )
+    object_key, digest = _store_pdf(template.assignment.course_id, template.assignment_id, new_pdf)
+    rev = TemplateRevision.objects.create(
+        template=template,
+        version=version,
+        revision=1,
+        object_key=object_key,
+        sha256=digest,
+        page_count=new_page_count,
+        page_dimensions=new_dims,
+        regions=new_regions,
+        settings=dict(source_rev.settings or {}),
+        created_by=actor,
+    )
+    version.current_revision = rev
+    version.save(update_fields=["current_revision", "updated_at"])
+    _require_version_markers(template, extra=version)
+    return version
+
+
+def get_version(template: ExamTemplate, version_id: int) -> TemplateVersion:
+    version = template.versions.filter(pk=version_id).first()
+    if version is None:
+        raise exceptions.NotFound("Template version not found.")
+    return version
+
+
+@transaction.atomic
+def create_version_from_pdf(
+    *,
+    template: ExamTemplate,
+    actor: Any,
+    pdf_bytes: bytes,
+    source_version_id: int | None = None,
+    copy_mode: str = "none",
+    page_order: Any = None,
+    label: str | None = None,
+    marker_text: str = "",
+    applicable_questions: Any = None,
+) -> tuple[TemplateVersion, list[str]]:
+    """Create a version from an uploaded blank PDF.
+
+    ``copy_mode``:
+    - ``"none"`` — blank start; regions empty.
+    - ``"index"`` — copy the source revision's regions by page index;
+      entries on out-of-range pages are dropped and reported.
+    - ``"permutation"`` — ``page_order`` declares ``perm[new] = source``
+      page correspondence with the source version; regions are remapped
+      through it (for reordered layouts on a real PDF).
+
+    Returns ``(version, warnings)``.
+    """
+    template = ExamTemplate.objects.select_for_update().get(pk=template.pk)
+    try:
+        page_count = validate_pdf_bytes(pdf_bytes)
+    except PdfValidationError as exc:
+        raise TemplateError(str(exc)) from exc
+    try:
+        page_dimensions = template_page_dimensions(pdf_bytes)
+    except Exception as exc:
+        raise TemplateError("Template PDF could not be rendered for page geometry.") from exc
+    if len(page_dimensions) != page_count:
+        raise TemplateError("Template page geometry is inconsistent.")
+
+    warnings: list[str] = []
+    regions: list[dict[str, Any]] = []
+    settings: dict[str, Any] = {}
+    applicable: list[int] | None = None
+    if source_version_id is not None:
+        source = get_version(template, source_version_id)
+        source_rev = source.current_revision
+        if source_rev is None:
+            raise TemplateError("Source version has no current revision.")
+        applicable = list(source.applicable_questions or [])
+        settings = dict(source_rev.settings or {})
+        if copy_mode == "index":
+            kept, dropped = [], []
+            for region in source_rev.regions or []:
+                if not isinstance(region, dict):
+                    continue
+                try:
+                    page = int(region.get("page", -1))
+                except (TypeError, ValueError):
+                    dropped.append(str(region.get("kind", "region")))
+                    continue
+                if 0 <= page < page_count:
+                    kept.append(dict(region))
+                else:
+                    dropped.append(f"{region.get('kind', 'region')}@p{page}")
+            regions = _validate_regions(kept, page_count, template.assignment)
+            if dropped:
+                warnings.append(
+                    "Regions on pages outside the new PDF were dropped: " + ", ".join(dropped)
+                )
+        elif copy_mode == "permutation":
+            # ``page_order`` maps each NEW page position to a SOURCE page
+            # index (``perm[new] = source``); entries must be unique and
+            # within the source revision's page count.
+            if (
+                not isinstance(page_order, list)
+                or len(page_order) != page_count
+                or any(not isinstance(p, int) or isinstance(p, bool) for p in page_order)
+                or len(set(page_order)) != len(page_order)
+                or any(p < 0 or p >= source_rev.page_count for p in page_order)
+            ):
+                raise TemplateError(
+                    "page_order must map each new page to a unique source page index."
+                )
+            perm = list(page_order)
+            remapped, dropped = _remap_regions_for_permutation(source_rev.regions, perm)
+            regions = _validate_regions(remapped, page_count, template.assignment)
+            if dropped:
+                warnings.append(
+                    "Regions that could not be mapped were dropped: " + ", ".join(dropped)
+                )
+        elif copy_mode != "none":
+            raise TemplateError("copy_mode must be 'none', 'index', or 'permutation'.")
+    elif copy_mode != "none":
+        raise TemplateError("copy_mode requires a source_version_id.")
+
+    if applicable_questions is not None:
+        applicable = _validate_applicable_questions(template.assignment, applicable_questions)
+
+    version = _create_version_shell(
+        template=template,
+        actor=actor,
+        label=label,
+        marker_text=marker_text,
+        applicable_questions=applicable,
+    )
+    object_key, digest = _store_pdf(
+        template.assignment.course_id, template.assignment_id, pdf_bytes
+    )
+    rev = TemplateRevision.objects.create(
+        template=template,
+        version=version,
+        revision=1,
+        object_key=object_key,
+        sha256=digest,
+        page_count=page_count,
+        page_dimensions=page_dimensions,
+        regions=regions,
+        settings=settings,
+        created_by=actor,
+    )
+    version.current_revision = rev
+    version.save(update_fields=["current_revision", "updated_at"])
+    _require_version_markers(template, extra=version)
+    return version, warnings
+
+
+def _validate_applicable_questions(assignment: Assignment, question_ids: Any) -> list[int]:
+    if not isinstance(question_ids, list):
+        raise TemplateError("applicable_questions must be a list of question ids.")
+    leaf_ids = set(_leaf_question_ids(assignment))
+    out: list[int] = []
+    for raw in question_ids:
+        try:
+            qid = int(str(raw))
+        except (TypeError, ValueError):
+            raise TemplateError("applicable_questions must be integers.") from None
+        if qid not in leaf_ids:
+            raise TemplateError("applicable_questions must be leaf questions on this assignment.")
+        if qid not in out:
+            out.append(qid)
+    return out
+
+
+@transaction.atomic
+def update_version_meta(
+    *,
+    version: TemplateVersion,
+    actor: Any,
+    label: Any = None,
+    marker_text: Any = None,
+    expected_revision: int | None = None,
+) -> TemplateVersion:
+    """Update a version's label and/or expected marker text (ADR 0058)."""
+    version = TemplateVersion.objects.select_for_update().get(pk=version.pk)
+    template = version.template
+    if expected_revision is not None and version.revision != expected_revision:
+        raise ConflictError("Version changed since this edit was loaded; reload and retry.")
+    update_fields = ["updated_at"]
+    if label is not None:
+        resolved = str(label).strip()
+        if not resolved:
+            raise TemplateError("Version label cannot be empty.")
+        if template.versions.exclude(pk=version.pk).filter(label=resolved).exists():
+            raise TemplateError(f"A version labeled '{resolved}' already exists.")
+        version.label = resolved
+        update_fields.append("label")
+    if marker_text is not None:
+        version.marker_text = normalize_marker_text(str(marker_text))
+        update_fields.append("marker_text")
+    if label is not None or marker_text is not None:
+        version.revision += 1
+        update_fields.append("revision")
+    version.save(update_fields=update_fields)
+    if template.versions.count() > 1:
+        _require_version_markers(template)
+    return version
+
+
+def suggest_batch_version(*, template: ExamTemplate, pdf_bytes: bytes) -> dict[str, Any]:
+    """Suggest an exam version for an uploaded scan batch (ADR 0058).
+
+    For every version carrying a marker region + expected text, the
+    marker crop is lifted from the scan's first-packet page
+    (``marker.page`` is a packet-local index; batch page order is
+    identity until corrected post-split, so the same index addresses
+    the batch scan for packet 0) and OCR'd once. A version is
+    ``matched`` when the normalized read equals its marker text. The
+    suggestion is returned only when exactly one version matches;
+    multiple matches are reported as ambiguous and none match means
+    manual selection. Best-effort: per-version OCR failures degrade to
+    ``matched=False`` rather than failing the request.
+    """
+    try:
+        scan_page_count = validate_pdf_bytes(pdf_bytes)
+    except PdfValidationError as exc:
+        raise TemplateError(str(exc)) from exc
+    versions = [
+        v
+        for v in template.versions.select_related("current_revision").all()
+        if version_has_marker(v)
+    ]
+    candidates: list[dict[str, Any]] = []
+    for version in versions:
+        revision = version.current_revision
+        marker = _version_marker_region(revision.regions) if revision else None
+        entry: dict[str, Any] = {
+            "version_id": version.pk,
+            "label": version.label,
+            "matched": False,
+            "read": "",
+        }
+        candidates.append(entry)
+        if marker is None:
+            entry["note"] = "no_marker_region"
+            continue
+        marker_page = int(marker.get("page", -1))
+        if marker_page < 0 or marker_page >= scan_page_count:
+            entry["note"] = "marker_page_out_of_range"
+            continue
+        if revision is None:
+            entry["note"] = "no_current_revision"
+            continue
+        try:
+            template_bytes = default_store.open(revision.object_key).read()
+            rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
+            pairs = extract_crops(
+                pdf_bytes,
+                page_index=marker_page,
+                regions=[marker],
+                rotation_degrees=rotation,
+                align_pdf=template_bytes,
+                align_page=marker_page,
+            )
+            png = pairs[0]["png"] if pairs else None
+            text = ""
+            if png is not None:
+                results = ocr.recognize_crops([png], tag="version-marker")
+                text = " ".join(str(r.get("text") or "") for r in results)
+            entry["read"] = text.strip()[:120]
+            entry["matched"] = bool(text.strip()) and (
+                normalize_marker_text(text) == version.marker_text
+            )
+        except Exception:
+            logger.exception("Version-marker OCR failed for version %s", version.pk)
+            entry["note"] = "ocr_error"
+    matched = [c for c in candidates if c["matched"]]
+    return {
+        "suggestion": matched[0] if len(matched) == 1 else None,
+        "ambiguous": len(matched) > 1,
+        "candidates": candidates,
+    }
+
+
+@transaction.atomic
+def set_batch_version(*, batch: ScanBatch, version: TemplateVersion, actor: Any) -> ScanBatch:
+    """(Re)assign a batch's exam version before splitting produces packets.
+
+    Once packets exist they carry page maps and OCR/grading provenance
+    tied to the old version's geometry, so version changes are only
+    allowed while the batch has no packets (QUEUED or FAILED-before-
+    split). The pinned ``packet_size``/``split_revision`` follow the new
+    version's current revision.
+    """
+    batch = ScanBatch.objects.select_for_update().get(pk=batch.pk)
+    template = batch.template
+    if version.template_id != template.pk:
+        raise TemplateError("Version does not belong to this exam.")
+    if batch.packets.exists():
+        raise TemplateError(
+            "Batch already has packets; delete the batch and re-upload "
+            "under the correct version instead."
+        )
+    if batch.status not in (BatchStatus.QUEUED, BatchStatus.FAILED):
+        raise TemplateError("Batch version can only change before splitting has started.")
+    revision = version.current_revision
+    if revision is None:
+        raise TemplateError("Template version has no current revision.")
+    batch.version = version
+    batch.packet_size = revision.page_count
+    batch.split_revision = revision
+    batch.save(update_fields=["version", "packet_size", "split_revision"])
+    return batch
+
+
 @transaction.atomic
 def create_revision(
     *,
-    template: ExamTemplate,
+    version: TemplateVersion | None = None,
+    template: ExamTemplate | None = None,
     actor: Any,
     expected_revision_id: int | None = None,
     pdf_bytes: bytes | None = None,
     regions: Any = None,
     settings: Any = None,
 ) -> TemplateRevision:
-    """Create the next immutable revision of ``template``.
+    """Create the next immutable revision of ``version`` (ADR 0058).
+
+    ``template`` is a legacy convenience: when ``version`` is omitted the
+    template's default version is extended.
 
     ``pdf_bytes`` replaces the blank PDF; otherwise the current
     revision's object key/checksum/page geometry are carried forward.
     ``regions``/``settings`` fully replace the previous values when
     provided (validated); omitted values carry forward.
 
-    When ``expected_revision_id`` is given, the template row is locked
+    When ``expected_revision_id`` is given, the version row is locked
     and the check re-run inside this transaction, so concurrent
     revisions serialize on the row lock instead of racing to the same
     revision number (unique constraint → 409, not 500).
     """
+    if version is None:
+        if template is None:
+            raise TemplateError("create_revision requires a version or template.")
+        version = default_version(template)
+        if version is None:
+            raise TemplateError("Template has no versions.")
     if expected_revision_id is not None:
-        template = ExamTemplate.objects.select_for_update().get(pk=template.pk)
-        if template.current_revision_id != expected_revision_id:
+        version = TemplateVersion.objects.select_for_update().get(pk=version.pk)
+        if version.current_revision_id != expected_revision_id:
             raise ConflictError(
-                "Template changed since this revision was loaded; reload and retry."
+                "Template version changed since this revision was loaded; reload and retry."
             )
-    current = template.current_revision
+    template = version.template
+    current = version.current_revision
     if current is None:
-        raise TemplateError("Template has no current revision.")
+        raise TemplateError("Template version has no current revision.")
     if pdf_bytes is not None:
         try:
             page_count = validate_pdf_bytes(pdf_bytes)
@@ -247,8 +869,19 @@ def create_revision(
         else current.regions
     )
     new_settings = _validate_settings(settings) if settings is not None else dict(current.settings)
+    # A version's marker region is required once the exam has multiple
+    # versions — a revision may not drop it (ADR 0058).
+    if (
+        template.versions.count() > 1
+        and version.marker_text.strip()
+        and _version_marker_region(new_regions) is None
+    ):
+        raise TemplateError(
+            "The version-marker region cannot be removed while the exam has multiple versions."
+        )
     rev = TemplateRevision.objects.create(
         template=template,
+        version=version,
         revision=current.revision + 1,
         object_key=object_key,
         sha256=digest,
@@ -258,8 +891,9 @@ def create_revision(
         settings=new_settings,
         created_by=actor,
     )
-    template.current_revision = rev
-    template.save(update_fields=["current_revision", "updated_at"])
+    version.current_revision = rev
+    version.save(update_fields=["current_revision", "updated_at"])
+    _sync_template_current_revision(template)
     # The revision pk is material in every packet's enhanced-PDF cache
     # key, so a new revision invalidates all warmed entries — re-warm
     # in the background. Failure must not fail the revision itself.
@@ -296,6 +930,99 @@ def template_for_assignment(assignment: Assignment) -> ExamTemplate | None:
     return ExamTemplate.objects.filter(assignment=assignment).first()
 
 
+# --- Template versions (ADR 0058) -----------------------------------------
+
+
+def default_version(template: ExamTemplate) -> TemplateVersion | None:
+    """The template's primary version (lowest position)."""
+    return template.versions.order_by("position", "id").first()
+
+
+def version_current_revision(version: TemplateVersion | None) -> TemplateRevision | None:
+    """The revision packets/batches resolve regions and geometry through."""
+    return version.current_revision if version is not None else None
+
+
+def default_current_revision(template: ExamTemplate | None) -> TemplateRevision | None:
+    """Current revision of the default version.
+
+    Falls back to the legacy ``ExamTemplate.current_revision`` pointer
+    for hand-built/pre-version rows that have no ``TemplateVersion``.
+    """
+    if template is None:
+        return None
+    revision = version_current_revision(default_version(template))
+    if revision is not None:
+        return revision
+    return template.current_revision
+
+
+def batch_version(batch: ScanBatch) -> TemplateVersion | None:
+    """The version a batch's packets belong to (legacy rows → default)."""
+    if batch.version_id is not None:
+        return batch.version
+    return default_version(batch.template)
+
+
+def packet_version(packet: ExamPacket) -> TemplateVersion | None:
+    """The version a packet's pages correspond to (legacy rows → batch's)."""
+    if packet.version_id is not None:
+        return packet.version
+    return batch_version(packet.batch)
+
+
+def packet_current_revision(packet: ExamPacket) -> TemplateRevision | None:
+    """The template revision a packet resolves regions/geometry through."""
+    revision = version_current_revision(packet_version(packet))
+    if revision is not None:
+        return revision
+    # Pre-version rows may lack version links entirely; fall back to the
+    # template-level pointer kept in sync with the default version.
+    return packet.template.current_revision
+
+
+def batch_current_revision(batch: ScanBatch) -> TemplateRevision | None:
+    """The template revision a batch aligns/renders against."""
+    revision = version_current_revision(batch_version(batch))
+    if revision is not None:
+        return revision
+    return batch.template.current_revision
+
+
+def sync_applicable_question(*, assignment: Assignment, question_id: int, present: bool) -> None:
+    """Keep version applicable-sets in step with outline leaf changes.
+
+    New leaf questions apply to every existing version by default (the
+    outline is shared; instructors opt versions out afterwards), and
+    deleted leaves are pruned. Outline mutations are only permitted
+    before publication — i.e. before any grading exists — so no CAS or
+    grading-revision bump is needed here (ADR 0058).
+    """
+    for version in TemplateVersion.objects.filter(template__assignment=assignment):
+        ids = [int(q) for q in (version.applicable_questions or [])]
+        if present and question_id in ids:
+            continue
+        if not present and question_id not in ids:
+            continue
+        version.applicable_questions = (
+            [*ids, question_id] if present else [q for q in ids if q != question_id]
+        )
+        version.save(update_fields=["applicable_questions", "updated_at"])
+
+
+def _sync_template_current_revision(template: ExamTemplate) -> None:
+    """Keep ``ExamTemplate.current_revision`` on the default version.
+
+    The template-level pointer is a legacy compatibility field; new
+    resolution always goes through the packet/batch's version.
+    """
+    version = default_version(template)
+    revision = version.current_revision if version is not None else None
+    if template.current_revision_id != (revision.pk if revision else None):
+        template.current_revision = revision
+        template.save(update_fields=["current_revision", "updated_at"])
+
+
 # --- Scan batches and packet splitting (P03-03) -------------------------
 
 KIND_BATCH_SPLIT = "exams.batch_split"
@@ -316,27 +1043,34 @@ def create_scan_batch(
     actor: Any,
     pdf_bytes: bytes,
     filename: str = "",
+    version: TemplateVersion | None = None,
 ) -> tuple[ScanBatch, bool]:
     """Validate, store, and queue a scan batch for packet splitting.
 
-    Returns ``(batch, created)``; ``created=False`` means an identical
-    upload (same sha256) already exists for this template and is
-    returned unchanged — re-uploads never duplicate batches or packets.
-    Non-divisible batches (page count not a multiple of the template
+    ``version`` is the exam form the batch's packets belong to (ADR
+    0058); it defaults to the template's primary version. Returns
+    ``(batch, created)``; ``created=False`` means an identical upload
+    (same sha256 for the same version) already exists and is returned
+    unchanged — re-uploads never duplicate batches or packets.
+    Non-divisible batches (page count not a multiple of the version's
     page count) are rejected before any row is written.
     """
+    if version is None:
+        version = default_version(template)
+    if version is None or version.template_id != template.pk:
+        raise TemplateError("Scan batch requires a template version of this exam.")
     try:
         page_count = validate_pdf_bytes(pdf_bytes)
     except PdfValidationError as exc:
         raise TemplateError(str(exc)) from exc
-    current_revision = template.current_revision
+    current_revision = version.current_revision
     packet_size = current_revision.page_count if current_revision else 0
     if packet_size <= 0:
-        raise TemplateError("Template has no current revision.")
+        raise TemplateError("Template version has no current revision.")
     if page_count % packet_size != 0:
         raise TemplateError(
             f"Batch has {page_count} pages, which is not a multiple of the "
-            f"template's {packet_size} pages; incomplete packets are rejected."
+            f"version's {packet_size} pages; incomplete packets are rejected."
         )
     try:
         page_dimensions = template_page_dimensions(pdf_bytes)
@@ -346,7 +1080,7 @@ def create_scan_batch(
         raise TemplateError("Batch page geometry is inconsistent.")
 
     digest = hashlib.sha256(pdf_bytes).hexdigest()
-    existing = ScanBatch.objects.filter(template=template, sha256=digest).first()
+    existing = ScanBatch.objects.filter(version=version, sha256=digest).first()
     if existing is not None:
         return existing, False
 
@@ -354,6 +1088,7 @@ def create_scan_batch(
     default_store.put(object_key, pdf_bytes)
     batch = ScanBatch.objects.create(
         template=template,
+        version=version,
         uploaded_by=actor,
         object_key=object_key,
         sha256=digest,
@@ -459,23 +1194,34 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
         batch_id = int(item.key)
     except (TypeError, ValueError):
         raise TemplateError("Unrecognized batch-split item key.") from None
-    batch = ScanBatch.objects.select_related("template__assignment").filter(pk=batch_id).first()
-    if batch is None or batch.status == BatchStatus.READY:
-        return
-    template = batch.template
-    # packet_size is pinned at upload; the fallback covers rows created
-    # before pinning existed.
-    packet_size = batch.packet_size or 0
-    if packet_size <= 0:
-        current = template.current_revision
-        packet_size = current.page_count if current else 0
-    if packet_size <= 0:
-        batch.status = BatchStatus.FAILED
-        batch.error = "Batch has no pinned packet size and the template has no revision."
-        batch.save(update_fields=["status", "error"])
-        return
-    batch.status = BatchStatus.PROCESSING
-    batch.save(update_fields=["status"])
+    # The batch row lock is held across the QUEUED/FAILED -> PROCESSING
+    # transition so a concurrent set_batch_version (same lock, and it
+    # rejects PROCESSING batches) cannot swap the version between this
+    # read and packet creation — packets would otherwise be pinned to a
+    # stale version/packet_size (ADR 0058).
+    with transaction.atomic():
+        batch = (
+            ScanBatch.objects.select_for_update()
+            .select_related("template__assignment")
+            .filter(pk=batch_id)
+            .first()
+        )
+        if batch is None or batch.status == BatchStatus.READY:
+            return
+        template = batch.template
+        # packet_size is pinned at upload; the fallback covers rows
+        # created before pinning existed.
+        packet_size = batch.packet_size or 0
+        if packet_size <= 0:
+            current = batch_current_revision(batch)
+            packet_size = current.page_count if current else 0
+        if packet_size <= 0:
+            batch.status = BatchStatus.FAILED
+            batch.error = "Batch has no pinned packet size and the template has no revision."
+            batch.save(update_fields=["status", "error"])
+            return
+        batch.status = BatchStatus.PROCESSING
+        batch.save(update_fields=["status"])
     try:
         pdf_bytes = default_store.open(batch.object_key).read()
         orders = _chunk_orders(batch.effective_page_order(), packet_size)
@@ -495,6 +1241,7 @@ def split_scan_batch(item: JobItem, job: Job) -> None:
                 packet_index=packet_index,
                 defaults={
                     "template": template,
+                    "version": batch_version(batch),
                     "assignment": template.assignment,
                     "page_map": orders[packet_index],
                     "object_key": object_key,
@@ -548,7 +1295,7 @@ def _packet_size(batch: ScanBatch) -> int:
     first = batch.packets.order_by("packet_index").first()
     if first is not None and first.page_map:
         return len(first.page_map)
-    revision = batch.template.current_revision
+    revision = batch_current_revision(batch)
     return revision.page_count if revision else 0
 
 
@@ -611,6 +1358,7 @@ def _apply_page_order(*, batch: ScanBatch, new_order: list[int], actor: Any) -> 
                     batch=batch,
                     packet_index=packet_index,
                     template=template,
+                    version=batch_version(batch),
                     assignment=template.assignment,
                     page_map=order,
                     page_map_history=history,
@@ -810,14 +1558,15 @@ def _packets_needing_ocr(course: Any, *, assignment: Assignment | None = None) -
     """
     qs = ExamPacket.objects.filter(
         assignment__course=course, status=PacketStatus.CANDIDATE
-    ).select_related("template__current_revision")
+    ).select_related("version__current_revision", "template__current_revision")
     if assignment is not None:
         qs = qs.filter(assignment=assignment)
     pending: list[int] = []
     for packet in qs:
-        revision_id = packet.template.current_revision_id
-        if revision_id is None:
+        revision = packet_current_revision(packet)
+        if revision is None:
             continue
+        revision_id = revision.pk
         if not packet.identity_reads.filter(
             template_revision_id=revision_id, error="", engine=ocr.ENGINE_NAME
         ).exists():
@@ -1135,7 +1884,7 @@ def packet_identity_crops(*, packet: ExamPacket, ink: str = "") -> list[dict[str
     plain bytes are served under the enhanced key — the ink pipeline
     version still busts the cache on any algorithm change.
     """
-    revision = packet.template.current_revision
+    revision = packet_current_revision(packet)
     if revision is None:
         return []
     rotation = float((revision.settings or {}).get("rotation_degrees", 0.0))
@@ -1228,13 +1977,15 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
     except (TypeError, ValueError):
         raise TemplateError("Unrecognized OCR item key.") from None
     packet = (
-        ExamPacket.objects.select_related("template__current_revision", "assignment__course")
+        ExamPacket.objects.select_related(
+            "version__current_revision", "template__current_revision", "assignment__course"
+        )
         .filter(pk=packet_id)
         .first()
     )
     if packet is None or packet.status != PacketStatus.CANDIDATE:
         return
-    revision = packet.template.current_revision
+    revision = packet_current_revision(packet)
     if revision is None:
         raise TemplateError("Template has no current revision.")
     crops = _extract_packet_crops(packet=packet, revision=revision)
@@ -1335,7 +2086,7 @@ def unresolved_batch_blockers(*, assignment: Assignment) -> list[dict[str, Any]]
     for batch in failed_batches:
         packet_size = batch.packet_size or 0
         if packet_size <= 0:
-            revision = batch.split_revision or batch.template.current_revision
+            revision = batch.split_revision or batch_current_revision(batch)
             packet_size = revision.page_count if revision else 0
         expected = batch.page_count // packet_size if packet_size > 0 else None
         actual = batch.packets.count()
@@ -1402,7 +2153,7 @@ def packet_enhanced_pdf(*, packet: ExamPacket, pdf_bytes: bytes | None = None) -
     ``RenderError`` on render failure; already-cached keys are served
     without re-rendering, which makes re-runs idempotent.
     """
-    revision = packet.template.current_revision
+    revision = packet_current_revision(packet)
     align_pdf = None
     revision_pk = 0
     if revision is not None:
@@ -1435,13 +2186,13 @@ def _packets_needing_ink_warm(course: Any, *, assignment: Assignment | None = No
     defensive.)
     """
     qs = ExamPacket.objects.filter(assignment__course=course).select_related(
-        "template__current_revision", "assignment"
+        "version__current_revision", "template__current_revision", "assignment"
     )
     if assignment is not None:
         qs = qs.filter(assignment=assignment)
     pending: list[int] = []
     for packet in qs:
-        revision = packet.template.current_revision
+        revision = packet_current_revision(packet)
         if revision is None:
             continue
         if not default_store.exists(
@@ -1494,11 +2245,13 @@ def warm_packet_ink_pdf(item: JobItem, job: Job) -> None:
     except (TypeError, ValueError):
         raise TemplateError("Unrecognized ink-warm item key.") from None
     packet = (
-        ExamPacket.objects.select_related("template__current_revision", "assignment__course")
+        ExamPacket.objects.select_related(
+            "version__current_revision", "template__current_revision", "assignment__course"
+        )
         .filter(pk=packet_id)
         .first()
     )
-    if packet is None or packet.template.current_revision_id is None:
+    if packet is None or packet_current_revision(packet) is None:
         return
     _ensure_not_cancelled(job)
     packet_enhanced_pdf(packet=packet)
@@ -1574,7 +2327,7 @@ def _packet_page_key(*, packet: ExamPacket, page: int, ink: str) -> str:
     pins — identical to what ``PacketPageRenderView`` has always keyed
     on, now shared so warm and serve cannot drift.
     """
-    revision = packet.template.current_revision
+    revision = packet_current_revision(packet)
     return _render_cache_key(
         f"packet-pages/{packet.assignment.course_id}/{packet.assignment_id}/{packet.pk}",
         [
@@ -1599,7 +2352,7 @@ def _batch_page_align(batch: ScanBatch, page: int, ink: str) -> tuple[int, int, 
     """
     if not ink:
         return 0, 0, False
-    revision = batch.template.current_revision
+    revision = batch_current_revision(batch)
     if revision is None:
         return 0, 0, False
     order = batch.effective_page_order()
@@ -1652,7 +2405,7 @@ def cached_packet_page_png(
     propagates storage errors for a missing packet PDF; already-cached
     keys are served without re-rendering.
     """
-    revision = packet.template.current_revision
+    revision = packet_current_revision(packet)
     if pdf_bytes is None:
         pdf_bytes = default_store.open(packet.object_key).read()
     resolved_align_pdf = (
@@ -1691,7 +2444,7 @@ def cached_batch_page_png(
     resolved_align_pdf = None
     if align_needed:
         resolved_align_pdf = (
-            _revision_pdf_bytes(batch.template.current_revision)
+            _revision_pdf_bytes(batch_current_revision(batch))
             if isinstance(align_pdf, _Unset)
             else align_pdf
         )
@@ -1715,7 +2468,7 @@ def _page_warm_variants(*, has_revision: bool) -> tuple[str, ...]:
 
 def _packet_needs_page_warm(packet: ExamPacket) -> bool:
     """True when any of the packet's page-render cache entries is missing."""
-    has_revision = packet.template.current_revision_id is not None
+    has_revision = packet_current_revision(packet) is not None
     return any(
         not default_store.exists(_packet_page_key(packet=packet, page=page, ink=ink))
         for page in range(len(packet.page_map))
@@ -1725,7 +2478,7 @@ def _packet_needs_page_warm(packet: ExamPacket) -> bool:
 
 def _batch_needs_page_warm(batch: ScanBatch) -> bool:
     """True when any of the batch's page-render cache entries is missing."""
-    has_revision = batch.template.current_revision_id is not None
+    has_revision = batch_current_revision(batch) is not None
     return any(
         not default_store.exists(_batch_page_key(batch=batch, page=page, ink=ink))
         for page in range(batch.page_count)
@@ -1736,10 +2489,13 @@ def _batch_needs_page_warm(batch: ScanBatch) -> bool:
 def _missing_page_warm_keys(course: Any, *, assignment: Assignment | None = None) -> list[str]:
     """Job item keys (``batch:{pk}``/``packet:{pk}``) with unwarmed pages."""
     batch_qs = ScanBatch.objects.filter(template__assignment__course=course).select_related(
-        "template__current_revision", "template__assignment"
+        "version__current_revision", "template__current_revision", "template__assignment"
     )
     packet_qs = ExamPacket.objects.filter(assignment__course=course).select_related(
-        "template__current_revision", "template__assignment", "assignment"
+        "version__current_revision",
+        "template__current_revision",
+        "template__assignment",
+        "assignment",
     )
     if assignment is not None:
         batch_qs = batch_qs.filter(template__assignment=assignment)
@@ -1799,14 +2555,16 @@ def warm_scan_pages(item: JobItem, job: Job) -> None:
     _ensure_not_cancelled(job)
     if kind == "batch":
         batch = (
-            ScanBatch.objects.select_related("template__current_revision", "template__assignment")
+            ScanBatch.objects.select_related(
+                "version__current_revision", "template__current_revision", "template__assignment"
+            )
             .filter(pk=pk)
             .first()
         )
         if batch is None:
             return
         pdf_bytes = default_store.open(batch.object_key).read()
-        revision = batch.template.current_revision
+        revision = batch_current_revision(batch)
         align_pdf = _revision_pdf_bytes(revision)
         for page in range(batch.page_count):
             _ensure_not_cancelled(job)
@@ -1823,7 +2581,11 @@ def warm_scan_pages(item: JobItem, job: Job) -> None:
     if kind == "packet":
         packet = (
             ExamPacket.objects.select_related(
-                "template__current_revision", "template__assignment", "assignment"
+                "version__current_revision",
+                "batch__version__current_revision",
+                "template__current_revision",
+                "template__assignment",
+                "assignment",
             )
             .filter(pk=pk)
             .first()
@@ -1831,7 +2593,7 @@ def warm_scan_pages(item: JobItem, job: Job) -> None:
         if packet is None:
             return
         pdf_bytes = default_store.open(packet.object_key).read()
-        revision = packet.template.current_revision
+        revision = packet_current_revision(packet)
         align_pdf = _revision_pdf_bytes(revision)
         for page in range(len(packet.page_map)):
             _ensure_not_cancelled(job)

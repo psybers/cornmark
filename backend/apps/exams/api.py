@@ -40,6 +40,7 @@ from apps.exams.models import (
     PacketStatus,
     ScanBatch,
     TemplateRevision,
+    TemplateVersion,
 )
 from apps.exams.render import (
     RenderError,
@@ -140,6 +141,14 @@ def _template_for(assignment: Assignment) -> ExamTemplate:
     return template
 
 
+def _serialized_template(template: ExamTemplate) -> dict[str, Any]:
+    """Serialize with versions + their current revisions prefetched."""
+    fresh = ExamTemplate.objects.prefetch_related(
+        "versions__current_revision", "current_revision"
+    ).get(pk=template.pk)
+    return cast(dict[str, Any], ExamTemplateSerializer(fresh).data)
+
+
 def _png_response(png: bytes) -> HttpResponse:
     """Rendered page PNG for the private preview UI.
 
@@ -159,6 +168,7 @@ class RevisionSerializer(serializers.ModelSerializer[TemplateRevision]):
         model = TemplateRevision
         fields: ClassVar[list[str]] = [
             "id",
+            "version",
             "revision",
             "page_count",
             "page_dimensions",
@@ -170,8 +180,44 @@ class RevisionSerializer(serializers.ModelSerializer[TemplateRevision]):
         read_only_fields: ClassVar[list[str]] = fields
 
 
+class TemplateVersionSerializer(serializers.ModelSerializer[TemplateVersion]):
+    """One printable exam form: label, applicable questions, marker
+    expectation, and its own current immutable revision (ADR 0058)."""
+
+    current_revision = RevisionSerializer(read_only=True)
+    has_marker = serializers.SerializerMethodField()
+
+    class Meta:
+        model = TemplateVersion
+        fields: ClassVar[list[str]] = [
+            "id",
+            "label",
+            "position",
+            "revision",
+            "applicable_questions",
+            "marker_text",
+            "has_marker",
+            "current_revision",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields: ClassVar[list[str]] = [
+            "id",
+            "position",
+            "revision",
+            "has_marker",
+            "current_revision",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_has_marker(self, obj: TemplateVersion) -> bool:
+        return services.version_has_marker(obj)
+
+
 class ExamTemplateSerializer(serializers.ModelSerializer[ExamTemplate]):
     current_revision = RevisionSerializer(read_only=True)
+    versions = TemplateVersionSerializer(many=True, read_only=True)
     assignment_id = serializers.IntegerField(read_only=True)
 
     class Meta:
@@ -180,6 +226,7 @@ class ExamTemplateSerializer(serializers.ModelSerializer[ExamTemplate]):
             "id",
             "assignment_id",
             "current_revision",
+            "versions",
             "created_at",
             "updated_at",
         ]
@@ -201,7 +248,7 @@ class ExamTemplateDetailView(APIView):
         template = services.template_for_assignment(assignment)
         if template is None:
             return Response({"detail": "No exam template configured."}, status=404)
-        return Response(ExamTemplateSerializer(template).data)
+        return Response(_serialized_template(template))
 
     @extend_schema(
         request={
@@ -223,7 +270,7 @@ class ExamTemplateDetailView(APIView):
         template = services.create_template(
             assignment=assignment, actor=request.user, pdf_bytes=data
         )
-        return Response(ExamTemplateSerializer(template).data, status=status.HTTP_201_CREATED)
+        return Response(_serialized_template(template), status=status.HTTP_201_CREATED)
 
 
 class RevisionCreateView(APIView):
@@ -265,8 +312,14 @@ class RevisionCreateView(APIView):
         if upload is not None:
             pdf_bytes = _read_pdf_upload_bounded(upload)
         validated = cast(dict[str, Any], serializer.validated_data)
+        # The URL's revision id identifies which version's revision chain
+        # is being extended (revisions are version-scoped, ADR 0058).
+        base_rev = get_object_or_404(TemplateRevision, pk=revision_id, template=template)
+        version = base_rev.version or services.default_version(template)
+        if version is None:
+            raise Http404
         rev = services.create_revision(
-            template=template,
+            version=version,
             actor=request.user,
             expected_revision_id=revision_id,
             pdf_bytes=pdf_bytes,
@@ -380,12 +433,243 @@ class CropPreviewView(APIView):
         return Response({"crops": out})
 
 
+# --- Template versions (ADR 0058) ----------------------------------------
+
+
+class TemplateVersionListCreateView(APIView):
+    """GET the exam's versions; POST create one via the wizard paths.
+
+    JSON body ``{"mode": "reorder", ...}`` generates a reordered blank
+    PDF from a source version with regions auto-remapped. Multipart
+    ``file`` + fields creates from an uploaded PDF (``mode``:
+    ``blank`` | ``index`` | ``permutation``; ``index``/``permutation``
+    require ``source_version_id``, ``permutation`` also ``page_order``).
+    """
+
+    @extend_schema(responses={200: TemplateVersionSerializer(many=True)})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        versions = template.versions.select_related("current_revision").order_by("position", "id")
+        return Response(TemplateVersionSerializer(versions, many=True).data)
+
+    @extend_schema(
+        request=OpenApiTypes.OBJECT,
+        responses={201: OpenApiTypes.OBJECT},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        is_multipart = bool(request.content_type and "multipart" in request.content_type)
+        if is_multipart:
+            _reject_oversized_upload_request(request)
+            upload = request.FILES.get("file")
+            if upload is None:
+                raise exceptions.ValidationError({"file": "A PDF file is required."})
+            data = _read_pdf_upload_bounded(upload)
+            form = cast(dict[str, Any], request.data)
+            mode = str(form.get("mode", "blank") or "blank")
+            copy_mode = "none" if mode == "blank" else mode
+            raw_order = form.get("page_order")
+            page_order = None
+            if isinstance(raw_order, str) and raw_order:
+                try:
+                    page_order = json.loads(raw_order)
+                except json.JSONDecodeError:
+                    raise exceptions.ValidationError(
+                        {"page_order": "Must be valid JSON."}
+                    ) from None
+            raw_questions = form.get("applicable_questions")
+            applicable_questions = None
+            if isinstance(raw_questions, str) and raw_questions:
+                try:
+                    applicable_questions = json.loads(raw_questions)
+                except json.JSONDecodeError:
+                    raise exceptions.ValidationError(
+                        {"applicable_questions": "Must be valid JSON."}
+                    ) from None
+            source_version_id = _parse_optional_int(form.get("source_version_id"))
+            try:
+                version, warnings = services.create_version_from_pdf(
+                    template=template,
+                    actor=request.user,
+                    pdf_bytes=data,
+                    source_version_id=source_version_id,
+                    copy_mode=copy_mode,
+                    page_order=page_order,
+                    label=str(form.get("label") or "") or None,
+                    marker_text=str(form.get("marker_text") or ""),
+                    applicable_questions=applicable_questions,
+                )
+            except services.TemplateError as exc:
+                raise exceptions.ValidationError({"detail": exc.detail}) from exc
+            return Response(
+                {
+                    "version": TemplateVersionSerializer(version).data,
+                    "warnings": warnings,
+                },
+                status=status.HTTP_201_CREATED,
+            )
+        # JSON path: reorder-only creation.
+        try:
+            payload = cast(dict[str, Any], request.data)
+            if payload.get("mode") != "reorder":
+                raise exceptions.ValidationError({"mode": "JSON creation requires mode 'reorder'."})
+            source_version_id = _parse_optional_int(payload.get("source_version_id"))
+            if source_version_id is None:
+                raise exceptions.ValidationError({"source_version_id": "This field is required."})
+            version = services.create_version_reorder(
+                template=template,
+                actor=request.user,
+                source_version_id=source_version_id,
+                page_order=payload.get("page_order"),
+                label=payload.get("label") or None,
+                marker_text=str(payload.get("marker_text") or ""),
+            )
+        except services.TemplateError as exc:
+            raise exceptions.ValidationError({"detail": exc.detail}) from exc
+        return Response(
+            {"version": TemplateVersionSerializer(version).data},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+def _parse_optional_int(raw: Any) -> int | None:
+    if raw in (None, ""):
+        return None
+    try:
+        return int(str(raw))
+    except (TypeError, ValueError):
+        raise exceptions.ValidationError({"detail": "Integer field expected."}) from None
+
+
+class TemplateVersionDetailView(APIView):
+    """PATCH a version's label / expected marker text."""
+
+    @extend_schema(
+        request=OpenApiTypes.OBJECT,
+        responses={200: TemplateVersionSerializer},
+    )
+    def patch(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        version_id: int,
+    ) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        version = services.get_version(template, version_id)
+        payload = cast(dict[str, Any], request.data)
+        try:
+            version = services.update_version_meta(
+                version=version,
+                actor=request.user,
+                label=payload.get("label"),
+                marker_text=payload.get("marker_text"),
+                expected_revision=_parse_optional_int(payload.get("expected_revision")),
+            )
+        except services.TemplateError as exc:
+            raise exceptions.ValidationError({"detail": exc.detail}) from exc
+        return Response(TemplateVersionSerializer(version).data)
+
+
+class TemplateVersionQuestionsView(APIView):
+    """PUT the version's applicable-question set (CAS on ``revision``)."""
+
+    @extend_schema(
+        request=OpenApiTypes.OBJECT,
+        responses={200: TemplateVersionSerializer},
+    )
+    def put(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        version_id: int,
+    ) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        version = services.get_version(template, version_id)
+        payload = cast(dict[str, Any], request.data)
+        try:
+            expected = _parse_optional_int(payload.get("expected_revision"))
+            if expected is None:
+                raise exceptions.ValidationError({"expected_revision": "This field is required."})
+            version = services.update_version_questions(
+                version=version,
+                actor=request.user,
+                expected_revision=expected,
+                question_ids=payload.get("question_ids"),
+            )
+        except services.TemplateError as exc:
+            raise exceptions.ValidationError({"detail": exc.detail}) from exc
+        return Response(TemplateVersionSerializer(version).data)
+
+
+class ScanBatchVersionSuggestView(APIView):
+    """POST a scan PDF (multipart ``file``) → version suggestion via
+    marker-region OCR (ADR 0058). Runs before batch creation so the
+    instructor can pick the version at upload time."""
+
+    @extend_schema(
+        request={
+            "multipart/form-data": {
+                "type": "object",
+                "properties": {"file": {"type": "string", "format": "binary"}},
+                "required": ["file"],
+            }
+        },
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _reject_oversized_upload_request(request)
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise exceptions.ValidationError({"file": "A PDF file is required."})
+        data = _read_pdf_upload_bounded(upload)
+        try:
+            result = services.suggest_batch_version(template=template, pdf_bytes=data)
+        except services.TemplateError as exc:
+            raise exceptions.ValidationError({"file": exc.detail}) from exc
+        return Response(result)
+
+
+class ScanBatchVersionView(APIView):
+    """PUT ``{version_id}`` to (re)assign a pre-split batch's version."""
+
+    @extend_schema(request=OpenApiTypes.OBJECT, responses={200: OpenApiTypes.OBJECT})
+    def put(
+        self,
+        request: Request,
+        course_id: str,
+        assignment_id: int,
+        batch_id: int,
+    ) -> Response:
+        _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
+        template = _template_for(assignment)
+        batch = get_object_or_404(ScanBatch, pk=batch_id, template=template)
+        payload = cast(dict[str, Any], request.data)
+        version_id = _parse_optional_int(payload.get("version_id"))
+        if version_id is None:
+            raise exceptions.ValidationError({"version_id": "This field is required."})
+        version = services.get_version(template, version_id)
+        try:
+            batch = services.set_batch_version(batch=batch, version=version, actor=request.user)
+        except services.TemplateError as exc:
+            raise exceptions.ValidationError({"detail": exc.detail}) from exc
+        return Response(ScanBatchSerializer(batch).data)
+
+
 # --- Scan batches and packets (P03-03) ----------------------------------
 
 
 class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
     packet_count = serializers.SerializerMethodField()
     job_id = serializers.IntegerField(read_only=True, allow_null=True)
+    version_label = serializers.CharField(source="version.label", read_only=True, default=None)
 
     class Meta:
         model = ScanBatch
@@ -393,6 +677,8 @@ class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
             "id",
             "packet_count",
             "job_id",
+            "version",
+            "version_label",
             "original_filename",
             "page_count",
             "status",
@@ -435,6 +721,8 @@ class ScanBatchDetailSerializer(ScanBatchSerializer):
             "id",
             "packet_count",
             "job_id",
+            "version",
+            "version_label",
             "original_filename",
             "page_count",
             "packet_size",
@@ -473,7 +761,7 @@ class ScanBatchListCreateView(APIView):
     def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
-        batches = ScanBatch.objects.filter(template=template).prefetch_related("packets")
+        batches = ScanBatch.objects.filter(template=template).prefetch_related("packets", "version")
         return Response({"results": ScanBatchSerializer(batches, many=True).data})
 
     @extend_schema(
@@ -495,12 +783,22 @@ class ScanBatchListCreateView(APIView):
         if upload is None:
             raise exceptions.ValidationError({"file": "A PDF file is required."})
         data = _read_pdf_upload_bounded(upload)
+        version = None
+        raw_version = cast(dict[str, Any], request.data).get("version_id")
+        if raw_version not in (None, ""):
+            try:
+                version = services.get_version(template, int(str(raw_version)))
+            except (ValueError, TypeError, exceptions.NotFound):
+                raise exceptions.ValidationError(
+                    {"version_id": "Unknown template version."}
+                ) from None
         try:
             batch, created = services.create_scan_batch(
                 template=template,
                 actor=request.user,
                 pdf_bytes=data,
                 filename=getattr(upload, "name", "") or "",
+                version=version,
             )
         except services.TemplateError as exc:
             raise exceptions.ValidationError({"file": exc.detail}) from exc
@@ -723,12 +1021,14 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
     # with actor, timestamp, and prior state) recorded by P03-04/P03-06.
     match_history = serializers.JSONField(read_only=True)
     suggestion_stale = serializers.SerializerMethodField()
+    version_label = serializers.SerializerMethodField()
 
     class Meta:
         model = ExamPacket
         fields: ClassVar[list[str]] = [
             "id",
             "batch_id",
+            "version_label",
             "packet_index",
             "page_map",
             "page_order_version",
@@ -752,8 +1052,15 @@ class ExamPacketMatchSerializer(serializers.ModelSerializer[ExamPacket]):
         revision_id = suggestion.get("template_revision")
         if not suggestion or revision_id is None:
             return False
-        current = obj.template.current_revision_id
+        version = services.packet_version(obj)
+        current = (
+            version.current_revision_id if version is not None else obj.template.current_revision_id
+        )
         return current is not None and revision_id != current
+
+    def get_version_label(self, obj: ExamPacket) -> str | None:
+        version = services.packet_version(obj)
+        return version.label if version is not None else None
 
 
 class ExamVerificationSerializer(serializers.Serializer[Any]):
@@ -811,7 +1118,13 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
     def get_queryset(self) -> Any:
         qs = (
             ExamPacket.objects.filter(assignment=self.assignment)
-            .select_related("batch", "enrollment__student", "template__current_revision")
+            .select_related(
+                "batch",
+                "version__current_revision",
+                "batch__version__current_revision",
+                "enrollment__student",
+                "template__current_revision",
+            )
             .order_by("batch_id", "packet_index")
         )
         status_filter = self.request.query_params.get("status")
@@ -867,7 +1180,12 @@ def _packet_for_assignment(
     _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
     return get_object_or_404(
         ExamPacket.objects.select_related(
-            "batch", "template__current_revision", "enrollment__student", "assignment"
+            "batch",
+            "version__current_revision",
+            "batch__version__current_revision",
+            "template__current_revision",
+            "enrollment__student",
+            "assignment",
         ),
         pk=packet_id,
         assignment=assignment,

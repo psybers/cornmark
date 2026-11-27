@@ -9,18 +9,23 @@ import { Link, useParams } from "react-router";
 
 import {
   ApiError,
+  createReorderedTemplateVersion,
+  createUploadedTemplateVersion,
   examTemplatePageImageUrl,
   getCourse,
   getExamTemplate,
   getOutline,
   previewExamTemplateCrops,
   updateExamTemplateRevisionForm,
+  updateTemplateVersion,
+  updateVersionQuestions,
   uploadExamTemplate,
   type CropPreviewResponse,
   type ExamRegion,
   type InkVariant,
   type ExamTemplate,
   type OutlineQuestion,
+  type TemplateVersion,
 } from "../api/client";
 import { FilePicker } from "../components/FilePicker";
 import { InkToggle } from "../components/InkToggle";
@@ -180,10 +185,7 @@ export function ExamTemplatePage() {
           aid={aid}
           template={template}
           canEdit={isInstructor}
-          onChanged={(t) => {
-            setTemplate(t);
-            void load();
-          }}
+          onChanged={() => void load()}
         />
       ) : null}
     </div>
@@ -266,9 +268,535 @@ function TemplateEditor({
   aid: number;
   template: ExamTemplate;
   canEdit: boolean;
-  onChanged: (t: ExamTemplate) => void;
+  onChanged: () => void;
 }) {
-  const rev = template.current_revision!;
+  const versions = template.versions ?? [];
+  const [versionId, setVersionId] = useState<number | null>(
+    versions[0]?.id ?? null,
+  );
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const version =
+    versions.find((v) => v.id === versionId) ?? versions[0] ?? null;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="text-sm text-slate-600">
+          Exam version{" "}
+          <select
+            value={version?.id ?? ""}
+            onChange={(e) => setVersionId(Number(e.target.value))}
+            className="rounded border border-slate-300 px-2 py-1"
+            aria-label="Exam version"
+          >
+            {versions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+                {v.has_marker ? "" : " (no marker)"}
+              </option>
+            ))}
+          </select>
+        </label>
+        {version ? (
+          <span className="text-xs text-slate-500">
+            {version.applicable_questions
+              ? `${(version.applicable_questions as number[]).length} applicable questions`
+              : ""}
+            {version.marker_text ? ` · marker “${version.marker_text}”` : ""}
+          </span>
+        ) : null}
+        {canEdit && versions.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => setWizardOpen(true)}
+            className="rounded border border-sky-300 px-3 py-1 text-sm text-sky-800 hover:bg-sky-50"
+          >
+            Add version
+          </button>
+        ) : null}
+      </div>
+
+      {version ? (
+        <>
+          {canEdit ? (
+            <VersionMetaPanel
+              key={version.id}
+              courseId={courseId}
+              aid={aid}
+              version={version}
+              onChanged={onChanged}
+            />
+          ) : null}
+          <VersionEditor
+            key={version.id}
+            courseId={courseId}
+            aid={aid}
+            version={version}
+            canEdit={canEdit}
+            onChanged={onChanged}
+          />
+        </>
+      ) : null}
+
+      {wizardOpen ? (
+        <NewVersionDialog
+          courseId={courseId}
+          aid={aid}
+          versions={versions}
+          onClose={() => setWizardOpen(false)}
+          onCreated={(v) => {
+            setWizardOpen(false);
+            setVersionId(v.id);
+            onChanged();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** Label / expected marker text / applicable-question set for the
+ * selected version (ADR 0058). */
+function VersionMetaPanel({
+  courseId,
+  aid,
+  version,
+  onChanged,
+}: {
+  courseId: string;
+  aid: number;
+  version: TemplateVersion;
+  onChanged: () => void;
+}) {
+  const [label, setLabel] = useState(version.label);
+  const [markerText, setMarkerText] = useState(version.marker_text ?? "");
+  const [leafQuestions, setLeafQuestions] = useState<OutlineQuestion[]>([]);
+  const [selected, setSelected] = useState<Set<number>>(
+    () => new Set((version.applicable_questions as number[] | undefined) ?? []),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getOutline(courseId, aid)
+      .then((outline) => {
+        if (cancelled) return;
+        const all = outline.questions;
+        setLeafQuestions(all.filter((q) => !all.some((c) => c.parent_id === q.id)));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, aid]);
+
+  const applicable = (version.applicable_questions as number[] | undefined) ?? [];
+
+  async function saveMeta() {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await updateTemplateVersion(courseId, aid, version.id, {
+        label: label.trim() || undefined,
+        markerText,
+        expectedRevision: version.revision,
+      });
+      setSaved(true);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveQuestions() {
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    try {
+      await updateVersionQuestions(
+        courseId,
+        aid,
+        version.id,
+        [...selected],
+        version.revision,
+      );
+      setSaved(true);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Save failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="max-w-2xl space-y-3 rounded-lg border border-slate-200 bg-white p-4">
+      <h2 className="font-semibold">Version {version.label} settings</h2>
+      <div className="flex flex-wrap items-end gap-3 text-sm">
+        <label>
+          Label{" "}
+          <input
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            className="w-24 rounded border border-slate-300 px-2 py-1"
+          />
+        </label>
+        <label>
+          Expected marker text{" "}
+          <input
+            value={markerText}
+            onChange={(e) => setMarkerText(e.target.value)}
+            placeholder="e.g. Version B"
+            className="w-40 rounded border border-slate-300 px-2 py-1"
+          />
+        </label>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void saveMeta()}
+          className="rounded bg-sky-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        >
+          {busy ? "Saving…" : "Save version info"}
+        </button>
+        {saved ? <span className="text-xs text-emerald-700">Saved.</span> : null}
+      </div>
+      <p className="text-xs text-slate-500">
+        The marker region (marked below, kind “marker”) plus this text let
+        Gradely suggest the version when a scan batch is uploaded. Markers
+        are required once the exam has more than one version.
+      </p>
+      {leafQuestions.length > 0 ? (
+        <fieldset>
+          <legend className="text-sm font-medium">
+            Applicable questions ({selected.size}/{leafQuestions.length})
+          </legend>
+          <p className="text-xs text-slate-500">
+            Questions not on this version are excluded from those students'
+            grading totals (shown as N/A).
+          </p>
+          <div className="mt-1 grid max-h-40 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+            {leafQuestions.map((q) => (
+              <label key={q.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selected.has(q.id)}
+                  onChange={(e) => {
+                    setSelected((prev) => {
+                      const next = new Set(prev);
+                      if (e.target.checked) next.add(q.id);
+                      else next.delete(q.id);
+                      return next;
+                    });
+                  }}
+                />
+                {q.title}
+              </label>
+            ))}
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void saveQuestions()}
+            className="mt-2 rounded border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50 disabled:opacity-50"
+          >
+            Save applicable questions
+          </button>
+          {applicable.length !== selected.size ? (
+            <span className="ml-2 text-xs text-amber-700">
+              Unsaved changes.
+            </span>
+          ) : null}
+        </fieldset>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+/** Tri-modal version-creation wizard (ADR 0058): pure page reorder
+ * (auto-remapped regions), upload + copy regions (by page index or by a
+ * declared page permutation), or upload blank. */
+function NewVersionDialog({
+  courseId,
+  aid,
+  versions,
+  onClose,
+  onCreated,
+}: {
+  courseId: string;
+  aid: number;
+  versions: TemplateVersion[];
+  onClose: () => void;
+  onCreated: (v: TemplateVersion) => void;
+}) {
+  const [mode, setMode] = useState<
+    "reorder" | "index" | "permutation" | "blank"
+  >("reorder");
+  const [sourceId, setSourceId] = useState<number>(versions[0]?.id ?? 0);
+  const source = versions.find((v) => v.id === sourceId) ?? versions[0];
+  const sourcePageCount = source?.current_revision?.page_count ?? 0;
+  // reorder/permutation page orders: position → source page index.
+  const [order, setOrder] = useState<number[]>(() =>
+    Array.from({ length: sourcePageCount }, (_, i) => i),
+  );
+  const [permText, setPermText] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [label, setLabel] = useState("");
+  const [markerText, setMarkerText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<string[]>([]);
+
+  function pickSource(id: number) {
+    setSourceId(id);
+    const v = versions.find((x) => x.id === id);
+    const n = v?.current_revision?.page_count ?? 0;
+    setOrder(Array.from({ length: n }, (_, i) => i));
+  }
+
+  const needsFile = mode !== "reorder";
+  const needsSource = mode === "reorder" || mode === "index" || mode === "permutation";
+  const orderValid =
+    mode !== "reorder" ||
+    (order.length === sourcePageCount &&
+      [...order].sort((a, b) => a - b).every((p, i) => p === i));
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    setWarnings([]);
+    try {
+      let result;
+      if (mode === "reorder") {
+        result = await createReorderedTemplateVersion(courseId, aid, {
+          sourceVersionId: sourceId,
+          pageOrder: order,
+          label: label.trim() || undefined,
+          markerText,
+        });
+      } else {
+        if (!file) throw new Error("Choose a PDF file.");
+        let pageOrder: number[] | undefined;
+        if (mode === "permutation") {
+          pageOrder = permText
+            .split(",")
+            .map((s) => Number(s.trim()))
+            .filter((n) => Number.isInteger(n));
+          if (pageOrder.length === 0) {
+            throw new Error("Enter the page permutation (comma-separated source page indices).");
+          }
+        }
+        result = await createUploadedTemplateVersion(courseId, aid, file, {
+          mode,
+          sourceVersionId: needsSource ? sourceId : undefined,
+          pageOrder,
+          label: label.trim() || undefined,
+          markerText,
+        });
+      }
+      setWarnings(result.warnings ?? []);
+      onCreated(result.version);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to create version.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Add exam version"
+    >
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-xl">
+        <div className="flex items-start justify-between">
+          <h2 className="text-lg font-semibold">Add exam version</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="rounded px-2 text-xl leading-none text-slate-500 hover:bg-slate-100"
+          >
+            ×
+          </button>
+        </div>
+        <div className="mt-3 space-y-4 text-sm">
+          <label className="block">
+            How does this version differ?{" "}
+            <select
+              value={mode}
+              onChange={(e) => setMode(e.target.value as typeof mode)}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+            >
+              <option value="reorder">Same pages, reordered (auto-maps regions)</option>
+              <option value="index">New PDF — copy regions by page</option>
+              <option value="permutation">New PDF — copy regions via page order</option>
+              <option value="blank">New PDF — mark everything from scratch</option>
+            </select>
+          </label>
+
+          {needsSource ? (
+            <label className="block">
+              Copy regions from version{" "}
+              <select
+                value={sourceId}
+                onChange={(e) => pickSource(Number(e.target.value))}
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              >
+                {versions.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+
+          {mode === "reorder" ? (
+            <fieldset>
+              <legend className="font-medium">
+                New page order (position → source page)
+              </legend>
+              <div className="mt-1 flex flex-wrap gap-2">
+                {order.map((src, i) => (
+                  <label key={i} className="flex items-center gap-1">
+                    <span className="text-slate-500">{i + 1}←</span>
+                    <select
+                      value={src}
+                      onChange={(e) =>
+                        setOrder((o) =>
+                          o.map((p, j) => (j === i ? Number(e.target.value) : p)),
+                        )
+                      }
+                      className="rounded border border-slate-300 px-1.5 py-1"
+                      aria-label={`New page ${i + 1} source page`}
+                    >
+                      {Array.from({ length: sourcePageCount }, (_, p) => (
+                        <option key={p} value={p}>
+                          {p + 1}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
+              {!orderValid ? (
+                <p className="mt-1 text-xs text-red-700">
+                  Page order must use each source page exactly once.
+                </p>
+              ) : null}
+            </fieldset>
+          ) : null}
+
+          {mode === "permutation" ? (
+            <label className="block">
+              Page permutation (comma-separated source page indices, one per
+              page of the uploaded PDF, 0-based){" "}
+              <input
+                value={permText}
+                onChange={(e) => setPermText(e.target.value)}
+                placeholder="2,0,1"
+                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
+              />
+            </label>
+          ) : null}
+
+          {needsFile ? (
+            <FilePicker
+              accept="application/pdf,.pdf"
+              ariaLabel="Version PDF"
+              label="Choose version PDF"
+              fileName={file?.name}
+              onChange={(files) => setFile(files[0] ?? null)}
+            />
+          ) : null}
+
+          <div className="flex flex-wrap gap-3">
+            <label>
+              Label (optional){" "}
+              <input
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+                placeholder="auto"
+                className="ml-1 w-24 rounded border border-slate-300 px-2 py-1"
+              />
+            </label>
+            <label>
+              Expected marker text{" "}
+              <input
+                value={markerText}
+                onChange={(e) => setMarkerText(e.target.value)}
+                placeholder="e.g. Version B"
+                className="ml-1 w-40 rounded border border-slate-300 px-2 py-1"
+              />
+            </label>
+          </div>
+          <p className="text-xs text-slate-500">
+            Marker text is required once the exam has multiple versions — it
+            is OCR-matched against the marker region when scans are uploaded.
+            Draw the marker region on the new version's page afterwards.
+          </p>
+
+          {warnings.length > 0 ? (
+            <ul className="list-disc pl-5 text-xs text-amber-700">
+              {warnings.map((w, i) => (
+                <li key={i}>{w}</li>
+              ))}
+            </ul>
+          ) : null}
+          {error ? (
+            <p role="alert" className="text-sm text-red-700">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy || (mode === "reorder" && !orderValid) || (needsFile && !file)}
+              onClick={() => void submit()}
+              className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+            >
+              {busy ? "Creating…" : "Create version"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function VersionEditor({
+  courseId,
+  aid,
+  version,
+  canEdit,
+  onChanged,
+}: {
+  courseId: string;
+  aid: number;
+  version: TemplateVersion;
+  canEdit: boolean;
+  onChanged: () => void;
+}) {
+  const rev = version.current_revision!;
   const revRegions = (rev.regions ?? []) as ExamRegion[];
   const revSettings = (rev.settings ?? {}) as { rotation_degrees?: number };
   const [page, setPage] = useState(0);
@@ -531,7 +1059,7 @@ function TemplateEditor({
         { regions: clean, settings: { rotation_degrees: rotation } },
         newPdf,
       );
-      onChanged(template);
+      onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Save failed.");
     } finally {
@@ -599,6 +1127,7 @@ function TemplateEditor({
             >
               <option value="name">Name</option>
               <option value="id">ID</option>
+              <option value="marker">Version marker</option>
               {leafQuestions.length > 0 ? (
                 <option value="question">Question</option>
               ) : null}

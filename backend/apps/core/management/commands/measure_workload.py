@@ -677,11 +677,17 @@ class Command(BaseCommand):
                 lms_connection=connection, external_course_id=MEASURE_COURSE_ID
             ).first()
             if course is not None:
-                # ExamTemplate.current_revision PROTECTs TemplateRevision
-                # while revisions cascade from the template — a delete
-                # cycle the collector cannot order. Clearing the pointer
+                # ExamTemplate.current_revision and TemplateVersion
+                # .current_revision PROTECT TemplateRevision while
+                # revisions cascade from the template — a delete cycle
+                # the collector cannot order. Clearing the pointers
                 # first lets the course cascade proceed.
+                from apps.exams.models import TemplateVersion
+
                 ExamTemplate.objects.filter(assignment__course=course).update(current_revision=None)
+                TemplateVersion.objects.filter(template__assignment__course=course).update(
+                    current_revision=None
+                )
                 course.delete()
             Student.objects.filter(
                 connection=connection, provider_user_id__startswith=MEASURE_TAG

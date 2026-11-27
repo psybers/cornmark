@@ -1,0 +1,451 @@
+"""ADR 0058 multi-version exam template tests.
+
+Covers TemplateVersion creation paths (blank/copy/reorder), the
+marker-region requirement once an exam has multiple versions,
+applicable-question CAS updates, batch version assignment, and the
+version-aware API surface.
+"""
+
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.test import Client
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.assignments import services as outline_services
+from apps.assignments.models import Question
+from apps.courses.models import Course, CourseMember
+from apps.exams import services
+from apps.exams.models import ExamTemplate, TemplateVersion
+from apps.lms.fixtures import EXAM_PDF_3PAGE
+from apps.lms.models import Assignment, LmsConnection
+
+PDF_BYTES = EXAM_PDF_3PAGE
+VERSIONS_URL = "/api/v1/courses/{course}/assignments/{assignment}/exam-template/versions/"
+TEMPLATE_URL = "/api/v1/courses/{course}/assignments/{assignment}/exam-template/"
+BATCHES_URL = "/api/v1/courses/{course}/assignments/{assignment}/exam-batches/"
+
+NAME_REGION = {"kind": "name", "page": 0, "rect": [0.1, 0.1, 0.5, 0.08]}
+ID_REGION = {"kind": "id", "page": 0, "rect": [0.1, 0.2, 0.5, 0.06]}
+MARKER_REGION = {"kind": "marker", "page": 0, "rect": [0.6, 0.02, 0.3, 0.04]}
+Q_REGION = {"kind": "question", "page": 1, "rect": [0.1, 0.1, 0.8, 0.2]}
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="vowner@example.com", password="pw")
+
+
+@pytest.fixture
+def connection(db: None, owner: User) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=owner,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://fake.example.com",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+
+@pytest.fixture
+def course(db: None, connection: LmsConnection) -> Course:
+    return Course.objects.create(
+        name="Bio 101",
+        lms_connection=connection,
+        external_course_id="c1",
+        last_roster_sync_at=timezone.now(),
+    )
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-v1",
+        name="Exam 1",
+        points_possible=Decimal("20"),
+    )
+
+
+@pytest.fixture
+def leaf(assignment: Assignment) -> Question:
+    return outline_services.create_question(
+        assignment=assignment, title="Part A", points=Decimal("10.00")
+    )
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="vinstructor@example.com", password="pw")
+
+
+@pytest.fixture
+def members(course: Course, instructor: User) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+
+
+@pytest.fixture
+def template(
+    private_root: Path, assignment: Assignment, instructor: User, leaf: Question
+) -> ExamTemplate:
+    # ``leaf`` is a dependency so the outline question exists before the
+    # template snapshots its applicable-question set.
+    return services.create_template(assignment=assignment, actor=instructor, pdf_bytes=PDF_BYTES)
+
+
+def _version(template: ExamTemplate) -> TemplateVersion:
+    version = template.versions.order_by("position", "id").first()
+    assert version is not None
+    return version
+
+
+def _give_marker(version: TemplateVersion, actor: User, text: str = "Version A") -> None:
+    """Mark the version's marker region + expected text (required for
+    multi-version exams)."""
+    services.update_version_meta(version=version, actor=actor, marker_text=text)
+    version.refresh_from_db()
+    rev = version.current_revision
+    assert rev is not None
+    services.create_revision(
+        version=version,
+        actor=actor,
+        expected_revision_id=rev.pk,
+        regions=[NAME_REGION, MARKER_REGION],
+    )
+
+
+def test_create_template_creates_default_version(template: ExamTemplate, leaf: Question) -> None:
+    version = _version(template)
+    assert version.label == "A"
+    assert version.position == 0
+    assert version.current_revision is not None
+    assert version.current_revision.version_id == version.pk
+    assert template.current_revision_id == version.current_revision_id
+    assert version.applicable_questions == [leaf.pk]
+
+
+def test_blank_version_requires_markers_on_all_versions(
+    template: ExamTemplate, instructor: User
+) -> None:
+    """Creating a second version is blocked until every version has a
+    marker region + expected text (ADR 0058)."""
+    with pytest.raises(services.TemplateError, match="marker"):
+        services.create_version_from_pdf(
+            template=template,
+            actor=instructor,
+            pdf_bytes=PDF_BYTES,
+            marker_text="Version B",
+        )
+    _give_marker(_version(template), instructor)
+    version, warnings = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        copy_mode="index",
+        source_version_id=_version(template).pk,
+        marker_text="Version B",
+    )
+    assert version.label != "A"
+    assert warnings == []
+    assert services.version_has_marker(version)
+
+
+def test_blank_version_without_marker_fails_when_multiple(
+    template: ExamTemplate, instructor: User
+) -> None:
+    _give_marker(_version(template), instructor)
+    with pytest.raises(services.TemplateError, match="marker"):
+        services.create_version_from_pdf(
+            template=template,
+            actor=instructor,
+            pdf_bytes=PDF_BYTES,
+            copy_mode="index",
+            source_version_id=_version(template).pk,
+            marker_text="",
+        )
+
+
+def test_create_version_reorder_remaps_regions(
+    template: ExamTemplate, instructor: User, leaf: Question
+) -> None:
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_a.refresh_from_db()
+    rev = version_a.current_revision
+    assert rev is not None
+    services.create_revision(
+        version=version_a,
+        actor=instructor,
+        expected_revision_id=rev.pk,
+        regions=[NAME_REGION, MARKER_REGION, {**Q_REGION, "question_id": leaf.pk}],
+    )
+
+    # perm[new] = source: new page order [2, 0, 1].
+    version_b = services.create_version_reorder(
+        template=template,
+        actor=instructor,
+        source_version_id=version_a.pk,
+        page_order=[2, 0, 1],
+        marker_text="Version B",
+    )
+    rev_b = version_b.current_revision
+    assert rev_b is not None
+    assert rev_b.page_count == 3
+    by_kind = {(r["kind"], r.get("page")): r for r in rev_b.regions}
+    # name was on source page 0 → new page 1; question on source page 1
+    # → new page 2; marker on source page 0 → new page 1.
+    assert ("name", 1) in by_kind
+    assert ("marker", 1) in by_kind
+    q = by_kind[("question", 2)]
+    assert q["question_id"] == leaf.pk
+    assert version_b.applicable_questions == version_a.applicable_questions
+    # The reordered blank PDF is a different object than the source's.
+    assert rev_b.sha256 != rev.sha256
+
+
+def test_create_version_reorder_rejects_bad_permutation(
+    template: ExamTemplate, instructor: User
+) -> None:
+    _give_marker(_version(template), instructor)
+    with pytest.raises(services.TemplateError, match="permutation"):
+        services.create_version_reorder(
+            template=template,
+            actor=instructor,
+            source_version_id=_version(template).pk,
+            page_order=[0, 1],  # wrong length
+            marker_text="Version B",
+        )
+
+
+def test_update_version_questions_cas_and_scope(
+    template: ExamTemplate, instructor: User, assignment: Assignment
+) -> None:
+    version = _version(template)
+    other = outline_services.create_question(
+        assignment=assignment, title="Part B", points=Decimal("10.00")
+    )
+    with pytest.raises(exceptions.APIException):
+        services.update_version_questions(
+            version=version,
+            actor=instructor,
+            expected_revision=version.revision + 5,
+            question_ids=[version.applicable_questions[0]],
+        )
+    with pytest.raises(services.TemplateError, match="leaf"):
+        services.update_version_questions(
+            version=version,
+            actor=instructor,
+            expected_revision=version.revision,
+            question_ids=[999999],
+        )
+    updated = services.update_version_questions(
+        version=version,
+        actor=instructor,
+        expected_revision=version.revision,
+        question_ids=[other.pk],
+    )
+    assert updated.applicable_questions == [other.pk]
+    assert updated.revision == version.revision + 1
+
+
+def test_set_batch_version_before_split_only(template: ExamTemplate, instructor: User) -> None:
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        copy_mode="index",
+        source_version_id=version_a.pk,
+        marker_text="Version B",
+    )
+    batch, created = services.create_scan_batch(
+        template=template, actor=instructor, pdf_bytes=PDF_BYTES
+    )
+    assert created
+    assert batch.version_id == version_a.pk
+    batch = services.set_batch_version(batch=batch, version=version_b, actor=instructor)
+    assert batch.version_id == version_b.pk
+    assert batch.packet_size == version_b.current_revision.page_count  # type: ignore[union-attr]
+
+    # Once packets exist the version is locked.
+    from apps.jobs.models import JobItem
+    from apps.jobs.services import create_job
+
+    job, _ = create_job(
+        kind=services.KIND_BATCH_SPLIT, actor=None, course=template.assignment.course
+    )
+    item = JobItem.objects.get(job=job, key=str(batch.pk))
+    services.split_scan_batch(item, job)
+    batch.refresh_from_db()
+    assert batch.packets.exists()
+    with pytest.raises(services.TemplateError, match="packets"):
+        services.set_batch_version(batch=batch, version=version_a, actor=instructor)
+
+
+def test_batch_dedup_is_per_version(template: ExamTemplate, instructor: User) -> None:
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        copy_mode="index",
+        source_version_id=version_a.pk,
+        marker_text="Version B",
+    )
+    batch_a, created_a = services.create_scan_batch(
+        template=template, actor=instructor, pdf_bytes=PDF_BYTES
+    )
+    batch_b, created_b = services.create_scan_batch(
+        template=template, actor=instructor, pdf_bytes=PDF_BYTES, version=version_b
+    )
+    assert created_a and created_b
+    assert batch_a.pk != batch_b.pk
+    assert batch_b.version_id == version_b.pk
+
+
+# --- API -----------------------------------------------------------------
+
+
+def _versions_url(course: Course, assignment: Assignment) -> str:
+    return VERSIONS_URL.format(course=course.pk, assignment=assignment.pk)
+
+
+def _template_url(course: Course, assignment: Assignment) -> str:
+    return TEMPLATE_URL.format(course=course.pk, assignment=assignment.pk)
+
+
+def _batches_url(course: Course, assignment: Assignment) -> str:
+    return BATCHES_URL.format(course=course.pk, assignment=assignment.pk)
+
+
+def test_api_template_includes_versions(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    template: ExamTemplate,
+) -> None:
+    client.force_login(instructor)
+    resp = client.get(_template_url(course, assignment))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body["versions"]) == 1
+    assert body["versions"][0]["label"] == "A"
+    assert body["versions"][0]["applicable_questions"]
+
+
+def test_api_create_version_reorder_and_patch(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    template: ExamTemplate,
+) -> None:
+    client.force_login(instructor)
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+
+    resp = client.post(
+        _versions_url(course, assignment),
+        data={
+            "mode": "reorder",
+            "source_version_id": version_a.pk,
+            "page_order": [2, 0, 1],
+            "marker_text": "Version B",
+            "label": "B",
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.json()
+    version_b = resp.json()["version"]
+    assert version_b["label"] == "B"
+    assert version_b["has_marker"] is True
+
+    resp = client.patch(
+        f"{_versions_url(course, assignment)}{version_b['id']}/",
+        data={"label": "Beta", "expected_revision": version_b["revision"]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["label"] == "Beta"
+
+
+def test_api_version_questions_put(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    template: ExamTemplate,
+    leaf: Question,
+) -> None:
+    client.force_login(instructor)
+    version = _version(template)
+    url = f"{_versions_url(course, assignment)}{version.pk}/questions/"
+    resp = client.put(
+        url,
+        data={"question_ids": [], "expected_revision": version.revision},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    assert resp.json()["applicable_questions"] == []
+    version.refresh_from_db()
+    assert version.applicable_questions == []
+
+
+def test_api_batch_upload_accepts_version_id(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    template: ExamTemplate,
+    private_root: Path,
+) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    client.force_login(instructor)
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        copy_mode="index",
+        source_version_id=version_a.pk,
+        marker_text="Version B",
+    )
+    upload = SimpleUploadedFile("scan.pdf", PDF_BYTES, content_type="application/pdf")
+    resp = client.post(
+        _batches_url(course, assignment),
+        data={"file": upload, "version_id": str(version_b.pk)},
+    )
+    assert resp.status_code == 201, resp.json()
+    assert resp.json()["version"] == version_b.pk
+    assert resp.json()["version_label"] == "B"
+
+
+def test_api_versions_require_instructor(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    template: ExamTemplate,
+) -> None:
+    outsider = User.objects.create_user(email="voutsider@example.com", password="pw")
+    client.force_login(outsider)
+    assert client.get(_versions_url(course, assignment)).status_code == 404

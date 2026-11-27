@@ -792,9 +792,12 @@ def test_revision_unique_constraint(template: ExamTemplate) -> None:
 
     rev1 = template.current_revision
     assert rev1 is not None
+    version = rev1.version
+    assert version is not None
     with pytest.raises(IntegrityError), transaction.atomic():
         TemplateRevision.objects.create(
             template=template,
+            version=version,
             revision=rev1.revision,
             object_key="k",
             sha256="x" * 64,

@@ -393,6 +393,9 @@ class QueueVersionSerializer(serializers.Serializer[dict[str, Any]]):
     student_name = serializers.CharField(read_only=True)
     attempt = serializers.IntegerField(read_only=True)
     graded_question_ids = serializers.ListField(child=serializers.IntegerField(), read_only=True)
+    applicable_question_ids = serializers.ListField(
+        child=serializers.IntegerField(), read_only=True, allow_null=True
+    )
 
 
 class GradingQueueSerializer(serializers.Serializer[dict[str, Any]]):
@@ -714,6 +717,9 @@ class GradingVersionWorkspaceSerializer(serializers.Serializer[dict[str, Any]]):
     results = WorkspaceResultSerializer(many=True, read_only=True)
     packet_id = serializers.IntegerField(read_only=True, allow_null=True)
     packet_page_count = serializers.IntegerField(read_only=True, allow_null=True)
+    applicable_question_ids = serializers.ListField(
+        child=serializers.IntegerField(), read_only=True, allow_null=True
+    )
 
 
 class ViewerStateSerializer(_StrictSerializer):
