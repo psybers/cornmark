@@ -902,6 +902,58 @@ def test_create_project_api_rejects_disabled_language(
     assert resp.status_code == 201, resp.content
 
 
+def test_list_reports_submission_progress(
+    client: Client, course: Course, assignment: Assignment, instructor: User, members: None
+) -> None:
+    """List rows count distinct active submitters over active enrollments."""
+    project = services.create_project(course=course, assignment=assignment)
+    _publishable(project)
+    version = services.publish_project(project=project, actor=instructor)
+    connection = LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://progress.fake.invalid",
+    )
+    enrollments = [
+        Enrollment.objects.create(
+            course=course,
+            student=Student.objects.create(
+                connection=connection, provider_user_id=f"s{i}", name=f"Learner {i}"
+            ),
+            state=state,
+        )
+        for i, state in enumerate(
+            [
+                Enrollment.State.ACTIVE,
+                Enrollment.State.ACTIVE,
+                Enrollment.State.ACTIVE,
+                Enrollment.State.INACTIVE,
+            ]
+        )
+    ]
+    # Two active learners submit (one twice); an inactive enrollment's
+    # historical attempt counts in neither numerator nor denominator.
+    for enrollment, number in (
+        (enrollments[0], 1),
+        (enrollments[0], 2),
+        (enrollments[1], 1),
+        (enrollments[3], 1),
+    ):
+        CodeAttempt.objects.create(
+            project=project,
+            enrollment=enrollment,
+            project_version=version,
+            attempt_number=number,
+            state=CodeAttempt.State.COMPLETED,
+        )
+    client.force_login(instructor)
+    resp = client.get(_url(course))
+    assert resp.status_code == 200
+    (row,) = resp.json()
+    assert row["submitted_count"] == 2
+    assert row["enrolled_count"] == 3
+
+
 def test_language_config_admin_rejects_unknown_name(db: None) -> None:
     """The admin form only accepts names registered in languages.py."""
     from django.test import Client as DjangoClient
