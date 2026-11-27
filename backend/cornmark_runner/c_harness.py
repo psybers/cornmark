@@ -1585,9 +1585,7 @@ def run(spec_path: str) -> dict[str, Any]:
                 if entry is not None and entry[0] is not None:
                     shutil.rmtree(entry[0].parent, ignore_errors=True)
                 # Failed builds may have left a partial fn-* dir.
-                for leftover in jt_root.glob(
-                    f"fn-{_h._sanitize_test_id(target)}-*"
-                ):
+                for leftover in jt_root.glob(f"fn-{_h._sanitize_test_id(target)}-*"):
                     shutil.rmtree(leftover, ignore_errors=True)
 
     # /work/jt holds harness-built binaries and generated sources; wipe
