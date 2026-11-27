@@ -2367,3 +2367,11 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — `GradingPage.test.tsx` +1: `stubApi` gained a `queue` override and `renderApp` exposes the memory router; new test asserts `z` lands on `/courses/c1/assignments/7/grading-matrix` when all queue entries have the leaf graded. `e2e/conflict-resolution.spec.ts` exhaustion test renamed/updated to assert the matrix URL instead of the announcement.
 - **Verification** — `pnpm vitest run src/pages/GradingPage.test.tsx` → 40 passed; `pnpm typecheck`/`pnpm lint` clean. Live e2e spec updated but not run (requires the live demo stack).
 - **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
+
+### Answer-group question template crop (branch `answer-template-crop`)
+
+- **Scope** — user request: on Answer groups, show the selected question's template crop so reviewers can see what the problem was while choosing from the question dropdown.
+- **Frontend** — `AnswerGroupsPage.tsx` renders a compact "Template crop" panel under the question/run controls for the effective leaf question. It reuses the existing authorized `answer-questions/{id}/region-preview/` endpoint (current template revision's single marked question region) and swaps the image whenever the dropdown selection changes. Questions without a usable marked region/template render a "No template crop is available" fallback instead of a broken image.
+- **Tests** — `AnswerGroupsPage.test.tsx` +1: a two-leaf outline asserts the crop image URL follows the selected question (`5` → `6`). `stubApi` gained an `outline` override and default question-6 config/run responses.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm test` → 353 passed; `pnpm typecheck`/`pnpm lint`/`pnpm build` clean.
+- **Deploy note** — frontend-only; rebuild `web` to ship the bundle.
