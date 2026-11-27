@@ -1494,8 +1494,7 @@ function GroupCard({
           </span>
         ) : null}
         <span className="text-xs text-slate-500">
-          {group.members.length} answer{group.members.length === 1 ? "" : "s"} · revision{" "}
-          {group.revision}
+          {group.members.length} answer{group.members.length === 1 ? "" : "s"}
         </span>
         {group.machine_key ? (
           <span className="text-xs text-slate-400" title="Machine comparison key">
