@@ -457,19 +457,21 @@ export function LearnerCodeProjectPage() {
                 className="mt-1"
               />
             </div>
-            <div>
-              <label htmlFor="project-requirements" className="block text-sm font-medium">
-                Additional {lang.dependencyLabel} (optional)
-              </label>
-              <textarea
-                id="project-requirements"
-                value={requirements}
-                onChange={(e) => setRequirements(e.target.value)}
-                rows={3}
-                className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-                placeholder={lang.requirementsPlaceholder}
-              />
-            </div>
+            {lang.supportsDependencies ? (
+              <div>
+                <label htmlFor="project-requirements" className="block text-sm font-medium">
+                  Additional {lang.dependencyLabel} (optional)
+                </label>
+                <textarea
+                  id="project-requirements"
+                  value={requirements}
+                  onChange={(e) => setRequirements(e.target.value)}
+                  rows={3}
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                  placeholder={lang.requirementsPlaceholder}
+                />
+              </div>
+            ) : null}
             {submitError ? (
               <p role="alert" className="text-sm text-red-700">
                 {submitError}
