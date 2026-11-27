@@ -27,6 +27,7 @@ import {
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { ManualCriteriaEditor } from "../components/ManualCriteriaEditor";
+import { MarkdownField } from "../components/MarkdownField";
 import { ProjectTestForm } from "../components/ProjectTestForm";
 import { ErrorState, LoadingState } from "../components/states";
 import { getLanguageUi } from "../lib/languages";
@@ -692,6 +693,7 @@ interface ProjectSettingsFormProps {
     attempt_limit: number | null;
     cooldown: string | null;
     required_packages: string[];
+    description: string;
     expected_revision: number;
   }) => Promise<boolean>;
 }
@@ -704,6 +706,7 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
   );
   const [cooldown, setCooldown] = useState(cooldownSeconds(project.cooldown));
   const [packages, setPackages] = useState(project.required_packages.join("\n"));
+  const [description, setDescription] = useState(project.description);
   const [savedTick, setSavedTick] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -735,6 +738,7 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
             .map((line) => line.trim())
             .filter((line) => line.length > 0)
         : [],
+      description,
       expected_revision: project.revision,
     });
     if (ok) setSavedTick(true);
@@ -820,6 +824,21 @@ function ProjectSettingsForm({ project, busy, error, timeZone, onSave }: Project
             }}
             className={inputClass}
           />
+        </div>
+        <div className="sm:col-span-2">
+          <span className={labelClass}>Description (Markdown, shown to students)</span>
+          <div className="mt-1">
+            <MarkdownField
+              id="ps-description"
+              value={description}
+              onChange={(v) => {
+                setDescription(v);
+                setSavedTick(false);
+              }}
+              rows={8}
+              placeholder="What should students know about this project?"
+            />
+          </div>
         </div>
         {getLanguageUi(project.language).supportsDependencies ? (
           <div className="sm:col-span-2">

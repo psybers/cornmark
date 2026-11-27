@@ -8,7 +8,7 @@ order: 20
 
 ## Projects
 
-Instructors create code projects linked to an existing Canvas assignment: availability/due dates, retry limits and cooldowns, and common package requirements. Projects move through a draft/publish lifecycle.
+Instructors create code projects linked to an existing Canvas assignment: availability/due dates, retry limits and cooldowns, common package requirements, and a Markdown description students see at the top of the project page. Projects move through a draft/publish lifecycle.
 
 ## Tests and criteria
 
