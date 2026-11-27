@@ -16,7 +16,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from gradely_runner.languages.base import LanguageRuntime
+    from cornmark_runner.languages.base import LanguageRuntime
 
 DEFAULT_LANGUAGE = "python"
 
@@ -50,8 +50,8 @@ def is_registered(name: str) -> bool:
 
 
 # Importing the implementation modules performs registration.
-from gradely_runner.languages import java as _java  # noqa: E402
-from gradely_runner.languages import python as _python  # noqa: E402
+from cornmark_runner.languages import java as _java  # noqa: E402
+from cornmark_runner.languages import python as _python  # noqa: E402
 
 register(_python.PythonRuntime())
 register(_java.JavaRuntime())

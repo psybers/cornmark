@@ -8,7 +8,7 @@
 
 ## Context and problem
 
-Exams often have multiple versions: instructors reorder pages, change problem numbers, or alter layout between versions. Gradely's `ExamTemplate`/`TemplateRevision` model assumes one blank-PDF lineage per assignment — a new revision supersedes the previous one, and every packet resolves regions through `template.current_revision`. There was no way to keep several coexisting forms, split batches against the correct one, or give different students different applicable questions.
+Exams often have multiple versions: instructors reorder pages, change problem numbers, or alter layout between versions. CornMark's `ExamTemplate`/`TemplateRevision` model assumes one blank-PDF lineage per assignment — a new revision supersedes the previous one, and every packet resolves regions through `template.current_revision`. There was no way to keep several coexisting forms, split batches against the correct one, or give different students different applicable questions.
 
 User-confirmed product decisions:
 

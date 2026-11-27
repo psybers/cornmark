@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from gradely_runner import contract
+from cornmark_runner import contract
 
 
 def make_archive(files: dict[str, str] | None = None) -> str:

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * Phase 3 uploaded-exam walkthrough against a live seeded demo backend
  * (P03-GATE browser evidence). Requires the demo dataset seeded with
- * GRADELY_DEMO_MODE=1 — it contains an uploaded-exam assignment
+ * CORNMARK_DEMO_MODE=1 — it contains an uploaded-exam assignment
  * ("Exam 1 - Written" in Biology 101) with a template revision, two
  * READY scan batches, and four candidate packets carrying deterministic
  * OCR-suggestion fixtures (engine labeled "demo-seed").
@@ -25,16 +25,16 @@ import { expect, test, type Page } from "@playwright/test";
  * verified state, so run the whole file.
  *
  * Run:
- *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
+ *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
- *   cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/exam-workflow.spec.ts
+ *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/exam-workflow.spec.ts
  */
 
-const LIVE = Boolean(process.env.GRADELY_E2E_LIVE);
+const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const INSTRUCTOR = {
-  email: "instructor@demo.gradely.test",
-  password: "gradely-demo",
+  email: "instructor@demo.cornmark.com",
+  password: "cornmark-demo",
 };
 
 async function csrf(page: Page): Promise<string> {
@@ -54,7 +54,7 @@ async function apiPost(
 }
 
 test.describe("uploaded-exam verify-matches workflow", () => {
-  test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
+  test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
 
   test("instructor reviews, overrides, resolves, and completes verification", async ({
     page,

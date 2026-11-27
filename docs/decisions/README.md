@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-This directory records important architectural decisions for Gradely. [PLAN.md](../../PLAN.md) remains authoritative for product requirements, phases, milestones, and intended functionality. ADRs record decision context and rationale; they do not independently change scope. [ARCHITECTURE.md](../../ARCHITECTURE.md) describes the current architecture and open questions.
+This directory records important architectural decisions for CornMark. [PLAN.md](../../PLAN.md) remains authoritative for product requirements, phases, milestones, and intended functionality. ADRs record decision context and rationale; they do not independently change scope. [ARCHITECTURE.md](../../ARCHITECTURE.md) describes the current architecture and open questions.
 
 ## Recording a decision
 
@@ -77,6 +77,7 @@ This directory records important architectural decisions for Gradely. [PLAN.md](
 | [0057](0057-java-as-a-second-code-project-language.md) | Java as a second code-project language | Accepted |
 | [0058](0058-multi-version-exam-templates.md) | Multi-version exam templates | Accepted |
 | [0059](0059-retrievable-course-join-codes.md) | Retrievable course join codes via encrypted token storage | Accepted |
+| [0060](0060-cornmark-rename.md) | Product rename to CornMark | Accepted |
 
 ## Pending decisions
 

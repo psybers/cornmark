@@ -1,4 +1,4 @@
-"""DRF exception handler producing the Gradely error envelope.
+"""DRF exception handler producing the CornMark error envelope.
 
 Every API error response uses ``{code, detail, field_errors?, request_id}``
 (see ARCHITECTURE.md browser/API contract and ADR 0012). ``code`` prefers an

@@ -7,7 +7,7 @@ from typing import Any
 import httpx
 import pytest
 
-from gradely_runner import dockerapi
+from cornmark_runner import dockerapi
 
 
 def client_for(
@@ -59,11 +59,11 @@ def test_inspect_image() -> None:
 
 def test_inspect_network() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
-        assert request.url.path == "/v1.43/networks/gradely-runner-pkg"
-        return httpx.Response(200, json={"Name": "gradely-runner-pkg", "Containers": {}})
+        assert request.url.path == "/v1.43/networks/cornmark-runner-pkg"
+        return httpx.Response(200, json={"Name": "cornmark-runner-pkg", "Containers": {}})
 
     docker = client_for(handler)
-    assert docker.inspect_network("gradely-runner-pkg")["Name"] == "gradely-runner-pkg"
+    assert docker.inspect_network("cornmark-runner-pkg")["Name"] == "cornmark-runner-pkg"
 
 
 def test_create_container_returns_id_and_sends_config() -> None:

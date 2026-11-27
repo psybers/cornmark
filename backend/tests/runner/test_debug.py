@@ -11,7 +11,7 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
-from gradely_runner import contract, debug, service
+from cornmark_runner import contract, debug, service
 
 
 def make_zip(files: dict[str, str]) -> bytes:

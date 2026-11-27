@@ -49,7 +49,7 @@ from django.conf import settings
 from rest_framework import exceptions
 
 from apps.projects.models import ProjectTest
-from gradely_runner import matchers as _matchers
+from cornmark_runner import matchers as _matchers
 
 MAX_CASE_NAME_LENGTH = 200
 MAX_CLI_STREAM_LENGTH = 65536
@@ -184,7 +184,7 @@ def _validate_matcher(expression: str, where: str) -> str:
 
     ``$result`` is bound to the function's return value at run time; the
     expression passes when it evaluates truthy. The whitelist itself
-    lives in ``gradely_runner.matchers`` — the same module the isolated
+    lives in ``cornmark_runner.matchers`` — the same module the isolated
     runner re-validates with before evaluation, so authoring and
     execution can never diverge. Returns the expression unchanged.
     """

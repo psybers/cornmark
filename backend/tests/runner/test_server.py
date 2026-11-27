@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from gradely_runner import server
+from cornmark_runner import server
 
 
 class StubService:

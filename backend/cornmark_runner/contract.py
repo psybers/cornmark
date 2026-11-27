@@ -14,7 +14,7 @@ is deliberately small and typed:
   stripped again before anything enters the sandbox);
 - ``entrypoint`` — optional CLI entrypoint override.
 
-``language`` selects the registered :mod:`gradely_runner.languages`
+``language`` selects the registered :mod:`cornmark_runner.languages`
 runtime (``python`` today); ``runtime_version`` is that language's
 runtime pin (e.g. ``"3.13"``). Language-specific validation — runtime
 version shape, entrypoint rules — is delegated to the runtime.
@@ -31,8 +31,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from gradely_runner import languages
-from gradely_runner.languages.base import LanguageError, LanguageRuntime
+from cornmark_runner import languages
+from cornmark_runner.languages.base import LanguageError, LanguageRuntime
 
 MAX_REQUEST_BYTES = 24 * 1024 * 1024
 MAX_REQUIREMENTS_CHARS = 256 * 1024

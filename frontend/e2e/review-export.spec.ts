@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * Phase 9 gate walkthrough against a live seeded demo backend
  * (P09-GATE browser evidence). Requires the demo dataset seeded with
- * GRADELY_DEMO_MODE=1 — "Midterm - Written" in Biology 202 is an
+ * CORNMARK_DEMO_MODE=1 — "Midterm - Written" in Biology 202 is an
  * LMS-imported assignment with one gradable fixture submission and no
  * exam-packet blockers, so review approval and controlled export can
  * run end to end. The export job is executed by a real Celery worker
@@ -16,17 +16,17 @@ import { expect, test, type Page } from "@playwright/test";
  * persisted per-student outcome shows Accepted with the approved total.
  *
  * Run:
- *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
+ *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
  *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker -Q sync,celery --pool=solo
- *   cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/review-export.spec.ts
+ *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/review-export.spec.ts
  */
 
-const LIVE = Boolean(process.env.GRADELY_E2E_LIVE);
+const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const INSTRUCTOR = {
-  email: "instructor@demo.gradely.test",
-  password: "gradely-demo",
+  email: "instructor@demo.cornmark.com",
+  password: "cornmark-demo",
 };
 
 // One additive rubric item worth 45.00 per leaf; selecting it on
@@ -246,7 +246,7 @@ async function gradeAllVersions(page: Page) {
 }
 
 test.describe("review and export", () => {
-  test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
+  test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
 
   test("instructor approves the review and exports accepted totals", async ({
     page,

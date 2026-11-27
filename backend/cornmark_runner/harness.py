@@ -9,8 +9,8 @@ point through the same contract; everything language-specific here
 
 Invoked as::
 
-    python /opt/gradely/gradely_runner/harness.py SPEC_JSON_PATH
-    python -m gradely_runner.harness --worker   # stdin: worker spec JSON
+    python /opt/cornmark/cornmark_runner/harness.py SPEC_JSON_PATH
+    python -m cornmark_runner.harness --worker   # stdin: worker spec JSON
 
 The harness reads the (pre-sanitized) spec, deletes it immediately so
 student code never sees it on disk, then executes each test in a bounded
@@ -47,9 +47,9 @@ from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
-from gradely_runner import literals
+from cornmark_runner import literals
 
-RESULT_MARKER = "__GRADELY_RESULT__ "
+RESULT_MARKER = "__CORNMARK_RESULT__ "
 DEFAULT_MAX_OUTPUT = 65536
 # Trace lines go to the harness's own stderr (never stdout — that stream
 # carries only the final result document). They land in the execution
@@ -327,7 +327,7 @@ def _worker_env(spec: dict[str, Any]) -> dict[str, str]:
     # after startup; pytest does the same via the ``-c`` shim in
     # ``_run_unit_test``; CLI entrypoints get their directory from the
     # script path. Only the image's own trusted ``PYTHONPATH``
-    # (``/opt/gradely``, which provides ``gradely_runner``) is preserved
+    # (``/opt/cornmark``, which provides ``cornmark_runner``) is preserved
     # so student modules can never shadow the harness.
     pylibs = os.path.join(spec["work_dir"], "pylibs")
     extra = [pylibs] if os.path.isdir(pylibs) else []
@@ -367,7 +367,7 @@ def run_function_case(
     worker_cmd = [
         _python_for(spec),
         "-m",
-        "gradely_runner.harness",
+        "cornmark_runner.harness",
         "--worker",
     ]
     outcome = _run_limited(
@@ -384,7 +384,7 @@ def run_function_case(
 
 
 def _extract_worker_result(stdout: str) -> dict[str, Any]:
-    """Parse the last ``__GRADELY_RESULT__`` line from worker stdout."""
+    """Parse the last ``__CORNMARK_RESULT__`` line from worker stdout."""
     marker = None
     for line in stdout.splitlines():
         if line.startswith(RESULT_MARKER):
@@ -424,7 +424,7 @@ def _worker_main() -> int:
     if not target.is_file() or not str(target.resolve()).startswith(str(src_dir.resolve())):
         return fail("FileNotFound", f"student file {relpath!r} not found")
     sys.path.insert(0, str(src_dir))
-    module_name = "gradely_student_" + Path(relpath).stem.replace("-", "_")
+    module_name = "cornmark_student_" + Path(relpath).stem.replace("-", "_")
     try:
         module_spec = importlib.util.spec_from_file_location(module_name, target)
         if module_spec is None or module_spec.loader is None:
@@ -589,18 +589,20 @@ def _unit_test_binding_preamble(src_dir: Path, bindings: dict[str, list[str]]) -
     the generated pytest file's globals (each name keeps its own name,
     so ``assert add(1, 2) == 3`` just works).
     """
-    lines = ["import importlib.util as _gradely_ilu"]
+    lines = ["import importlib.util as _cornmark_ilu"]
     for index, (relpath, names) in enumerate(sorted(bindings.items())):
-        module_name = "gradely_student_" + Path(relpath).stem.replace("-", "_")
+        module_name = "cornmark_student_" + Path(relpath).stem.replace("-", "_")
         target = src_dir / relpath
         lines.append(
-            f"_gradely_spec_{index} = _gradely_ilu.spec_from_file_location("
+            f"_cornmark_spec_{index} = _cornmark_ilu.spec_from_file_location("
             f"{module_name!r}, {str(target)!r})"
         )
-        lines.append(f"_gradely_mod_{index} = _gradely_ilu.module_from_spec(_gradely_spec_{index})")
-        lines.append(f"_gradely_spec_{index}.loader.exec_module(_gradely_mod_{index})")
+        lines.append(
+            f"_cornmark_mod_{index} = _cornmark_ilu.module_from_spec(_cornmark_spec_{index})"
+        )
+        lines.append(f"_cornmark_spec_{index}.loader.exec_module(_cornmark_mod_{index})")
         for name in names:
-            lines.append(f"{name} = _gradely_mod_{index}.{name}")
+            lines.append(f"{name} = _cornmark_mod_{index}.{name}")
             # A bound name like ``test``/``test_foo`` would otherwise be
             # collected by pytest as a test function itself (fixtures
             # 'a'/'b' not found). ``__test__ = False`` keeps it callable

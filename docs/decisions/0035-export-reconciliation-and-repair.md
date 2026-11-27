@@ -1,7 +1,7 @@
 # ADR 0035: Export outcome reconciliation and wrong-student repair
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §3 (export rules) and Phase 9; issue #52 (P09-03); user decisions recorded in the P09-03 PR discussion (corrective re-export for wrong-student repair; Gradely-approved totals authoritative over remote edits).
+- Source: [PLAN.md](../../PLAN.md) §3 (export rules) and Phase 9; issue #52 (P09-03); user decisions recorded in the P09-03 PR discussion (corrective re-export for wrong-student repair; CornMark-approved totals authoritative over remote edits).
 - Affected phases: 9 (review/export), 10 (release verification).
 - Supersedes: None.
 - Superseded by: None.
@@ -31,10 +31,10 @@ cannot proceed without these policies.
   per user decision; it reuses the existing approval/invalidation
   machinery instead of inventing a second write channel.
 - **Remote concurrent edits:** (a) detect remote drift and block or
-  flag `remote_conflict`; (b) treat Gradely-approved totals as
+  flag `remote_conflict`; (b) treat CornMark-approved totals as
   authoritative and let the next export overwrite remote values.
   **Chosen: (b)** per user decision — simpler, and consistent with
-  "Gradely owns the grade until explicitly exported"; the tradeoff
+  "CornMark owns the grade until explicitly exported"; the tradeoff
   (manual Canvas-side edits between exports are not preserved) is
   accepted and documented here.
 
@@ -71,7 +71,7 @@ cannot proceed without these policies.
    - A previously `accepted` target that is **still eligible** is
      repaired automatically: the corrective export writes that
      student's current approved total over the stale value
-     (Gradely-wins, decision 3).
+     (CornMark-wins, decision 3).
    - A previously `accepted` target that is **no longer eligible**
      (identity reassigned away, submission excluded, roster removal)
      is never silently zeroed — and "retract" never means writing a
@@ -81,9 +81,9 @@ cannot proceed without these policies.
      with P09-04's eligibility rules. Instead the export marks the
      item `stale_target` in its outcomes and surfaces it to the
      instructor, who must explicitly choose per item:
-     - **retract** — remove the Gradely-posted grade through a
+     - **retract** — remove the CornMark-posted grade through a
        provider grade-clear capability, restoring "no
-       Gradely-posted grade" (the correct remote state for a target
+       CornMark-posted grade" (the correct remote state for a target
        with no eligible submission). This is an audited repair
        outcome through the same passback path. Retract is only
        offered when the provider adapter reports grade-clear
@@ -104,8 +104,8 @@ not written" from "possibly written" without provider exactly-once
 guarantees, and it is implementable against the fake adapter for
 tests. Corrective re-export keeps one audited write path and one
 instructor consent point; a bespoke repair channel would duplicate
-eligibility checks and audit. Gradely-wins matches the product model
-(Gradely is authoritative until export) and avoids building conflict
+eligibility checks and audit. CornMark-wins matches the product model
+(CornMark is authoritative until export) and avoids building conflict
 UX for an edge case the plan does not require.
 
 ## Consequences and tradeoffs

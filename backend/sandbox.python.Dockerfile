@@ -8,14 +8,14 @@
 # cgroup/tmpfs resource bounds — all enforced by the runner service,
 # which refuses to run if the gVisor runtime is unavailable.
 #
-# Contents: CPython (matching GRADELY_CODE_PROJECT_PYTHON_VERSION),
+# Contents: CPython (matching CORNMARK_CODE_PROJECT_PYTHON_VERSION),
 # pip + venv for the package stage, pytest for unit_test kinds, a C
 # toolchain for source builds (treated as hostile code inside the same
-# isolation), and the harness package under /opt/gradely.
+# isolation), and the harness package under /opt/cornmark.
 #
 # Build (operator prerequisite, see docs/operations.md):
-#   docker build -f backend/sandbox.python.Dockerfile -t gradely-runner-sandbox:py3.13 .
-# PYTHON_VERSION must match GRADELY_CODE_PROJECT_PYTHON_VERSION and
+#   docker build -f backend/sandbox.python.Dockerfile -t cornmark-runner-sandbox:py3.13 .
+# PYTHON_VERSION must match CORNMARK_CODE_PROJECT_PYTHON_VERSION and
 # PYTEST_VERSION must match RUNNER_PYTEST_VERSION (the Compose
 # sandbox-image target passes both automatically; direct `docker build`
 # callers must pass --build-arg to override either).
@@ -35,9 +35,9 @@ RUN apt-get update \
 ARG PYTEST_VERSION=9.2.0
 RUN pip install --no-cache-dir "pytest==${PYTEST_VERSION}"
 
-WORKDIR /opt/gradely
-COPY backend/gradely_runner ./gradely_runner
-ENV PYTHONPATH=/opt/gradely \
+WORKDIR /opt/cornmark
+COPY backend/cornmark_runner ./cornmark_runner
+ENV PYTHONPATH=/opt/cornmark \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
 # Mount points used by the runner's bind/tmpfs layout. The tmpfs mount

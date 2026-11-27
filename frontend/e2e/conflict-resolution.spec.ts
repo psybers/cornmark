@@ -12,18 +12,18 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
  *    reapply resolves it without data loss.
  *
  * Run:
- *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
+ *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
- *   cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/conflict-resolution.spec.ts
+ *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/conflict-resolution.spec.ts
  */
 
-const LIVE = Boolean(process.env.GRADELY_E2E_LIVE);
+const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const INSTRUCTOR = {
-  email: "instructor@demo.gradely.test",
-  password: "gradely-demo",
+  email: "instructor@demo.cornmark.com",
+  password: "cornmark-demo",
 };
-const TA = { email: "ta@demo.gradely.test", password: "gradely-demo" };
+const TA = { email: "ta@demo.cornmark.com", password: "cornmark-demo" };
 
 const LEAF_A_TITLE = "Gate Part A";
 const LEAF_B_TITLE = "Gate Part B";
@@ -254,7 +254,7 @@ async function secondSession(
 }
 
 test.describe("grading conflict resolution", () => {
-  test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
+  test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
   test.describe.configure({ mode: "serial" });
 
   test.beforeEach(async ({ browser }) => {

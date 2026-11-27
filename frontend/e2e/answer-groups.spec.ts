@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * Phase 13 answer-groups walkthrough against a live seeded demo backend
  * (P13-04 browser coverage for issue #212). Requires the demo dataset
- * seeded with GRADELY_DEMO_MODE=1 — "Exam 1 - Written" in Biology 101 is
+ * seeded with CORNMARK_DEMO_MODE=1 — "Exam 1 - Written" in Biology 101 is
  * an uploaded-scans assignment with a template revision, READY scan
  * batches, and candidate packets.
  *
@@ -32,19 +32,19 @@ import { expect, test, type Page } from "@playwright/test";
  * edit).
  *
  * Run:
- *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
+ *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
  *   cd backend && DJANGO_DEBUG=1 uv run celery -A config worker --pool=solo -Q sync,celery,heavy
- *   cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/answer-groups.spec.ts --workers=1
+ *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/answer-groups.spec.ts --workers=1
  */
 
-const LIVE = Boolean(process.env.GRADELY_E2E_LIVE);
+const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const INSTRUCTOR = {
-  email: "instructor@demo.gradely.test",
-  password: "gradely-demo",
+  email: "instructor@demo.cornmark.com",
+  password: "cornmark-demo",
 };
-const TA = { email: "ta@demo.gradely.test", password: "gradely-demo" };
+const TA = { email: "ta@demo.cornmark.com", password: "cornmark-demo" };
 
 const LEAF_TITLE = "Gate Short Answer";
 const RUBRIC_ITEM_TITLE = "Core answer";
@@ -388,7 +388,7 @@ function gradingUrl(versionId: number) {
 }
 
 test.describe("answer groups workflow", () => {
-  test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
+  test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
   test.describe.configure({ mode: "serial" });
   test.setTimeout(420_000);
 

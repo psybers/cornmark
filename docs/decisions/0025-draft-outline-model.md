@@ -1,7 +1,7 @@
 # ADR 0025: Draft outline tree on Assignment with service-enforced invariants
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §3 (Question model, outline invariants 1–3), Phase 4 tasks and gate; [ARCHITECTURE.md](../../ARCHITECTURE.md) "Configuration and grading"; issue [#29 (P04-01)](https://github.com/psybers/gradely/issues/29).
+- Source: [PLAN.md](../../PLAN.md) §3 (Question model, outline invariants 1–3), Phase 4 tasks and gate; [ARCHITECTURE.md](../../ARCHITECTURE.md) "Configuration and grading"; issue [#29 (P04-01)](https://github.com/psybers/cornmark/issues/29).
 - Affected phases: 4 (outline configuration); 5 consumes the draft for publication.
 - Supersedes: None.
 - Superseded by: None.

@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * Phase 5 rubric-builder walkthrough against a live seeded demo backend
  * (P05-GATE browser evidence). Requires the demo dataset seeded with
- * GRADELY_DEMO_MODE=1 — "Exam 1 - Written" in Biology 101 has
+ * CORNMARK_DEMO_MODE=1 — "Exam 1 - Written" in Biology 101 has
  * points_possible = 100.00.
  *
  * Covers the PLAN.md Phase 5 gate UI flow: grouped/standalone rubric
@@ -12,18 +12,18 @@ import { expect, test, type Page } from "@playwright/test";
  * picker, valid configuration publishes, and unpublish restores editing.
  *
  * Run:
- *   cd backend && DJANGO_DEBUG=1 GRADELY_DEMO_MODE=1 uv run python manage.py reset_demo
+ *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
- *   cd frontend && GRADELY_E2E_LIVE=1 pnpm exec playwright test e2e/rubric-workflow.spec.ts
+ *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/rubric-workflow.spec.ts
  */
 
-const LIVE = Boolean(process.env.GRADELY_E2E_LIVE);
+const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 
 const INSTRUCTOR = {
-  email: "instructor@demo.gradely.test",
-  password: "gradely-demo",
+  email: "instructor@demo.cornmark.com",
+  password: "cornmark-demo",
 };
-const TA = { email: "ta@demo.gradely.test", password: "gradely-demo" };
+const TA = { email: "ta@demo.cornmark.com", password: "cornmark-demo" };
 
 async function login(page: Page, user: { email: string; password: string }) {
   await page.goto("/login");
@@ -89,7 +89,7 @@ function rubricPanel(page: Page, questionTitle: string) {
 }
 
 test.describe("rubric workflow", () => {
-  test.skip(!LIVE, "requires GRADELY_E2E_LIVE=1 and a seeded demo backend");
+  test.skip(!LIVE, "requires CORNMARK_E2E_LIVE=1 and a seeded demo backend");
 
   test("instructor builds, orders, copies, and publishes rubrics", async ({
     page,

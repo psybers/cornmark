@@ -1,7 +1,7 @@
 # ADR 0014: Decimal point-field capacity
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §3 (decimal points, two-decimal inputs/rounding) and Phase 1; [ARCHITECTURE.md](../../ARCHITECTURE.md) open decisions ("Numeric storage"); issue [#11 (P01-04)](https://github.com/psybers/gradely/issues/11).
+- Source: [PLAN.md](../../PLAN.md) §3 (decimal points, two-decimal inputs/rounding) and Phase 1; [ARCHITECTURE.md](../../ARCHITECTURE.md) open decisions ("Numeric storage"); issue [#11 (P01-04)](https://github.com/psybers/cornmark/issues/11).
 - Affected phases: 1 (demo LMS schema stores points); 2 (assignment/submission import stores provider points); 4–6 (question/rubric/result point fields reuse this capacity).
 - Supersedes: None.
 - Superseded by: None.

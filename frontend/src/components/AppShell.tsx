@@ -25,9 +25,9 @@ export function AppShell() {
         },
       });
     };
-    window.addEventListener("gradely:unauthenticated", onUnauthenticated);
+    window.addEventListener("cornmark:unauthenticated", onUnauthenticated);
     return () =>
-      window.removeEventListener("gradely:unauthenticated", onUnauthenticated);
+      window.removeEventListener("cornmark:unauthenticated", onUnauthenticated);
   }, [navigate, location.pathname, location.search]);
 
   // SPA navigations otherwise leave focus on the old control and keep
@@ -59,7 +59,7 @@ export function AppShell() {
             className="flex items-center gap-2 text-lg font-semibold text-slate-900 hover:text-slate-600"
           >
             <img src={logoUrl} alt="" className="h-8 w-auto" />
-            Gradely
+            CornMark
           </NavLink>
           <div className="ml-auto">
             <AccountMenu />
@@ -84,7 +84,7 @@ export function AppShell() {
         <Outlet />
       </main>
       <footer className="border-t border-slate-200 bg-white px-4 py-4 text-center text-sm text-slate-500">
-        Gradely — exam &amp; code project grading
+        CornMark — exam &amp; code project grading
       </footer>
     </div>
   );

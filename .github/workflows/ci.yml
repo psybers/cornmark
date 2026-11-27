@@ -53,13 +53,13 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: gradely
-          POSTGRES_PASSWORD: gradely
-          POSTGRES_DB: gradely
+          POSTGRES_USER: cornmark
+          POSTGRES_PASSWORD: cornmark
+          POSTGRES_DB: cornmark
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U gradely -d gradely"
+          --health-cmd "pg_isready -U cornmark -d cornmark"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 12
@@ -73,7 +73,7 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     env:
-      DATABASE_URL: postgres://gradely:gradely@localhost:5432/gradely
+      DATABASE_URL: postgres://cornmark:cornmark@localhost:5432/cornmark
       DJANGO_DEBUG: "1"
       DJANGO_SECRET_KEY: ci-only-secret-key
       CELERY_BROKER_URL: amqp://guest:guest@localhost:5672//
@@ -208,13 +208,13 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: gradely
-          POSTGRES_PASSWORD: gradely
-          POSTGRES_DB: gradely
+          POSTGRES_USER: cornmark
+          POSTGRES_PASSWORD: cornmark
+          POSTGRES_DB: cornmark
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U gradely -d gradely"
+          --health-cmd "pg_isready -U cornmark -d cornmark"
           --health-interval 5s
           --health-timeout 3s
           --health-retries 12
@@ -228,11 +228,11 @@ jobs:
           --health-timeout 5s
           --health-retries 12
     env:
-      DATABASE_URL: postgres://gradely:gradely@localhost:5432/gradely
+      DATABASE_URL: postgres://cornmark:cornmark@localhost:5432/cornmark
       CELERY_BROKER_URL: amqp://guest:guest@localhost:5672//
       DJANGO_DEBUG: "1"
       DJANGO_SECRET_KEY: ci-only-secret-key
-      GRADELY_DEMO_MODE: "1"
+      CORNMARK_DEMO_MODE: "1"
       # Specs perform many sequential logins from one IP; the throttle is
       # covered by backend tests, not these workflows.
       DJANGO_LOGIN_THROTTLE_RATE: "1000/min"
@@ -292,6 +292,6 @@ jobs:
           for spec in ${{ matrix.specs }}; do
             echo "=== reset_demo + $spec ==="
             (cd ../backend && uv run python manage.py reset_demo) || exit 1
-            GRADELY_E2E_LIVE=1 pnpm exec playwright test "$spec" --workers=1 || FAILED=1
+            CORNMARK_E2E_LIVE=1 pnpm exec playwright test "$spec" --workers=1 || FAILED=1
           done
           exit $FAILED

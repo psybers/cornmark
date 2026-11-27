@@ -25,10 +25,10 @@ package proxy.
   ships its own harness", but a large new attack/bug surface for a
   proof of concept.
 - **Python harness inside the Java image (chosen)** —
-  `gradely_runner/java_harness.py` reuses the CPython harness's
+  `cornmark_runner/java_harness.py` reuses the CPython harness's
   battle-tested `_run_limited` (timeout/process-group kill/output
   caps), spec loading, tracing, and result protocol verbatim. Only two
-  small JVM helpers are new: `javaharness/Gradely.java` (`index` mode
+  small JVM helpers are new: `javaharness/CornMark.java` (`index` mode
   for class/method discovery, `worker` mode for reflective function
   invocation with Python-literal argument parsing and tagged result
   encoding) and the baked JUnit console-standalone jar for unit tests.
@@ -44,35 +44,35 @@ package proxy.
 
 ## Decision
 
-- `gradely_runner/languages/java.py` (`JavaRuntime`): `.java` source
+- `cornmark_runner/languages/java.py` (`JavaRuntime`): `.java` source
   members, dotted-class-name entrypoints, `dependencies.txt` manifest
   of Maven coordinates validated by the new shared
-  `gradely_runner/maven.py` policy module (rejects options, URLs,
+  `cornmark_runner/maven.py` policy module (rejects options, URLs,
   paths, shell metacharacters; enforces segment syntax), `javac`
   compile stage (`find … -exec javac … {} +` into `/work/build`),
   `java{version}` image template via `RunnerConfig.java_image_template`
   (`RUNNER_JAVA_IMAGE_TEMPLATE`), env tags `java<ver>-<reqhash>`,
   Maven resolve scripts for `/work/libs` (per-run) and
-  `/opt/gradely-libs` (env image, outside the `/work` bind so
+  `/opt/cornmark-libs` (env image, outside the `/work` bind so
   `docker commit` captures it), freeze via jar listing.
 - JUnit is **baked** into the sandbox image
-  (`/opt/gradely-java/junit-standalone.jar`, console-standalone
+  (`/opt/cornmark-java/junit-standalone.jar`, console-standalone
   6.1.2 fetched at build), so `test_runner_requirement` is `None` —
   unlike pytest there is no per-run pin; the image tag's base-image
   digest already covers the version.
-- `gradely_runner/java_harness.py` is the exec-stage entry point:
+- `cornmark_runner/java_harness.py` is the exec-stage entry point:
   unit tests compile+run via `javac` + `ConsoleLauncher` with JUnit
   XML reports parsed into cases; cli tests run
   `java -cp … <entrypoint> <args>`; function tests discover a unique
-  class via `Gradely index` then invoke per case via `Gradely worker`
+  class via `CornMark index` then invoke per case via `CornMark worker`
   (stdin spec → marker JSON, identical protocol to the Python worker).
   Function/cli argument and matcher semantics are unchanged —
   literals and matchers are evaluated on decoded values, which the
   Java worker encodes with the same tagged-JSON schema.
 - `backend/sandbox.java.Dockerfile`: `eclipse-temurin:25-jdk`, Maven
-  3.9.11 binary, `python3`, compiled `Gradely` helper, JUnit jar.
+  3.9.11 binary, `python3`, compiled `CornMark` helper, JUnit jar.
 - App side: `JavaProjectLanguage` adapter (`.java`, `dependencies.txt`,
-  coordinate validation via `gradely_runner.maven`, Java-identifier
+  coordinate validation via `cornmark_runner.maven`, Java-identifier
   target functions, wrapper-dir stripping with no import-root
   preservation); `CODE_PROJECT_JAVA_VERSION` (default `25`);
   frontend `languages.ts` JAVA entry.
@@ -99,7 +99,7 @@ package proxy.
   bytes, and complex numbers are rejected as `BadLiteral`. Result
   encoding mirrors `literals.py` including set/dict canonical
   ordering.
-- `Gradely index` loads every top-level class without initializing
+- `CornMark index` loads every top-level class without initializing
   (`Class.forName(…, false, …)`), so static initializers do not run
   during discovery; unloadable classes are skipped.
 - Trade-off accepted for the POC: python3 in the Java image is

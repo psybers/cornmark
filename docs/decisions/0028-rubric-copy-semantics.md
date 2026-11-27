@@ -1,7 +1,7 @@
 # ADR 0028: Rubric copy semantics (P05-02)
 
 - Status: Accepted.
-- Source: [PLAN.md](../../PLAN.md) §5 tasks ("copying rubrics only from courses the instructor can access; copy structure into new IDs; reject incompatible scoring settings") and Phase 5 gate; issue [#33 (P05-02)](https://github.com/psybers/gradely/issues/33); user-approved choices (replace-entire-rubric, member-readable sources, mode-conflict-only rejection).
+- Source: [PLAN.md](../../PLAN.md) §5 tasks ("copying rubrics only from courses the instructor can access; copy structure into new IDs; reject incompatible scoring settings") and Phase 5 gate; issue [#33 (P05-02)](https://github.com/psybers/cornmark/issues/33); user-approved choices (replace-entire-rubric, member-readable sources, mode-conflict-only rejection).
 - Affected phases: 5 (rubric builder; the Phase 5 gate's "order survives copying" and "unauthorized copying fails" criteria).
 - Supersedes: None.
 - Superseded by: None.
@@ -119,7 +119,7 @@ settings."
   target copy respects).
 - `backend/apps/assignments/services.py::copy_rubric`,
   `frontend/src/components/RubricPanel.tsx`.
-- Issue [#33](https://github.com/psybers/gradely/issues/33).
+- Issue [#33](https://github.com/psybers/cornmark/issues/33).
 - Phase evidence: [docs/PROGRESS.md](../PROGRESS.md).
 
 ## Affected gates

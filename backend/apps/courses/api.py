@@ -522,7 +522,7 @@ class InviteCryptoUnavailable(exceptions.APIException):
     """503 when the deployment Fernet key is missing or invalid.
 
     Invite create/rotate encrypt the code at rest; without
-    ``GRADELY_LMS_TOKEN_KEY`` the write cannot proceed (ADR 0059).
+    ``CORNMARK_LMS_TOKEN_KEY`` the write cannot proceed (ADR 0059).
     """
 
     status_code = status.HTTP_503_SERVICE_UNAVAILABLE

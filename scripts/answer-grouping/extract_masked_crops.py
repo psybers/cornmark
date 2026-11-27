@@ -39,7 +39,7 @@ from apps.exams import render  # noqa: E402
 from apps.exams.models import ExamPacket, TemplateRevision  # noqa: E402
 from apps.storage import default_store  # noqa: E402
 
-ASSIGNMENT_ID = 6  # "Exam 1" on course "Gradely Test"
+ASSIGNMENT_ID = 6  # "Exam 1" on course "CornMark Test"
 OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else "/tmp/masked-out"
 PACKETS_FILE = sys.argv[2] if len(sys.argv) > 2 else "/tmp/packet-ids.txt"
 

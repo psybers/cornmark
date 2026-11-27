@@ -2,10 +2,10 @@
 
 Everything Python-specific on the execution path lives here: ``.py``
 source detection, ``.py`` entrypoints, PEP 508 ``requirements.txt``
-policy (delegated to :mod:`gradely_runner.requirements`), pip/venv
+policy (delegated to :mod:`cornmark_runner.requirements`), pip/venv
 install and freeze commands, pytest pinning for ``unit_test`` kinds,
 ``py<version>`` sandbox/env image naming, and the
-``gradely_runner.harness`` in-sandbox entry point.
+``cornmark_runner.harness`` in-sandbox entry point.
 """
 
 from __future__ import annotations
@@ -15,11 +15,11 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from gradely_runner import requirements as _requirements
-from gradely_runner.languages.base import LanguageError, LanguageRuntime
+from cornmark_runner import requirements as _requirements
+from cornmark_runner.languages.base import LanguageError, LanguageRuntime
 
 if TYPE_CHECKING:
-    from gradely_runner.service import RunnerConfig
+    from cornmark_runner.service import RunnerConfig
 
 _PYTHON_VERSION = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
 
@@ -132,13 +132,13 @@ class PythonRuntime(LanguageRuntime):
     # -- execution stage --------------------------------------------------
 
     def exec_argv(self) -> list[str]:
-        return ["python", "-m", "gradely_runner.harness", "/work/spec.json"]
+        return ["python", "-m", "cornmark_runner.harness", "/work/spec.json"]
 
     def exec_env(self) -> list[str]:
         return [
             "PYTHONDONTWRITEBYTECODE=1",
             "PYTHONUNBUFFERED=1",
-            "PYTHONPATH=/opt/gradely",
+            "PYTHONPATH=/opt/cornmark",
         ]
 
     def run_env_interpreter(self, workdir: Path) -> str | None:

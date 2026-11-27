@@ -24,6 +24,6 @@ def _stub_env_images(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(
         envbuild,
         "environment_image",
-        lambda version: "gradely-runner-env:py3.13-test",
+        lambda version: "cornmark-runner-env:py3.13-test",
     )
     return originals
