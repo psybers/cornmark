@@ -774,6 +774,10 @@ def _run_unit_test_c(
         Path(spec["work_dir"]) / "jt" / f"ut-{_h._sanitize_test_id(str(test.get('id') or 'ut'))}"
     )
     jt_dir.mkdir(parents=True, exist_ok=True)
+    # The report dir is writable by the test binary itself, so linked
+    # project code could plant extra *.xml files and corrupt the
+    # displayed per-case detail. Pass/fail is derived from exit_code,
+    # not this report, so the exposure is cosmetic (same as Java).
     report_dir = jt_dir / "reports"
     report_dir.mkdir(parents=True, exist_ok=True)
     source = test.get("source") or ""
@@ -1514,6 +1518,17 @@ def run(spec_path: str) -> dict[str, Any]:
     function_cache: dict[str, tuple[_Signature | None, str | None]] = {}
     worker_cache: dict[str, tuple[Path | None, dict[str, Any] | None, str | None]] = {}
     results: list[dict[str, Any]] = []
+    jt_root = Path(spec["work_dir"]) / "jt"
+
+    # ``/work/jt`` is a small tmpfs: count how many tests still need each
+    # function worker so its directory can be reclaimed as soon as the
+    # last test targeting it finishes (cli/unit_test scratch is per-test
+    # and is removed right after that test runs).
+    remaining_targets: dict[str, int] = {}
+    for pending in tests:
+        if pending.get("kind") == "function":
+            name = str(pending.get("target_function") or "")
+            remaining_targets[name] = remaining_targets.get(name, 0) + 1
 
     for test in tests:
         test_id = str(test.get("id") or "")
@@ -1546,13 +1561,39 @@ def run(spec_path: str) -> dict[str, Any]:
             else:
                 base.update({"error": "unknown_test_kind", "cases": []})
         except Exception as exc:  # harness bug must not kill the batch
-            base.update({"error": f"harness_error:{type(exc).__name__}", "cases": []})
+            base.update({"error": f"harness_error:{type(exc).__name__}"})
+            base["cases"] = []
         results.append(base)
+
+        # Reclaim this test's scratch so ``/work/jt`` cannot fill up
+        # mid-run; the final wipe below catches anything left over.
+        if kind == "cli":
+            shutil.rmtree(
+                jt_root / f"cli-{_h._sanitize_test_id(test_id or 'cli')}",
+                ignore_errors=True,
+            )
+        elif kind == "unit_test":
+            shutil.rmtree(
+                jt_root / f"ut-{_h._sanitize_test_id(test_id or 'ut')}",
+                ignore_errors=True,
+            )
+        elif kind == "function":
+            target = str(test.get("target_function") or "")
+            remaining_targets[target] = remaining_targets.get(target, 0) - 1
+            if remaining_targets[target] <= 0:
+                entry = worker_cache.pop(target, None)
+                if entry is not None and entry[0] is not None:
+                    shutil.rmtree(entry[0].parent, ignore_errors=True)
+                # Failed builds may have left a partial fn-* dir.
+                for leftover in jt_root.glob(
+                    f"fn-{_h._sanitize_test_id(target)}-*"
+                ):
+                    shutil.rmtree(leftover, ignore_errors=True)
 
     # /work/jt holds harness-built binaries and generated sources; wipe
     # it so student code cannot inspect or replay trusted artifacts
     # after the run. Errors are ignored — the workdir is ephemeral.
-    shutil.rmtree(Path(spec["work_dir"]) / "jt", ignore_errors=True)
+    shutil.rmtree(jt_root, ignore_errors=True)
 
     return {
         "ok": True,
