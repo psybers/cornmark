@@ -34,7 +34,12 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.utils import timezone
 
-from apps.courses.models import Course, CourseMember, CourseMemberRemoval
+from apps.courses.models import (
+    Course,
+    CourseMember,
+    CourseMemberRemoval,
+    parse_term_name,
+)
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.jobs.services import create_job, sanitize_error
@@ -203,6 +208,7 @@ def _create_course(connection: LmsConnection, provider_course: Any) -> Course:
     connection. Only called for provider-verified instructors — importing
     a course requires an instructor connection (PLAN.md), and a later
     connection never silently replaces an existing designation."""
+    term, year = parse_term_name(provider_course.term_name)
     try:
         return Course.objects.create(
             name=provider_course.name,
@@ -211,6 +217,9 @@ def _create_course(connection: LmsConnection, provider_course: Any) -> Course:
             lms_provider=connection.provider,
             lms_institution=connection.base_url,
             lms_time_zone=provider_course.time_zone,
+            lms_description=provider_course.description or "",
+            lms_term=term,
+            lms_year=year,
         )
     except IntegrityError:
         # Concurrent sync created it first; the unique constraint won.
@@ -267,11 +276,22 @@ def sync_connection_metadata(item: JobItem, job: Job) -> None:
                 # not alter shared course metadata or make cached data look
                 # fresh (PLAN.md authorization rules).
                 if member_role == CourseMember.Role.INSTRUCTOR:
+                    # Only the LMS-sourced defaults (``lms_*``/``name``)
+                    # are refreshed — instructor settings overrides are
+                    # never touched by sync.
+                    term, year = parse_term_name(provider_course.term_name)
                     updates: dict[str, Any] = {}
                     if course.name != provider_course.name:
                         updates["name"] = provider_course.name
                     if course.lms_time_zone != provider_course.time_zone:
                         updates["lms_time_zone"] = provider_course.time_zone
+                    lms_description = provider_course.description or ""
+                    if course.lms_description != lms_description:
+                        updates["lms_description"] = lms_description
+                    if course.lms_term != term:
+                        updates["lms_term"] = term
+                    if course.lms_year != year:
+                        updates["lms_year"] = year
                     if updates:
                         Course.objects.filter(pk=course.pk).update(**updates)
                     Course.objects.filter(pk=course.pk).update(

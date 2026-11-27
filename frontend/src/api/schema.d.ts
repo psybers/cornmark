@@ -383,10 +383,12 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description POST auto-detect candidate option mark-regions on the template region.
+         * @description POST auto-detect option regions and suggest option identifiers.
          *
          *     Returns suggestions only — nothing is persisted; the instructor
-         *     reviews/edits and saves regions via the config PUT (contract §8).
+         *     reviews/edits and saves via the config PUT (contract §8). Option
+         *     identifiers come from OCR on the blank template's label strips when
+         *     available, with generated placeholders filling any gaps.
          */
         post: operations["courses_assignments_answer_questions_detect_option_regions_create"];
         delete?: never;
@@ -2582,6 +2584,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read course settings (any member); write is instructor-only. */
+        get: operations["courses_settings_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** @description Read course settings (any member); write is instructor-only. */
+        patch: operations["courses_settings_partial_update"];
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/submission-files/{file_id}/": {
         parameters: {
             query?: never;
@@ -3196,11 +3216,13 @@ export interface components {
             /** @default  */
             label: string;
         };
-        /** @description Auto-detected option mark-region suggestions (template-side only). */
+        /** @description Auto-detected option mark-region and identifier suggestions. */
         AnswerOptionRegionsDetect: {
             regions: {
                 [key: string]: unknown;
             }[];
+            options: string[];
+            detected_options: number;
         };
         /** @description Effective per-question configuration (defaults when unconfigured). */
         AnswerQuestionConfig: {
@@ -3326,7 +3348,7 @@ export interface components {
             readonly stderr: string;
             readonly inspect: unknown;
         };
-        /** @description Group attribution on an attempt (ADR 0063); null for solo work. */
+        /** @description Group attribution on an attempt (ADR 0064); null for solo work. */
         AttemptGroup: {
             readonly id: number;
             readonly members: components["schemas"]["GroupMember"][];
@@ -3396,10 +3418,26 @@ export interface components {
             base_url: string;
             token?: string;
         };
-        /** @description Course with the requesting user's role. */
+        /**
+         * @description Course with the requesting user's role.
+         *
+         *     ``name``/``description``/``term``/``year`` are the *effective* course
+         *     settings — instructor overrides layered over LMS-synced defaults —
+         *     so every page that displays them shows what the settings page shows.
+         */
         Course: {
             readonly id: string;
             readonly name: string;
+            readonly description: string;
+            /**
+             * @description * `spring` - Spring
+             *     * `summer` - Summer
+             *     * `fall` - Fall
+             *     * `winter` - Winter
+             * @enum {string|null}
+             */
+            readonly term: "spring" | "summer" | "fall" | "winter" | null;
+            readonly year: number | null;
             readonly role: string | null;
             readonly has_lms: boolean;
             readonly lms_connection: string | null;
@@ -3499,6 +3537,37 @@ export interface components {
             role: "instructor" | "ta";
             /** Format: date-time */
             readonly created_at: string;
+        };
+        /**
+         * @description Effective course settings plus the LMS-provided defaults.
+         *
+         *     ``name``/``description``/``term``/``year`` are what pages display;
+         *     ``lms_*`` exposes the provider-synced defaults the instructor can
+         *     fall back to by clearing an override.
+         */
+        CourseSettings: {
+            name: string;
+            description: string;
+            /**
+             * @description * `spring` - Spring
+             *     * `summer` - Summer
+             *     * `fall` - Fall
+             *     * `winter` - Winter
+             * @enum {string|null}
+             */
+            term: "spring" | "summer" | "fall" | "winter" | null;
+            year: number | null;
+            lms_name: string;
+            lms_description: string;
+            /**
+             * @description * `spring` - Spring
+             *     * `summer` - Summer
+             *     * `fall` - Fall
+             *     * `winter` - Winter
+             * @enum {string|null}
+             */
+            lms_term: "spring" | "summer" | "fall" | "winter" | null;
+            lms_year: number | null;
         };
         CriterionCreate: {
             name: string;
@@ -3984,7 +4053,7 @@ export interface components {
          *     ``failure_detail`` is populated only for ``dependency_resolution``
          *     and ``compile_error`` failures (see ``_learner_attempt_dict``); it
          *     is empty otherwise. ``group``/``submitted_by_name`` identify shared
-         *     group submissions (ADR 0063).
+         *     group submissions (ADR 0064).
          */
         LearnerAttempt: {
             readonly id: number;
@@ -4453,6 +4522,24 @@ export interface components {
              * @enum {string}
              */
             approval_mode?: "manual" | "auto";
+        };
+        /**
+         * @description Instructor override write. Explicit ``null`` clears that field's
+         *     override, reverting it to the LMS-synced default; omitted keys are
+         *     left unchanged (PATCH semantics).
+         */
+        PatchedCourseSettingsUpdate: {
+            name?: string | null;
+            description?: string | null;
+            /**
+             * @description * `spring` - Spring
+             *     * `summer` - Summer
+             *     * `fall` - Fall
+             *     * `winter` - Winter
+             * @enum {string|null}
+             */
+            term?: "spring" | "summer" | "fall" | "winter" | null;
+            year?: number | null;
         };
         PatchedCriterionUpdate: {
             name?: string;
@@ -19667,6 +19754,171 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseSettings"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_settings_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedCourseSettingsUpdate"];
+                "application/x-www-form-urlencoded": components["schemas"]["PatchedCourseSettingsUpdate"];
+                "multipart/form-data": components["schemas"]["PatchedCourseSettingsUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseSettings"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

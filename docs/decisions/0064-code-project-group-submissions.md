@@ -1,4 +1,4 @@
-# ADR 0063: Group submissions for code projects
+# ADR 0064: Group submissions for code projects
 
 - Status: Accepted
 - Source: Product request — optional group submissions with a configurable

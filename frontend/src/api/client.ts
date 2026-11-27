@@ -204,6 +204,27 @@ export function getCourse(courseId: string): Promise<CourseDetail> {
   return apiFetch<CourseDetail>(`/api/v1/courses/${courseId}/`);
 }
 
+// --- Course settings --------------------------------------------------------
+
+export type CourseSettings = components["schemas"]["CourseSettings"];
+export type CourseSettingsUpdate = components["schemas"]["PatchedCourseSettingsUpdate"];
+
+export function getCourseSettings(courseId: string): Promise<CourseSettings> {
+  return apiFetch<CourseSettings>(`/api/v1/courses/${courseId}/settings/`);
+}
+
+/** Update instructor course-settings overrides; `null` clears a field back
+ * to its LMS-synced default. */
+export function updateCourseSettings(
+  courseId: string,
+  data: CourseSettingsUpdate,
+): Promise<CourseSettings> {
+  return apiFetch<CourseSettings>(`/api/v1/courses/${courseId}/settings/`, {
+    method: "PATCH",
+    body: JSON.stringify(data),
+  });
+}
+
 export function listAssignments(courseId: string): Promise<AssignmentListResponse> {
   return apiFetch<AssignmentListResponse>(`/api/v1/courses/${courseId}/assignments/`);
 }
@@ -2339,7 +2360,7 @@ export function getLearnerAttemptFiles(
   );
 }
 
-// --- Project groups (ADR 0063) ----------------------------------------------
+// --- Project groups (ADR 0064) ----------------------------------------------
 
 export type LearnerGroupDocument = components["schemas"]["LearnerGroupDocument"];
 export type LearnerGroup = components["schemas"]["LearnerGroup"];
@@ -2493,6 +2514,8 @@ export interface AnswerOptionRegion {
 
 export interface AnswerOptionRegionsDetectResponse {
   regions: AnswerOptionRegion[];
+  options: string[];
+  detected_options: number;
 }
 
 /** Blank-template question-region render backing the MC region editor. */
@@ -2504,7 +2527,7 @@ export function answerRegionPreviewUrl(
   return `${answerQuestionBase(courseId, assignmentId, questionId)}/region-preview/`;
 }
 
-/** Auto-detect candidate option mark-regions (suggestions only). */
+/** Auto-detect candidate option mark-regions and identifiers (suggestions only). */
 export function detectAnswerOptionRegions(
   courseId: string,
   assignmentId: number,

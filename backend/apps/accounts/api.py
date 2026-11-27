@@ -277,7 +277,7 @@ class JoinInviteInfoView(APIView):
             raise Http404
         return Response(
             {
-                "course_name": invite.course.name,
+                "course_name": invite.course.display_name,
                 "approval_mode": invite.approval_mode,
             }
         )

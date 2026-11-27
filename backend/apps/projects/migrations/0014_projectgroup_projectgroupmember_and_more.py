@@ -80,7 +80,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='codeattempt',
             name='group',
-            field=models.ForeignKey(blank=True, help_text='Submission group this attempt belongs to; null for individual submissions. Attempt limits/cooldown/numbering are per group when set (ADR 0063).', null=True, on_delete=django.db.models.deletion.PROTECT, related_name='attempts', to='projects.projectgroup'),
+            field=models.ForeignKey(blank=True, help_text='Submission group this attempt belongs to; null for individual submissions. Attempt limits/cooldown/numbering are per group when set (ADR 0064).', null=True, on_delete=django.db.models.deletion.PROTECT, related_name='attempts', to='projects.projectgroup'),
         ),
         migrations.AddIndex(
             model_name='codeattempt',

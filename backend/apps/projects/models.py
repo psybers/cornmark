@@ -342,7 +342,7 @@ class ManualCriterion(models.Model):
 class ProjectGroup(models.Model):
     """One learner-formed submission group within a code project.
 
-    Groups are per-project (ADR 0063): a learner may belong to a different
+    Groups are per-project (ADR 0064): a learner may belong to a different
     group in each project. Membership lives in ``ProjectGroupMember`` and
     may change at any time — attempts keep their pinned ``group``
     reference, so a group's attempt history (and its per-group attempt
@@ -462,7 +462,7 @@ class CodeAttempt(models.Model):
         help_text=(
             "Submission group this attempt belongs to; null for individual "
             "submissions. Attempt limits/cooldown/numbering are per group "
-            "when set (ADR 0063)."
+            "when set (ADR 0064)."
         ),
     )
     submitted_by = models.ForeignKey(

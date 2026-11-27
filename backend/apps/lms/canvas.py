@@ -371,17 +371,22 @@ class CanvasAdapter:
         )
 
     def list_courses(self, page: int | str = 1, per_page: int = 50) -> ProviderPage[ProviderCourse]:
+        # ``include[]`` pulls the enrollment term object and public
+        # description into each course row — the defaults shown on the
+        # course settings page before any instructor override.
         return self._paginate(
             "/courses",
             page,
             per_page,
-            {},
+            [("include[]", "term"), ("include[]", "public_description")],
             lambda raws: [
                 ProviderCourse(
                     provider_course_id=str(raw["id"]),
                     name=str(raw.get("name", "")),
                     course_code=raw.get("course_code"),
                     time_zone=raw.get("time_zone") or None,
+                    description=raw.get("public_description") or None,
+                    term_name=_course_term_name(raw.get("term")),
                 )
                 for raw in raws
             ],
@@ -539,6 +544,18 @@ class CanvasAdapter:
             f"/courses/{course_id}/assignments/{assignment_id}/submissions/{user_id}",
             json={"submission": submission},
         )
+
+
+def _course_term_name(term: Any) -> str | None:
+    """Extract the enrollment term's display name from a course payload.
+
+    ``include[]=term`` embeds ``{"id", "name", "start_at", "end_at"}``;
+    anything unexpected yields ``None`` rather than failing the sync.
+    """
+    if not isinstance(term, dict):
+        return None
+    name = term.get("name")
+    return str(name) if name else None
 
 
 def _decimal(value: Any) -> Decimal:

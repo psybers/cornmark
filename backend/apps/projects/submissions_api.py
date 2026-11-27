@@ -141,7 +141,7 @@ class GroupMemberSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class AttemptGroupSerializer(serializers.Serializer[dict[str, Any]]):
-    """Group attribution on an attempt (ADR 0063); null for solo work."""
+    """Group attribution on an attempt (ADR 0064); null for solo work."""
 
     id = serializers.IntegerField(read_only=True)
     members = GroupMemberSerializer(many=True, read_only=True)
@@ -153,7 +153,7 @@ class LearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     ``failure_detail`` is populated only for ``dependency_resolution``
     and ``compile_error`` failures (see ``_learner_attempt_dict``); it
     is empty otherwise. ``group``/``submitted_by_name`` identify shared
-    group submissions (ADR 0063).
+    group submissions (ADR 0064).
     """
 
     id = serializers.IntegerField(read_only=True)
@@ -267,7 +267,7 @@ def _learner_failure_detail(detail: str) -> str:
 def _attempt_group_summary(
     attempt: CodeAttempt, *, viewer_enrollment: Any = None
 ) -> dict[str, Any] | None:
-    """Group id + current member roster for an attempt (ADR 0063).
+    """Group id + current member roster for an attempt (ADR 0064).
 
     Membership is live: members added after the attempt still appear, and
     members removed no longer do — the attempt's pinned ``group`` keeps
@@ -442,7 +442,7 @@ class LearnerProjectListView(APIView):
 
 def _learner_attempts_qs(project: CodeProject, enrollment: Any) -> Any:
     """Attempts visible to one learner: their own submissions plus every
-    attempt of a group they currently belong to (ADR 0063).
+    attempt of a group they currently belong to (ADR 0064).
 
     ``enrollment=`` covers attempts the learner submitted themselves —
     including group attempts from a group they have since left, which

@@ -1,4 +1,4 @@
-"""Project group membership API (ADR 0063).
+"""Project group membership API (ADR 0064).
 
 Two scopes share this module:
 
