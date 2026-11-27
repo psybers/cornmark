@@ -2589,3 +2589,10 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Tests** — backend `test_list_reports_submission_progress` (repeat submitter deduped, failed attempt still counts, inactive enrollment excluded from both counts); frontend `CodeProjectsPage.test.tsx` asserts the `2 / 5` text and `aria-valuenow=40`.
 - **Verification** — `pytest apps/projects` → 262 passed (real PostgreSQL; `DATABASE_URL` rebuilt from `POSTGRES_*` — the checked-in URL password is stale on this host); `pnpm test` → 403 passed; `pnpm typecheck`/`lint` clean; `ruff check`/`ruff format` clean; `mypy apps/projects/api.py` clean; `spectacular --validate` clean. `scripts/check-api-drift.sh` regenerates identical artifacts (passes once committed).
 - **Next task** — land, pull `main`, `docker compose up -d --build`.
+
+### Grade-this-question link moved to the right (branch `grade-question-link-right`)
+
+- **Scope** — user request: move the "Grade this question →" link on the Answer groups page to the right side.
+- **Frontend** — `AnswerGroupsPage.tsx`: added `ml-auto` to the button's classes so it sits at the right end of the header row beside "← Grading matrix"; behavior unchanged.
+- **Verification** — `pnpm vitest run src/pages/AnswerGroupsPage.test.tsx` → 27 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Next task** — land, pull `main`, `docker compose up -d --build` (frontend-only change; no migration/API drift).
