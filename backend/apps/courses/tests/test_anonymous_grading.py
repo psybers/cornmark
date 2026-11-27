@@ -163,3 +163,23 @@ def test_roster_search_matches_anon_id_when_enabled(
     fragment = enrollment.anon_id.split(" ")[0]
     response = _json(csrf_client.get(_roster_url(course), {"q": fragment}))
     assert response["count"] == 1
+
+
+def test_roster_search_by_real_name_returns_nothing_when_enabled(
+    csrf_client: Client, course: Course, enrollment: Enrollment
+) -> None:
+    """Searching a real name must not deanonymize: only the displayed
+    anon id is searchable while the toggle is on."""
+    _login(csrf_client, "instructor@example.com")
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+    response = _json(csrf_client.get(_roster_url(course), {"q": "Real Name"}))
+    assert response["count"] == 0
+
+
+def test_settings_patch_anonymous_grading_ta_rejected(csrf_client: Client, course: Course) -> None:
+    ta = User.objects.create_user(email="ta@example.com", password="pw")
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    _login(csrf_client, "ta@example.com")
+    response = _send(csrf_client, "PATCH", _settings_url(course), {"anonymous_grading": True})
+    assert response.status_code == 403

@@ -859,7 +859,14 @@ class PacketPageOrderView(APIView):
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         packet = get_object_or_404(
-            ExamPacket.objects.select_related("batch", "template"),
+            ExamPacket.objects.select_related(
+                "batch",
+                "template",
+                "enrollment__student",
+                "enrollment__course",
+                "suggested_enrollment__student",
+                "suggested_enrollment__course",
+            ),
             pk=packet_id,
             template=template,
         )
@@ -1140,8 +1147,10 @@ class ExamPacketListView(generics.ListAPIView[ExamPacket]):
             qs = qs.filter(batch_id=int(batch_id))
         q = (self.request.query_params.get("q") or "").strip()
         if q:
+            # See CourseRosterView: with anonymous grading on, only the
+            # displayed anon id matches — never the real name.
             name_filter = (
-                Q(enrollment__student__name__icontains=q) | Q(enrollment__anon_id__icontains=q)
+                Q(enrollment__anon_id__icontains=q)
                 if self.course.anonymous_grading
                 else Q(enrollment__student__name__icontains=q)
             )
@@ -1196,6 +1205,8 @@ def _packet_for_assignment(
             "template__current_revision",
             "enrollment__student",
             "enrollment__course",
+            "suggested_enrollment__student",
+            "suggested_enrollment__course",
             "assignment",
         ),
         pk=packet_id,

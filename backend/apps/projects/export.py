@@ -123,11 +123,20 @@ def approve_review(*, project: CodeProject, actor: User) -> ProjectReviewApprova
                 "finish manual grading first."
             )
         destination = _export_destination(locked)
+        # Audit snapshots keep the learner's real name even when the
+        # course anonymizes staff views (ADR 0064); ``student_name`` on
+        # the selection dicts is the display name.
+        real_names = {
+            e.pk: e.student.name
+            for e in Enrollment.objects.filter(
+                pk__in=[s["enrollment_id"] for s in students]
+            ).select_related("student")
+        }
         snapshot_students = [
             {
                 "enrollment_id": s["enrollment_id"],
                 "attempt_id": s["selected_attempt_id"],
-                "student_name": s["student_name"],
+                "student_name": real_names.get(s["enrollment_id"], s["student_name"]),
                 "provider_user_id": s["provider_user_id"],
                 "group_id": s.get("group_id"),
                 "state": s["state"],
@@ -276,7 +285,7 @@ def start_export(*, project: CodeProject, actor: User) -> ProjectExportBatch:
                 attempt_id=target.get("attempt_id"),
                 enrollment=enrollment,
                 position=position,
-                student_name=target["student_name"],
+                student_name=enrollment.student.name,
                 provider_user_id=target["provider_user_id"],
                 intended_total=Decimal(str(target["total"])),
             )

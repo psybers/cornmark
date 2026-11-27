@@ -11,6 +11,7 @@ the Phase 9 grading export (per-write rechecks, SENT-before-dispatch,
 UNCERTAIN reconciliation, definite-failure retry).
 """
 
+import json
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -739,6 +740,34 @@ def test_review_approval_binds_revision_and_detects_staleness(
 
     state = export_mod.review_approval_state(project=project)
     assert state["approval_current"] is False
+
+
+def test_anonymous_grading_keeps_real_name_in_export_snapshot(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+) -> None:
+    """ADR 0064: the approval snapshot and export items are the audit
+    record — they keep the real name even while staff views show the
+    enrollment's anon id."""
+    user, enrollment = learner
+    _graded_attempt(project, user, instructor, "all")
+    project.course.anonymous_grading = True
+    project.course.save(update_fields=["anonymous_grading"])
+    project.refresh_from_db()
+
+    from apps.projects import export as export_mod
+    from apps.projects import review_api
+
+    approval = export_mod.approve_review(project=project, actor=instructor)
+    snapshot_name = approval.snapshot["students"][0]["student_name"]
+    assert snapshot_name == "Learner"
+
+    doc = review_api.review_document(project)
+    enrollment.refresh_from_db()
+    assert doc["students"][0]["student_name"] == enrollment.anon_id
+    assert "Learner" not in json.dumps(doc["students"])
 
 
 def test_export_requires_instructor_and_current_approval(

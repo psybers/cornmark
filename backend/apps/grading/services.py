@@ -1459,10 +1459,13 @@ def review_csv(*, assignment: Assignment, dataset: dict[str, Any]) -> str:
     header = ["student_name", "state"] + [title for _qid, title, _p in leaves] + ["total"]
     writer.writerow([_formula_escape(c) for c in header])
     by_submission = {s["submission_id"]: s for s in dataset["students"]}
-    submissions = list(
-        Submission.objects.filter(assignment=assignment)
-        .select_related("enrollment__student", "enrollment__course")
-        .order_by("enrollment__student__name", "pk")
+    # Sort by the displayed name (anon id when anonymous grading is on)
+    # so the row order cannot leak the real-name ordering.
+    submissions = sorted(
+        Submission.objects.filter(assignment=assignment).select_related(
+            "enrollment__student", "enrollment__course"
+        ),
+        key=lambda s: (s.enrollment.display_name.lower(), s.pk),
     )
     leaf_ids = [str(qid) for qid, _t, _p in leaves]
     for s in submissions:

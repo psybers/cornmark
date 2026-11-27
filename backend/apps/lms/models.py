@@ -145,7 +145,12 @@ class Enrollment(models.Model):
         raise RuntimeError("Could not allocate a unique anonymous identifier.")
 
     def save(self, *args: Any, **kwargs: Any) -> None:
-        if not self.anon_id:
+        # Only generate when the value can actually be persisted: a full
+        # save, an explicit ``anon_id`` in ``update_fields``, or a new row.
+        update_fields = kwargs.get("update_fields")
+        if not self.anon_id and (
+            self._state.adding or update_fields is None or "anon_id" in update_fields
+        ):
             self.anon_id = self._generate_anon_id()
         super().save(*args, **kwargs)
 
