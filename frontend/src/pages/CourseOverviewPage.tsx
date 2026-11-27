@@ -59,13 +59,28 @@ function formatSyncTime(value: string | null): string {
   return value ? new Date(value).toLocaleString() : "Never";
 }
 
-function CopyIconButton({ label, value }: { label: string; value: string }) {
+function CopyIconButton({
+  label,
+  value,
+  onCopied,
+}: {
+  label: string;
+  value: string;
+  onCopied?: () => void;
+}) {
+  function copy() {
+    if (!navigator.clipboard) return;
+    void navigator.clipboard
+      .writeText(value)
+      .then(() => onCopied?.())
+      .catch(() => undefined);
+  }
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
-      onClick={() => void navigator.clipboard?.writeText(value)}
+      onClick={() => void copy()}
       className="shrink-0 self-center rounded p-1 text-slate-500 hover:bg-slate-200 hover:text-slate-700"
     >
       <svg
@@ -184,6 +199,7 @@ export function CourseOverviewPage() {
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -228,6 +244,12 @@ export function CourseOverviewPage() {
     const t = setInterval(() => void load(), 3000);
     return () => clearInterval(t);
   }, [hasActiveSyncJob, load]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   if (error && (!course || !assignments || !roster || !jobs)) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -351,7 +373,11 @@ export function CourseOverviewPage() {
               <p className="min-w-0 flex-1 break-all font-mono text-sm">
                 {invite.token}
               </p>
-              <CopyIconButton label="Copy invite code" value={invite.token} />
+              <CopyIconButton
+                label="Copy invite code"
+                value={invite.token}
+                onCopied={() => setToast("Invite code copied to clipboard")}
+              />
             </div>
             {invite.invite_path ? (
               <div className="mt-2 flex items-start gap-2 rounded bg-slate-50 px-3 py-2">
@@ -361,6 +387,7 @@ export function CourseOverviewPage() {
                 <CopyIconButton
                   label="Copy link"
                   value={`${window.location.origin}${invite.invite_path}`}
+                  onCopied={() => setToast("Join link copied to clipboard")}
                 />
               </div>
             ) : null}
@@ -486,6 +513,14 @@ export function CourseOverviewPage() {
           </div>
         )}
       </section>
+      {toast ? (
+        <div
+          role="status"
+          className="fixed bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-slate-900 px-4 py-2 text-sm text-white shadow-lg"
+        >
+          {toast}
+        </div>
+      ) : null}
     </div>
   );
 }

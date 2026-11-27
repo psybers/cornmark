@@ -592,6 +592,43 @@ describe("CourseOverviewPage", () => {
     ).toHaveAttribute("href", "/courses/c1/roster");
   });
 
+  it("shows a toast after copying the invite code or link", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    stubApi({
+      "/api/v1/courses/c1/invite/": {
+        active: true,
+        approval_mode: "manual",
+        created_at: "2026-01-01T00:00:00Z",
+        token: "join-code-123",
+        invite_path: "/join/join-code-123",
+      },
+    });
+    renderApp("/courses/c1");
+
+    await user.click(
+      await screen.findByRole("button", { name: "Copy invite code" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Invite code copied to clipboard",
+    );
+    expect(writeText).toHaveBeenCalledWith("join-code-123");
+
+    await user.click(screen.getByRole("button", { name: "Copy link" }));
+    await waitFor(() =>
+      expect(screen.getByRole("status")).toHaveTextContent(
+        "Join link copied to clipboard",
+      ),
+    );
+    expect(writeText).toHaveBeenCalledWith(
+      `${window.location.origin}/join/join-code-123`,
+    );
+  });
+
   it("hides join-request stats from TAs and does not request them", async () => {
     const fetchMock = stubApi({
       "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
