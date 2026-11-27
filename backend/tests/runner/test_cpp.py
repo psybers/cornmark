@@ -292,6 +292,62 @@ def test_discover_function_header_definition(tmp_path: Path) -> None:
     assert candidates[0].sig.source_rel == "util.hpp"
 
 
+def test_discover_function_cpp_lexical_edge_cases(tmp_path: Path) -> None:
+    """Digit separators and raw strings must not desync the scanner."""
+    from cornmark_runner import cpp_harness
+
+    text = """
+const char *blob = R"json({"a":1} "quoted" })json";
+int magic() {
+    int x = 1'000'000;
+    unsigned long long y = 0xDEAD'BEEF;
+    return x + (int)(y & 0xff);
+}
+int after() noexcept(sizeof(int) > 0) { return 7; }
+int with_default(int x = magic() % 3) { return x; }
+"""
+    spec = _src(tmp_path, text)
+    candidates, err = cpp_harness._discover_functions_cpp(spec, "magic")
+    assert err is None and candidates is not None
+    candidates, err = cpp_harness._discover_functions_cpp(spec, "after")
+    assert err is None and candidates is not None
+    candidates, err = cpp_harness._discover_functions_cpp(spec, "with_default")
+    assert err is None and candidates is not None
+    assert candidates[0].sig.params[0].kind == "int"
+
+
+def test_classify_param_cpp_unnamed_and_char_families(tmp_path: Path) -> None:
+    from cornmark_runner import cpp_harness
+
+    text = """
+int a(const char *) { return 1; }
+int b(char *) { return 2; }
+int c(signed char *p) { return 3; }
+int d(unsigned char *) { return 4; }
+int e(std::string &&s) { return 5; }
+int f(const std::string &) { return 6; }
+"""
+    spec = _src(tmp_path, text)
+    for name, kind in (("a", "cstring"), ("b", "cstring"), ("f", "string")):
+        candidates, err = cpp_harness._discover_functions_cpp(spec, name)
+        assert err is None and candidates is not None, name
+        assert candidates[0].sig.params[0].kind == kind, name
+    # signed/unsigned char* cannot bind the worker's char* buffer, and
+    # rvalue references are unsupported — all fail closed.
+    for name in ("c", "d", "e"):
+        candidates, err = cpp_harness._discover_functions_cpp(spec, name)
+        assert candidates is None, name
+        assert err == "unsupported_signature", (name, err)
+
+
+def test_literal_kind_scores_bytes_as_str() -> None:
+    from cornmark_runner import cpp_harness
+
+    ctype = cpp_harness._CSTRING
+    assert cpp_harness._arg_score(ctype, b"hi") == 3
+    assert cpp_harness._literal_kind(b"hi") == "str"
+
+
 def test_entrypoint_discovery_and_explicit(tmp_path: Path) -> None:
     from cornmark_runner import cpp_harness
 
@@ -340,22 +396,23 @@ def test_encode_arg_cpp_and_protocol(tmp_path: Path) -> None:
     candidates, _ = cpp_harness._discover_functions_cpp(spec, "add")
     assert candidates is not None
     sig = candidates[0].sig
-    stdin_bytes, err = cpp_harness._protocol_bytes_cpp(sig, [1, 2])
-    assert err is None and stdin_bytes == b"2\ni\t1\ni\t2\n"
+    nonce = "ab" * 16
+    stdin_bytes, err = cpp_harness._protocol_bytes_cpp(sig, [1, 2], nonce)
+    assert err is None and stdin_bytes == b"nonce " + nonce.encode() + b"\n2\ni\t1\ni\t2\n"
     # std::string accepts str/bytes but not None.
     candidates, _ = cpp_harness._discover_functions_cpp(spec, "greet")
     assert candidates is not None
     sig2 = candidates[0].sig
-    data, err = cpp_harness._protocol_bytes_cpp(sig2, ["world"])
+    data, err = cpp_harness._protocol_bytes_cpp(sig2, ["world"], nonce)
     assert err is None and data is not None and b"s\t776f726c64" in data
-    _, err = cpp_harness._protocol_bytes_cpp(sig2, [None])
+    _, err = cpp_harness._protocol_bytes_cpp(sig2, [None], nonce)
     assert err is not None and err["error"]["type"] == "TypeError"
     # const char * accepts None as nullptr.
     candidates, _ = cpp_harness._discover_functions_cpp(spec, "shout")
     assert candidates is not None
     sig3 = candidates[0].sig
-    data, err = cpp_harness._protocol_bytes_cpp(sig3, [None])
+    data, err = cpp_harness._protocol_bytes_cpp(sig3, [None], nonce)
     assert err is None and data is not None and data.endswith(b"n\t\n")
     # Out-of-range int → TypeError.
-    _, err = cpp_harness._protocol_bytes_cpp(sig, [99999999999999999999, 1])
+    _, err = cpp_harness._protocol_bytes_cpp(sig, [99999999999999999999, 1], nonce)
     assert err is not None and err["error"]["type"] == "TypeError"

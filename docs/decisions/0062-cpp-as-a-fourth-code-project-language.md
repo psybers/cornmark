@@ -80,7 +80,9 @@ Parameters and return types:
 - `void` (return only), `bool`, the C++ integer types (`char` …
   `unsigned long long`, `signed`/`unsigned` alone), `float`, `double`
 - `char *`, `const char *` → C strings (mapped to/from Python `str`;
-  `None` ↔ `nullptr`)
+  `None` ↔ `nullptr`). Only the plain `char` family: `signed char *`
+  and `unsigned char *` report `unsupported_signature` because the
+  worker's `char *` buffer cannot bind to them.
 - `std::string` by value or `const std::string &` → mapped to/from
   Python `str` (UTF-8 validated, NUL rejected on input)
 - `const T &` for any supported arithmetic/bool/string `T` → treated
@@ -94,7 +96,13 @@ semantics — yields `unsupported_signature` (or `function_not_found`
 when no file-scope definition exists).
 
 Overloads are resolved per case as described above; genuinely ambiguous
-cases report a failed case rather than guessing.
+cases report a failed case rather than guessing. Known scoring
+limitations, all fail-closed: all integer widths share one literal
+kind, so `f(int)` vs `f(long)` ties report `AmbiguousFunction` even
+when the value would fit `int`; `const T &` collapses to `T`, so
+`f(int)` and `f(const int &)` defined in different files report
+`ambiguous_function`; C++20 `requires`-clauses are not scanned, so
+such definitions report `function_not_found`.
 
 ## Compilation and execution
 
@@ -115,9 +123,21 @@ cases report a failed case rather than guessing.
 - `function`: per-signature `worker.cpp` generated with the same
   stdin `tag<TAB>payload` protocol and tagged-JSON result encoding;
   the defining translation unit is `#include`d under
-  `#define main …`/`#undef main` so `static`/anonymous-namespace targets
-  work; the call runs in a `fork()`ed child so crashes report
+  `#define main …`/`#undef main` so `static` file-scope targets work
+  (anonymous-namespace definitions sit at brace depth > 0 and are not
+  discovered); the call runs in a `fork()`ed child so crashes report
   `Crash`/`Exit`.
+- **Result-marker integrity** — the stdin protocol's first line carries
+  a per-case nonce that the worker echoes inside every
+  `__CORNMARK_RESULT__` marker; the runner only accepts markers tagged
+  with that nonce. Student code (including processes it `fork()`s, or
+  C++ global constructors in the included translation unit) can print
+  forged markers to inherited stdout but cannot learn the nonce — it
+  travels only over the stdin pipe and is stored as raw bytes, scrubbed
+  from the freed stdin buffer before `fork()`. The call child also
+  calls `setpgid(0, 0)` so the parent can `kill(-pid, SIGKILL)` every
+  descendant before exiting. The same nonce protocol was retrofitted
+  into the C worker, which had the identical exposure.
 - All C review hardening carries over by construction: `-idirafter`
   student include dirs in trusted compiles, SHA-256 binary integrity
   checks per case, per-test `/work/jt` reclamation + final wipe,
