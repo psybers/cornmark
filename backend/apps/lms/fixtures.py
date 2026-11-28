@@ -2,9 +2,9 @@
 
 Everything here is synthetic: provider ``"fake"`` identities, courses,
 assignments, roster learners, and submissions. Learner records are
-provider-side data only - they never become application login users
-(PLAN.md). Login identities for the demo are declared separately in
-``LOGIN_IDENTITIES`` for the seed command (P01-04) to consume.
+provider-side data; the demo may bind one declared identity to a roster
+enrollment through ``LEARNER_LOGIN_IDENTITIES`` (P01-04 seed, ADR 0045).
+Staff login identities are declared separately in ``LOGIN_IDENTITIES``.
 
 Scenario coverage required by PLAN.md Phase 1:
 - a normal multi-page PDF submission,
@@ -38,6 +38,7 @@ ASSIGNMENT_ID = "fake-assignment-exam1"
 # Second course deliberately reuses ASSIGNMENT_ID as its external ID: provider
 # IDs are not globally unique, so calls must be scoped by course (PLAN.md).
 COURSE2_ID = "fake-course-bio202"
+PROJECT_ASSIGNMENT_ID = "fake-assignment-project1"
 
 INSTRUCTOR_PROVIDER_ID = "fake-user-instructor"
 TA_PROVIDER_ID = "fake-user-ta"
@@ -58,6 +59,35 @@ LOGIN_IDENTITIES: tuple[LoginIdentity, ...] = (
     LoginIdentity("ta@demo.cornmark.com", "Terry", "Assistant", "ta"),
 )
 
+
+@dataclass(frozen=True)
+class LearnerLoginIdentity:
+    """Demo learner login bound to one roster student enrollment.
+
+    ``provider_user_id`` selects the roster ``ProviderUser``; ``course_ids``
+    are the provider course IDs whose active enrollments receive approved
+    join requests. The seed creates the registration/login through the
+    accounts services so the demo exercises the same learner scope as a
+    real approved student.
+    """
+
+    email: str
+    first_name: str
+    last_name: str
+    provider_user_id: str
+    course_ids: tuple[str, ...]
+
+
+LEARNER_LOGIN_IDENTITIES: tuple[LearnerLoginIdentity, ...] = (
+    LearnerLoginIdentity(
+        email="blake.student@demo.cornmark.com",
+        first_name="Blake",
+        last_name="Student",
+        provider_user_id="fake-student-001",
+        course_ids=(COURSE_ID, COURSE2_ID),
+    ),
+)
+
 # Provider-side staff identities (what the fake LMS reports for its users).
 STAFF_PROVIDER_USERS: tuple[ProviderUser, ...] = (
     ProviderUser(
@@ -76,12 +106,15 @@ STAFF_PROVIDER_USERS: tuple[ProviderUser, ...] = (
     ),
 )
 
-# Enrolled learners - provider records only; never login users.
+# Enrolled learners - provider records only. One declared demo login may
+# carry the matching provider login_id so the ADR 0045 roster auto-match
+# rule has a deterministic target; the rest stay provider-side only.
 ROSTER: tuple[ProviderUser, ...] = (
     ProviderUser(
         provider_user_id="fake-student-001",
         name="Blake Student",
         sis_user_id="S0001001",
+        login_id="blake.student@demo.cornmark.com",
         role="student",
     ),
     ProviderUser(
@@ -150,6 +183,15 @@ ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
         course_id=COURSE2_ID,
         name="Midterm - Written",
         points_possible=Decimal("120.0"),
+    ),
+    # Code-project fixture target: 10 automated + 10 manual points.
+    ProviderAssignment(
+        provider_assignment_id=PROJECT_ASSIGNMENT_ID,
+        course_id=COURSE2_ID,
+        name="Project 1 - Python",
+        points_possible=Decimal("20.0"),
+        unlock_at=datetime(2026, 1, 5, 9, 0, tzinfo=UTC),
+        due_at=datetime(2026, 1, 25, 23, 59, tzinfo=UTC),
     ),
 )
 

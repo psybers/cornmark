@@ -19,8 +19,10 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import Client, override_settings
 
-from apps.accounts.models import User
+from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
+from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
+from apps.grading.models import GradingResult
 from apps.lms import demo, fixtures
 from apps.lms.models import (
     Assignment,
@@ -30,6 +32,12 @@ from apps.lms.models import (
     Submission,
     SubmissionFile,
     SubmissionVersion,
+)
+from apps.projects.models import (
+    CodeAttempt,
+    CodeProject,
+    ProjectRelease,
+    ProjectVersion,
 )
 
 CSRF_URL = "/api/v1/auth/csrf/"
@@ -126,6 +134,18 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     assert set(members.filter(user=instructor).values_list("role", flat=True)) == {"instructor"}
     assert set(members.filter(user=ta).values_list("role", flat=True)) == {"ta"}
 
+    learner = User.objects.get(email=fixtures.LEARNER_LOGIN_IDENTITIES[0].email)
+    assert learner.check_password(demo.DEMO_PASSWORD)
+    assert not CourseMember.objects.filter(user=learner).exists()
+    registration = StudentRegistration.objects.get(email=learner.email)
+    assert registration.user == learner
+    assert registration.status == StudentRegistration.Status.APPROVED
+    learner_links = CourseJoinRequest.objects.filter(
+        registration=registration, status=CourseJoinRequest.Status.APPROVED
+    )
+    assert learner_links.count() == len(fixtures.LEARNER_LOGIN_IDENTITIES[0].course_ids)
+    assert set(learner_links.values_list("enrollment__state", flat=True)) == {"active"}
+
     assert Student.objects.filter(connection=connection).count() == len(fixtures.ROSTER)
     # Course 1 enrolls the whole roster; course 2 only the student its
     # submission references.
@@ -174,25 +194,63 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
         assert submission_file.object_key is not None
         assert (demo_env / submission_file.object_key).read_bytes() == content
 
+    # Phase 19 fixtures: released exam grade + published project attempt.
+    exam_assignment = Assignment.objects.get(
+        course__external_course_id=fixtures.COURSE_ID,
+        external_assignment_id=fixtures.ASSIGNMENT_ID,
+    )
+    assert Question.objects.filter(assignment=exam_assignment).count() == 2
+    assert (
+        GradingResult.objects.filter(version__submission__assignment=exam_assignment).count() == 2
+    )
+    assert exam_assignment.grade_release is not None
+
+    project_assignment = Assignment.objects.get(
+        course__external_course_id=fixtures.COURSE2_ID,
+        external_assignment_id=fixtures.PROJECT_ASSIGNMENT_ID,
+    )
+    project = CodeProject.objects.get(assignment=project_assignment)
+    assert project.state == CodeProject.State.PUBLISHED
+    assert project.active_version is not None
+    assert ProjectVersion.objects.filter(project=project).count() == 1
+    attempt = CodeAttempt.objects.get(project=project)
+    assert attempt.state == "completed"
+    assert attempt.project_version == project.active_version
+    assert attempt.archive_object_key is not None
+    assert ProjectRelease.objects.filter(project=project).exists()
+
 
 def test_seed_is_idempotent(db: None, demo_env: Path) -> None:
     call_command("seed_demo")
     course_pks = list(Course.objects.values_list("pk", flat=True))
     user_pks = list(User.objects.values_list("pk", flat=True))
+    project = CodeProject.objects.get()
+    project_state = (project.pk, project.active_version_id, project.revision)
+    project_version_count = ProjectVersion.objects.filter(project=project).count()
 
     call_command("seed_demo")
 
+    project.refresh_from_db()
+    assert (project.pk, project.active_version_id, project.revision) == project_state
+    assert ProjectVersion.objects.filter(project=project).count() == project_version_count
     assert list(Course.objects.values_list("pk", flat=True)) == course_pks
     assert list(User.objects.values_list("pk", flat=True)) == user_pks
-    assert User.objects.count() == len(fixtures.LOGIN_IDENTITIES)
+    assert User.objects.count() == len(fixtures.LOGIN_IDENTITIES) + len(
+        fixtures.LEARNER_LOGIN_IDENTITIES
+    )
     assert Course.objects.count() == len(fixtures.COURSES)
     assert SubmissionFile.objects.count() == sum(len(s.files) for s in fixtures.SUBMISSIONS)
 
 
 def test_seed_custom_password(db: None, demo_env: Path) -> None:
+    call_command("seed_demo")
     call_command("seed_demo", password="custom-demo-pw")
-    user = User.objects.get(email="instructor@demo.cornmark.com")
-    assert user.check_password("custom-demo-pw")
+    for email in (
+        "instructor@demo.cornmark.com",
+        "ta@demo.cornmark.com",
+        fixtures.LEARNER_LOGIN_IDENTITIES[0].email,
+    ):
+        assert User.objects.get(email=email).check_password("custom-demo-pw")
 
 
 def test_reset_restores_fixture_state_and_preserves_other_data(db: None, demo_env: Path) -> None:

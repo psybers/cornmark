@@ -173,7 +173,12 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
         lms_course = lms_assignment.course
 
         question = Question.objects.create(
-            assignment=lms_assignment, title="Audit question", points=1
+            assignment=lms_assignment,
+            title="Audit question",
+            points=1,
+            position=Question.objects.filter(
+                assignment=lms_assignment, parent__isnull=True
+            ).count(),
         )
         entry = RubricEntry.objects.create(
             question=question, kind=RubricEntry.Kind.ITEM, title="Audit entry", points=1
