@@ -2729,3 +2729,12 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Scope** — user request: on the code submission page, student emails deanonymize learners when anonymous grading is on.
 - **Backend** — `_staff_attempt_dict` emits `submitted_by_email: null` while `attempt.enrollment.course.anonymous_grading` is set (staff list/detail/retry payloads); learner views unchanged. Test added in `test_submissions.py`.
 - **Verification** — `pytest apps/projects/tests/test_submissions.py -k staff_attempt_api` → 2 passed; ruff/format/mypy clean.
+
+### Group-leave UI restrictions (branch `fix/group-member-leave-ui`)
+
+- **Scope** — follow-up to group submissions: learners may no longer remove themselves (a member leaves only when a teammate or staff removes them); the learner member list's text "Remove" link is now a red trash-icon button; add-member widgets (roster select + Add/Start group button) disable with a "This group is full (n/max)." note once the group reaches `group_max_size`. A helper note explains how to leave (teammate or instructor; instructor only for solo groups).
+- **Backend** — `learner_remove_member` raises `ValidationError` on `target_enrollment_id == enrollment.pk` (learner API → 400, non-field error); staff remove path unchanged.
+- **Frontend** — `LearnerCodeProjectPage` hides the remove control for "(you)" rows, swaps the link for a padded red trash icon (`aria-label="Remove {name} (member n)"`), disables add widgets at capacity, and resyncs group state after failed mutations.
+- **Tests** — `test_groups.py`: self-removal API → 400, teammate-removes-caller flow, service-level self-removal rejection (14 tests); `LearnerCodeProjectPage.test.tsx`: removal offered only for teammates, add widgets disabled at max size and enabled just below (20 tests).
+- **Verification** — `uv run pytest apps/projects/tests/test_groups.py` → 14 passed; ruff/format/mypy/`manage.py check` clean; `tsc --noEmit`/ESLint clean; `pnpm vitest run` → file suite green; OpenAPI + `schema.d.ts` regenerated, drift check clean.
+- **Next task** — land, pull `main`, `docker compose up -d --build` (frontend rebuild required; no migration).

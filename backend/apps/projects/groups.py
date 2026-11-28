@@ -230,12 +230,13 @@ def learner_add_member(
 def learner_remove_member(
     *, project: CodeProject, enrollment: Enrollment, target_enrollment_id: int
 ) -> dict[str, Any]:
-    """Remove a member (self included) from the caller's group.
+    """Remove another member from the caller's group.
 
-    Removing the last member leaves the group row in place — attempts it
-    produced keep their ``group`` attribution — but the empty group is
-    no longer listed for staff and new submissions are individual again
-    until the learner forms a new group.
+    Self-removal is not permitted: a member leaves only when another
+    member or staff removes them, so a group cannot silently dissolve
+    from inside. Removing the last *other* member leaves the caller in
+    a one-member group; the group row persists while attempts
+    reference it.
     """
     with transaction.atomic():
         locked = _lock_project(project)
@@ -243,6 +244,8 @@ def learner_remove_member(
         caller_group = group_for(locked, enrollment)
         if caller_group is None:
             raise exceptions.NotFound()
+        if target_enrollment_id == enrollment.pk:
+            raise exceptions.ValidationError("You cannot remove yourself from the group.")
         row = ProjectGroupMember.objects.filter(
             group=caller_group, enrollment_id=target_enrollment_id
         ).first()
