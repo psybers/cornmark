@@ -1,0 +1,69 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { ZoomableImage } from "./ScreenshotLightbox";
+
+function renderZoomable() {
+  return render(
+    <ZoomableImage src="/img/shot.png" alt="Grading matrix screenshot" />,
+  );
+}
+
+describe("ZoomableImage", () => {
+  it("opens a dialog with the image when the thumbnail is clicked", async () => {
+    renderZoomable();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enlarge image: Grading matrix screenshot" }),
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Grading matrix screenshot",
+    });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(dialog.querySelector("img")).toHaveAttribute("src", "/img/shot.png");
+  });
+
+  it("closes on Escape", async () => {
+    renderZoomable();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enlarge image: Grading matrix screenshot" }),
+    );
+    await screen.findByRole("dialog");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("closes on a backdrop click but not on an image click", async () => {
+    renderZoomable();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enlarge image: Grading matrix screenshot" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+
+    // Clicking the image itself must not dismiss the preview.
+    fireEvent.click(dialog.querySelector("img")!);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    // A click on the backdrop (the dialog element itself) does.
+    fireEvent.click(dialog);
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("closes via the close button", async () => {
+    renderZoomable();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Enlarge image: Grading matrix screenshot" }),
+    );
+    await screen.findByRole("dialog");
+
+    fireEvent.click(screen.getByRole("button", { name: "Close preview" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+  });
+});
