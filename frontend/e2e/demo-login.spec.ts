@@ -16,6 +16,7 @@ const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
 const USERS = [
   { email: "instructor@demo.cornmark.com", role: "instructor" },
   { email: "ta@demo.cornmark.com", role: "ta" },
+  { email: "blake.student@demo.cornmark.com", role: "learner" },
 ] as const;
 
 test.describe("demo login/logout against live Django", () => {

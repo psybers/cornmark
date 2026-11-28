@@ -25,8 +25,9 @@ from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.utils import timezone
 
+from apps.accounts import services as registration_services
 from apps.accounts.managers import normalize_email_address
-from apps.accounts.models import User
+from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.courses.models import Course, CourseMember, parse_term_name
 from apps.lms import fixtures
 from apps.lms.adapter import ProviderSubmission
@@ -88,6 +89,73 @@ def _demo_users(password: str) -> dict[str, User]:
             user.is_superuser = False
             user.set_password(password)
             user.save()
+        users[email] = user
+    return users
+
+
+def _demo_learner_links(
+    *,
+    password: str,
+    courses: dict[str, Course],
+    enrollments: dict[tuple[str, str], Enrollment],
+    actor: User,
+) -> dict[str, User]:
+    """Create the declared learner login and approve its roster links.
+
+    Learners go through the real registration/join services (ADR 0038/0045)
+    rather than test helpers, so the demo login has the same approved
+    ``CourseJoinRequest`` -> ``Enrollment`` scope as a real student.
+    """
+    users: dict[str, User] = {}
+    for identity in fixtures.LEARNER_LOGIN_IDENTITIES:
+        email = normalize_email_address(identity.email)
+        registration = registration_services.submit_registration(
+            email=email,
+            name=f"{identity.first_name} {identity.last_name}",
+            password=password,
+        )
+        for course_id in identity.course_ids:
+            course = courses[course_id]
+            enrollment = enrollments.get((course_id, identity.provider_user_id))
+            if enrollment is None:
+                raise RuntimeError(f"Demo learner {email} has no active enrollment in {course_id}.")
+            join_request = registration_services.request_join(
+                registration=registration,
+                course=course,
+                invite=None,
+            )
+            if join_request.status == CourseJoinRequest.Status.PENDING:
+                join_request = registration_services.approve_join_request(
+                    join_request=join_request,
+                    enrollment=enrollment,
+                    actor=actor,
+                )
+            if (
+                join_request.status != CourseJoinRequest.Status.APPROVED
+                or join_request.enrollment_id != enrollment.pk
+            ):
+                raise RuntimeError(f"Demo learner {email} did not approve into {course_id}.")
+        user = registration.user or User.objects.get(email=email)
+        user.first_name = identity.first_name
+        user.last_name = identity.last_name
+        user.is_active = True
+        user.is_staff = False
+        user.is_superuser = False
+        user.set_password(password)
+        user.save(
+            update_fields=[
+                "first_name",
+                "last_name",
+                "is_active",
+                "is_staff",
+                "is_superuser",
+                "password",
+            ]
+        )
+        # Keep the claim hash in sync for the approve -> recreate path even
+        # though the live login uses ``user.password``.
+        registration.password_hash = user.password
+        registration.save(update_fields=["password_hash"])
         users[email] = user
     return users
 
@@ -180,6 +248,13 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             )
             enrollments[(course_id, provider_user_id)] = enrollment
 
+    learner_users = _demo_learner_links(
+        password=password,
+        courses=courses,
+        enrollments=enrollments,
+        actor=instructor,
+    )
+
     assignments: dict[tuple[str, str], Assignment] = {}
     for provider_assignment in fixtures.ASSIGNMENTS:
         course = courses[provider_assignment.course_id]
@@ -190,6 +265,8 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
                 "name": provider_assignment.name,
                 "points_possible": provider_assignment.points_possible,
                 "published": provider_assignment.published,
+                "unlock_at": provider_assignment.unlock_at,
+                "due_at": provider_assignment.due_at,
             },
         )
         assignments[(provider_assignment.course_id, provider_assignment.provider_assignment_id)] = (
@@ -283,8 +360,33 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         enrollment.last_synced_at = synced_at
         enrollment.save(update_fields=["last_synced_at"])
 
+    # Phase 19 demo data: a released exam grade the learner can dispute and
+    # a published code project with a completed, released attempt. Both
+    # seeds are model/service-layer and idempotent.
+    from apps.grading import demo_seed as grading_demo_seed
+    from apps.projects import demo_seed as project_demo_seed
+
+    learner_identity = fixtures.LEARNER_LOGIN_IDENTITIES[0]
+    learner_email = normalize_email_address(learner_identity.email)
+    grading_summary = grading_demo_seed.seed_exam_grading_demo(
+        assignment=assignments[(fixtures.COURSE2_ID, fixtures.EXAM2_ASSIGNMENT_ID)],
+        enrollment=enrollments[(fixtures.COURSE2_ID, learner_identity.provider_user_id)],
+        actor=instructor,
+    )
+    project_summary: dict[str, int] = {}
+    project_assignment = assignments.get((fixtures.COURSE2_ID, fixtures.PROJECT_ASSIGNMENT_ID))
+    project_enrollment = enrollments.get((fixtures.COURSE2_ID, learner_identity.provider_user_id))
+    if project_assignment is not None and project_enrollment is not None:
+        project_summary = project_demo_seed.seed_project_demo(
+            course=courses[fixtures.COURSE2_ID],
+            assignment=project_assignment,
+            enrollment=project_enrollment,
+            learner=learner_users[learner_email],
+            actor=instructor,
+        )
+
     return {
-        "users": len(users),
+        "users": len(users) + len(learner_users),
         "connections": 1,
         "courses": len(courses),
         "memberships": CourseMember.objects.filter(course__in=courses.values()).count(),
@@ -296,6 +398,8 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             version__submission__assignment__course__in=courses.values()
         ).count(),
         **exam_summary,
+        **grading_summary,
+        **project_summary,
     }
 
 
@@ -335,6 +439,11 @@ def reset_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
     LmsConnection.objects.filter(pk__in=[c.pk for c in connections]).delete()
 
     demo_emails = [normalize_email_address(i.email) for i in fixtures.LOGIN_IDENTITIES]
+    demo_emails += [normalize_email_address(i.email) for i in fixtures.LEARNER_LOGIN_IDENTITIES]
+    # Registration/join rows cascade from their course/enrollment links, but
+    # the claim row itself is email-keyed; remove it before the users so a
+    # later seed cannot collide with the unique-open-registration rule.
+    StudentRegistration.objects.filter(email__in=demo_emails).delete()
     User.objects.filter(email__in=demo_emails).delete()
     # Django sessions carry no FK to the user; flush them so reset also
     # revokes every outstanding demo (and other) session.

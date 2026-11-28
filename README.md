@@ -38,11 +38,12 @@ docker run -d --name cornmark-pg -e POSTGRES_USER=cornmark -e POSTGRES_PASSWORD=
 
 ### Demo data
 
-With demo mode enabled, seed the deterministic offline dataset (fixture accounts, fake-LMS courses/roster/submissions, and private PDF fixtures — no network access):
+With demo mode enabled, seed the deterministic offline dataset (fixture accounts, fake-LMS courses/roster/submissions, private PDF fixtures, and released exam/code-project fixtures — no network access):
 
 ```bash
 DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py seed_demo
-# log in at /login as instructor@demo.cornmark.com or ta@demo.cornmark.com
+# log in at /login as instructor@demo.cornmark.com, ta@demo.cornmark.com,
+# or blake.student@demo.cornmark.com (learner)
 # password: cornmark-demo  (override with --password)
 DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo   # delete demo rows + reseed
 ```
