@@ -659,3 +659,30 @@ def test_first_save_races_unpublish_serializes(
         assert not published and not saved
         assert assignment.grading_started_at is None
         assert not GradingResultEntry.objects.exists()
+
+
+def test_rubric_amendments_do_not_change_saved_scores(
+    version: SubmissionVersion,
+    leaf: Question,
+    instructor: User,
+    assignment: Assignment,
+) -> None:
+    """ADR 0066: post-grading rubric amendments are score-neutral —
+    adding entries and renaming/reordering cannot alter a saved result."""
+    _publish(assignment, instructor, leaf)
+    entry = leaf.rubric_entries.get()
+    result = _create(version, leaf, instructor, selected_item_ids=[entry.pk])
+    score = result.score
+    grading_revision = Assignment.objects.get(pk=assignment.pk).grading_revision
+
+    outline_services.create_rubric_entry(
+        question=leaf, kind="item", title="Late item", points=Decimal("1.00")
+    )
+    outline_services.update_rubric_entry(
+        entry=entry, title="Renamed", description="clarified", position=0, position_set=True
+    )
+
+    result.refresh_from_db()
+    assert result.score == score
+    assert list(result.selected_items.values_list("pk", flat=True)) == [entry.pk]
+    assert Assignment.objects.get(pk=assignment.pk).grading_revision == grading_revision

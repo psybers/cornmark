@@ -96,7 +96,7 @@ A post-grading identity correction requires instructor impact review, explicit c
 
 ### Configuration and grading
 
-Only leaf questions are graded; parent totals derive from descendants. Publishing requires valid leaf configuration and totals equal to the Canvas maximum. Published configuration is immutable; unpublishing is allowed only before grading exists. Serialize configuration changes against the first save.
+Only leaf questions are graded; parent totals derive from descendants. Publishing requires valid leaf configuration and totals equal to the Canvas maximum. Published configuration is immutable; unpublishing is allowed only before grading exists. Serialize configuration changes against the first save. Once grading has begun, score-neutral rubric amendments remain allowed in place — adding entries and editing titles/descriptions/sibling order (ADR 0067); points, reparenting, deletion, scoring settings, and outline structure stay locked.
 
 Use Python `Decimal` and Django `DecimalField`. Grading inputs permit up to two decimal places; reject more precise inputs. Calculated values requiring rounding use `ROUND_HALF_UP` to two decimal places. JSON points remain strings. The plan defines additive, deductive, manual, adjustment, and bounds behavior; do not duplicate scoring logic in the client.
 
