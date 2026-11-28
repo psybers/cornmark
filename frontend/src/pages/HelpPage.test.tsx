@@ -74,7 +74,7 @@ describe("HelpPage", () => {
   it("hides staff articles from learner accounts", async () => {
     stubMe({ ...ME, is_learner: true });
     renderPage();
-    expect(await screen.findByText("Code projects for students")).toBeInTheDocument();
+    expect(await screen.findByText("Coursework for students")).toBeInTheDocument();
     expect(screen.queryByText("The exam grading workflow")).not.toBeInTheDocument();
     expect(screen.queryByText("Code projects for staff")).not.toBeInTheDocument();
     expect(screen.getByText("Welcome to CornMark")).toBeInTheDocument();

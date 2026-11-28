@@ -121,11 +121,13 @@ describe("LearnerCodeProjectsPage", () => {
 
     const projectLink = screen.getByRole("link", { name: "Open project" });
     expect(projectLink).toHaveAttribute("href", "/learner/courses/1/code-projects/7");
-    // Exams get an inert "View exam" button — no navigation target yet.
-    const viewExam = screen.getByRole("button", { name: "View exam" });
-    expect(viewExam).toBeInTheDocument();
-    expect(viewExam).toBeDisabled();
-    expect(viewExam).not.toHaveAttribute("href");
+    // Unreleased exams show no exam action at all (ADR 0070).
+    expect(
+      screen.queryByRole("link", { name: "View exam" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "View exam" }),
+    ).not.toBeInTheDocument();
   });
 
   it("groups past-due items into released and pending sections", async () => {
@@ -140,18 +142,28 @@ describe("LearnerCodeProjectsPage", () => {
     expect(
       within(releasedSection).getByRole("heading", { name: "Released project" }),
     ).toBeInTheDocument();
-    expect(
-      within(releasedSection).getByRole("heading", { name: "Released exam" }),
-    ).toBeInTheDocument();
+    const releasedExamCard = within(releasedSection)
+      .getByRole("heading", { name: "Released exam" })
+      .closest("li") as HTMLElement;
+    const viewExam = within(releasedExamCard).getByRole("link", {
+      name: "View exam",
+    });
+    expect(viewExam).toHaveAttribute(
+      "href",
+      "/learner/courses/1/exams/12",
+    );
     expect(
       within(releasedSection).queryByRole("heading", { name: "Pending exam" }),
     ).not.toBeInTheDocument();
 
     const pending = screen.getByRole("heading", { name: "Grades pending" });
     const pendingSection = pending.closest("section") as HTMLElement;
+    const pendingCard = within(pendingSection)
+      .getByRole("heading", { name: "Pending exam" })
+      .closest("li") as HTMLElement;
     expect(
-      within(pendingSection).getByRole("heading", { name: "Pending exam" }),
-    ).toBeInTheDocument();
+      within(pendingCard).queryByRole("link", { name: "View exam" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the empty state when there is no coursework", async () => {

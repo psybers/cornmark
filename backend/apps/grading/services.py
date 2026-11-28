@@ -32,6 +32,7 @@ from apps.assignments.services import (
 )
 from apps.exams import services as exam_services
 from apps.grading.models import (
+    ExamGradeRelease,
     ExportBatch,
     ExportItem,
     GradingResult,
@@ -41,7 +42,13 @@ from apps.grading.models import (
     SavedComment,
     SavedCommentUsage,
 )
-from apps.lms.models import Assignment, Submission, SubmissionFile, SubmissionVersion
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    Submission,
+    SubmissionFile,
+    SubmissionVersion,
+)
 from config.exceptions import ConflictError
 
 ZERO = Decimal("0")
@@ -2474,3 +2481,152 @@ def comment_suggestions(
         }
         for row in rows
     ]
+
+
+# --- Exam grade release + learner grade documents (ADR 0070) ---------------
+
+
+def exam_grade_release(*, assignment: Assignment) -> ExamGradeRelease | None:
+    """The assignment's grade-release row, if staff have released it."""
+    return ExamGradeRelease.objects.filter(assignment=assignment).first()
+
+
+def release_exam_grades(*, assignment: Assignment, actor: User) -> ExamGradeRelease:
+    """Permanently release this exam's grades to the course's learners.
+
+    Idempotent like ``projects.results.release_project``: a second call
+    returns the existing row unchanged. Release never writes to the LMS
+    and never un-releases.
+    """
+    release, _created = ExamGradeRelease.objects.get_or_create(
+        assignment=assignment,
+        defaults={"released_at": timezone.now(), "released_by": actor},
+    )
+    return release
+
+
+def exam_grade_release_document(*, assignment: Assignment) -> dict[str, Any]:
+    """Staff-facing release state for one assignment."""
+    release = exam_grade_release(assignment=assignment)
+    return {
+        "released": release is not None,
+        "released_at": release.released_at.isoformat() if release else None,
+        "released_by_email": (
+            release.released_by.email if release and release.released_by else None
+        ),
+    }
+
+
+def _learner_result_item(entry: RubricEntry) -> dict[str, Any]:
+    return {
+        "id": entry.pk,
+        "title": entry.title,
+        "description": entry.description,
+        "points": str(entry.points) if entry.points is not None else None,
+        "group": entry.parent.title if entry.parent is not None else None,
+    }
+
+
+def learner_exam_document(*, assignment: Assignment, enrollment: Enrollment) -> dict[str, Any]:
+    """Released-grade document for one learner's exam (ADR 0070).
+
+    Caller must have already verified the assignment's
+    ``ExamGradeRelease`` exists — this function performs no release
+    check. The learner sees only their own active acknowledged
+    submission version: per-leaf scores, the rubric entries selected
+    for each, instructor comments, and the workspace fields needed to
+    render their exam PDF. Learners with no submitted work get
+    ``version: null``, no files, and every question ungraded.
+    """
+    course = assignment.course
+    release = exam_grade_release(assignment=assignment)
+    submission = Submission.objects.filter(assignment=assignment, enrollment=enrollment).first()
+    # Only submitted work has a gradeable active version; excluded or
+    # missing submissions expose no results or files to the learner.
+    version = (
+        active_version(submission)
+        if submission is not None and submission.state == Submission.State.SUBMITTED
+        else None
+    )
+
+    applicable = _exam_version_applicable_ids(version)
+    leaves = [
+        q
+        for q in leaf_questions_in_outline_order(assignment.id)
+        if applicable is None or q.pk in applicable
+    ]
+    results: dict[int, GradingResult] = {}
+    if version is not None and leaves:
+        results = {
+            row.question_id: row
+            for row in GradingResult.objects.filter(
+                version=version, question__in=leaves
+            ).prefetch_related("selected_items__parent")
+        }
+
+    def _question_doc(question: Question) -> dict[str, Any]:
+        result = results.get(question.pk)
+        return {
+            "id": question.pk,
+            "title": question.title,
+            "points": (
+                str(question.points.quantize(POINT_QUANTUM))
+                if question.points is not None
+                else None
+            ),
+            "scoring_mode": question.scoring_mode,
+            "result": (
+                None
+                if result is None
+                else {
+                    "status": result.status,
+                    "score": str(result.score.quantize(POINT_QUANTUM)),
+                    "adjustment": str(result.adjustment.quantize(POINT_QUANTUM)),
+                    "comment": result.comment,
+                    "items": [_learner_result_item(entry) for entry in result.selected_items.all()],
+                }
+            ),
+        }
+
+    graded_scores = [
+        results[q.pk].score
+        for q in leaves
+        if q.pk in results and results[q.pk].status == GradingResult.Status.GRADED
+    ]
+    total = str(sum(graded_scores, ZERO).quantize(POINT_QUANTUM)) if graded_scores else None
+
+    workspace = (
+        version_workspace(version=version)
+        if version is not None
+        else {
+            "applicable_question_ids": None,
+            "files": [],
+            "question_regions": {},
+            "packet_id": None,
+            "packet_page_count": None,
+        }
+    )
+    return {
+        "id": assignment.pk,
+        "name": assignment.name,
+        "points_possible": str(assignment.points_possible),
+        "due_at": assignment.due_at,
+        "time_zone": course.lms_time_zone,
+        "released_at": release.released_at.isoformat() if release else None,
+        "version": (
+            None
+            if version is None
+            else {
+                "id": version.pk,
+                "attempt": version.attempt,
+                "source_type": version.source_type,
+            }
+        ),
+        "applicable_question_ids": workspace["applicable_question_ids"],
+        "questions": [_question_doc(q) for q in leaves],
+        "total": total,
+        "files": workspace["files"],
+        "question_regions": workspace["question_regions"],
+        "packet_id": workspace["packet_id"],
+        "packet_page_count": workspace["packet_page_count"],
+    }

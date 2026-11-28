@@ -1213,6 +1213,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/release/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET release state; POST permanently releases grades to learners.
+         *
+         *     Any course member (instructor or TA) may release — same staff scope
+         *     as project release. Release is course-wide and permanent-open: it
+         *     exposes each approved learner's own per-question results, rubric
+         *     selections, and feedback on the learner exam view, independent of
+         *     Canvas export. There is no unrelease path; POST is idempotent.
+         */
+        get: operations["courses_assignments_grading_release_retrieve"];
+        put?: never;
+        /**
+         * @description GET release state; POST permanently releases grades to learners.
+         *
+         *     Any course member (instructor or TA) may release — same staff scope
+         *     as project release. Release is course-wide and permanent-open: it
+         *     exposes each approved learner's own per-question results, rubric
+         *     selections, and feedback on the learner exam view, independent of
+         *     Canvas export. There is no unrelease path; POST is idempotent.
+         */
+        post: operations["courses_assignments_grading_release_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/results/": {
         parameters: {
             query?: never;
@@ -2919,11 +2953,64 @@ export interface paths {
          * @description GET exam-mapped assignments visible to the learner's enrollment.
          *
          *     Mirrors the staff ``isExamMapped`` signals (template/batches/matches/
-         *     outline/grades) but returns only learner-safe fields. ``grade_released``
-         *     is true once an approved export item for the learner's submission was
-         *     accepted by the LMS — the point the grade actually reaches the student.
+         *     outline/grades) but returns only learner-safe fields, and excludes
+         *     code-project-mapped assignments so they never appear twice on the
+         *     learner coursework list. ``grade_released``
+         *     is true once staff have released the exam's grades course-wide
+         *     (``ExamGradeRelease``, ADR 0070) — the point the learner exam view
+         *     opens. It is independent of Canvas export acceptance.
          */
         get: operations["learner_courses_exams_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description GET the released grade view for the caller's own exam work.
+         *
+         *     404 until staff release the exam's grades course-wide, for
+         *     non-learners, and for non-exam-mapped assignments — the same
+         *     no-existence-leak rule as every learner surface (ADR 0038/0070).
+         */
+        get: operations["learner_courses_exams_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/files/{file_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Stream one of the learner's own exam files (release-gated).
+         *
+         *     Serves only IMPORTED files on the caller's active acknowledged
+         *     submission version for a released exam. Packet-backed versions get
+         *     the same variants as the staff packet endpoint: ``?ink=enhance``
+         *     returns the ink-tinted render, and under course anonymous grading
+         *     the identity regions are blacked out on every variant (ADR 0066) —
+         *     the raw scan's pixels carry the student's handwritten name/ID.
+         *     Canvas-imported files carry no marked regions and serve unchanged.
+         */
+        get: operations["learner_courses_exams_files_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3888,6 +3975,12 @@ export interface components {
         FileRotationResponse: {
             readonly rotation: number;
         };
+        /** @description Release state for one assignment's learner-visible grades. */
+        GradeRelease: {
+            readonly released: boolean;
+            readonly released_at: string | null;
+            readonly released_by_email: string | null;
+        };
         /** @description A finalized group with members and their current results. */
         GradingGroup: {
             readonly run_id: number;
@@ -4271,6 +4364,67 @@ export interface components {
             readonly due_at: string | null;
             readonly time_zone: string | null;
             readonly grade_released: boolean;
+        };
+        /** @description Released exam document: grades plus workspace fields for the PDF. */
+        LearnerExamDetail: {
+            readonly id: number;
+            readonly name: string;
+            readonly points_possible: string;
+            /** Format: date-time */
+            readonly due_at: string | null;
+            readonly time_zone: string | null;
+            readonly released_at: string | null;
+            readonly version: components["schemas"]["LearnerExamVersion"] | null;
+            readonly applicable_question_ids: number[] | null;
+            readonly questions: components["schemas"]["LearnerExamQuestion"][];
+            readonly total: string | null;
+            readonly files: components["schemas"]["LearnerExamFile"][];
+            readonly question_regions: {
+                [key: string]: components["schemas"]["LearnerExamRegion"][];
+            };
+            readonly packet_id: number | null;
+            readonly packet_page_count: number | null;
+        };
+        /** @description Downloadable file on the learner's own submission version. */
+        LearnerExamFile: {
+            readonly id: number;
+            readonly filename: string;
+            readonly position: number;
+            readonly page_count: number | null;
+            readonly status: string;
+        };
+        /** @description One leaf question on the learner's exam with its result. */
+        LearnerExamQuestion: {
+            readonly id: number;
+            readonly title: string;
+            readonly points: string | null;
+            readonly scoring_mode: string;
+            readonly result: components["schemas"]["LearnerExamResult"] | null;
+        };
+        /** @description One rubric entry applied to a graded question. */
+        LearnerExamQuestionItem: {
+            readonly id: number;
+            readonly title: string;
+            readonly description: string;
+            readonly points: string | null;
+            readonly group: string | null;
+        };
+        LearnerExamRegion: {
+            readonly page: number;
+            readonly rect: number[];
+        };
+        /** @description Per-question grading outcome visible to the learner. */
+        LearnerExamResult: {
+            readonly status: string;
+            readonly score: string;
+            readonly adjustment: string;
+            readonly comment: string;
+            readonly items: components["schemas"]["LearnerExamQuestionItem"][];
+        };
+        LearnerExamVersion: {
+            readonly id: number;
+            readonly attempt: number;
+            readonly source_type: string;
         };
         LearnerGroup: {
             readonly id: number;
@@ -11655,6 +11809,173 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_release_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeRelease"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_release_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GradeRelease"];
+                "application/x-www-form-urlencoded": components["schemas"]["GradeRelease"];
+                "multipart/form-data": components["schemas"]["GradeRelease"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeRelease"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -21626,6 +21947,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LearnerExam"][];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    learner_courses_exams_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerExamDetail"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    learner_courses_exams_files_retrieve: {
+        parameters: {
+            query?: {
+                ink?: string;
+            };
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                file_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

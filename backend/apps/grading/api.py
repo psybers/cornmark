@@ -1141,6 +1141,45 @@ class ExportPreviewView(APIView):
         return Response(ExportPreviewSerializer(preview).data)
 
 
+# --- exam grade release to learners (ADR 0070) ------------------------------
+
+
+class GradeReleaseSerializer(serializers.Serializer[Any]):
+    """Release state for one assignment's learner-visible grades."""
+
+    released = serializers.BooleanField(read_only=True)
+    released_at = serializers.CharField(read_only=True, allow_null=True)
+    released_by_email = serializers.CharField(read_only=True, allow_null=True)
+
+
+class GradeReleaseView(APIView):
+    """GET release state; POST permanently releases grades to learners.
+
+    Any course member (instructor or TA) may release — same staff scope
+    as project release. Release is course-wide and permanent-open: it
+    exposes each approved learner's own per-question results, rubric
+    selections, and feedback on the learner exam view, independent of
+    Canvas export. There is no unrelease path; POST is idempotent.
+    """
+
+    serializer_class = GradeReleaseSerializer
+
+    @extend_schema(responses={200: GradeReleaseSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        return Response(
+            GradeReleaseSerializer(services.exam_grade_release_document(assignment=assignment)).data
+        )
+
+    @extend_schema(responses={200: GradeReleaseSerializer})
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        services.release_exam_grades(assignment=assignment, actor=cast(User, request.user))
+        return Response(
+            GradeReleaseSerializer(services.exam_grade_release_document(assignment=assignment)).data
+        )
+
+
 # --- controlled grade export (P09-04) ---------------------------------------
 
 

@@ -8,15 +8,16 @@ as any unrelated user (PLAN.md, ARCHITECTURE.md).
 """
 
 from datetime import timedelta
-from typing import Any, ClassVar, cast
+from typing import Any, BinaryIO, ClassVar, cast
 
 from django.conf import settings
 from django.db import IntegrityError, models
 from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
-from django.http import Http404
+from django.http import FileResponse, Http404, HttpResponse, HttpResponseBase
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema, extend_schema_field
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_field
 from rest_framework import exceptions, serializers, status
 from rest_framework.generics import ListAPIView
 from rest_framework.request import Request
@@ -28,6 +29,7 @@ from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
 from apps.assignments.models import Question
 from apps.courses import services
 from apps.courses.models import Course, CourseInvite, CourseMember
+from apps.exams import services as exam_services
 from apps.exams.models import (
     BatchStatus,
     ExamPacket,
@@ -35,10 +37,13 @@ from apps.exams.models import (
     PacketStatus,
     ScanBatch,
 )
-from apps.grading.models import ExportItem, GradingResult
+from apps.exams.render import RenderError
+from apps.grading import services as grading_services
+from apps.grading.models import ExamGradeRelease, GradingResult
 from apps.lms.crypto import LMSCredentialError, decrypt_token
-from apps.lms.models import Assignment, Enrollment
+from apps.lms.models import Assignment, Enrollment, Submission, SubmissionFile, SubmissionVersion
 from apps.projects.models import CodeProject
+from apps.storage import UnsafeObjectKeyError, default_store
 from config.exceptions import ConflictError
 
 
@@ -851,15 +856,16 @@ class LearnerExamListView(APIView):
     outline/grades) but returns only learner-safe fields, and excludes
     code-project-mapped assignments so they never appear twice on the
     learner coursework list. ``grade_released``
-    is true once an approved export item for the learner's submission was
-    accepted by the LMS — the point the grade actually reaches the student.
+    is true once staff have released the exam's grades course-wide
+    (``ExamGradeRelease``, ADR 0070) — the point the learner exam view
+    opens. It is independent of Canvas export acceptance.
     """
 
     serializer_class = LearnerExamSerializer
 
     @extend_schema(responses={200: LearnerExamSerializer(many=True)})
     def get(self, request: Request, course_id: str) -> Response:
-        course, enrollment = _learner_course_and_enrollment(request, course_id)
+        course, _enrollment = _learner_course_and_enrollment(request, course_id)
         exam_mapped = (
             Q(has_template=True)
             | Q(has_batches=True)
@@ -876,11 +882,9 @@ class LearnerExamListView(APIView):
         released_ids: set[int] = set()
         if assignments:
             released_ids = set(
-                ExportItem.objects.filter(
-                    submission__enrollment=enrollment,
-                    submission__assignment_id__in=[a.pk for a in assignments],
-                    status=ExportItem.Status.ACCEPTED,
-                ).values_list("submission__assignment_id", flat=True)
+                ExamGradeRelease.objects.filter(
+                    assignment_id__in=[a.pk for a in assignments]
+                ).values_list("assignment_id", flat=True)
             )
         return Response(
             [
@@ -892,6 +896,242 @@ class LearnerExamListView(APIView):
                 for a in assignments
             ]
         )
+
+
+# --- Released exam grade view (ADR 0070) ------------------------------------
+
+
+def _learner_exam_context(
+    request: Request, course_id: str, assignment_id: int
+) -> tuple[Course, Enrollment, Assignment]:
+    """Course + caller's enrollment + exam-mapped assignment, or 404.
+
+    Same visibility rules as the learner exam list: the assignment must
+    carry exam-grading signals and must not be code-project mapped.
+    """
+    course, enrollment = _learner_course_and_enrollment(request, course_id)
+    exam_mapped = (
+        Q(has_template=True)
+        | Q(has_batches=True)
+        | Q(has_confirmed_matches=True)
+        | Q(has_outline=True)
+        | Q(has_grades=True)
+    )
+    assignment = (
+        Assignment.objects.filter(course=course, pk=assignment_id)
+        .annotate(**_assignment_exam_annotations())
+        .filter(exam_mapped & ~Q(has_code_project=True))
+        .first()
+    )
+    if assignment is None:
+        raise Http404
+    return course, enrollment, assignment
+
+
+def _learner_released_exam_context(
+    request: Request, course_id: str, assignment_id: int
+) -> tuple[Course, Enrollment, Assignment]:
+    """Exam context plus the course-wide grade-release gate (404 before)."""
+    course, enrollment, assignment = _learner_exam_context(request, course_id, assignment_id)
+    if grading_services.exam_grade_release(assignment=assignment) is None:
+        raise Http404
+    return course, enrollment, assignment
+
+
+def _learner_active_version(
+    assignment: Assignment, enrollment: Enrollment
+) -> SubmissionVersion | None:
+    """The learner's active acknowledged version for grading surfaces."""
+    submission = Submission.objects.filter(assignment=assignment, enrollment=enrollment).first()
+    if submission is None or submission.state != Submission.State.SUBMITTED:
+        return None
+    return grading_services.active_version(submission)
+
+
+class LearnerExamQuestionItemSerializer(serializers.Serializer[dict[str, Any]]):
+    """One rubric entry applied to a graded question."""
+
+    id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    description = serializers.CharField(read_only=True)
+    points = serializers.CharField(read_only=True, allow_null=True)
+    group = serializers.CharField(read_only=True, allow_null=True)
+
+
+class LearnerExamResultSerializer(serializers.Serializer[dict[str, Any]]):
+    """Per-question grading outcome visible to the learner."""
+
+    status = serializers.CharField(read_only=True)
+    score = serializers.CharField(read_only=True)
+    adjustment = serializers.CharField(read_only=True)
+    comment = serializers.CharField(read_only=True)
+    items = LearnerExamQuestionItemSerializer(many=True, read_only=True)
+
+
+class LearnerExamQuestionSerializer(serializers.Serializer[dict[str, Any]]):
+    """One leaf question on the learner's exam with its result."""
+
+    id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    points = serializers.CharField(read_only=True, allow_null=True)
+    scoring_mode = serializers.CharField(read_only=True)
+    result = LearnerExamResultSerializer(read_only=True, allow_null=True)
+
+
+class LearnerExamVersionSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    attempt = serializers.IntegerField(read_only=True)
+    source_type = serializers.CharField(read_only=True)
+
+
+class LearnerExamFileSerializer(serializers.Serializer[dict[str, Any]]):
+    """Downloadable file on the learner's own submission version."""
+
+    id = serializers.IntegerField(read_only=True)
+    filename = serializers.CharField(read_only=True)
+    position = serializers.IntegerField(read_only=True)
+    page_count = serializers.IntegerField(read_only=True, allow_null=True)
+    status = serializers.CharField(read_only=True)
+
+
+class LearnerExamRegionSerializer(serializers.Serializer[dict[str, Any]]):
+    page = serializers.IntegerField(read_only=True)
+    rect = serializers.ListField(child=serializers.FloatField(), read_only=True)
+
+
+class LearnerExamDetailSerializer(serializers.Serializer[dict[str, Any]]):
+    """Released exam document: grades plus workspace fields for the PDF."""
+
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    time_zone = serializers.CharField(read_only=True, allow_null=True)
+    released_at = serializers.CharField(read_only=True, allow_null=True)
+    version = LearnerExamVersionSerializer(read_only=True, allow_null=True)
+    applicable_question_ids = serializers.ListField(
+        child=serializers.IntegerField(), read_only=True, allow_null=True
+    )
+    questions = LearnerExamQuestionSerializer(many=True, read_only=True)
+    total = serializers.CharField(read_only=True, allow_null=True)
+    files = LearnerExamFileSerializer(many=True, read_only=True)
+    question_regions = serializers.DictField(
+        child=LearnerExamRegionSerializer(many=True), read_only=True
+    )
+    packet_id = serializers.IntegerField(read_only=True, allow_null=True)
+    packet_page_count = serializers.IntegerField(read_only=True, allow_null=True)
+
+
+class LearnerExamDetailView(APIView):
+    """GET the released grade view for the caller's own exam work.
+
+    404 until staff release the exam's grades course-wide, for
+    non-learners, and for non-exam-mapped assignments — the same
+    no-existence-leak rule as every learner surface (ADR 0038/0070).
+    """
+
+    serializer_class = LearnerExamDetailSerializer
+
+    @extend_schema(responses={200: LearnerExamDetailSerializer})
+    def get(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, enrollment, assignment = _learner_released_exam_context(
+            request, course_id, assignment_id
+        )
+        document = grading_services.learner_exam_document(
+            assignment=assignment, enrollment=enrollment
+        )
+        return Response(LearnerExamDetailSerializer(document).data)
+
+
+def _learner_ink_variant(request: Request) -> str:
+    """Validated ``ink`` query param for the learner file endpoint."""
+    ink = request.query_params.get("ink", "")
+    if ink not in ("", "enhance"):
+        raise exceptions.ValidationError({"ink": "Must be 'enhance' or omitted."})
+    return ink
+
+
+def _learner_exam_pdf_response(data: bytes) -> HttpResponse:
+    response = HttpResponse(data, content_type="application/pdf")
+    response["Content-Disposition"] = 'inline; filename="exam.pdf"'
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+class LearnerExamFileView(APIView):
+    """Stream one of the learner's own exam files (release-gated).
+
+    Serves only IMPORTED files on the caller's active acknowledged
+    submission version for a released exam. Packet-backed versions get
+    the same variants as the staff packet endpoint: ``?ink=enhance``
+    returns the ink-tinted render, and under course anonymous grading
+    the identity regions are blacked out on every variant (ADR 0066) —
+    the raw scan's pixels carry the student's handwritten name/ID.
+    Canvas-imported files carry no marked regions and serve unchanged.
+    """
+
+    @extend_schema(
+        parameters=[OpenApiParameter("ink", str, OpenApiParameter.QUERY, required=False)],
+        responses={200: OpenApiTypes.BINARY},
+    )
+    def get(
+        self, request: Request, course_id: str, assignment_id: int, file_id: int
+    ) -> HttpResponseBase:
+        course, enrollment, assignment = _learner_released_exam_context(
+            request, course_id, assignment_id
+        )
+        ink = _learner_ink_variant(request)
+        version = _learner_active_version(assignment, enrollment)
+        if version is None:
+            raise Http404
+        submission_file = get_object_or_404(
+            SubmissionFile.objects.select_related(
+                "version__exam_packet__version__current_revision",
+                "version__exam_packet__batch__version__current_revision",
+                "version__exam_packet__template__current_revision",
+                "version__exam_packet__assignment__course",
+            ),
+            pk=file_id,
+            version=version,
+            status=SubmissionFile.Status.IMPORTED,
+        )
+        if not submission_file.object_key:
+            raise Http404
+        packet = version.exam_packet
+        uploaded_exam = version.source_type == SubmissionVersion.SourceType.UPLOADED_EXAM
+        if packet is not None and ink == "enhance":
+            try:
+                raw = default_store.open(packet.object_key).read()
+            except (FileNotFoundError, UnsafeObjectKeyError) as exc:
+                raise Http404 from exc
+            try:
+                data = exam_services.packet_enhanced_pdf(packet=packet, pdf_bytes=raw)
+            except RenderError as exc:
+                raise exceptions.ValidationError({"detail": str(exc)}) from exc
+            return _learner_exam_pdf_response(data)
+        if course.anonymous_grading and uploaded_exam:
+            # Same fail-closed rule as the staff download: a packet link
+            # lost to SET_NULL leaves no safe variant, so 404.
+            if packet is None:
+                raise Http404
+            try:
+                raw = default_store.open(packet.object_key).read()
+            except (FileNotFoundError, UnsafeObjectKeyError) as exc:
+                raise Http404 from exc
+            try:
+                data = exam_services.packet_redacted_pdf(packet=packet, pdf_bytes=raw)
+            except RenderError as exc:
+                raise exceptions.ValidationError({"detail": str(exc)}) from exc
+            return _learner_exam_pdf_response(data)
+        try:
+            stream: BinaryIO = default_store.open(submission_file.object_key)
+        except (FileNotFoundError, UnsafeObjectKeyError) as exc:
+            raise Http404 from exc
+        response = FileResponse(stream, content_type="application/pdf")
+        response["Content-Disposition"] = 'inline; filename="exam.pdf"'
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class LearnerEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):

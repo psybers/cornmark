@@ -20,8 +20,9 @@ Your course page groups everything with a due date into three sections:
 - **Grades released** — past-due items whose grade has been released to you.
 - **Grades pending** — past-due items whose grade has not been released yet.
 
-Exams appear in the list with their due date and points; exam viewing is
-not available yet, so the "View exam" button is disabled for now.
+Exams appear in the list with their due date and points. Once your
+instructor releases an exam's grades, its card gains a **View exam**
+link; unreleased exams show no exam action.
 
 ## Submitting
 
@@ -31,6 +32,7 @@ Open a project to see its description, due date, attempt limit, and cooldown. Up
 
 - **Before release:** you see per-test outcomes and your automated total. Hidden tests appear as "Hidden N" — their names, source, and expected output stay private.
 - **After your instructor releases results:** you also see manual criterion scores and comments, plus source annotations on your own attempts.
+- **Released exams:** **View exam** opens your own scanned exam beside a per-question breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments.
 - You can review your attempt history and resubmit if the project's retry settings allow it.
 
 If your status shows pending, your join request is still awaiting instructor approval.

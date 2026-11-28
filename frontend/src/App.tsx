@@ -7,6 +7,7 @@ import { CodeProjectsPage } from "./pages/CodeProjectsPage";
 import { ExtensionsPage } from "./pages/ExtensionsPage";
 import { LearnerCodeProjectPage } from "./pages/LearnerCodeProjectPage";
 import { LearnerCodeProjectsPage } from "./pages/LearnerCodeProjectsPage";
+import { LearnerExamPage } from "./pages/LearnerExamPage";
 import { AnswerGroupsPage } from "./pages/AnswerGroupsPage";
 import { ExamTemplatePage } from "./pages/ExamTemplatePage";
 import { GradingMatrixPage } from "./pages/GradingMatrixPage";
@@ -58,6 +59,10 @@ export const appRoutes = (
     <Route
       path="learner/courses/:courseId/code-projects/:projectId"
       element={<LearnerCodeProjectPage />}
+    />
+    <Route
+      path="learner/courses/:courseId/exams/:assignmentId"
+      element={<LearnerExamPage />}
     />
     <Route
       path="courses/:courseId/assignments/:assignmentId/exam-template"

@@ -1,0 +1,614 @@
+/**
+ * Learner exam grade view (ADR 0070).
+ *
+ * Read-only counterpart of the grading workspace: once staff release an
+ * exam's grades, the learner sees their own submission PDF beside a
+ * per-question breakdown — score, applied rubric entries, adjustment,
+ * and instructor comment. The endpoint 404s until release, so this
+ * page is only reachable from released coursework cards.
+ */
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
+
+import {
+  ApiError,
+  getLearnerExam,
+  learnerExamFileUrl,
+  type InkVariant,
+  type LearnerExamDetail,
+  type LearnerExamQuestion,
+} from "../api/client";
+import { InkToggle } from "../components/InkToggle";
+import {
+  MAX_ZOOM as PDF_MAX_ZOOM,
+  MIN_ZOOM as PDF_MIN_ZOOM,
+  PdfPane,
+  rotateRegionRect,
+} from "../components/PdfPane";
+import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { usePageTitle } from "../lib/usePageTitle";
+
+function errorMessage(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) return e.message;
+  return fallback;
+}
+
+const FRAME_MARGIN = 0.85;
+
+function QuestionResult({ question }: { question: LearnerExamQuestion }) {
+  const result = question.result;
+  return (
+    <div className="space-y-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold text-slate-900">{question.title}</h3>
+        <span className="text-sm text-slate-600">
+          {result ? (
+            <>
+              <span className="font-semibold text-slate-900">{result.score}</span>
+              {question.points !== null ? ` / ${question.points}` : ""} pts
+            </>
+          ) : question.points !== null ? (
+            <>{question.points} pts</>
+          ) : null}
+        </span>
+      </div>
+      {result === null ? (
+        <p className="text-sm text-slate-500">Not graded.</p>
+      ) : (
+        <>
+          {result.adjustment !== "0.00" && result.adjustment !== "0" ? (
+            <p className="text-sm text-slate-600">
+              Adjustment: {result.adjustment}
+            </p>
+          ) : null}
+          {result.items.length > 0 ? (
+            <ul className="space-y-2">
+              {result.items.map((item) => (
+                <li
+                  key={item.id}
+                  className="rounded border border-slate-200 bg-slate-50 px-3 py-2"
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-medium text-slate-800">
+                      {item.title}
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      {item.points !== null ? `${item.points} pts` : ""}
+                      {item.group ? ` · ${item.group}` : ""}
+                    </span>
+                  </div>
+                  {item.description ? (
+                    <p className="mt-1 text-xs text-slate-600">{item.description}</p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {result.comment ? (
+            <div className="rounded border border-slate-200 px-3 py-2">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                Instructor comment
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-800">
+                {result.comment}
+              </p>
+            </div>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function LearnerExamPage() {
+  usePageTitle("Exam grades");
+  const { courseId, assignmentId } = useParams<{
+    courseId: string;
+    assignmentId: string;
+  }>();
+  const aid = Number(assignmentId);
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const [exam, setExam] = useState<LearnerExamDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Viewer state (local only — learners have no saved-view persistence).
+  const [fileId, setFileId] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [rotation, setRotation] = useState(0);
+  const [pan, setPan] = useState({ x: 0, y: 0 });
+  const [numPages, setNumPages] = useState<number | null>(null);
+  const [ink, setInk] = useState<InkVariant>("");
+  const [restoreAnchor, setRestoreAnchor] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+  const pageSizeRef = useRef<{ w: number; h: number; page: number } | null>(null);
+  const pdfViewportRef = useRef<HTMLDivElement>(null);
+  // One-shot region frame requested on question selection: applied by
+  // onPageSize once the target page has rendered.
+  const pendingFrameRef = useRef<{
+    page: number;
+    rect: [number, number, number, number];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!courseId || !aid) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      setLoading(true);
+      setError(null);
+      getLearnerExam(courseId, aid)
+        .then((doc) => {
+          if (cancelled) return;
+          setExam(doc);
+          const first =
+            doc.files.find((f) => f.status === "imported") ?? null;
+          setFileId(first?.id ?? null);
+        })
+        .catch((e) => {
+          if (!cancelled)
+            setError(errorMessage(e, "Failed to load the exam."));
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId, aid]);
+
+  // Question selection derives from the URL (falling back to the first
+  // applicable question) so the PDF framing and the panel stay in sync.
+  const requestedQuestion = Number(searchParams.get("question"));
+  const questions = useMemo(() => exam?.questions ?? [], [exam]);
+  const applicableIds = exam?.applicable_question_ids ?? null;
+  const isApplicable = useCallback(
+    (id: number) => applicableIds === null || applicableIds.includes(id),
+    [applicableIds],
+  );
+  const questionId =
+    questions.find((q) => q.id === requestedQuestion && isApplicable(q.id))
+      ?.id ??
+    questions.find((q) => isApplicable(q.id))?.id ??
+    questions[0]?.id ??
+    null;
+  const selectedQuestion = questions.find((q) => q.id === questionId) ?? null;
+
+  const regionsForQuestion = useMemo(
+    () =>
+      questionId === null
+        ? []
+        : exam?.question_regions[String(questionId)] ?? [],
+    [exam, questionId],
+  );
+
+  // Selecting a question with marked regions jumps the PDF to the first
+  // region's page (regions are 0-based template pages). Deferred a
+  // microtask so the state update doesn't run synchronously in the
+  // effect body (react-hooks/set-state-in-effect).
+  useEffect(() => {
+    const region = regionsForQuestion[0];
+    if (!region) return;
+    void Promise.resolve().then(() => {
+      const target = region.page + 1;
+      pendingFrameRef.current = {
+        page: target,
+        rect: region.rect as [number, number, number, number],
+      };
+      setPage(target);
+    });
+  }, [questionId, regionsForQuestion]);
+
+  const onQuestionChange = useCallback(
+    (qid: number) => {
+      setSearchParams({ question: String(qid) }, { replace: true });
+    },
+    [setSearchParams],
+  );
+
+  const stepQuestion = useCallback(
+    (delta: 1 | -1) => {
+      if (questionId === null || questions.length === 0) return;
+      let idx = questions.findIndex((q) => q.id === questionId);
+      for (let step = 0; step < questions.length; step += 1) {
+        idx = (idx + delta + questions.length) % questions.length;
+        const next = questions[idx];
+        if (next && next.id !== questionId && isApplicable(next.id)) {
+          onQuestionChange(next.id);
+          return;
+        }
+      }
+    },
+    [questionId, questions, isApplicable, onQuestionChange],
+  );
+
+  // Region outlines for the selected question on the displayed page.
+  const regionRects = useMemo(() => {
+    const rects = regionsForQuestion
+      .filter((r) => r.page + 1 === page)
+      .map((r) => r.rect as [number, number, number, number]);
+    return rects.length > 0 ? rects : undefined;
+  }, [regionsForQuestion, page]);
+
+  const applyPendingFrame = useCallback(
+    (w: number, h: number) => {
+      const frame = pendingFrameRef.current;
+      const vp = pdfViewportRef.current;
+      if (!frame || !vp || frame.page !== page) return;
+      pendingFrameRef.current = null;
+      const [rx, ry, rw, rh] = rotateRegionRect(frame.rect, rotation);
+      const baseW = w / zoom;
+      const baseH = h / zoom;
+      if (!(rw > 0) || !(rh > 0) || baseW <= 0 || baseH <= 0) return;
+      const fit = Math.min(
+        vp.clientWidth / (rw * baseW),
+        vp.clientHeight / (rh * baseH),
+      );
+      const z = Math.min(
+        PDF_MAX_ZOOM,
+        Math.max(PDF_MIN_ZOOM, fit * FRAME_MARGIN),
+      );
+      setZoom(z);
+      setPan({
+        x: vp.clientWidth / 2 - (rx + rw / 2) * baseW * z,
+        y: vp.clientHeight / 2 - (ry + rh / 2) * baseH * z,
+      });
+    },
+    [page, zoom, rotation],
+  );
+
+  const onPageSize = useCallback(
+    (w: number, h: number) => {
+      pageSizeRef.current = { w, h, page };
+      applyPendingFrame(w, h);
+    },
+    [page, applyPendingFrame],
+  );
+
+  const onAnchorConsumed = useCallback(() => setRestoreAnchor(null), []);
+
+  const basePageSize = useCallback(() => {
+    const size = pageSizeRef.current;
+    if (!size || size.w <= 0 || size.h <= 0) return null;
+    return { w: size.w / zoom, h: size.h / zoom };
+  }, [zoom]);
+
+  const fitZoomFor = useCallback((base: { w: number; h: number }) => {
+    const vp = pdfViewportRef.current;
+    if (!vp) return 1;
+    const fit =
+      Math.min(vp.clientWidth / base.w, vp.clientHeight / base.h) * 0.95;
+    return Math.min(
+      PDF_MAX_ZOOM,
+      Math.max(PDF_MIN_ZOOM, Math.round(fit * 100) / 100),
+    );
+  }, []);
+
+  // Full page: scale so the whole page fits inside the PDF viewport.
+  const fitPage = useCallback(() => {
+    const vp = pdfViewportRef.current;
+    const base = basePageSize();
+    if (!vp || !base) {
+      setZoom(1);
+      return;
+    }
+    const z = fitZoomFor(base);
+    setZoom(z);
+    setPan({
+      x: vp.clientWidth / 2 - (base.w * z) / 2,
+      y: vp.clientHeight / 2 - (base.h * z) / 2,
+    });
+  }, [basePageSize, fitZoomFor]);
+
+  const goToPage = useCallback(
+    (next: number) => {
+      if (next === page || next < 1 || !numPages || next > numPages) return;
+      setRestoreAnchor({ x: 0.5, y: 0.5 });
+      setPage(next);
+    },
+    [page, numPages],
+  );
+
+  const rotate = useCallback(() => {
+    setRotation((r) => ((r + 90) % 360) as 0 | 90 | 180 | 270);
+  }, []);
+
+  const handlePdfLoadError = useCallback(() => {
+    if (ink !== "enhance") return;
+    setInk("");
+  }, [ink]);
+
+  const importedFiles = useMemo(
+    () => exam?.files.filter((f) => f.status === "imported") ?? [],
+    [exam],
+  );
+  const currentFile =
+    importedFiles.find((f) => f.id === fileId) ?? null;
+
+  // Packet-backed versions expose an ink-enhanced PDF variant (same
+  // page count/order, handwriting tinted dark red). Canvas-imported
+  // files have no packet and keep the plain URL.
+  const pdfUrl = useMemo(() => {
+    if (fileId === null || !courseId || aid === 0) return null;
+    const packetId = exam?.packet_id ?? null;
+    const enhance =
+      ink === "enhance" &&
+      packetId !== null &&
+      currentFile?.page_count === exam?.packet_page_count;
+    return learnerExamFileUrl(courseId, aid, fileId, enhance ? "enhance" : "");
+  }, [exam, ink, fileId, currentFile, courseId, aid]);
+
+  const hasQuestionRegion = regionsForQuestion.length > 0;
+
+  if (loading) {
+    return <LoadingState label="Loading exam…" />;
+  }
+  if (error || !exam) {
+    return <ErrorState detail={error ?? "Failed to load the exam."} />;
+  }
+
+  return (
+    <div className="flex h-[calc(100vh-4rem)] min-h-0 flex-col gap-3 p-4">
+      <header className="flex flex-wrap items-center gap-3">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-900">{exam.name}</h1>
+          <p className="text-sm text-slate-500">
+            {exam.total !== null ? (
+              <>
+                Score: <span className="font-semibold">{exam.total}</span> /{" "}
+                {exam.points_possible} pts
+              </>
+            ) : (
+              `${exam.points_possible} pts`
+            )}
+            {exam.released_at
+              ? ` · Grades released ${new Date(exam.released_at).toLocaleDateString()}`
+              : ""}
+          </p>
+        </div>
+        <span className="ml-auto">
+          <Link
+            to={`/learner/courses/${courseId}/code-projects`}
+            className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
+          >
+            Back to coursework
+          </Link>
+        </span>
+      </header>
+
+      {questions.length === 0 ? (
+        <EmptyState
+          title="No questions"
+          description="This exam has no graded questions yet."
+        />
+      ) : exam.version === null ? (
+        <EmptyState
+          title="No submitted work"
+          description="There is no submitted exam to show grades for."
+        />
+      ) : (
+        <>
+          {/* Per-question score strip. */}
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Per-question results"
+          >
+            {questions.map((q) => {
+              const applicable = isApplicable(q.id);
+              if (!applicable) {
+                return (
+                  <span
+                    key={q.id}
+                    className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-400"
+                    title="Not on your exam version"
+                  >
+                    {q.title}: N/A
+                  </span>
+                );
+              }
+              const result = q.result;
+              const cls =
+                result !== null
+                  ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                  : "border-slate-200 bg-white text-slate-500";
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => onQuestionChange(q.id)}
+                  aria-pressed={q.id === questionId}
+                  className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${cls} ${
+                    q.id === questionId ? "ring-2 ring-sky-500" : ""
+                  } hover:opacity-80 focus-visible:outline-2 focus-visible:outline-sky-600`}
+                >
+                  {q.title}:{" "}
+                  {result !== null ? result.score : "—"}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-3 lg:flex-row">
+            {/* Left pane: the learner's own exam PDF. */}
+            <section
+              aria-label="Exam PDF"
+              className="flex min-h-[24rem] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-slate-200 bg-white lg:min-h-0"
+            >
+              {importedFiles.length > 1 ? (
+                <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-3 py-2">
+                  <label className="text-sm text-slate-600">
+                    File{" "}
+                    <select
+                      aria-label="Exam file"
+                      value={fileId ?? ""}
+                      onChange={(e) => {
+                        setFileId(Number(e.target.value));
+                        setPage(1);
+                        setPan({ x: 0, y: 0 });
+                        setNumPages(null);
+                        pendingFrameRef.current = null;
+                      }}
+                      className="rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
+                    >
+                      {exam.files.map((f) => (
+                        <option
+                          key={f.id}
+                          value={f.id}
+                          disabled={f.status !== "imported"}
+                        >
+                          {f.filename}
+                          {f.page_count ? ` (${f.page_count}p)` : ""}
+                          {f.status !== "imported" ? ` — ${f.status}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              ) : null}
+              <div className="min-h-0 flex-1">
+                {fileId !== null && currentFile && pdfUrl ? (
+                  <PdfPane
+                    url={pdfUrl}
+                    page={page}
+                    onPageChange={goToPage}
+                    zoom={zoom}
+                    onZoomChange={setZoom}
+                    rotation={rotation}
+                    onRotate={rotate}
+                    onPageSize={onPageSize}
+                    pan={pan}
+                    onPanChange={setPan}
+                    restoreAnchor={restoreAnchor}
+                    onAnchorConsumed={onAnchorConsumed}
+                    numPages={numPages}
+                    onNumPages={setNumPages}
+                    onLoadError={handlePdfLoadError}
+                    regionRects={regionRects}
+                    innerViewportRef={pdfViewportRef}
+                    toolbarActions={
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const region = regionsForQuestion[0];
+                          if (!region) return;
+                          const target = region.page + 1;
+                          pendingFrameRef.current = {
+                            page: target,
+                            rect: region.rect as [
+                              number,
+                              number,
+                              number,
+                              number,
+                            ],
+                          };
+                          if (page === target) {
+                            const size = pageSizeRef.current;
+                            if (size && size.page === target) {
+                              applyPendingFrame(size.w, size.h);
+                            }
+                          } else {
+                            setPage(target);
+                          }
+                        }}
+                        disabled={!hasQuestionRegion}
+                        className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+                      >
+                        Zoom question
+                      </button>
+                    }
+                    toolbarEnd={
+                      <>
+                        {exam.packet_id != null &&
+                        currentFile?.page_count === exam.packet_page_count ? (
+                          <InkToggle value={ink} onChange={setInk} />
+                        ) : null}
+                        <button
+                          type="button"
+                          onClick={fitPage}
+                          className="rounded border border-slate-300 px-2 py-1 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                        >
+                          Full page
+                        </button>
+                      </>
+                    }
+                  />
+                ) : (
+                  <p className="p-4 text-sm text-slate-600">
+                    No exam PDF is available for this submission.
+                  </p>
+                )}
+              </div>
+            </section>
+
+            {/* Right pane: per-question grade detail. */}
+            <aside
+              aria-label="Question results"
+              className="flex min-h-[16rem] w-full flex-col overflow-hidden rounded-lg border border-slate-200 bg-white lg:w-96 lg:min-h-0"
+            >
+              <div className="border-b border-slate-200 px-3 py-2">
+                <div className="flex items-center justify-between">
+                  <label
+                    className="text-sm font-medium text-slate-700"
+                    htmlFor="question-select"
+                  >
+                    Question
+                  </label>
+                  <span className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => stepQuestion(-1)}
+                      disabled={questions.length < 2}
+                      aria-label="Previous question"
+                      className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+                    >
+                      ‹
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => stepQuestion(1)}
+                      disabled={questions.length < 2}
+                      aria-label="Next question"
+                      className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-sky-600"
+                    >
+                      ›
+                    </button>
+                  </span>
+                </div>
+                <select
+                  id="question-select"
+                  value={questionId ?? ""}
+                  onChange={(e) => onQuestionChange(Number(e.target.value))}
+                  className="mt-1 w-full rounded border border-slate-300 px-2 py-1 focus-visible:outline-2 focus-visible:outline-sky-600"
+                >
+                  {questions.map((q) => (
+                    <option key={q.id} value={q.id}>
+                      {q.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                {selectedQuestion ? (
+                  <QuestionResult question={selectedQuestion} />
+                ) : (
+                  <p className="text-sm text-slate-600">
+                    No questions are defined for this exam yet.
+                  </p>
+                )}
+              </div>
+            </aside>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+export default LearnerExamPage;
