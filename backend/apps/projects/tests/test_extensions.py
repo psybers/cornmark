@@ -339,6 +339,92 @@ def test_group_extension_requires_group_submissions(
         )
 
 
+def test_learner_target_resolves_to_group_when_grouped(
+    course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    project = _project(course, assignment, group_submissions=True, group_max_size=2)
+    enrollment = _enrollment(course, connection, "ada", "Ada")
+    group = ProjectGroup.objects.create(project=project)
+    ProjectGroupMember.objects.create(project=project, group=group, enrollment=enrollment)
+    extension = extensions.create_extension(
+        project=project, target_type="learner", target_id=enrollment.pk, extra_attempts=1
+    )
+    assert extension.group_id == group.pk
+    assert extension.enrollment_id is None
+
+
+def test_learner_target_resolves_to_student_when_ungrouped(
+    course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    project = _project(course, assignment, group_submissions=True, group_max_size=2)
+    enrollment = _enrollment(course, connection, "ada", "Ada")
+    extension = extensions.create_extension(
+        project=project, target_type="learner", target_id=enrollment.pk, extra_attempts=1
+    )
+    assert extension.enrollment_id == enrollment.pk
+    assert extension.group_id is None
+
+
+def test_learner_target_uses_student_scope_when_groups_disabled(
+    course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    project = _project(course, assignment)
+    enrollment = _enrollment(course, connection, "ada", "Ada")
+    group = ProjectGroup.objects.create(project=project)
+    ProjectGroupMember.objects.create(project=project, group=group, enrollment=enrollment)
+    extension = extensions.create_extension(
+        project=project, target_type="learner", target_id=enrollment.pk, extra_attempts=1
+    )
+    assert extension.enrollment_id == enrollment.pk
+    assert extension.group_id is None
+
+
+def test_learner_target_duplicate_group_extension_conflicts(
+    course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    project = _project(course, assignment, group_submissions=True, group_max_size=2)
+    enrollment = _enrollment(course, connection, "ada", "Ada")
+    group = ProjectGroup.objects.create(project=project)
+    ProjectGroupMember.objects.create(project=project, group=group, enrollment=enrollment)
+    extensions.create_extension(
+        project=project, target_type="group", target_id=group.pk, extra_attempts=1
+    )
+    with pytest.raises(ConflictError):
+        extensions.create_extension(
+            project=project, target_type="learner", target_id=enrollment.pk, extra_attempts=1
+        )
+
+
+def test_api_learner_target_resolves_group(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    connection: LmsConnection,
+) -> None:
+    project = _project(course, assignment, group_submissions=True, group_max_size=2)
+    enrollment = _enrollment(course, connection, "ada", "Ada")
+    group = ProjectGroup.objects.create(project=project)
+    ProjectGroupMember.objects.create(project=project, group=group, enrollment=enrollment)
+    client.force_login(instructor)
+    resp = client.post(
+        _url(course),
+        data=json.dumps(
+            {
+                "project_id": project.pk,
+                "target_type": "learner",
+                "target_id": enrollment.pk,
+                "extra_attempts": 1,
+            }
+        ),
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["target"]["type"] == "group"
+    assert resp.json()["target"]["id"] == group.pk
+
+
 def test_update_tolerates_elapsed_extended_due(
     course: Course, assignment: Assignment, connection: LmsConnection
 ) -> None:

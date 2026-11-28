@@ -18,8 +18,14 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.lms.models import Enrollment
+from apps.projects import groups
 from apps.projects.models import CodeProject, ProjectExtension, ProjectGroup, ProjectGroupMember
 from config.exceptions import ConflictError
+
+# API-only target selector: resolves to the learner's *current* submission
+# scope — their group when grouped submissions are on and they belong to
+# one, otherwise their individual enrollment (ADR 0069).
+LEARNER_TARGET_TYPE = "learner"
 
 
 def _lock_project(project: CodeProject) -> CodeProject:
@@ -72,17 +78,26 @@ def _validate_grants(
     return attempts, due_at
 
 
+def _resolve_enrollment(project: CodeProject, target_id: int) -> Enrollment:
+    enrollment = (
+        Enrollment.objects.filter(pk=target_id, course=project.course)
+        .select_related("student", "course")
+        .first()
+    )
+    if enrollment is None or enrollment.state != Enrollment.State.ACTIVE:
+        raise exceptions.ValidationError({"target_id": "Student not found in this course."})
+    return enrollment
+
+
 def _resolve_target(
     project: CodeProject, target_type: str, target_id: int
 ) -> tuple[Enrollment | None, ProjectGroup | None]:
-    if target_type == ProjectExtension.TargetKind.STUDENT:
-        enrollment = (
-            Enrollment.objects.filter(pk=target_id, course=project.course)
-            .select_related("student", "course")
-            .first()
-        )
-        if enrollment is None or enrollment.state != Enrollment.State.ACTIVE:
-            raise exceptions.ValidationError({"target_id": "Student not found in this course."})
+    if target_type in (ProjectExtension.TargetKind.STUDENT, LEARNER_TARGET_TYPE):
+        enrollment = _resolve_enrollment(project, target_id)
+        if target_type == LEARNER_TARGET_TYPE and project.group_submissions:
+            group = groups.group_for(project, enrollment)
+            if group is not None:
+                return None, group
         return enrollment, None
     if target_type == ProjectExtension.TargetKind.GROUP:
         if not project.group_submissions:

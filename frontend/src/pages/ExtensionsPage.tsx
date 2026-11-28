@@ -6,7 +6,6 @@ import {
   createProjectExtension,
   deleteProjectExtension,
   getCourse,
-  getProjectGroups,
   listAllRoster,
   listCodeProjects,
   listProjectExtensions,
@@ -16,7 +15,6 @@ import {
   type ProjectExtensionCreateBody,
   type ProjectExtensionUpdateBody,
   type RosterEnrollment,
-  type StaffGroupsDocument,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -140,8 +138,9 @@ export function ExtensionsPage() {
       />
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-slate-600">
-          Extensions give a roster student or project group extra attempts and/or a later
-          submission deadline on one code project. Instructors manage extensions; TAs can
+          Pick a student to give extra attempts and/or a later submission deadline on one
+          code project — if the student is in a project group, the whole group gets the
+          extension; otherwise just that student. Instructors manage extensions; TAs can
           view them.
         </p>
         {isInstructor && !showCreate ? (
@@ -330,35 +329,16 @@ function ExtensionForm({
   onSaved,
 }: ExtensionFormProps) {
   const [projectId, setProjectId] = useState("");
-  const [targetType, setTargetType] = useState<"student" | "group">("student");
-  const [targetValue, setTargetValue] = useState("");
+  const [studentId, setStudentId] = useState("");
   const [extraAttempts, setExtraAttempts] = useState("");
   const [extendedDueAt, setExtendedDueAt] = useState("");
-  const [groupsDoc, setGroupsDoc] = useState<StaffGroupsDocument | null>(null);
-  const [groupsError, setGroupsError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (targetType !== "group" || !projectId) return;
-    let cancelled = false;
-    getProjectGroups(courseId, Number(projectId))
-      .then((doc) => {
-        if (!cancelled) setGroupsDoc(doc);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setGroupsError(errorDetail(e, "Failed to load groups."));
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [courseId, projectId, targetType]);
 
   const attempts = parseAttempts(extraAttempts);
   const attemptsInvalid = extraAttempts.trim() !== "" && attempts === null;
   const hasGrant = attempts !== null || extendedDueAt !== "";
   const studentOptions = roster.filter((r) => r.state === "active");
-  const groupOptions = groupsDoc?.groups ?? [];
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -366,17 +346,12 @@ function ExtensionForm({
       setError("Enter a positive whole number of extra attempts.");
       return;
     }
-    if (!targetValue) {
-      setError("Choose a student or group.");
+    if (!studentId) {
+      setError("Choose a student.");
       return;
     }
     if (!hasGrant) {
       setError("Provide extra attempts and/or an extended due date.");
-      return;
-    }
-    const [type, id] = targetValue.split(":");
-    if ((type !== "student" && type !== "group") || !id) {
-      setError("Choose a valid target.");
       return;
     }
     const dueAt = parseInTimeZone(extendedDueAt, timeZone);
@@ -386,8 +361,8 @@ function ExtensionForm({
     }
     const body: ProjectExtensionCreateBody = {
       project_id: Number(projectId),
-      target_type: type,
-      target_id: Number(id),
+      target_type: "learner",
+      target_id: Number(studentId),
       extra_attempts: attempts,
       extended_due_at: dueAt,
     };
@@ -425,9 +400,7 @@ function ExtensionForm({
             value={projectId}
             onChange={(e) => {
               setProjectId(e.target.value);
-              setTargetValue("");
-              setGroupsDoc(null);
-              setGroupsError(null);
+              setStudentId("");
             }}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
@@ -440,66 +413,28 @@ function ExtensionForm({
           </select>
         </div>
         <div>
-          <label htmlFor="ext-target-type" className="block text-sm font-medium">
-            Target type
+          <label htmlFor="ext-student" className="block text-sm font-medium">
+            Student
           </label>
           <select
-            id="ext-target-type"
-            value={targetType}
-            onChange={(e) => {
-              setTargetType(e.target.value === "group" ? "group" : "student");
-              setTargetValue("");
-              setGroupsDoc(null);
-              setGroupsError(null);
-            }}
-            className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
-          >
-            <option value="student">Student</option>
-            <option value="group">Project group</option>
-          </select>
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="ext-target" className="block text-sm font-medium">
-            {targetType === "group" ? "Project group" : "Student"}
-          </label>
-          <select
-            id="ext-target"
+            id="ext-student"
             required
-            value={targetValue}
-            onChange={(e) => setTargetValue(e.target.value)}
-            disabled={!projectId || (targetType === "group" && !groupsDoc && !groupsError)}
+            value={studentId}
+            onChange={(e) => setStudentId(e.target.value)}
+            disabled={!projectId}
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           >
-            <option value="">
-              {targetType === "group" && !groupsDoc && !groupsError
-                ? "Loading groups…"
-                : "Select a target…"}
-            </option>
-            {targetType === "student"
-              ? studentOptions.map((r) => (
-                  <option key={r.id} value={`student:${Number(r.id)}`}>
-                    {r.student_name}
-                  </option>
-                ))
-              : groupOptions.map((g) => (
-                  <option key={g.id} value={`group:${g.id}`}>
-                    Group #{g.id}
-                    {g.members.length > 0
-                      ? ` — ${g.members.map((m) => m.name).join(", ")}`
-                      : " — no members"}
-                  </option>
-                ))}
+            <option value="">Select a student…</option>
+            {studentOptions.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.student_name}
+              </option>
+            ))}
           </select>
-          {groupsError ? (
-            <p role="alert" className="mt-1 text-xs text-red-700">
-              {groupsError}
-            </p>
-          ) : null}
-          {targetType === "group" && groupsDoc && groupOptions.length === 0 ? (
-            <p className="mt-1 text-xs text-slate-500">
-              No groups exist for this project yet.
-            </p>
-          ) : null}
+          <p className="mt-1 text-xs text-slate-500">
+            If this student belongs to a project group, the extension applies to the whole
+            group; otherwise it applies to just this student.
+          </p>
         </div>
         <div>
           <label htmlFor="ext-attempts" className="block text-sm font-medium">
@@ -515,7 +450,7 @@ function ExtensionForm({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Added to the project attempt limit for this target only.
+            Added to the project attempt limit for this student/group only.
           </p>
         </div>
         <div>
@@ -530,14 +465,14 @@ function ExtensionForm({
             className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
           />
           <p className="mt-1 text-xs text-slate-500">
-            Absolute deadline for this target; must be later than the project due date.
+            Absolute deadline for this student/group; must be later than the project due date.
           </p>
         </div>
       </div>
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={submitting || !projectId || !targetValue || !hasGrant || attemptsInvalid}
+          disabled={submitting || !projectId || !studentId || !hasGrant || attemptsInvalid}
           className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {submitting ? "Saving…" : "Create extension"}
