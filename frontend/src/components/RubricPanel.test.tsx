@@ -310,6 +310,25 @@ describe("RubricPanel", () => {
     // No points field is ever sent in amendment mode.
     const patch = calls.find((c) => c.method === "PATCH")!;
     expect(patch.body).not.toHaveProperty("points");
+
+    // New items take points up front — they lock right after creation.
+    await userEvent.click(screen.getByRole("button", { name: "+ Add item" }));
+    const addButton = screen.getByRole("button", { name: "Add" });
+    expect(addButton).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("New rubric entry title"), "Late item");
+    expect(addButton).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("New rubric item points"), "1.50");
+    await userEvent.click(addButton);
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "POST" &&
+            c.url.endsWith("/entries/") &&
+            (c.body as Record<string, unknown>).points === "1.50",
+        ),
+      ).toBe(true),
+    );
   });
 });
 

@@ -690,11 +690,10 @@ export function OutlinePage() {
             {outline.published_at
               ? ` at ${new Date(outline.published_at).toLocaleString()}`
               : ""}
-            {outline.revision != null ? ` · revision ${outline.revision}` : ""} — the
-            outline is locked until it is unpublished.
+            {outline.revision != null ? ` · revision ${outline.revision}` : ""}
             {gradingStarted
-              ? " Grading has begun, so rubric items can still be added and relabeled, but points, grouping, and deletion are locked."
-              : ""}
+              ? " — grading has begun; the outline is locked, but rubric items can still be added and relabeled (points, grouping, and deletion stay locked)."
+              : " — the outline is locked until it is unpublished."}
           </p>
         ) : null}
       </div>
@@ -750,14 +749,20 @@ export function OutlinePage() {
             </button>
           ) : null}
           {published ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void run(() => unpublishOutline(courseId!, aid))}
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
-            >
-              Unpublish grading setup
-            </button>
+            gradingStarted ? (
+              <span className="text-sm text-slate-500">
+                Grading has begun — setup is locked.
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(() => unpublishOutline(courseId!, aid))}
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
+              >
+                Unpublish grading setup
+              </button>
+            )
           ) : (
             <button
               type="button"
