@@ -8838,6 +8838,241 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/release/": {
+            "get": {
+                "operationId": "courses_assignments_grading_release_retrieve",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner exam view, independent of\nCanvas export. There is no unrelease path; POST is idempotent.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GradeRelease"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "courses_assignments_grading_release_create",
+                "description": "GET release state; POST permanently releases grades to learners.\n\nAny course member (instructor or TA) may release — same staff scope\nas project release. Release is course-wide and permanent-open: it\nexposes each approved learner's own per-question results, rubric\nselections, and feedback on the learner exam view, independent of\nCanvas export. There is no unrelease path; POST is idempotent.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GradeRelease"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GradeRelease"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GradeRelease"
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GradeRelease"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/results/": {
             "post": {
                 "operationId": "courses_assignments_grading_results_create",
@@ -22969,7 +23204,7 @@
         "/api/v1/learner/courses/{course_id}/exams/": {
             "get": {
                 "operationId": "learner_courses_exams_list",
-                "description": "GET exam-mapped assignments visible to the learner's enrollment.\n\nMirrors the staff ``isExamMapped`` signals (template/batches/matches/\noutline/grades) but returns only learner-safe fields. ``grade_released``\nis true once an approved export item for the learner's submission was\naccepted by the LMS — the point the grade actually reaches the student.",
+                "description": "GET exam-mapped assignments visible to the learner's enrollment.\n\nMirrors the staff ``isExamMapped`` signals (template/batches/matches/\noutline/grades) but returns only learner-safe fields, and excludes\ncode-project-mapped assignments so they never appear twice on the\nlearner coursework list. ``grade_released``\nis true once staff have released the exam's grades course-wide\n(``ExamGradeRelease``, ADR 0070) — the point the learner exam view\nopens. It is independent of Canvas export acceptance.",
                 "parameters": [
                     {
                         "in": "path",
@@ -22997,6 +23232,210 @@
                                     "items": {
                                         "$ref": "#/components/schemas/LearnerExam"
                                     }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/": {
+            "get": {
+                "operationId": "learner_courses_exams_retrieve",
+                "description": "GET the released grade view for the caller's own exam work.\n\n404 until staff release the exam's grades course-wide, for\nnon-learners, and for non-exam-mapped assignments — the same\nno-existence-leak rule as every learner surface (ADR 0038/0070).",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "learner"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LearnerExamDetail"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/files/{file_id}/": {
+            "get": {
+                "operationId": "learner_courses_exams_files_retrieve",
+                "description": "Stream one of the learner's own exam files (release-gated).\n\nServes only IMPORTED files on the caller's active acknowledged\nsubmission version for a released exam. Packet-backed versions get\nthe same variants as the staff packet endpoint: ``?ink=enhance``\nreturns the ink-tinted render, and under course anonymous grading\nthe identity regions are blacked out on every variant (ADR 0066) —\nthe raw scan's pixels carry the student's handwritten name/ID.\nCanvas-imported files carry no marked regions and serve unchanged.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "file_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "ink",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "tags": [
+                    "learner"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
                                 }
                             }
                         },
@@ -26895,6 +27334,31 @@
                     "rotation"
                 ]
             },
+            "GradeRelease": {
+                "type": "object",
+                "description": "Release state for one assignment's learner-visible grades.",
+                "properties": {
+                    "released": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "released_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "released_by_email": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "released",
+                    "released_at",
+                    "released_by_email"
+                ]
+            },
             "GradingGroup": {
                 "type": "object",
                 "description": "A finalized group with members and their current results.",
@@ -28219,6 +28683,304 @@
                     "name",
                     "points_possible",
                     "time_zone"
+                ]
+            },
+            "LearnerExamDetail": {
+                "type": "object",
+                "description": "Released exam document: grades plus workspace fields for the PDF.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "released_at": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "version": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LearnerExamVersion"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "applicable_question_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LearnerExamQuestion"
+                        },
+                        "readOnly": true
+                    },
+                    "total": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "all_graded": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "files": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LearnerExamFile"
+                        },
+                        "readOnly": true
+                    },
+                    "question_regions": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/components/schemas/LearnerExamRegion"
+                            }
+                        },
+                        "readOnly": true
+                    },
+                    "packet_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "packet_page_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "all_graded",
+                    "applicable_question_ids",
+                    "due_at",
+                    "files",
+                    "id",
+                    "name",
+                    "packet_id",
+                    "packet_page_count",
+                    "points_possible",
+                    "question_regions",
+                    "questions",
+                    "released_at",
+                    "time_zone",
+                    "total",
+                    "version"
+                ]
+            },
+            "LearnerExamFile": {
+                "type": "object",
+                "description": "Downloadable file on the learner's own submission version.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "filename": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "position": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "page_count": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "filename",
+                    "id",
+                    "page_count",
+                    "position",
+                    "status"
+                ]
+            },
+            "LearnerExamQuestion": {
+                "type": "object",
+                "description": "One leaf question on the learner's exam with its result.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "scoring_mode": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "result": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LearnerExamResult"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "points",
+                    "result",
+                    "scoring_mode",
+                    "title"
+                ]
+            },
+            "LearnerExamQuestionItem": {
+                "type": "object",
+                "description": "One rubric entry applied to a graded question.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "description": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "group": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "description",
+                    "group",
+                    "id",
+                    "points",
+                    "title"
+                ]
+            },
+            "LearnerExamRegion": {
+                "type": "object",
+                "properties": {
+                    "page": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "rect": {
+                        "type": "array",
+                        "items": {
+                            "type": "number",
+                            "format": "double"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "page",
+                    "rect"
+                ]
+            },
+            "LearnerExamResult": {
+                "type": "object",
+                "description": "Per-question grading outcome visible to the learner.",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "score": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "adjustment": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "comment": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/LearnerExamQuestionItem"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "adjustment",
+                    "comment",
+                    "items",
+                    "score",
+                    "status"
+                ]
+            },
+            "LearnerExamVersion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "attempt": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "source_type": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempt",
+                    "id",
+                    "source_type"
                 ]
             },
             "LearnerGroup": {

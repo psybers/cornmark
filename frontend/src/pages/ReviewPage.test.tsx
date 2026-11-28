@@ -118,6 +118,12 @@ const PREVIEW = {
 
 const COURSE = { id: "c1", name: "Bio 101", role: "instructor" };
 
+const RELEASE_STATE = {
+  released: false,
+  released_at: null,
+  released_by_email: null,
+};
+
 const EXPORT_BATCH = {
   id: 3,
   assignment_id: 7,
@@ -168,9 +174,14 @@ function stubApi(
   preview: unknown = PREVIEW,
   course: unknown = COURSE,
   exports: unknown[] = [],
-  opts: { exportListFails?: boolean; exportDetailFails?: boolean } = {},
+  opts: {
+    exportListFails?: boolean;
+    exportDetailFails?: boolean;
+    release?: unknown;
+  } = {},
 ) {
   let approved = false;
+  let released = false;
   let exportListCalls = 0;
   let exportDetailCalls = 0;
   const serverError = (detail: string) =>
@@ -226,6 +237,29 @@ function stubApi(
         return Promise.resolve(serverError("outcomes unavailable"));
       }
       return Promise.resolve(jsonResponse(EXPORT_DETAIL));
+    }
+    if (url.endsWith("/grading/release/")) {
+      if (method === "POST") {
+        released = true;
+        return Promise.resolve(
+          jsonResponse({
+            released: true,
+            released_at: "2026-01-03T00:00:00Z",
+            released_by_email: "instructor@example.com",
+          }),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse(
+          released
+            ? {
+                released: true,
+                released_at: "2026-01-03T00:00:00Z",
+                released_by_email: "instructor@example.com",
+              }
+            : (opts.release ?? RELEASE_STATE),
+        ),
+      );
     }
     if (url.endsWith("/grading/export/")) {
       if (method === "POST") {
@@ -582,6 +616,46 @@ describe("ReviewPage", () => {
         ),
       ).toBe(true),
     );
+  });
+
+  it("lets an instructor release grades to learners", async () => {
+    const fetchMock = stubApi();
+    renderApp();
+
+    const button = await screen.findByRole("button", {
+      name: "Release grades to learners",
+    });
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input, init]) =>
+            String(input).endsWith("/grading/release/") &&
+            (init as RequestInit | undefined)?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Released to learners")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Release grades to learners" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows the released state without a button when already released", async () => {
+    stubApi(REVIEW, APPROVAL_STATE, PREVIEW, COURSE, [], {
+      release: {
+        released: true,
+        released_at: "2026-01-03T00:00:00Z",
+        released_by_email: "instructor@example.com",
+      },
+    });
+    renderApp();
+
+    expect(await screen.findByText("Released to learners")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Release grades to learners" }),
+    ).not.toBeInTheDocument();
   });
 
   it("hides reconcile/retry controls from TAs", async () => {
