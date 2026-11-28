@@ -1,15 +1,18 @@
 #!/usr/bin/env node
 /**
- * Regenerate the screenshots embedded in the help articles.
+ * Regenerate the bundled UI screenshots used by the help articles and the
+ * signed-out landing page.
  *
  * Reads `src/help/screenshot-manifest.json` — a human-editable list of
  * shots (page, demo user, setup actions, output file). For each shot it
  * logs in as the configured demo user (once per user), resolves course /
- * assignment / grading-version / question IDs through the live API so the
- * manifest never hardcodes database IDs, performs any declared actions,
- * waits for the page to settle, and writes a PNG under `outputDir`
- * (`src/help/images/`). Articles reference the files as
- * `![alt](images/<file>.png)`; `HelpMarkdown` bundles them.
+ * assignment / grading-version / question / code-project / attempt /
+ * learner-course / learner-exam / learner-project IDs through the live API
+ * so the manifest never hardcodes database IDs,
+ * performs any declared actions, waits for the page to settle, and writes
+ * a PNG under `outputDir` (`src/help/images/`). Help articles reference
+ * the files as `![alt](images/<file>.png)`; `HelpMarkdown` bundles them,
+ * and the landing page reuses the same `HELP_IMAGES` map.
  *
  * Prerequisites (same as the live e2e specs):
  *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
@@ -19,9 +22,9 @@
  * are read-only, but the pages they capture reflect whatever is seeded.
  *
  * Usage (from frontend/):
- *   pnpm help:screenshots                 # capture every shot
- *   pnpm help:screenshots -- --filter verify   # only matching shot ids
- *   pnpm help:screenshots -- --list       # print the manifest, capture nothing
+ *   pnpm screenshots                    # capture every shot
+ *   pnpm screenshots -- --filter verify # only matching shot ids
+ *   pnpm screenshots -- --list          # print the manifest, capture nothing
  */
 
 import { spawn } from "node:child_process";
@@ -117,45 +120,102 @@ async function apiGetAll(page, url) {
     if (!res.ok()) throw new Error(`GET ${next} -> ${res.status()}`);
     const body = await res.json();
     // List endpoints return either a paginated `{results, next}` envelope
-    // or a plain array (learner endpoints).
+    // or a plain array (e.g. the code-projects list).
     results.push(...(Array.isArray(body) ? body : (body.results ?? [body])));
     next = Array.isArray(body) ? null : (body.next ?? null);
   }
   return results;
 }
 
-function pickByName(items, nameContains, label) {
+function pickByName(items, nameContains, label, field = "name") {
   const candidates = Array.isArray(nameContains) ? nameContains : [nameContains];
   for (const needle of candidates) {
     const found = items.find((item) =>
-      String(item.name ?? "").toLowerCase().includes(String(needle).toLowerCase()),
+      String(item[field] ?? "")
+        .toLowerCase()
+        .includes(String(needle).toLowerCase()),
     );
     if (found) return found;
   }
   throw new Error(
     `Could not resolve ${label}: none of ${JSON.stringify(candidates)} matched ` +
-      `(${items.map((i) => i.name).join(", ") || "no items"})`,
+      `(${items.map((i) => i[field]).join(", ") || "no items"})`,
   );
 }
 
-/** Resolve `{course.id}` / `{assignment.id}` / `{version.id}` / `{question.id}`. */
+/** Resolve `{course.id}` / `{assignment.id}` / `{version.id}` / `{question.id}`
+ * / `{project.id}` / `{attempt.id}`. */
 async function resolveShot(page, shot) {
   const vars = {};
   const spec = shot.resolve ?? {};
 
-  if (spec.course || spec.assignment) {
+  if (spec.course || spec.assignment || spec.project || spec.attempt) {
     const courses = await apiGetAll(page, "/api/v1/courses/");
     if (spec.course) {
       vars.course = pickByName(courses, spec.course.nameContains, "course");
     }
     const course = vars.course;
-    if (!course) throw new Error(`Shot "${shot.id}" resolves assignment but no course`);
+    if (!course) {
+      throw new Error(
+        `Shot "${shot.id}" resolves course-scoped IDs but declares no course`,
+      );
+    }
     if (spec.assignment) {
       const assignments = await apiGetAll(
         page,
         `/api/v1/courses/${course.id}/assignments/`,
       );
       vars.assignment = pickByName(assignments, spec.assignment.nameContains, "assignment");
+    }
+    if (spec.project) {
+      const projects = await apiGetAll(
+        page,
+        `/api/v1/courses/${course.id}/code-projects/`,
+      );
+      // List rows carry the linked assignment's name, not a project name.
+      vars.project = pickByName(
+        projects,
+        spec.project.nameContains,
+        "code project",
+        spec.project.field ?? "assignment_name",
+      );
+    }
+    if (spec.attempt) {
+      if (!vars.project) {
+        throw new Error(
+          `Shot "${shot.id}" resolves attempt but has no project`,
+        );
+      }
+      const attempts = await apiGetAll(
+        page,
+        `/api/v1/courses/${course.id}/code-projects/${vars.project.id}/attempts/`,
+      );
+      const aSpec = spec.attempt;
+      const needles = aSpec.studentNameContains
+        ? Array.isArray(aSpec.studentNameContains)
+          ? aSpec.studentNameContains
+          : [aSpec.studentNameContains]
+        : [null];
+      let attempt = null;
+      for (const needle of needles) {
+        attempt = needle
+          ? attempts.find((a) =>
+              String(a.student_name ?? "")
+                .toLowerCase()
+                .includes(String(needle).toLowerCase()),
+            )
+          : attempts[0];
+        if (attempt) break;
+      }
+      if (!attempt) {
+        throw new Error(
+          attempts.length === 0
+            ? `Could not resolve code-project attempt for "${shot.id}": no attempts`
+            : `Could not resolve code-project attempt for "${shot.id}": ` +
+                `${attempts.length} attempt(s), none matched ${JSON.stringify(aSpec.studentNameContains)}`,
+        );
+      }
+      vars.attempt = attempt;
     }
     if (spec.version || spec.question) {
       if (!vars.assignment) {
@@ -215,6 +275,8 @@ async function resolveShot(page, shot) {
   } else if (spec.version || spec.question) {
     throw new Error(`Shot "${shot.id}" resolves version/question without a course`);
   }
+  // spec.project/attempt without spec.course is already rejected above:
+  // they imply the first branch, which requires a resolved course.
 
   // Learner scope: /api/v1/learner/* endpoints keyed by the learner login's
   // approved enrollments rather than staff course membership.
