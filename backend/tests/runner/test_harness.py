@@ -250,6 +250,36 @@ def test_function_descendant_killed_on_timeout(tmp_path: Path) -> None:
     assert result["tests"][0]["cases"][0]["timed_out"] is True
 
 
+def test_function_setsid_flood_cannot_hide_result(tmp_path: Path) -> None:
+    """A ``setsid``'d descendant escapes the process-group kill and keeps
+    writing to the inherited stdout after the worker exits. The shared
+    capture offset let those late writes overwrite the result marker
+    (and the retained tail could evict it entirely); capture must use
+    offset-preserving reads and full-buffer marker extraction instead.
+    """
+    result = run_harness(
+        tmp_path,
+        {
+            "m.py": (
+                "import os\n"
+                "def f():\n"
+                "    pid = os.fork()\n"
+                "    if pid == 0:\n"
+                "        os.setsid()\n"
+                "        for i in range(60000):\n"
+                "            os.write(1, b'FORGED %d\\n' % i)\n"
+                "        os._exit(0)\n"
+                "    return 42\n"
+            )
+        },
+        [function_test(target="f", cases=[{"arguments": []}])],
+        max_output=4096,
+    )
+    case = result["tests"][0]["cases"][0]
+    assert case["worker"]["ok"] is True
+    assert case["worker"]["result"]["v"] == 42
+
+
 def test_function_awaitable(tmp_path: Path) -> None:
     result = run_harness(
         tmp_path,

@@ -653,9 +653,16 @@ def _run(
     env: dict[str, str],
     timeout: float,
     max_output: int,
+    marker_prefix: str | None = None,
 ) -> dict[str, Any]:
     return _h._run_limited(
-        cmd, stdin_bytes=stdin, cwd=cwd, env=env, timeout=timeout, max_output=max_output
+        cmd,
+        stdin_bytes=stdin,
+        cwd=cwd,
+        env=env,
+        timeout=timeout,
+        max_output=max_output,
+        marker_prefix=marker_prefix,
     )
 
 
@@ -1349,7 +1356,14 @@ def _protocol_bytes(
 
 def _extract_worker(outcome: dict[str, Any], nonce: str) -> dict[str, Any]:
     """Worker marker parse; a crashed worker is a student failure."""
-    parsed = _h._extract_worker_result_nonce(outcome["stdout"], nonce)
+    marker_payload = outcome.get("marker")
+    if marker_payload is not None:
+        # ``_run_limited`` already isolated the last nonce-tagged line
+        # from the FULL stdout capture, so descendant spam that flooded
+        # past the retained tail cannot hide the real result.
+        parsed = _h._parse_worker_payload(marker_payload)
+    else:
+        parsed = _h._extract_worker_result_nonce(outcome["stdout"], nonce)
     err = parsed.get("error") or {}
     if (
         parsed.get("ok") is False
@@ -1534,6 +1548,7 @@ def _run_function_c(
                     env=_c_env(spec),
                     timeout=timeout,
                     max_output=max_output,
+                    marker_prefix=_h.RESULT_MARKER + nonce + " ",
                 )
                 worker = _extract_worker(outcome, nonce)
             else:

@@ -65,9 +65,16 @@ def _run(
     env: dict[str, str],
     timeout: float,
     max_output: int,
+    marker_prefix: str | None = None,
 ) -> dict[str, Any]:
     return _h._run_limited(
-        cmd, stdin_bytes=stdin, cwd=cwd, env=env, timeout=timeout, max_output=max_output
+        cmd,
+        stdin_bytes=stdin,
+        cwd=cwd,
+        env=env,
+        timeout=timeout,
+        max_output=max_output,
+        marker_prefix=marker_prefix,
     )
 
 
@@ -511,8 +518,14 @@ def run(spec_path: str) -> dict[str, Any]:
                             env=_java_env(spec),
                             timeout=timeout,
                             max_output=max_output,
+                            marker_prefix=_h.RESULT_MARKER,
                         )
-                        worker = _h._extract_worker_result(outcome["stdout"])
+                        marker = outcome.get("marker")
+                        worker = (
+                            _h._parse_worker_payload(marker)
+                            if marker is not None
+                            else _h._extract_worker_result(outcome["stdout"])
+                        )
                         _trace_java_function(
                             class_name, target, arg_sources, case_index, outcome, worker
                         )
