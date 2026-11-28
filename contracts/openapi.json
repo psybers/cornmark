@@ -18520,7 +18520,7 @@
                                 "schema": {
                                     "type": "array",
                                     "items": {
-                                        "$ref": "#/components/schemas/RegradeRequest"
+                                        "$ref": "#/components/schemas/ProjectRegradeRequest"
                                     }
                                 }
                             }
@@ -18623,7 +18623,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/RegradeRequestDetail"
+                                    "$ref": "#/components/schemas/ProjectRegradeRequestDetail"
                                 }
                             }
                         },
@@ -18719,17 +18719,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/RegradeRequestResolve"
+                                "$ref": "#/components/schemas/ProjectRegradeRequestResolve"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/RegradeRequestResolve"
+                                "$ref": "#/components/schemas/ProjectRegradeRequestResolve"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/RegradeRequestResolve"
+                                "$ref": "#/components/schemas/ProjectRegradeRequestResolve"
                             }
                         }
                     },
@@ -18745,7 +18745,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/RegradeRequestDetail"
+                                    "$ref": "#/components/schemas/ProjectRegradeRequestDetail"
                                 }
                             }
                         },
@@ -23846,17 +23846,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/RegradeRequestCreate"
+                                "$ref": "#/components/schemas/ProjectRegradeRequestCreate"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/RegradeRequestCreate"
+                                "$ref": "#/components/schemas/ProjectRegradeRequestCreate"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/RegradeRequestCreate"
+                                "$ref": "#/components/schemas/ProjectRegradeRequestCreate"
                             }
                         }
                     },
@@ -23872,7 +23872,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "$ref": "#/components/schemas/LearnerRegradeRequest"
+                                    "$ref": "#/components/schemas/LearnerProjectRegradeRequest"
                                 }
                             }
                         },
@@ -30264,6 +30264,42 @@
                     "time_zone"
                 ]
             },
+            "LearnerProjectRegradeRequest": {
+                "type": "object",
+                "description": "Learner-visible request summary embedded per disputed item.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolution_note": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "resolved_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "id",
+                    "resolution_note",
+                    "resolved_at",
+                    "status"
+                ]
+            },
             "LearnerRegistration": {
                 "type": "object",
                 "description": "The caller's own registration record for status display (ADR 0038).\n\nExposes only self-asserted fields and the per-course join links —\nnever ``password_hash`` or staff-side decision internals beyond the\ndeciding instructor's email.",
@@ -30328,42 +30364,6 @@
                     "email",
                     "id",
                     "name",
-                    "status"
-                ]
-            },
-            "LearnerRegradeRequest": {
-                "type": "object",
-                "description": "Learner-visible request summary embedded per disputed item.",
-                "properties": {
-                    "id": {
-                        "type": "integer",
-                        "readOnly": true
-                    },
-                    "status": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "resolution_note": {
-                        "type": "string",
-                        "readOnly": true
-                    },
-                    "created_at": {
-                        "type": "string",
-                        "format": "date-time",
-                        "readOnly": true
-                    },
-                    "resolved_at": {
-                        "type": "string",
-                        "format": "date-time",
-                        "readOnly": true,
-                        "nullable": true
-                    }
-                },
-                "required": [
-                    "created_at",
-                    "id",
-                    "resolution_note",
-                    "resolved_at",
                     "status"
                 ]
             },
@@ -32049,6 +32049,467 @@
                     "submitted_count"
                 ]
             },
+            "ProjectRegradeAttempt": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "attempt_number": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempt_number",
+                    "id"
+                ]
+            },
+            "ProjectRegradeEvent": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "kind": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "payload": {
+                        "readOnly": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "created_at",
+                    "id",
+                    "kind",
+                    "payload"
+                ]
+            },
+            "ProjectRegradeGroup": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "members": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectRegradeGroupMember"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "members"
+                ]
+            },
+            "ProjectRegradeGroupMember": {
+                "type": "object",
+                "properties": {
+                    "enrollment_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "enrollment_id",
+                    "name"
+                ]
+            },
+            "ProjectRegradeRequest": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "enum": [
+                            "pending",
+                            "upheld",
+                            "adjusted",
+                            "denied"
+                        ],
+                        "type": "string",
+                        "description": "* `pending` - Pending\n* `upheld` - Upheld\n* `adjusted` - Adjusted\n* `denied` - Denied",
+                        "x-spec-enum-id": "ca15a7c9b95bbd20",
+                        "readOnly": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolution_note": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "target_kind": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "target_ref": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "target_label": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "student_label": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "attempt": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectRegradeAttempt"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "group": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectRegradeGroup"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "version": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectRegradeVersion"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "previous_request_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "rerun_item_status": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "resolved_by_email": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "resolved_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempt",
+                    "created_at",
+                    "group",
+                    "id",
+                    "previous_request_id",
+                    "reason",
+                    "rerun_item_status",
+                    "resolution_note",
+                    "resolved_at",
+                    "resolved_by_email",
+                    "status",
+                    "student_label",
+                    "target_kind",
+                    "target_label",
+                    "target_ref",
+                    "updated_at",
+                    "version"
+                ]
+            },
+            "ProjectRegradeRequestCreate": {
+                "type": "object",
+                "description": "Reject unknown keys instead of silently dropping them (PLAN.md §3).",
+                "properties": {
+                    "target_kind": {
+                        "enum": [
+                            "test",
+                            "criterion"
+                        ],
+                        "type": "string",
+                        "description": "* `test` - test\n* `criterion` - criterion",
+                        "x-spec-enum-id": "6a4dd6c8c68ae6b4"
+                    },
+                    "target_ref": {
+                        "type": "string",
+                        "maxLength": 64
+                    },
+                    "reason": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "reason",
+                    "target_kind",
+                    "target_ref"
+                ]
+            },
+            "ProjectRegradeRequestDetail": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "status": {
+                        "enum": [
+                            "pending",
+                            "upheld",
+                            "adjusted",
+                            "denied"
+                        ],
+                        "type": "string",
+                        "description": "* `pending` - Pending\n* `upheld` - Upheld\n* `adjusted` - Adjusted\n* `denied` - Denied",
+                        "x-spec-enum-id": "ca15a7c9b95bbd20",
+                        "readOnly": true
+                    },
+                    "reason": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "resolution_note": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "target_kind": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "target_ref": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "target_label": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "student_label": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "attempt": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectRegradeAttempt"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "group": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectRegradeGroup"
+                            }
+                        ],
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "version": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectRegradeVersion"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "previous_request_id": {
+                        "type": "integer",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "rerun_item_status": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "resolved_by_email": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "resolved_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true
+                    },
+                    "target": {
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/ProjectRegradeTargetContext"
+                            }
+                        ],
+                        "readOnly": true
+                    },
+                    "events": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ProjectRegradeEvent"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "attempt",
+                    "created_at",
+                    "events",
+                    "group",
+                    "id",
+                    "previous_request_id",
+                    "reason",
+                    "rerun_item_status",
+                    "resolution_note",
+                    "resolved_at",
+                    "resolved_by_email",
+                    "status",
+                    "student_label",
+                    "target",
+                    "target_kind",
+                    "target_label",
+                    "target_ref",
+                    "updated_at",
+                    "version"
+                ]
+            },
+            "ProjectRegradeRequestResolve": {
+                "type": "object",
+                "description": "Reject unknown keys instead of silently dropping them (PLAN.md §3).",
+                "properties": {
+                    "outcome": {
+                        "enum": [
+                            "upheld",
+                            "adjusted",
+                            "denied",
+                            "reexecute"
+                        ],
+                        "type": "string",
+                        "description": "* `upheld` - upheld\n* `adjusted` - adjusted\n* `denied` - denied\n* `reexecute` - reexecute",
+                        "x-spec-enum-id": "16fd9620bdefaf2d"
+                    },
+                    "note": {
+                        "type": "string"
+                    },
+                    "expected_revision": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "score": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "comment": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "note",
+                    "outcome"
+                ]
+            },
+            "ProjectRegradeTargetContext": {
+                "type": "object",
+                "properties": {
+                    "superseded": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "version_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "version": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "criterion_present": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "test_present": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
+                    "score": {
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "run": {
+                        "readOnly": true,
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "criterion_present",
+                    "run",
+                    "score",
+                    "superseded",
+                    "test_present",
+                    "version",
+                    "version_id"
+                ]
+            },
+            "ProjectRegradeVersion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "version": {
+                        "type": "integer",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "id",
+                    "version"
+                ]
+            },
             "ProjectTest": {
                 "type": "object",
                 "properties": {
@@ -32420,33 +32881,6 @@
                     "student_label",
                     "updated_at",
                     "version"
-                ]
-            },
-            "RegradeRequestCreate": {
-                "type": "object",
-                "description": "Reject unknown keys instead of silently dropping them (PLAN.md §3).",
-                "properties": {
-                    "target_kind": {
-                        "enum": [
-                            "test",
-                            "criterion"
-                        ],
-                        "type": "string",
-                        "description": "* `test` - test\n* `criterion` - criterion",
-                        "x-spec-enum-id": "6a4dd6c8c68ae6b4"
-                    },
-                    "target_ref": {
-                        "type": "string",
-                        "maxLength": 64
-                    },
-                    "reason": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "reason",
-                    "target_kind",
-                    "target_ref"
                 ]
             },
             "RegradeRequestDetail": {
