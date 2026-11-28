@@ -28746,6 +28746,10 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "all_graded": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "files": {
                         "type": "array",
                         "items": {
@@ -28775,6 +28779,7 @@
                     }
                 },
                 "required": [
+                    "all_graded",
                     "applicable_question_ids",
                     "due_at",
                     "files",

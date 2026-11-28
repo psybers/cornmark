@@ -2491,6 +2491,36 @@ def exam_grade_release(*, assignment: Assignment) -> ExamGradeRelease | None:
     return ExamGradeRelease.objects.filter(assignment=assignment).first()
 
 
+def is_exam_mapped_assignment(*, assignment: Assignment) -> bool:
+    """Whether the assignment carries exam-grading signals.
+
+    Mirrors the staff/learner ``isExamMapped`` predicate (template, ready
+    scan batches, confirmed packets, outline, or grading results) and
+    excludes code-project-mapped assignments. Used to keep the release
+    control from marking plain Canvas assignments as released.
+    """
+    from apps.exams.models import (
+        BatchStatus,
+        ExamPacket,
+        ExamTemplate,
+        PacketStatus,
+        ScanBatch,
+    )
+    from apps.projects.models import CodeProject
+
+    if CodeProject.objects.filter(assignment=assignment).exists():
+        return False
+    return (
+        ExamTemplate.objects.filter(assignment=assignment).exists()
+        or ScanBatch.objects.filter(
+            template__assignment=assignment, status=BatchStatus.READY
+        ).exists()
+        or ExamPacket.objects.filter(assignment=assignment, status=PacketStatus.CONFIRMED).exists()
+        or Question.objects.filter(assignment=assignment).exists()
+        or GradingResult.objects.filter(version__submission__assignment=assignment).exists()
+    )
+
+
 def release_exam_grades(*, assignment: Assignment, actor: User) -> ExamGradeRelease:
     """Permanently release this exam's grades to the course's learners.
 
@@ -2594,6 +2624,11 @@ def learner_exam_document(*, assignment: Assignment, enrollment: Enrollment) -> 
         if q.pk in results and results[q.pk].status == GradingResult.Status.GRADED
     ]
     total = str(sum(graded_scores, ZERO).quantize(POINT_QUANTUM)) if graded_scores else None
+    # ``total`` sums only graded leaves; ``all_graded`` tells the client
+    # whether it is the complete exam score or a partial one.
+    all_graded = bool(leaves) and all(
+        q.pk in results and results[q.pk].status == GradingResult.Status.GRADED for q in leaves
+    )
 
     workspace = (
         version_workspace(version=version)
@@ -2625,6 +2660,7 @@ def learner_exam_document(*, assignment: Assignment, enrollment: Enrollment) -> 
         "applicable_question_ids": workspace["applicable_question_ids"],
         "questions": [_question_doc(q) for q in leaves],
         "total": total,
+        "all_graded": all_graded,
         "files": workspace["files"],
         "question_regions": workspace["question_regions"],
         "packet_id": workspace["packet_id"],

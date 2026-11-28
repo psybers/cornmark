@@ -4378,6 +4378,7 @@ export interface components {
             readonly applicable_question_ids: number[] | null;
             readonly questions: components["schemas"]["LearnerExamQuestion"][];
             readonly total: string | null;
+            readonly all_graded: boolean;
             readonly files: components["schemas"]["LearnerExamFile"][];
             readonly question_regions: {
                 [key: string]: components["schemas"]["LearnerExamRegion"][];

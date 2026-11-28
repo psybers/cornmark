@@ -273,6 +273,7 @@ def test_exam_detail_returns_own_question_grades(
     assert doc["points_possible"] == "100.00"
     assert doc["version"]["id"] == version.pk
     assert doc["total"] == "4.00"
+    assert doc["all_graded"] is True
     assert len(doc["questions"]) == 1
     question = doc["questions"][0]
     assert question["title"] == "Question 1"
@@ -363,6 +364,79 @@ def test_exam_file_requires_release_and_serves_only_own_files(
     response = client.get(file_url)
     assert response.status_code == 200
     assert response["Content-Type"] == "application/pdf"
+    assert response["Cache-Control"] == "private, no-store"
     assert b"".join(cast(Any, response).streaming_content) == b"%PDF-1.4 own"
     # Another student's file id on the same exam is out of scope.
     assert client.get(other_url).status_code == 404
+
+
+@pytest.mark.django_db
+def test_exam_detail_total_is_partial_until_all_leaves_graded(
+    client: Client, course: Course, instructor: User, learner: Any
+) -> None:
+    """``total`` sums graded leaves only; ``all_graded`` flags when it is
+    not the complete exam score so the client can label it partial."""
+    user, enrollment = learner
+    assignment = _exam_assignment(course)
+    version = _graded_version(_submission(enrollment, assignment), assignment)
+    # A second applicable leaf with no result keeps the total partial.
+    Question.objects.create(
+        assignment=assignment, title="Question 2", points=Decimal("5.00"), position=1
+    )
+    release_exam_grades(assignment=assignment, actor=instructor)
+
+    client.force_login(user)
+    doc = _json(client.get(EXAM_DETAIL_URL.format(course=course.pk, assignment=assignment.pk)))
+    assert doc["version"]["id"] == version.pk
+    assert doc["total"] == "4.00"
+    assert doc["all_graded"] is False
+    assert [q["result"] is None for q in doc["questions"]].count(True) == 1
+
+
+@pytest.mark.django_db
+def test_exam_file_orphaned_uploaded_exam_fails_closed_under_anonymous(
+    client: Client, course: Course, instructor: User, learner: Any, private_root: Path
+) -> None:
+    """Under anonymous grading an uploaded-exam version whose packet link
+    was lost (SET_NULL) has no safe variant — the file endpoint 404s
+    rather than risk serving identity pixels (ADR 0066)."""
+    user, enrollment = learner
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+    assignment = _exam_assignment(course)
+    submission = _submission(enrollment, assignment)
+    version = SubmissionVersion.objects.create(
+        submission=submission,
+        attempt=1,
+        source_type=SubmissionVersion.SourceType.UPLOADED_EXAM,
+        exam_packet=None,
+    )
+    exam_file = _exam_file(version, "learner-exams/orphan.pdf")
+    default_store.put("learner-exams/orphan.pdf", b"%PDF-1.4 orphan")
+    release_exam_grades(assignment=assignment, actor=instructor)
+
+    client.force_login(user)
+    url = f"/api/v1/learner/courses/{course.pk}/exams/{assignment.pk}/files/{exam_file.pk}/"
+    assert client.get(url).status_code == 404
+
+
+@pytest.mark.django_db
+def test_exam_file_canvas_import_serves_raw_under_anonymous(
+    client: Client, course: Course, instructor: User, learner: Any, private_root: Path
+) -> None:
+    """Canvas-imported files carry no marked identity regions, so they
+    serve unchanged even when the course anonymizes grading."""
+    user, enrollment = learner
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+    assignment = _exam_assignment(course)
+    version = _graded_version(_submission(enrollment, assignment), assignment)
+    exam_file = _exam_file(version, "learner-exams/canvas.pdf")
+    default_store.put("learner-exams/canvas.pdf", b"%PDF-1.4 canvas")
+    release_exam_grades(assignment=assignment, actor=instructor)
+
+    client.force_login(user)
+    url = f"/api/v1/learner/courses/{course.pk}/exams/{assignment.pk}/files/{exam_file.pk}/"
+    response = client.get(url)
+    assert response.status_code == 200
+    assert b"".join(cast(Any, response).streaming_content) == b"%PDF-1.4 canvas"

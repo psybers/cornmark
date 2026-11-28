@@ -1014,6 +1014,7 @@ class LearnerExamDetailSerializer(serializers.Serializer[dict[str, Any]]):
     )
     questions = LearnerExamQuestionSerializer(many=True, read_only=True)
     total = serializers.CharField(read_only=True, allow_null=True)
+    all_graded = serializers.BooleanField(read_only=True)
     files = LearnerExamFileSerializer(many=True, read_only=True)
     question_regions = serializers.DictField(
         child=LearnerExamRegionSerializer(many=True), read_only=True
@@ -1054,6 +1055,7 @@ def _learner_ink_variant(request: Request) -> str:
 def _learner_exam_pdf_response(data: bytes) -> HttpResponse:
     response = HttpResponse(data, content_type="application/pdf")
     response["Content-Disposition"] = 'inline; filename="exam.pdf"'
+    response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     return response
 

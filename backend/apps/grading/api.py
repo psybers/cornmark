@@ -1174,6 +1174,10 @@ class GradeReleaseView(APIView):
     @extend_schema(responses={200: GradeReleaseSerializer})
     def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
         _course, assignment, _membership = _course_assignment(request, course_id, assignment_id)
+        if not services.is_exam_mapped_assignment(assignment=assignment):
+            raise exceptions.ValidationError(
+                {"detail": "Grades can only be released for exam-mapped assignments."}
+            )
         services.release_exam_grades(assignment=assignment, actor=cast(User, request.user))
         return Response(
             GradeReleaseSerializer(services.exam_grade_release_document(assignment=assignment)).data

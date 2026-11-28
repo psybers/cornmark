@@ -108,6 +108,7 @@ export function LearnerExamPage() {
     assignmentId: string;
   }>();
   const aid = Number(assignmentId);
+  const aidValid = Number.isInteger(aid) && aid > 0;
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [exam, setExam] = useState<LearnerExamDetail | null>(null);
@@ -136,7 +137,13 @@ export function LearnerExamPage() {
   } | null>(null);
 
   useEffect(() => {
-    if (!courseId || !aid) return;
+    if (!courseId || !aidValid) {
+      void Promise.resolve().then(() => {
+        setError("This exam link is invalid.");
+        setLoading(false);
+      });
+      return;
+    }
     let cancelled = false;
     void Promise.resolve().then(() => {
       if (cancelled) return;
@@ -161,7 +168,7 @@ export function LearnerExamPage() {
     return () => {
       cancelled = true;
     };
-  }, [courseId, aid]);
+  }, [courseId, aid, aidValid]);
 
   // Question selection derives from the URL (falling back to the first
   // applicable question) so the PDF framing and the panel stay in sync.
@@ -309,6 +316,9 @@ export function LearnerExamPage() {
   const goToPage = useCallback(
     (next: number) => {
       if (next === page || next < 1 || !numPages || next > numPages) return;
+      // A pending question-region frame belongs to the question-selection
+      // path only; manual page navigation must not consume it later.
+      pendingFrameRef.current = null;
       setRestoreAnchor({ x: 0.5, y: 0.5 });
       setPage(next);
     },
@@ -361,8 +371,10 @@ export function LearnerExamPage() {
           <p className="text-sm text-slate-500">
             {exam.total !== null ? (
               <>
-                Score: <span className="font-semibold">{exam.total}</span> /{" "}
+                {exam.all_graded ? "Score" : "Partial score"}:{" "}
+                <span className="font-semibold">{exam.total}</span> /{" "}
                 {exam.points_possible} pts
+                {exam.all_graded ? "" : " (not all questions graded)"}
               </>
             ) : (
               `${exam.points_possible} pts`

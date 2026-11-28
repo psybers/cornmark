@@ -65,7 +65,7 @@ const EXAM_DETAIL = {
   due_at: "2026-01-01T00:00:00Z",
   time_zone: "America/Chicago",
   released_at: "2026-02-01T00:00:00Z",
-  version: { id: 5, attempt: 1, source_type: "exam_packet" },
+  version: { id: 5, attempt: 1, source_type: "uploaded_exam" },
   applicable_question_ids: null,
   questions: [
     {
@@ -111,6 +111,7 @@ const EXAM_DETAIL = {
     },
   ],
   total: "13.00",
+  all_graded: false,
   files: [
     { id: 101, filename: "scan.pdf", position: 0, page_count: 3, status: "imported" },
   ],
@@ -163,7 +164,8 @@ describe("LearnerExamPage", () => {
     expect(
       await screen.findByRole("heading", { name: "Midterm" }),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Score:/)).toHaveTextContent("13.00");
+    expect(screen.getByText(/Partial score:/)).toHaveTextContent("13.00");
+    expect(screen.getByText(/not all questions graded/)).toBeInTheDocument();
 
     // Per-question strip shows scores for graded questions.
     expect(

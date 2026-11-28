@@ -82,10 +82,10 @@ def test_instructor_and_ta_can_release_idempotently(
     instructor: User,
     ta: User,
     members: None,
-    assignment: Assignment,
+    exam: Assignment,
 ) -> None:
     client.force_login(instructor)
-    first = client.post(_url(course, assignment))
+    first = client.post(_url(course, exam))
     assert first.status_code == 200
     doc = first.json()
     assert doc["released"] is True
@@ -94,13 +94,29 @@ def test_instructor_and_ta_can_release_idempotently(
 
     # A second release (even by a different member) returns the same row.
     client.force_login(ta)
-    second = client.post(_url(course, assignment))
+    second = client.post(_url(course, exam))
     assert second.status_code == 200
     assert second.json()["released_by_email"] == "ri@example.com"
-    assert ExamGradeRelease.objects.filter(assignment=assignment).count() == 1
+    assert ExamGradeRelease.objects.filter(assignment=exam).count() == 1
 
     client.force_login(instructor)
-    assert client.get(_url(course, assignment)).json()["released"] is True
+    assert client.get(_url(course, exam)).json()["released"] is True
+
+
+@pytest.mark.django_db
+def test_release_rejected_for_non_exam_assignment(
+    client: Client,
+    course: Course,
+    instructor: User,
+    members: None,
+    assignment: Assignment,
+) -> None:
+    """A plain Canvas assignment can never surface learner grades, so
+    releasing it is rejected rather than leaving a misleading row."""
+    client.force_login(instructor)
+    response = client.post(_url(course, assignment))
+    assert response.status_code == 400
+    assert not ExamGradeRelease.objects.exists()
 
 
 @pytest.mark.django_db
