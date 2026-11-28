@@ -142,6 +142,13 @@ class Question(models.Model):
         default=False,
         help_text="Relax the leaf-maximum upper bound for this leaf.",
     )
+    rubric_defaults_inherited = models.BooleanField(
+        default=False,
+        help_text=(
+            "True while leaf rubric fields still hold the course defaults "
+            "and have not been explicitly configured."
+        ),
+    )
     position = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

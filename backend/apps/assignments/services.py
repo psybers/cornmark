@@ -25,6 +25,7 @@ from apps.assignments.models import (
     Question,
     RubricEntry,
 )
+from apps.courses.models import Course
 from apps.lms.models import Assignment
 from config.exceptions import ConflictError
 
@@ -224,15 +225,19 @@ def _has_rubric_config(question: Question) -> bool:
 
     A leaf that gains a child becomes a parent; rubric config is
     leaf-scoped, so the transition is rejected rather than stranding
-    (or silently discarding) the configuration.
+    (or silently discarding) the configuration. Course-default values
+    that were inherited at creation and never explicitly configured do
+    not count — they are not instructor choices worth preserving.
     """
-    return (
+    inherited_only = question.rubric_defaults_inherited and question.manual_base is None
+    if not inherited_only and (
         question.scoring_mode != "additive"
         or question.manual_base is not None
         or question.allow_negative
         or question.allow_over_max
-        or RubricEntry.objects.filter(question=question).exists()
-    )
+    ):
+        return True
+    return RubricEntry.objects.filter(question=question).exists()
 
 
 def create_question(
@@ -269,6 +274,7 @@ def create_question(
                 }
             )
         parent_key = parent.id if parent else None
+        course = Course.objects.get(pk=assignment.course_id)
 
         siblings = _children_map(nodes).get(parent_key, [])
         index = len(siblings) if position is None else max(0, min(int(position), len(siblings)))
@@ -278,6 +284,10 @@ def create_question(
             parent=parent,
             title=title,
             points=clean_points,
+            scoring_mode=course.rubric_default_scoring_mode,
+            allow_negative=course.rubric_default_allow_negative,
+            allow_over_max=course.rubric_default_allow_over_max,
+            rubric_defaults_inherited=True,
             # Temporary park value; _rewrite_positions assigns the real
             # dense position immediately after.
             position=_POSITION_OFFSET * 2,
@@ -488,11 +498,23 @@ def outline_document(
         if leaf_ids
         else set()
     )
+    leaf_states: dict[int, tuple[str, bool, bool]] = {
+        node.id: (
+            node.scoring_mode,
+            node.manual_base is not None,
+            node.id in item_leaf_ids,
+        )
+        for node in nodes.values()
+        if not children.get(node.id)
+    }
 
     def rubric_ready(node: Question) -> bool | None:
         if children.get(node.id):
             return None
-        return node.scoring_mode == "manual" or node.id in item_leaf_ids
+        mode, manual_base_set, has_item = leaf_states[node.id]
+        if mode == "manual":
+            return manual_base_set
+        return has_item
 
     flat: list[dict[str, Any]] = []
 
@@ -527,18 +549,22 @@ def outline_document(
         "points_possible": _decimal_str(possible) if possible is not None else None,
         "points_match": possible is not None and leaf_total == possible,
     }
-    summary["publish_blockers"] = _publication_blockers(flat, summary)
+    summary["publish_blockers"] = _publication_blockers(flat, summary, leaf_states)
     return flat, summary
 
 
-def _publication_blockers(questions: list[dict[str, Any]], summary: dict[str, Any]) -> list[str]:
+def _publication_blockers(
+    questions: list[dict[str, Any]],
+    summary: dict[str, Any],
+    leaf_states: dict[int, tuple[str, bool, bool]],
+) -> list[str]:
     """Collect publish-blocking problems (PLAN.md §3 publish rule, P05-03).
 
     A publishable setup needs at least one positive-point leaf, every
-    leaf pointed and rubric-ready (manual-scored or >=1 rubric item),
-    and a leaf total exactly equal to the LMS maximum — the Phase 4
-    gate's "mismatch cannot be published" plus the Phase 5 gate's
-    "incomplete leaves fail" criteria.
+    leaf pointed and rubric-ready (manual-scored with a base score or
+    >=1 rubric item), and a leaf total exactly equal to the LMS maximum
+    — the Phase 4 gate's "mismatch cannot be published" plus the Phase 5
+    gate's "incomplete leaves fail" criteria.
     """
     problems: list[str] = []
     if summary["leaf_count"] == 0:
@@ -548,7 +574,18 @@ def _publication_blockers(questions: list[dict[str, Any]], summary: dict[str, An
         problems.append(f"{missing} leaf question(s) have no points")
     if Decimal(summary["leaf_total"]) <= ZERO:
         problems.append("the outline has no positive-point leaf")
-    unready = sum(1 for q in questions if q["descendant_count"] == 0 and q["rubric_ready"] is False)
+    manual_missing = sum(
+        1
+        for mode, manual_base_set, _has_item in leaf_states.values()
+        if mode == "manual" and not manual_base_set
+    )
+    if manual_missing:
+        problems.append(f"{manual_missing} manual-scored leaf question(s) have no base score")
+    unready = sum(
+        1
+        for mode, _manual_base_set, has_item in leaf_states.values()
+        if mode != "manual" and not has_item
+    )
     if unready:
         problems.append(
             f"{unready} leaf question(s) have no rubric items and are not manual-scored"
@@ -917,6 +954,14 @@ def update_rubric_config(
             question.allow_negative = allow_negative
         if allow_over_max is not None:
             question.allow_over_max = allow_over_max
+        config_changed = (
+            scoring_mode_set
+            or manual_base_set
+            or allow_negative is not None
+            or allow_over_max is not None
+        )
+        if config_changed:
+            question.rubric_defaults_inherited = False
         question.save(
             update_fields=[
                 f
@@ -925,6 +970,7 @@ def update_rubric_config(
                     ("manual_base", manual_base_set),
                     ("allow_negative", allow_negative is not None),
                     ("allow_over_max", allow_over_max is not None),
+                    ("rubric_defaults_inherited", config_changed),
                 )
                 if changed
             ]
@@ -1161,7 +1207,8 @@ def rubric_document(question: Question) -> dict[str, Any]:
         ),
         "allow_negative": question.allow_negative,
         "allow_over_max": question.allow_over_max,
-        "ready": question.scoring_mode == "manual" or any(e["kind"] == "item" for e in flat),
+        "ready": (question.scoring_mode == "manual" and question.manual_base is not None)
+        or any(e["kind"] == "item" for e in flat),
         "entries": flat,
     }
 
@@ -1249,6 +1296,7 @@ def copy_rubric(*, target: Question, source: Question) -> Question:
         target.manual_base = source.manual_base
         target.allow_negative = source.allow_negative
         target.allow_over_max = source.allow_over_max
+        target.rubric_defaults_inherited = False
         # The copied base must satisfy the *target* leaf's bounds —
         # incompatible settings fail before anything commits.
         _validate_manual_base(
@@ -1263,6 +1311,7 @@ def copy_rubric(*, target: Question, source: Question) -> Question:
                 "manual_base",
                 "allow_negative",
                 "allow_over_max",
+                "rubric_defaults_inherited",
                 "updated_at",
             ]
         )

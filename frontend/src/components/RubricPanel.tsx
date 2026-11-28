@@ -598,8 +598,8 @@ export function RubricPanel({
 
       {rubric.ready ? null : (
         <p className="mt-1 text-xs text-amber-700">
-          This leaf needs at least one rubric item (or manual scoring) before the
-          assignment can be published.
+          This leaf is not publish-ready: manual leaves need a base score, and
+          other leaves need at least one rubric item.
         </p>
       )}
 

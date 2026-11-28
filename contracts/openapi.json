@@ -25336,6 +25336,22 @@
                     },
                     "anonymous_grading": {
                         "type": "boolean"
+                    },
+                    "rubric_default_scoring_mode": {
+                        "enum": [
+                            "additive",
+                            "deductive",
+                            "manual"
+                        ],
+                        "type": "string",
+                        "description": "* `additive` - Additive\n* `deductive` - Deductive\n* `manual` - Manual",
+                        "x-spec-enum-id": "3539a5660dec0efe"
+                    },
+                    "rubric_default_allow_negative": {
+                        "type": "boolean"
+                    },
+                    "rubric_default_allow_over_max": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
@@ -25346,6 +25362,9 @@
                     "lms_term",
                     "lms_year",
                     "name",
+                    "rubric_default_allow_negative",
+                    "rubric_default_allow_over_max",
+                    "rubric_default_scoring_mode",
                     "term",
                     "year"
                 ]
@@ -28614,6 +28633,22 @@
                         "nullable": true
                     },
                     "anonymous_grading": {
+                        "type": "boolean"
+                    },
+                    "rubric_default_scoring_mode": {
+                        "enum": [
+                            "additive",
+                            "deductive",
+                            "manual"
+                        ],
+                        "type": "string",
+                        "description": "* `additive` - Additive\n* `deductive` - Deductive\n* `manual` - Manual",
+                        "x-spec-enum-id": "3539a5660dec0efe"
+                    },
+                    "rubric_default_allow_negative": {
+                        "type": "boolean"
+                    },
+                    "rubric_default_allow_over_max": {
                         "type": "boolean"
                     }
                 }
