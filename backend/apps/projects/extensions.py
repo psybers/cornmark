@@ -53,10 +53,18 @@ def _clean_extended_due_at(project: CodeProject, value: Any) -> Any:
 
 
 def _validate_grants(
-    project: CodeProject, extra_attempts: int | None, extended_due_at: Any
+    project: CodeProject,
+    extra_attempts: int | None,
+    extended_due_at: Any,
+    *,
+    validate_due: bool = True,
 ) -> tuple[int | None, Any]:
     attempts = _clean_extra_attempts(extra_attempts)
-    due_at = _clean_extended_due_at(project, extended_due_at)
+    # Updates may carry an unchanged ``extended_due_at`` that has since
+    # elapsed or fallen behind a moved project due date; ``effective_due_at``
+    # already resolves stale values via ``max()``, so only newly supplied
+    # values need the later-than/future checks.
+    due_at = _clean_extended_due_at(project, extended_due_at) if validate_due else extended_due_at
     if attempts is None and due_at is None:
         raise exceptions.ValidationError(
             {"detail": "Provide extra_attempts and/or extended_due_at."}
@@ -77,6 +85,10 @@ def _resolve_target(
             raise exceptions.ValidationError({"target_id": "Student not found in this course."})
         return enrollment, None
     if target_type == ProjectExtension.TargetKind.GROUP:
+        if not project.group_submissions:
+            raise exceptions.ValidationError(
+                {"target_id": "Group submissions are not enabled for this project."}
+            )
         group = ProjectGroup.objects.filter(pk=target_id, project=project).first()
         if group is None:
             raise exceptions.ValidationError({"target_id": "Group not found in this project."})
@@ -126,7 +138,10 @@ def update_extension(
         locked = ProjectExtension.objects.select_for_update().get(pk=extension.pk)
         merged_attempts = extra_attempts if extra_attempts_set else locked.extra_attempts
         merged_due_at = extended_due_at if extended_due_at_set else locked.extended_due_at
-        attempts, due_at = _validate_grants(locked_project, merged_attempts, merged_due_at)
+        due_changed = extended_due_at_set and merged_due_at != locked.extended_due_at
+        attempts, due_at = _validate_grants(
+            locked_project, merged_attempts, merged_due_at, validate_due=due_changed
+        )
         locked.extra_attempts = attempts
         locked.extended_due_at = due_at
         locked.save(update_fields=["extra_attempts", "extended_due_at", "updated_at"])
