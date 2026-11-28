@@ -1530,3 +1530,41 @@ def test_reexport_rejects_when_nothing_marked(
     client.force_login(instructor)
     _approve(course, assignment, client, instructor)
     assert client.post(_reexport_url(course, assignment)).status_code == 409
+
+
+@pytest.mark.django_db
+def test_reexport_catches_divergence_without_regrade_mark(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    """Scoped re-export compares the approved snapshot to the latest
+    accepted item — divergence from ANY post-export mutation (here a
+    direct grade edit, no regrade request/flag) is still written."""
+    _sub, version = _submission(assignment, course, instructor, name="Amy")
+    _grade(version, leaf, instructor, "8.00")
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+    item = batch.items.get()
+    assert item.status == ExportItem.Status.ACCEPTED
+
+    # Direct grade edit — no regrade resolution, so no needs_reexport flag.
+    _grade(version, leaf, instructor, "9.00")
+    item.refresh_from_db()
+    assert item.needs_reexport is False
+
+    _approve(course, assignment, client, instructor)
+    resp = client.post(_reexport_url(course, assignment))
+    assert resp.status_code == 202, resp.content
+    reexport = ExportBatch.objects.get(pk=resp.json()["id"])
+    assert reexport.items.count() == 1
+    assert reexport.items.get().intended_total == Decimal("9.00")

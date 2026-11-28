@@ -1326,3 +1326,106 @@ def test_group_attempt_resolution_marks_every_member_export(
     # Dedupe by student: two provider ids → two items, one per member.
     assert reexport.items.count() == 2
     assert {i.provider_user_id for i in reexport.items.all()} == {"s1", "s2"}
+
+
+def test_reexport_catches_divergence_without_regrade_mark(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    members: None,
+) -> None:
+    """Scoped re-export compares the approved snapshot to the latest
+    accepted item — divergence from ANY post-export mutation (here a
+    direct manual-score edit, no regrade request/flag) is still written."""
+    from apps.projects import export as export_mod
+
+    attempt, _doc = _approved_complete_project(private_root, project, learner, instructor)
+    batch = _export_accepted(project, instructor)
+    item = batch.items.get()
+    assert item.status == ProjectExportItem.Status.ACCEPTED
+
+    # Direct manual-score edit — no regrade resolution, so no flag.
+    criterion = project.manual_criteria.get(name="docs")
+    score = ManualScore.objects.get(attempt=attempt, criterion_key=criterion.stable_key)
+    results.upsert_manual_score(
+        attempt=attempt,
+        actor=instructor,
+        criterion_key=criterion.stable_key,
+        score=Decimal("1.00"),
+        comment="",
+        expected_revision=score.revision,
+    )
+    item.refresh_from_db()
+    assert item.needs_reexport is False
+
+    export_mod.approve_review(project=project, actor=instructor)
+    reexport = export_mod.start_reexport(project=project, actor=instructor)
+    assert reexport.items.count() == 1
+    assert reexport.items.get().intended_total == Decimal("18.00")
+
+
+def test_reconciled_reexport_preserves_newer_divergence_mark(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    monkeypatch: pytest.MonkeyPatch,
+    members: None,
+) -> None:
+    """An accepted re-export write only proves Canvas holds ITS total.
+    When a newer resolution lands while the write was uncertain, the
+    reconcile→ACCEPTED transition must re-derive the mark — the newer
+    divergence stays explicit (ADR 0072)."""
+    from apps.projects import export as export_mod
+    from apps.projects import review_api
+    from apps.projects.models import ProjectRegradeRequest
+
+    attempt, _doc = _approved_complete_project(private_root, project, learner, instructor)
+    _u, enrollment = learner
+    batch = _export_accepted(project, instructor)
+    assert batch.items.get().status == ProjectExportItem.Status.ACCEPTED
+
+    # docs 3→1: total 20→18, item marked.
+    request = _criterion_request(project, attempt, enrollment)
+    _resolve_adjusted(project, request, instructor, score=Decimal("1.00"))
+    export_mod.approve_review(project=project, actor=instructor)
+    reexport = export_mod.start_reexport(project=project, actor=instructor)
+    new_item = reexport.items.get()
+    assert new_item.intended_total == Decimal("18.00")
+
+    # The write goes ambiguous; remote holds the intended 18.
+    rec = _Recorder(
+        behavior=lambda uid: (_ for _ in ()).throw(LMSAmbiguousError("timeout after send")),
+        remote={"s1": Decimal("18.00")},
+    )
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+    assert reexport.job_id is not None
+    assert _run_job_body(reexport.job_id) is True
+    new_item.refresh_from_db()
+    assert new_item.status == ProjectExportItem.Status.UNCERTAIN
+
+    # A newer resolution lands before reconcile: style 5→4, total 18→17.
+    style = project.manual_criteria.get(name="style")
+    style_request = ProjectRegradeRequest.objects.create(
+        project=project,
+        attempt=attempt,
+        enrollment=enrollment,
+        version=attempt.project_version,
+        target_kind=ProjectRegradeRequest.TargetKind.CRITERION,
+        target_ref=str(style.stable_key),
+        reason="style looks wrong",
+    )
+    _resolve_adjusted(project, style_request, instructor, score=Decimal("4.00"))
+
+    # Reconcile accepts the 18-write; the mark must move to the NEW
+    # latest accepted item because current total (17) != 18.
+    export_mod.reconcile_export(project=project, batch_id=reexport.pk)
+    new_item.refresh_from_db()
+    assert new_item.status == ProjectExportItem.Status.ACCEPTED
+    assert new_item.needs_reexport is True
+    assert review_api.review_document(project)["needs_reexport"] == 1

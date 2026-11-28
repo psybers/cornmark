@@ -1253,13 +1253,13 @@ class GradeExportListCreateView(APIView):
 
 
 class GradeExportReexportView(APIView):
-    """POST start a targeted re-export of stale-marked students (ADR 0072).
+    """POST start a targeted re-export of diverged students (ADR 0072).
 
     Instructor-only, same current-approval requirement as a full export.
-    Writes only the students whose accepted export items a post-export
-    regrade resolution flagged ``needs_reexport`` — never the full
-    roster. Learners still marked but absent from the approved complete
-    set stay flagged: the divergence remains explicit, never silent.
+    Writes only the students whose latest accepted export total differs
+    from the approved snapshot total — never the full roster. Students
+    absent from the approved complete set stay marked: the divergence
+    remains explicit, never silent.
     """
 
     serializer_class = ExportBatchSerializer

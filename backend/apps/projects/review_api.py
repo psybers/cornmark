@@ -241,13 +241,13 @@ class ProjectExportListCreateView(APIView):
 
 
 class ProjectExportReexportView(APIView):
-    """POST start a targeted re-export of stale-marked learners (ADR 0072).
+    """POST start a targeted re-export of diverged learners (ADR 0072).
 
     Instructor-only, same current-approval requirement as a full export.
-    Writes only the learners whose accepted export items a post-export
-    regrade resolution flagged ``needs_reexport`` — never the full
-    roster. Marked learners still absent from the approved complete set
-    stay flagged: the divergence remains explicit, never silent.
+    Writes only the learners whose latest accepted export total differs
+    from the approved snapshot total — never the full roster. Marked
+    learners absent from the approved complete set stay flagged: the
+    divergence remains explicit, never silent.
     """
 
     serializer_class = ProjectExportBatchSerializer

@@ -302,13 +302,64 @@ def _finish_export_item(export_item: ProjectExportItem, status: str, *, error: s
         updated_at=timezone.now(),
     )
     if status == ProjectExportItem.Status.ACCEPTED:
-        # ADR 0072: a recorded Canvas outcome supersedes every stale
-        # re-export mark for this learner on this project.
+        # ADR 0072: an accepted write supersedes this learner's stale
+        # marks — but only proves Canvas holds THIS item's intended_total.
+        # When results state moved while the write was in flight (a newer
+        # resolution landed), re-derive the mark so a newer divergence is
+        # never silently erased.
         ProjectExportItem.objects.filter(
             batch__project_id=export_item.batch.project_id,
             provider_user_id=export_item.provider_user_id,
             needs_reexport=True,
         ).update(needs_reexport=False)
+        project = (
+            CodeProject.objects.select_related("active_version")
+            .filter(pk=export_item.batch.project_id)
+            .first()
+        )
+        if project is not None and project.results_revision != export_item.batch.results_revision:
+            enrollment = export_item.enrollment
+            if enrollment is None:
+                enrollment = Enrollment.objects.filter(
+                    course=project.course,
+                    student__provider_user_id=export_item.provider_user_id,
+                ).first()
+            if enrollment is not None and project.active_version is not None:
+                rows = {
+                    s["enrollment_id"]: s
+                    for s in selection.selection_students(project, project.active_version)
+                }
+                _refresh_learner_reexport_mark(project, enrollment, rows)
+
+
+def _refresh_learner_reexport_mark(
+    project: CodeProject, enrollment: Enrollment, rows: dict[int, dict[str, Any]]
+) -> None:
+    """Set/clear ``needs_reexport`` on the learner's latest ACCEPTED item.
+
+    ``rows`` maps ``enrollment_id`` → ``selection_students`` row for the
+    active version (``combined_total`` is the current approved-able
+    total). The flag tracks the stored ``intended_total`` snapshot, so
+    net-same totals mark nothing and reconverged totals clear.
+    """
+    item = (
+        ProjectExportItem.objects.filter(
+            batch__project=project,
+            enrollment=enrollment,
+            status=ProjectExportItem.Status.ACCEPTED,
+        )
+        .order_by("-id")
+        .first()
+    )
+    if item is None:
+        return
+    row = rows.get(enrollment.pk)
+    current = row.get("combined_total") if row is not None else None
+    current_total = Decimal(str(current)) if current is not None else None
+    ProjectExportItem.objects.filter(pk=item.pk).update(
+        needs_reexport=current_total != item.intended_total,
+        updated_at=timezone.now(),
+    )
 
 
 def mark_reexport_if_changed(*, project: CodeProject, attempt: CodeAttempt) -> None:
@@ -333,36 +384,33 @@ def mark_reexport_if_changed(*, project: CodeProject, attempt: CodeAttempt) -> N
     enrollments = selection._scope_members(project, group, submitter_ids)
     if not enrollments:
         return
+    # Cheap gate: skip the full selection computation when no learner in
+    # scope was ever exported — the common pre-export case.
+    exported = set(
+        ProjectExportItem.objects.filter(
+            batch__project=project,
+            enrollment__in=enrollments,
+            status=ProjectExportItem.Status.ACCEPTED,
+        ).values_list("enrollment_id", flat=True)
+    )
+    if not exported:
+        return
     rows = {s["enrollment_id"]: s for s in selection.selection_students(project, version)}
-    for enrollment in enrollments:
-        item = (
-            ProjectExportItem.objects.filter(
-                batch__project=project,
-                enrollment=enrollment,
-                status=ProjectExportItem.Status.ACCEPTED,
-            )
-            .order_by("-id")
-            .first()
-        )
-        if item is None:
-            continue
-        row = rows.get(enrollment.pk)
-        current = row.get("combined_total") if row is not None else None
-        current_total = Decimal(str(current)) if current is not None else None
-        ProjectExportItem.objects.filter(pk=item.pk).update(
-            needs_reexport=current_total != item.intended_total,
-            updated_at=timezone.now(),
-        )
+    with transaction.atomic():
+        for enrollment in enrollments:
+            if enrollment.pk in exported:
+                _refresh_learner_reexport_mark(project, enrollment, rows)
 
 
 def start_reexport(*, project: CodeProject, actor: User) -> ProjectExportBatch:
-    """Create a targeted re-export batch for stale-marked learners (ADR 0072).
+    """Create a targeted re-export batch for diverged learners (ADR 0072).
 
     Same approval/destination/regrade-pending binding as ``start_export``
-    — the instructor must re-approve after resolutions settle, then this
-    writes ONLY the learners whose accepted export items are flagged
-    ``needs_reexport``. Marked learners absent from the approved complete
-    set stay flagged: the divergence remains explicit, never silent.
+    — the instructor must re-approve after results settle, then this
+    writes ONLY the learners whose latest accepted export total differs
+    from the approved snapshot total. Learners absent from the approved
+    complete set are skipped: their divergence stays visible via
+    ``needs_reexport`` marks rather than being silently zeroed.
     """
     with transaction.atomic():
         locked = (
@@ -389,26 +437,32 @@ def start_reexport(*, project: CodeProject, actor: User) -> ProjectExportBatch:
         if any(s["state"] == "regrade_pending" for s in students):
             raise ConflictError("Export is blocked while regrades are still pending.")
 
-        stale_provider_ids = set(
+        # "Previously exported" = the learner's latest item reached
+        # ACCEPTED. Divergence is computed against the approved snapshot
+        # totals — not just the needs_reexport flag — so totals changed
+        # by ANY post-export mutation (resolutions, publish regrades,
+        # manual edits, membership changes) are caught, and net-same
+        # totals write nothing.
+        latest_accepted: dict[str, ProjectExportItem] = {}
+        for item in (
             ProjectExportItem.objects.filter(
-                batch__project=locked, needs_reexport=True
-            ).values_list("provider_user_id", flat=True)
-        )
-        if not stale_provider_ids:
-            raise ConflictError("No exported grades are marked for re-export.")
+                batch__project=locked, status=ProjectExportItem.Status.ACCEPTED
+            )
+            .order_by("provider_user_id", "-id")
+            .only("provider_user_id", "intended_total")
+        ):
+            latest_accepted.setdefault(item.provider_user_id, item)
 
         targets = [
             s
             for s in (approval.snapshot or {}).get("students", [])
             if s.get("state") == "complete"
             and s.get("total") is not None
-            and s.get("provider_user_id") in stale_provider_ids
+            and (accepted := latest_accepted.get(s.get("provider_user_id") or "")) is not None
+            and Decimal(str(s["total"])) != accepted.intended_total
         ]
         if not targets:
-            raise ConflictError(
-                "No marked learners remain in the approved export set; "
-                "their divergence stays visible until grading completes."
-            )
+            raise ConflictError("No previously exported totals differ from the approved state.")
         enrollments = {
             e.pk: e
             for e in Enrollment.objects.filter(
