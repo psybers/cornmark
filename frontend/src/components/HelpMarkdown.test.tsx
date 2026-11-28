@@ -66,3 +66,12 @@ describe("HelpMarkdown links", () => {
     expect(link).not.toHaveAttribute("target");
   });
 });
+
+describe("HelpMarkdown images", () => {
+  it("passes through image sources that are not bundled help images", () => {
+    renderMd("![diagram](https://example.com/diagram.png)");
+    const img = screen.getByRole("img", { name: "diagram" });
+    expect(img).toHaveAttribute("src", "https://example.com/diagram.png");
+    expect(img).toHaveAttribute("loading", "lazy");
+  });
+});

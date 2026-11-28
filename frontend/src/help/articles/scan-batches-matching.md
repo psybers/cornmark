@@ -14,6 +14,8 @@ When the exam has multiple template versions, choose the version before upload o
 
 Batches that are still queued/processing — or failed mid-split — block review and export until they resolve. Unconfirmed packets do **not** block those steps: they're simply ignored for grading.
 
+![Scan batches page](images/scan-batches.png)
+
 ## Verifying matches
 
 On **Verify Matches**, each candidate card shows the name/ID crop images, OCR text, and a suggested roster student. Under anonymous grading, the identity crops/text are redacted and packet labels use random identifiers, while the roster picker remains the real-name identity reference. OCR only *suggests* — a human always confirms:
@@ -26,3 +28,5 @@ On **Verify Matches**, each candidate card shows the name/ID crop images, OCR te
 Scores follow the packet: if an instructor later corrects an identity, results move with it through an audited correction — history is preserved and review/export are invalidated.
 
 Only confirmed packets become gradable submissions.
+
+![Verify Matches page](images/verify-matches.png)

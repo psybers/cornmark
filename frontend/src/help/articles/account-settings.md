@@ -16,6 +16,8 @@ The **Settings** page lets staff update their display name (first/last name); le
 
 Staff also use Settings to add and manage LMS connections — for example Canvas or the offline fake provider — including API tokens, base URLs, course syncs, reconnects, and deletion. Tokens are stored encrypted and are never shown again. Learners do not manage LMS connections.
 
+![Account settings page](images/account-settings.png)
+
 ## Sessions
 
 CornMark uses secure server-side sessions with CSRF protection — you stay signed in until you log out or the session expires. If your session expires mid-task, the app returns you to the login page and then back to where you were; unsaved grading work is protected by the app's save/conflict handling.
