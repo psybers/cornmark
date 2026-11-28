@@ -5323,6 +5323,7 @@ export interface components {
             readonly created_at: string;
             readonly updated_at: string;
         };
+        /** @description Reject unknown keys instead of silently dropping them (PLAN.md §3). */
         RegradeRequestCreate: {
             /**
              * @description * `test` - test
