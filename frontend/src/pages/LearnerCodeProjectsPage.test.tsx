@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -21,21 +21,72 @@ const PROJECT = {
   language: "python",
   published: true,
   open_at: null,
-  due_at: "2026-12-01T23:59:00Z",
+  due_at: "2099-12-01T23:59:00Z",
   attempt_limit: 3,
   attempts_used: 1,
   attempts_remaining: 2,
   cooldown_until: null,
-  revision: 2,
-  active_version: { id: 11, version: 1 },
+  has_extension: false,
+  group_submissions: false,
+  group_max_size: null,
+  description: "",
+  released: false,
+  time_zone: "America/Chicago",
 };
 
-function stubFetch(projects: unknown[] | null = [PROJECT], status = 200) {
+const RELEASED_PROJECT = {
+  ...PROJECT,
+  id: 8,
+  assignment_name: "Released project",
+  due_at: "2020-01-01T00:00:00Z",
+  released: true,
+};
+
+const EXAM = {
+  id: 11,
+  name: "Upcoming exam",
+  points_possible: "100.00",
+  due_at: "2099-06-01T23:59:00Z",
+  time_zone: "America/Chicago",
+  grade_released: false,
+};
+
+const RELEASED_EXAM = {
+  ...EXAM,
+  id: 12,
+  name: "Released exam",
+  due_at: "2020-02-01T00:00:00Z",
+  grade_released: true,
+};
+
+const PENDING_EXAM = {
+  ...EXAM,
+  id: 13,
+  name: "Pending exam",
+  due_at: "2020-03-01T00:00:00Z",
+  grade_released: false,
+};
+
+function stubFetch({
+  projects = [PROJECT],
+  exams = [EXAM],
+  failFirstProjects = false,
+}: {
+  projects?: unknown[] | null;
+  exams?: unknown[] | null;
+  failFirstProjects?: boolean;
+} = {}) {
+  let projectsCalls = 0;
   const fetchMock = vi.fn().mockImplementation((url: string) => {
     if (url === "/api/v1/learner/courses/1/code-projects/") {
-      return Promise.resolve(
-        status === 200 ? jsonResponse(projects ?? []) : jsonResponse({ detail: "nope" }, status),
-      );
+      projectsCalls += 1;
+      if (failFirstProjects && projectsCalls === 1) {
+        return Promise.resolve(jsonResponse({ detail: "boom" }, 500));
+      }
+      return Promise.resolve(jsonResponse(projects ?? []));
+    }
+    if (url === "/api/v1/learner/courses/1/exams/") {
+      return Promise.resolve(jsonResponse(exams ?? []));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -61,34 +112,55 @@ afterEach(() => {
 });
 
 describe("LearnerCodeProjectsPage", () => {
-  it("lists published projects with schedule and attempt limit", async () => {
+  it("lists upcoming projects and exams with working actions", async () => {
     stubFetch();
     renderPage();
     expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
     expect(screen.getByText(/2 of 3 attempts remaining/)).toBeInTheDocument();
-    const link = screen.getByRole("link", { name: "Open project" });
-    expect(link).toHaveAttribute("href", "/learner/courses/1/code-projects/7");
+    expect(screen.getByRole("heading", { name: "Upcoming exam" })).toBeInTheDocument();
+
+    const projectLink = screen.getByRole("link", { name: "Open project" });
+    expect(projectLink).toHaveAttribute("href", "/learner/courses/1/code-projects/7");
+    // Exams get an inert "View exam" button — no navigation target yet.
+    const viewExam = screen.getByRole("button", { name: "View exam" });
+    expect(viewExam).toBeInTheDocument();
+    expect(viewExam).not.toHaveAttribute("href");
   });
 
-  it("shows the empty state when no projects are published", async () => {
-    stubFetch([]);
+  it("groups past-due items into released and pending sections", async () => {
+    stubFetch({
+      projects: [RELEASED_PROJECT],
+      exams: [RELEASED_EXAM, PENDING_EXAM],
+    });
     renderPage();
-    expect(await screen.findByText("No published projects")).toBeInTheDocument();
+
+    const released = await screen.findByRole("heading", { name: "Grades released" });
+    const releasedSection = released.closest("section") as HTMLElement;
+    expect(
+      within(releasedSection).getByRole("heading", { name: "Released project" }),
+    ).toBeInTheDocument();
+    expect(
+      within(releasedSection).getByRole("heading", { name: "Released exam" }),
+    ).toBeInTheDocument();
+    expect(
+      within(releasedSection).queryByRole("heading", { name: "Pending exam" }),
+    ).not.toBeInTheDocument();
+
+    const pending = screen.getByRole("heading", { name: "Grades pending" });
+    const pendingSection = pending.closest("section") as HTMLElement;
+    expect(
+      within(pendingSection).getByRole("heading", { name: "Pending exam" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the empty state when there is no coursework", async () => {
+    stubFetch({ projects: [], exams: [] });
+    renderPage();
+    expect(await screen.findByText("No coursework yet")).toBeInTheDocument();
   });
 
   it("surfaces load errors with a working retry", async () => {
-    let calls = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() => {
-        calls += 1;
-        return Promise.resolve(
-          calls === 1
-            ? jsonResponse({ detail: "boom" }, 500)
-            : jsonResponse([PROJECT]),
-        );
-      }),
-    );
+    stubFetch({ failFirstProjects: true });
     renderPage();
     expect(await screen.findByText(/boom|Failed to load/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /try again/i }));

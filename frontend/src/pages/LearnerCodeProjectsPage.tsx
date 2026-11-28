@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 
-import { ApiError, listLearnerProjects, type LearnerProject } from "../api/client";
+import {
+  ApiError,
+  listLearnerExams,
+  listLearnerProjects,
+  type LearnerExam,
+  type LearnerProject,
+} from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -12,19 +18,158 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
+type CourseworkItem = {
+  key: string;
+  kind: "project" | "exam";
+  title: string;
+  dueAt: string | null;
+  timeZone: string | null;
+  released: boolean;
+  project?: LearnerProject;
+  exam?: LearnerExam;
+};
+
+function byDueAsc(a: CourseworkItem, b: CourseworkItem): number {
+  if (!a.dueAt && !b.dueAt) return a.title.localeCompare(b.title);
+  if (!a.dueAt) return 1;
+  if (!b.dueAt) return -1;
+  return (
+    Date.parse(a.dueAt) - Date.parse(b.dueAt) || a.title.localeCompare(b.title)
+  );
+}
+
+function byDueDesc(a: CourseworkItem, b: CourseworkItem): number {
+  if (!a.dueAt && !b.dueAt) return a.title.localeCompare(b.title);
+  if (!a.dueAt) return 1;
+  if (!b.dueAt) return -1;
+  return (
+    Date.parse(b.dueAt) - Date.parse(a.dueAt) || a.title.localeCompare(b.title)
+  );
+}
+
+function itemDetails(item: CourseworkItem): string[] {
+  const parts: string[] = [];
+  if (item.dueAt) {
+    parts.push(`Due ${formatDateTimeInTimeZone(item.dueAt, item.timeZone)}`);
+  } else {
+    parts.push("No due date");
+  }
+  if (item.project) {
+    const p = item.project;
+    if (p.open_at) {
+      parts.unshift(`Opens ${formatDateTimeInTimeZone(p.open_at, item.timeZone)}`);
+    }
+    parts.push(
+      p.attempt_limit === null
+        ? "Unlimited attempts"
+        : p.attempts_remaining === 0
+          ? `All ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} used`
+          : `${p.attempts_remaining} of ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} remaining`,
+    );
+  }
+  if (item.exam) {
+    parts.push(`${item.exam.points_possible} pts`);
+  }
+  return parts;
+}
+
+function CourseworkCard({ item, courseId }: { item: CourseworkItem; courseId: string }) {
+  return (
+    <li className="rounded-lg border border-slate-200 bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-lg font-semibold">{item.title}</h3>
+          <p className="text-sm text-slate-600">{itemDetails(item).join(" · ")}</p>
+        </div>
+        {item.kind === "project" && item.project ? (
+          <Link
+            to={`/learner/courses/${courseId}/code-projects/${item.project.id}`}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            Open project
+          </Link>
+        ) : (
+          // Exam viewing is a later phase; the button is intentionally inert.
+          <button
+            type="button"
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            View exam
+          </button>
+        )}
+      </div>
+    </li>
+  );
+}
+
+function CourseworkSection({
+  title,
+  description,
+  items,
+  courseId,
+}: {
+  title: string;
+  description: string;
+  items: CourseworkItem[];
+  courseId: string;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <p className="text-sm text-slate-600">{description}</p>
+      </div>
+      <ul className="space-y-3">
+        {items.map((item) => (
+          <CourseworkCard key={item.key} item={item} courseId={courseId} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function LearnerCodeProjectsPage() {
-  usePageTitle("Code projects");
+  usePageTitle("Coursework");
   const { courseId } = useParams<{ courseId: string }>();
-  const [projects, setProjects] = useState<LearnerProject[] | null>(null);
+  const [data, setData] = useState<{ items: CourseworkItem[]; now: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      setProjects(await listLearnerProjects(courseId));
+      const [projects, exams] = await Promise.all([
+        listLearnerProjects(courseId),
+        listLearnerExams(courseId),
+      ]);
+      const items: CourseworkItem[] = [
+        ...projects.map(
+          (p): CourseworkItem => ({
+            key: `project-${p.id}`,
+            kind: "project",
+            title: p.assignment_name,
+            dueAt: p.due_at,
+            timeZone: p.time_zone,
+            released: p.released === true,
+            project: p,
+          }),
+        ),
+        ...exams.map(
+          (e): CourseworkItem => ({
+            key: `exam-${e.id}`,
+            kind: "exam",
+            title: e.name,
+            dueAt: e.due_at,
+            timeZone: e.time_zone,
+            released: e.grade_released,
+            exam: e,
+          }),
+        ),
+      ];
+      setData({ items, now: Date.now() });
       setError(null);
     } catch (e) {
-      setError(errorDetail(e, "Failed to load code projects."));
+      setError(errorDetail(e, "Failed to load coursework."));
     }
   }, [courseId]);
 
@@ -32,68 +177,58 @@ export function LearnerCodeProjectsPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
-  if (error && !projects) {
+  if (error && !data) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
-  if (!projects) {
-    return <LoadingState label="Loading code projects…" />;
+  if (!data) {
+    return <LoadingState label="Loading coursework…" />;
   }
 
+  const { items, now } = data;
+  const isPastDue = (item: CourseworkItem) =>
+    item.dueAt !== null && Date.parse(item.dueAt) <= now;
+  const upcoming = items.filter((i) => !isPastDue(i)).sort(byDueAsc);
+  const graded = items.filter((i) => isPastDue(i) && i.released).sort(byDueDesc);
+  const pending = items.filter((i) => isPastDue(i) && !i.released).sort(byDueDesc);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <div>
         <div className="flex items-center gap-2">
-          <h1 className="text-2xl font-bold">Code projects</h1>
+          <h1 className="text-2xl font-bold">Coursework</h1>
           <HelpLink slug="code-projects-learner" />
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          Published code projects for your course. Submit your source archive and
-          review feedback once results are released.
+          Exams and code projects for your course. Past-due items are split by
+          whether your grade has been released.
         </p>
       </div>
-      {projects.length === 0 ? (
+      {items.length === 0 ? (
         <EmptyState
-          title="No published projects"
-          description="Your instructor has not published any code projects yet."
+          title="No coursework yet"
+          description="Published code projects and exams for your course will appear here."
         />
       ) : (
-        <ul className="space-y-3">
-          {projects.map((p) => (
-            <li
-              key={p.id}
-              className="rounded-lg border border-slate-200 bg-white p-5"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-semibold">{p.assignment_name}</h2>
-                  <p className="text-sm text-slate-600">
-                    {[
-                      p.open_at
-                        ? `Opens ${formatDateTimeInTimeZone(p.open_at, p.time_zone)}`
-                        : null,
-                      p.due_at
-                        ? `Due ${formatDateTimeInTimeZone(p.due_at, p.time_zone)}`
-                        : null,
-                      p.attempt_limit === null
-                        ? "Unlimited attempts"
-                        : p.attempts_remaining === 0
-                          ? `All ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} used`
-                          : `${p.attempts_remaining} of ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} remaining`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </p>
-                </div>
-                <Link
-                  to={`/learner/courses/${courseId}/code-projects/${p.id}`}
-                  className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-                >
-                  Open project
-                </Link>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <>
+          <CourseworkSection
+            title="Upcoming"
+            description="Items that are not yet past due."
+            items={upcoming}
+            courseId={courseId ?? ""}
+          />
+          <CourseworkSection
+            title="Grades released"
+            description="Past-due items whose grade has been released to you."
+            items={graded}
+            courseId={courseId ?? ""}
+          />
+          <CourseworkSection
+            title="Grades pending"
+            description="Past-due items whose grade has not been released yet."
+            items={pending}
+            courseId={courseId ?? ""}
+          />
+        </>
       )}
     </div>
   );

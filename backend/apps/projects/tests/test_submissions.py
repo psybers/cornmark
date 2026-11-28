@@ -34,7 +34,14 @@ from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import get_handler, queue_for_kind
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.projects import services, submissions
-from apps.projects.models import CodeAttempt, CodeProject, ProjectTest, ProjectVersion, TestRun
+from apps.projects.models import (
+    CodeAttempt,
+    CodeProject,
+    ProjectRelease,
+    ProjectTest,
+    ProjectVersion,
+    TestRun,
+)
 from apps.projects.submissions import KIND_ATTEMPT_RUN
 from apps.runner.client import RunnerError, RunnerUnavailable
 from config.exceptions import ConflictError
@@ -1221,6 +1228,43 @@ def test_learner_submit_and_status_api(
     projects = client.get(f"{LEARNER_BASE.format(course=course.pk)}/")
     assert projects.status_code == 200
     assert projects.json()[0]["id"] == project.id
+
+
+def test_learner_project_list_marks_released_only_with_attempt(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    assignment: Assignment,
+    owner: User,
+    learner: Any,
+) -> None:
+    """``released`` means results are visible to *this* learner: the
+    course-wide ProjectRelease exists AND they have an attempt to see."""
+    user, _e = learner
+    project = _published_project(course, assignment, owner)
+    client.force_login(user)
+    url = f"{LEARNER_BASE.format(course=course.pk)}/"
+
+    def released_flag() -> bool:
+        resp = client.get(url)
+        assert resp.status_code == 200
+        return bool(next(p for p in resp.json() if p["id"] == project.id)["released"])
+
+    assert released_flag() is False
+
+    # Course-wide release alone is not "released to the learner" — with no
+    # attempt there is no grade for them to see.
+    ProjectRelease.objects.create(project=project, released_at=timezone.now(), released_by=owner)
+    assert released_flag() is False
+
+    resp = client.post(
+        _submit_url(course, project),
+        data={
+            "file": SimpleUploadedFile("solution.py", b"print(1)\n", content_type="text/x-python")
+        },
+    )
+    assert resp.status_code == 201, resp.content
+    assert released_flag() is True
 
 
 def test_learner_attempt_exposes_dependency_failure_detail(

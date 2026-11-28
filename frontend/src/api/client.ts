@@ -2015,6 +2015,7 @@ export type ProjectExportBatch = components["schemas"]["ProjectExportBatch"];
 export type ProjectExportBatchDetail = components["schemas"]["ProjectExportBatchDetail"];
 export type ProjectExportItem = components["schemas"]["ProjectExportItem"];
 export type LearnerProject = components["schemas"]["LearnerProject"];
+export type LearnerExam = components["schemas"]["LearnerExam"];
 export type LearnerAttempt = components["schemas"]["LearnerAttempt"];
 export type StudentAttemptResults = components["schemas"]["StudentAttemptResults"];
 export type StudentTestResult = components["schemas"]["StudentTestResult"];
@@ -2294,6 +2295,11 @@ function learnerProjectsBase(courseId: string): string {
 
 export function listLearnerProjects(courseId: string): Promise<LearnerProject[]> {
   return apiFetch<LearnerProject[]>(`${learnerProjectsBase(courseId)}/`);
+}
+
+/** Exam-mapped assignments for the learner's course (ADR 0038 scope). */
+export function listLearnerExams(courseId: string): Promise<LearnerExam[]> {
+  return apiFetch<LearnerExam[]>(`/api/v1/learner/courses/${courseId}/exams/`);
 }
 
 export function listLearnerAttempts(
