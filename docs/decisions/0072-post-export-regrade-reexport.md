@@ -19,8 +19,8 @@ ADR 0071 allows regrade requests at any time after release, including after Canv
 
 ## Decision
 
-- When a regrade-request resolution changes a total that was previously exported for a student, the affected export items are marked for targeted re-export. For group attempts, every member whose exported row is affected is marked.
-- Re-export is instructor-triggered only (matching all Canvas write authority) and scoped to exactly the students whose totals changed — never the full roster.
+- When a regrade-request resolution changes a total that was previously exported for a student, the affected export items are marked for targeted re-export. "Previously exported" means the student's latest export item reached a recorded Canvas outcome — the comparison uses that item's stored total snapshot, so a resolution that nets to the same total marks nothing. In-flight or unreconciled items are not "exported"; they resolve through the existing reconcile path first, and the targeted export's pre-write eligibility recheck covers any residual race. For group attempts, every member whose exported row is affected is marked.
+- Re-export is instructor-triggered only (matching all Canvas write authority) and scoped to exactly the students whose totals changed — never the full roster. Like any export it requires a current review approval: approval remains a roster-wide snapshot, so the instructor re-approves after resolutions settle and then triggers the scoped write for the changed-student subset.
 - The write reuses the existing `LmsAdapter.update_grade` path, which issues `PUT /courses/:id/assignments/:id/submissions/:user_id` with `posted_grade`; Canvas overwrites the previously posted grade, so no new LMS capability is required.
 - The targeted export runs through the same durable job/item machinery as a normal export: per-item pending/uncertain/succeeded/failed states, recoverable dispatch, pre-write eligibility rechecks, and reconcile-before-retry semantics for uncertain outcomes are preserved unchanged.
 - Until the targeted re-export completes, the divergence is explicit state (marked items visible in the export UI), never silent. A resolution that does not change an exported total marks nothing.
@@ -31,7 +31,7 @@ Canvas's submission-update endpoint already overwrites `posted_grade`, so target
 
 ## Consequences and tradeoffs
 
-- Export item/batch models (both `grading.ExportItem`/`ExportBatch` and `projects.ProjectExportItem`/`ProjectExportBatch`) need a stale/needs-reexport marking plus a mechanism to enqueue a subset-scoped export — likely a new batch whose items cover only affected students, or a filtered re-run of existing items; exact mechanics are a Phase 19 implementation choice within these semantics.
+- Export item/batch models (both `grading.ExportItem`/`ExportBatch` and `projects.ProjectExportItem`/`ProjectExportBatch`) need a stale/needs-reexport marking plus a mechanism to enqueue a subset-scoped export — likely a new batch whose items cover only affected students, or a filtered re-run of existing items; exact mechanics are a Phase 19 implementation choice within these semantics. The current-approval requirement means routine post-export resolutions may need an approval refresh before the scoped export can run — accepted because approval is cheap relative to a wrong Canvas grade.
 - "Total changed" must be computed against the value actually exported (the approved snapshot at export time), not merely "a score changed" — a resolution that changes a per-item score but nets to the same total needs no Canvas write.
 - Demo mode still refuses all live writes; fake-adapter tests can verify overwrite semantics because recorded `update_grade` payloads already overlay read-back.
 - Uncertain outcomes during re-export reconcile against Canvas read-back exactly like initial exports; a student must never be re-written blindly after an uncertain attempt.
