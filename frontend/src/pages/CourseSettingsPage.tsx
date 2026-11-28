@@ -23,6 +23,17 @@ const TERMS = [
 ] as const;
 
 type TermValue = (typeof TERMS)[number]["value"];
+type RubricScoringMode = CourseSettings["rubric_default_scoring_mode"];
+
+const RUBRIC_SCORING_MODES: { value: RubricScoringMode; label: string }[] = [
+  { value: "additive", label: "Additive" },
+  { value: "deductive", label: "Deductive" },
+  { value: "manual", label: "Manual" },
+];
+
+function rubricModeLabel(mode: RubricScoringMode): string {
+  return RUBRIC_SCORING_MODES.find((m) => m.value === mode)?.label ?? mode;
+}
 
 function errorDetail(err: unknown): string {
   if (err instanceof ApiError) {
@@ -52,9 +63,16 @@ export function CourseSettingsPage() {
   const [term, setTerm] = useState<TermValue | "">("");
   const [year, setYear] = useState("");
   const [anonymousGrading, setAnonymousGrading] = useState(false);
+  const [rubricScoringMode, setRubricScoringMode] =
+    useState<RubricScoringMode>("additive");
+  const [rubricAllowNegative, setRubricAllowNegative] = useState(false);
+  const [rubricAllowOverMax, setRubricAllowOverMax] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingRubricDefaults, setSavingRubricDefaults] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [rubricFormError, setRubricFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [rubricSaved, setRubricSaved] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -70,6 +88,9 @@ export function CourseSettingsPage() {
       setTerm((courseSettings.term as TermValue | null) ?? "");
       setYear(courseSettings.year === null ? "" : String(courseSettings.year));
       setAnonymousGrading(courseSettings.anonymous_grading);
+      setRubricScoringMode(courseSettings.rubric_default_scoring_mode);
+      setRubricAllowNegative(courseSettings.rubric_default_allow_negative);
+      setRubricAllowOverMax(courseSettings.rubric_default_allow_over_max);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load course settings.");
@@ -93,9 +114,15 @@ export function CourseSettingsPage() {
     setTerm("");
     setYear("");
     setAnonymousGrading(false);
+    setRubricScoringMode("additive");
+    setRubricAllowNegative(false);
+    setRubricAllowOverMax(false);
     setFormError(null);
+    setRubricFormError(null);
     setSaved(false);
+    setRubricSaved(false);
     setSaving(false);
+    setSavingRubricDefaults(false);
   }
 
   if (error && !settings) {
@@ -150,6 +177,31 @@ export function CourseSettingsPage() {
       setFormError(errorDetail(e));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSaveRubricDefaults(event: FormEvent) {
+    event.preventDefault();
+    if (!courseId || !isInstructor || savingRubricDefaults) return;
+    setRubricFormError(null);
+    setRubricSaved(false);
+    const payload: CourseSettingsUpdate = {
+      rubric_default_scoring_mode: rubricScoringMode,
+      rubric_default_allow_negative: rubricAllowNegative,
+      rubric_default_allow_over_max: rubricAllowOverMax,
+    };
+    setSavingRubricDefaults(true);
+    try {
+      const updated = await updateCourseSettings(courseId, payload);
+      setSettings(updated);
+      setRubricScoringMode(updated.rubric_default_scoring_mode);
+      setRubricAllowNegative(updated.rubric_default_allow_negative);
+      setRubricAllowOverMax(updated.rubric_default_allow_over_max);
+      setRubricSaved(true);
+    } catch (e) {
+      setRubricFormError(errorDetail(e));
+    } finally {
+      setSavingRubricDefaults(false);
     }
   }
 
@@ -387,6 +439,132 @@ export function CourseSettingsPage() {
               <dd className="font-medium">
                 {settings.anonymous_grading ? "On" : "Off"}
               </dd>
+            </div>
+            <p className="text-xs text-slate-500">
+              Only course instructors can change these settings.
+            </p>
+          </dl>
+        )}
+      </section>
+
+      <section aria-labelledby="rubric-defaults-heading" className="space-y-4">
+        <div>
+          <h2 id="rubric-defaults-heading" className="text-lg font-semibold">
+            Rubric defaults
+          </h2>
+          <p className="mt-1 text-sm text-slate-600">
+            New leaf questions in this course's outlines start with these
+            rubric settings. Existing questions keep their own configuration.
+          </p>
+        </div>
+
+        {isInstructor ? (
+          <form
+            className="max-w-2xl space-y-4 rounded-lg border border-slate-200 bg-white p-4"
+            onSubmit={(event) => void handleSaveRubricDefaults(event)}
+          >
+            <div>
+              <label className="block text-sm">
+                <span className="mb-1 block text-slate-600">Scoring method</span>
+                <select
+                  value={rubricScoringMode}
+                  onChange={(e) => {
+                    setRubricScoringMode(e.target.value as RubricScoringMode);
+                    setRubricSaved(false);
+                  }}
+                  className="rounded border border-slate-300 px-3 py-2"
+                >
+                  {RUBRIC_SCORING_MODES.map((mode) => (
+                    <option key={mode.value} value={mode.value}>
+                      {mode.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="mt-1 block text-xs text-slate-500">
+                Manual leaves still need a base score on the question before
+                the outline can be published.
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-4">
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={rubricAllowNegative}
+                  onChange={(e) => {
+                    setRubricAllowNegative(e.target.checked);
+                    setRubricSaved(false);
+                  }}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="font-medium">Allow negative</span>
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    New leaves may score below zero.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={rubricAllowOverMax}
+                  onChange={(e) => {
+                    setRubricAllowOverMax(e.target.checked);
+                    setRubricSaved(false);
+                  }}
+                  className="mt-0.5"
+                />
+                <span>
+                  <span className="font-medium">Allow over max</span>
+                  <span className="mt-0.5 block text-xs text-slate-500">
+                    New leaves may score above their point maximum.
+                  </span>
+                </span>
+              </label>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="submit"
+                disabled={savingRubricDefaults}
+                className="rounded bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+              >
+                {savingRubricDefaults ? "Saving…" : "Save rubric defaults"}
+              </button>
+              {rubricSaved ? (
+                <p role="status" className="text-sm font-medium text-emerald-700">
+                  Rubric defaults saved.
+                </p>
+              ) : null}
+            </div>
+            {rubricFormError ? (
+              <p role="alert" className="text-sm font-medium text-red-700">
+                {rubricFormError}
+              </p>
+            ) : null}
+          </form>
+        ) : (
+          <dl className="max-w-2xl space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
+            <div className="flex flex-wrap gap-8">
+              <div>
+                <dt className="text-slate-600">Scoring method</dt>
+                <dd className="font-medium">
+                  {rubricModeLabel(settings.rubric_default_scoring_mode)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-600">Allow negative</dt>
+                <dd className="font-medium">
+                  {settings.rubric_default_allow_negative ? "On" : "Off"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-slate-600">Allow over max</dt>
+                <dd className="font-medium">
+                  {settings.rubric_default_allow_over_max ? "On" : "Off"}
+                </dd>
+              </div>
             </div>
             <p className="text-xs text-slate-500">
               Only course instructors can change these settings.

@@ -35,6 +35,9 @@ const SETTINGS = {
   lms_term: "fall",
   lms_year: 2025,
   anonymous_grading: false,
+  rubric_default_scoring_mode: "deductive",
+  rubric_default_allow_negative: true,
+  rubric_default_allow_over_max: false,
 };
 
 function stubApi(overrides: Record<string, unknown> = {}) {
@@ -168,6 +171,27 @@ describe("CourseSettingsPage", () => {
     });
   });
 
+  it("lets an instructor save rubric defaults", async () => {
+    const fetchMock = stubApi();
+    renderApp("/courses/c1/settings");
+    const select = await screen.findByLabelText("Scoring method");
+    expect(select).toHaveValue("deductive");
+    fireEvent.change(select, { target: { value: "manual" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /allow negative/i }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /allow over max/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Save rubric defaults" }));
+
+    expect(await screen.findByText("Rubric defaults saved.")).toBeInTheDocument();
+    const patch = (fetchMock.mock.calls as unknown as [string, RequestInit][]).find(
+      ([, init]) => init?.method === "PATCH",
+    );
+    expect(JSON.parse(String(patch?.[1].body))).toEqual({
+      rubric_default_scoring_mode: "manual",
+      rubric_default_allow_negative: false,
+      rubric_default_allow_over_max: true,
+    });
+  });
+
   it("reset returns every field to the LMS defaults", async () => {
     const fetchMock = stubApi({
       "/api/v1/courses/c1/settings/": {
@@ -199,10 +223,12 @@ describe("CourseSettingsPage", () => {
     stubApi({ "/api/v1/courses/c1/": { ...COURSE, role: "ta" } });
     renderApp("/courses/c1/settings");
     expect(await screen.findByText("Cells and genetics (from Canvas).")).toBeInTheDocument();
+    expect(screen.getByText("Deductive")).toBeInTheDocument();
     expect(screen.queryByLabelText("Course name")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Scoring method")).not.toBeInTheDocument();
     expect(
-      screen.getByText("Only course instructors can change these settings."),
-    ).toBeInTheDocument();
+      screen.getAllByText("Only course instructors can change these settings."),
+    ).toHaveLength(2);
   });
 
   it("shows an error state when settings cannot load", async () => {

@@ -730,6 +730,11 @@ class CourseSettingsSerializer(serializers.Serializer[Any]):
     lms_term = serializers.ChoiceField(choices=Course.Term.choices, allow_null=True)
     lms_year = serializers.IntegerField(allow_null=True, min_value=1900, max_value=2100)
     anonymous_grading = serializers.BooleanField()
+    rubric_default_scoring_mode = serializers.ChoiceField(
+        choices=Course.RubricDefaultScoringMode.choices
+    )
+    rubric_default_allow_negative = serializers.BooleanField()
+    rubric_default_allow_over_max = serializers.BooleanField()
 
 
 class CourseSettingsUpdateSerializer(serializers.Serializer[Any]):
@@ -743,6 +748,11 @@ class CourseSettingsUpdateSerializer(serializers.Serializer[Any]):
     term = serializers.ChoiceField(choices=Course.Term.choices, required=False, allow_null=True)
     year = serializers.IntegerField(required=False, allow_null=True, min_value=1900, max_value=2100)
     anonymous_grading = serializers.BooleanField(required=False)
+    rubric_default_scoring_mode = serializers.ChoiceField(
+        choices=Course.RubricDefaultScoringMode.choices, required=False
+    )
+    rubric_default_allow_negative = serializers.BooleanField(required=False)
+    rubric_default_allow_over_max = serializers.BooleanField(required=False)
 
 
 def _settings_data(course: Course) -> dict[str, Any]:
@@ -756,6 +766,9 @@ def _settings_data(course: Course) -> dict[str, Any]:
         "lms_term": course.lms_term or None,
         "lms_year": course.lms_year,
         "anonymous_grading": course.anonymous_grading,
+        "rubric_default_scoring_mode": course.rubric_default_scoring_mode,
+        "rubric_default_allow_negative": course.rubric_default_allow_negative,
+        "rubric_default_allow_over_max": course.rubric_default_allow_over_max,
     }
 
 

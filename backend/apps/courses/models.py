@@ -24,6 +24,11 @@ class Course(models.Model):
         FALL = "fall", _("Fall")
         WINTER = "winter", _("Winter")
 
+    class RubricDefaultScoringMode(models.TextChoices):
+        ADDITIVE = "additive", _("Additive")
+        DEDUCTIVE = "deductive", _("Deductive")
+        MANUAL = "manual", _("Manual")
+
     name = models.CharField(max_length=255)
     # External provider identity and designated sync connection (PLAN.md §3).
     # Null for manually created courses; populated by LMS sync/demo seed.
@@ -75,6 +80,15 @@ class Course(models.Model):
     # instead of the student's name; learner views always show the real
     # name (ADR 0065).
     anonymous_grading = models.BooleanField(default=False)
+    # CornMark-owned defaults applied to newly created leaf questions;
+    # existing questions keep their own rubric configuration.
+    rubric_default_scoring_mode = models.CharField(
+        max_length=10,
+        choices=RubricDefaultScoringMode.choices,
+        default=RubricDefaultScoringMode.ADDITIVE,
+    )
+    rubric_default_allow_negative = models.BooleanField(default=False)
+    rubric_default_allow_over_max = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

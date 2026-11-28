@@ -3586,6 +3586,15 @@ export interface components {
             lms_term: "spring" | "summer" | "fall" | "winter" | null;
             lms_year: number | null;
             anonymous_grading: boolean;
+            /**
+             * @description * `additive` - Additive
+             *     * `deductive` - Deductive
+             *     * `manual` - Manual
+             * @enum {string}
+             */
+            rubric_default_scoring_mode: "additive" | "deductive" | "manual";
+            rubric_default_allow_negative: boolean;
+            rubric_default_allow_over_max: boolean;
         };
         CriterionCreate: {
             name: string;
@@ -4561,6 +4570,15 @@ export interface components {
             term?: "spring" | "summer" | "fall" | "winter" | null;
             year?: number | null;
             anonymous_grading?: boolean;
+            /**
+             * @description * `additive` - Additive
+             *     * `deductive` - Deductive
+             *     * `manual` - Manual
+             * @enum {string}
+             */
+            rubric_default_scoring_mode?: "additive" | "deductive" | "manual";
+            rubric_default_allow_negative?: boolean;
+            rubric_default_allow_over_max?: boolean;
         };
         PatchedCriterionUpdate: {
             name?: string;
