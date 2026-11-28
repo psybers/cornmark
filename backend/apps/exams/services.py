@@ -88,6 +88,39 @@ def identity_regions(regions: Any) -> list[dict[str, Any]]:
     return [r for r in regions or [] if r.get("kind") in IDENTITY_REGION_KINDS]
 
 
+def anonymous_grading(course: Any) -> bool:
+    """Whether the course anonymizes staff-facing student identity."""
+    return bool(getattr(course, "anonymous_grading", False))
+
+
+def _redact_rects_for_page(regions: Any, page: int) -> list[list[float]] | None:
+    """Normalized rects of identity regions on one template page.
+
+    Returns ``None`` when the page has no identity regions so callers
+    can pass the result straight through to the render ops.
+    """
+    rects: list[list[float]] = []
+    for region in identity_regions(regions):
+        if int(region.get("page", -1)) != page:
+            continue
+        rect = region.get("rect")
+        if isinstance(rect, list) and len(rect) == 4:
+            rects.append([float(v) for v in rect])
+    return rects or None
+
+
+def _redact_entries_for_revision(revision: TemplateRevision | None) -> list[dict[str, Any]]:
+    """``{"page", "rect"}`` redact entries covering every identity region."""
+    if revision is None:
+        return []
+    entries: list[dict[str, Any]] = []
+    for region in identity_regions(revision.regions):
+        rect = region.get("rect")
+        if isinstance(rect, list) and len(rect) == 4:
+            entries.append({"page": int(region.get("page", -1)), "rect": [float(v) for v in rect]})
+    return entries
+
+
 def _validate_regions(
     regions: Any, page_count: int, assignment: Assignment
 ) -> list[dict[str, Any]]:
@@ -1816,6 +1849,7 @@ def _preview_crop_object_key(
     region: dict[str, Any],
     rotation: float,
     ink: str = "",
+    anon: bool = False,
 ) -> str:
     """Content-addressed key for one preview crop PNG.
 
@@ -1824,6 +1858,8 @@ def _preview_crop_object_key(
     are immutable per revision), the page, the region, the rotation,
     the processing pipeline pin, and — for enhanced variants — the ink
     pipeline pin so plain and ``ink=enhance`` crops never collide.
+    ``anon`` marks the anonymous-grading blackout variant so redacted
+    and readable crops never share a cache entry.
     """
     material = "|".join(
         [
@@ -1839,6 +1875,7 @@ def _preview_crop_object_key(
             # template's processing_version.
             _ALIGN_PIPELINE_VERSION,
         ]
+        + (["anon"] if anon else [])
         + ([ink, _INK_PIPELINE_VERSION] if ink else [])
     )
     digest = hashlib.sha256(material.encode()).hexdigest()
@@ -1883,6 +1920,11 @@ def packet_identity_crops(*, packet: ExamPacket, ink: str = "") -> list[dict[str
     an enhanced crop (low alignment confidence, implausible mask) the
     plain bytes are served under the enhanced key — the ink pipeline
     version still busts the cache on any algorithm change.
+
+    Under course anonymous grading every served crop is the blackout
+    variant — a solid black image of the same size — cached under its
+    own ``anon`` key material so readable and redacted crops never
+    share an entry (ADR 0066).
     """
     revision = packet_current_revision(packet)
     if revision is None:
@@ -1892,6 +1934,7 @@ def packet_identity_crops(*, packet: ExamPacket, ink: str = "") -> list[dict[str
     course_id = packet.assignment.course_id
     assignment_id = packet.assignment_id
     enhance = ink == "enhance"
+    anon = anonymous_grading(packet.assignment.course)
     pdf_bytes: bytes | None = None
     template_pdf: bytes | None = None
     out: list[dict[str, Any]] = []
@@ -1910,6 +1953,7 @@ def packet_identity_crops(*, packet: ExamPacket, ink: str = "") -> list[dict[str
                 region=region,
                 rotation=rotation,
                 ink=ink,
+                anon=anon,
             )
             for region in page_regions
         ]
@@ -1924,6 +1968,7 @@ def packet_identity_crops(*, packet: ExamPacket, ink: str = "") -> list[dict[str
                     page=page_index,
                     region=region,
                     rotation=rotation,
+                    anon=anon,
                 )
                 for region in page_regions
             ]
@@ -1948,6 +1993,7 @@ def packet_identity_crops(*, packet: ExamPacket, ink: str = "") -> list[dict[str
                         align_pdf=template_pdf,
                         align_page=page_index,
                         with_ink=enhance,
+                        blackout=anon,
                     )
                 item = rendered[idx]
                 kind = item["kind"]
@@ -2116,30 +2162,80 @@ def unresolved_batch_blockers(*, assignment: Assignment) -> list[dict[str, Any]]
 KIND_INK_WARM = "exams.ink_warm"
 
 
-def _enhanced_pdf_cache_key(*, packet: ExamPacket, revision_pk: int) -> str:
-    """Content-addressed key for a packet's ink-enhanced PDF variant.
+def _packet_pdf_cache_key(*, packet: ExamPacket, revision_pk: int, variant: str) -> str:
+    """Content-addressed key for a packet's rasterized PDF variant.
 
     Key material is exactly what determines the rendered bytes: packet
-    PDF checksum, page count, the ``enhance`` variant marker, template
-    revision (also the alignment reference), and the align/ink pipeline
-    pins. ``packet_enhanced_pdf`` and the warm resolver share this so
-    the background pass can never drift from the endpoint's keys.
+    PDF checksum, page count, the variant marker (``enhance``/``plain``),
+    template revision (also the alignment reference), the align/ink
+    pipeline pins, and the anonymous-grading flag — redacted and
+    readable variants never share an entry. ``packet_enhanced_pdf``,
+    ``packet_redacted_pdf``, and the warm resolver share this so the
+    background pass can never drift from the endpoint's keys.
     """
+    anon = anonymous_grading(packet.assignment.course)
     material = "|".join(
         [
             packet.sha256,
             str(len(packet.page_map)),
-            "enhance",
+            variant,
             str(revision_pk),
             _ALIGN_PIPELINE_VERSION,
             _INK_PIPELINE_VERSION,
         ]
+        + (["anon"] if anon else [])
     )
     digest = hashlib.sha256(material.encode()).hexdigest()
+    # ``packet-enhanced/`` is the historical prefix — keeping it for the
+    # enhance variant preserves every existing non-anon cache entry.
+    prefix = "packet-enhanced" if variant == "enhance" else "packet-redacted"
     return (
-        f"packet-enhanced/{packet.assignment.course_id}/"
+        f"{prefix}/{packet.assignment.course_id}/"
         f"{packet.assignment_id}/{packet.pk}/{digest[:32]}.pdf"
     )
+
+
+def _packet_pdf_bytes(
+    packet: ExamPacket, revision: TemplateRevision | None
+) -> tuple[bytes | None, int]:
+    """``(align_pdf, revision_pk)`` shared by the packet PDF variants."""
+    align_pdf = None
+    revision_pk = 0
+    if revision is not None:
+        revision_pk = revision.pk
+        try:
+            align_pdf = default_store.open(revision.object_key).read()
+        except Exception:
+            align_pdf = None
+    return align_pdf, revision_pk
+
+
+def _cached_packet_pdf(
+    *,
+    packet: ExamPacket,
+    variant: str,
+    pdf_bytes: bytes | None,
+    enhance: bool,
+    redact: list[dict[str, Any]],
+) -> bytes:
+    """Render + cache one rasterized packet-PDF variant (idempotent)."""
+    revision = packet_current_revision(packet)
+    align_pdf, revision_pk = _packet_pdf_bytes(packet, revision)
+    key = _packet_pdf_cache_key(packet=packet, revision_pk=revision_pk, variant=variant)
+    if default_store.exists(key):
+        return default_store.open(key).read()
+    if pdf_bytes is None:
+        pdf_bytes = default_store.open(packet.object_key).read()
+    data = render_enhanced_pdf(
+        pdf_bytes,
+        page_count=len(packet.page_map),
+        align_pdf=align_pdf,
+        enhance=enhance,
+        redact=redact,
+    )
+    with contextlib.suppress(OSError):
+        default_store.put(key, data)
+    return data
 
 
 def packet_enhanced_pdf(*, packet: ExamPacket, pdf_bytes: bytes | None = None) -> bytes:
@@ -2149,32 +2245,43 @@ def packet_enhanced_pdf(*, packet: ExamPacket, pdf_bytes: bytes | None = None) -
     ``exams.ink_warm`` job so the warm pass writes exactly the cache
     entry the endpoint reads. ``pdf_bytes`` may carry an already-read
     packet PDF (the endpoint reads it first for its 404 semantics);
-    ``None`` reads the packet's stored object here. Raises
+    ``None`` reads the packet's stored object here. Under anonymous
+    grading the identity regions are blacked out (ADR 0066). Raises
     ``RenderError`` on render failure; already-cached keys are served
     without re-rendering, which makes re-runs idempotent.
     """
     revision = packet_current_revision(packet)
-    align_pdf = None
-    revision_pk = 0
-    if revision is not None:
-        revision_pk = revision.pk
-        try:
-            align_pdf = default_store.open(revision.object_key).read()
-        except Exception:
-            align_pdf = None
-    key = _enhanced_pdf_cache_key(packet=packet, revision_pk=revision_pk)
-    if default_store.exists(key):
-        return default_store.open(key).read()
-    if pdf_bytes is None:
-        pdf_bytes = default_store.open(packet.object_key).read()
-    data = render_enhanced_pdf(pdf_bytes, page_count=len(packet.page_map), align_pdf=align_pdf)
-    with contextlib.suppress(OSError):
-        default_store.put(key, data)
-    return data
+    anon = anonymous_grading(packet.assignment.course)
+    return _cached_packet_pdf(
+        packet=packet,
+        variant="enhance",
+        pdf_bytes=pdf_bytes,
+        enhance=True,
+        redact=_redact_entries_for_revision(revision) if anon else [],
+    )
+
+
+def packet_redacted_pdf(*, packet: ExamPacket, pdf_bytes: bytes | None = None) -> bytes:
+    """Cached plain (non-ink) packet PDF with identity regions redacted.
+
+    Anonymous-grading substitute for the raw packet file: the original
+    PDF cannot be served because its scan pixels contain the student's
+    handwritten name/ID, so this variant is the aligned raster render
+    — same geometry the ``?ink=enhance`` path produces — with opaque
+    black boxes over every marked name/ID region (ADR 0066).
+    """
+    revision = packet_current_revision(packet)
+    return _cached_packet_pdf(
+        packet=packet,
+        variant="plain",
+        pdf_bytes=pdf_bytes,
+        enhance=False,
+        redact=_redact_entries_for_revision(revision),
+    )
 
 
 def _packets_needing_ink_warm(course: Any, *, assignment: Assignment | None = None) -> list[int]:
-    """Packet IDs whose enhanced-PDF cache entry is missing.
+    """Packet IDs whose rasterized PDF cache entries are missing.
 
     Only packets under a template with a current revision qualify:
     enhancement aligns each scan page to the template PDF, and without
@@ -2183,10 +2290,15 @@ def _packets_needing_ink_warm(course: Any, *, assignment: Assignment | None = No
     plain raster re-encode carrying no student-ink signal, so warming
     it is pointless. (Packets cannot exist without a revision in
     practice — batches refuse to split without one — so this guard is
-    defensive.)
+    defensive.) Under anonymous grading the plain packet-file variant
+    is itself a cached raster render (``packet_redacted_pdf``), so a
+    packet is pending until BOTH variants are warm.
     """
+    anon = anonymous_grading(course)
     qs = ExamPacket.objects.filter(assignment__course=course).select_related(
-        "version__current_revision", "template__current_revision", "assignment"
+        "version__current_revision",
+        "template__current_revision",
+        "assignment__course",
     )
     if assignment is not None:
         qs = qs.filter(assignment=assignment)
@@ -2196,7 +2308,12 @@ def _packets_needing_ink_warm(course: Any, *, assignment: Assignment | None = No
         if revision is None:
             continue
         if not default_store.exists(
-            _enhanced_pdf_cache_key(packet=packet, revision_pk=revision.pk)
+            _packet_pdf_cache_key(packet=packet, revision_pk=revision.pk, variant="enhance")
+        ) or (
+            anon
+            and not default_store.exists(
+                _packet_pdf_cache_key(packet=packet, revision_pk=revision.pk, variant="plain")
+            )
         ):
             pending.append(packet.pk)
     return pending
@@ -2255,6 +2372,10 @@ def warm_packet_ink_pdf(item: JobItem, job: Job) -> None:
         return
     _ensure_not_cancelled(job)
     packet_enhanced_pdf(packet=packet)
+    if anonymous_grading(packet.assignment.course):
+        # The plain packet-file endpoint serves the redacted raster
+        # variant under anonymous grading — warm it alongside.
+        packet_redacted_pdf(packet=packet)
 
 
 register_job_kind(KIND_INK_WARM, warm_packet_ink_pdf, item_keys=_ink_warm_item_keys, queue="heavy")
@@ -2323,11 +2444,14 @@ def _packet_page_key(*, packet: ExamPacket, page: int, ink: str) -> str:
 
     Key material is exactly what determines the rendered bytes: packet
     PDF checksum, page index, ink variant, template revision (packet
-    pages always align to it when present), and the align/ink pipeline
-    pins — identical to what ``PacketPageRenderView`` has always keyed
-    on, now shared so warm and serve cannot drift.
+    pages always align to it when present), the align/ink pipeline
+    pins, and — under anonymous grading — the redaction marker so
+    blacked-out and readable renders never share an entry. Identical
+    to what ``PacketPageRenderView`` has always keyed on, now shared
+    so warm and serve cannot drift.
     """
     revision = packet_current_revision(packet)
+    anon = anonymous_grading(packet.assignment.course)
     return _render_cache_key(
         f"packet-pages/{packet.assignment.course_id}/{packet.assignment_id}/{packet.pk}",
         [
@@ -2337,20 +2461,25 @@ def _packet_page_key(*, packet: ExamPacket, page: int, ink: str) -> str:
             str(revision.pk) if revision is not None else "-",
             _ALIGN_PIPELINE_VERSION,
             _INK_PIPELINE_VERSION if ink else "-",
-        ],
+        ]
+        + (["anon"] if anon else []),
     )
 
 
-def _batch_page_align(batch: ScanBatch, page: int, ink: str) -> tuple[int, int, bool]:
+def _batch_page_align(
+    batch: ScanBatch, page: int, ink: str, *, anon: bool = False
+) -> tuple[int, int, bool]:
     """``(revision_pk, align_page, align_needed)`` for a batch page render.
 
     Mirrors the endpoint's enhanced-variant logic: the batch's raw scan
     pages map through ``effective_page_order`` to a template page
     (position % packet size) so the ink mask aligns to the right printed
-    form. Plain renders never align; without a revision there is no
-    alignment reference at all.
+    form. Plain renders never align — except under anonymous grading,
+    where identity redaction rects are template-space and alignment is
+    required for the black boxes to land on the marked regions. Without
+    a revision there is no alignment reference at all.
     """
-    if not ink:
+    if not ink and not anon:
         return 0, 0, False
     revision = batch_current_revision(batch)
     if revision is None:
@@ -2366,12 +2495,12 @@ def _batch_page_key(*, batch: ScanBatch, page: int, ink: str) -> str:
     """Content-addressed key for one batch page render (plain/enhance).
 
     Key material matches ``ScanBatchPageRenderView``: batch checksum,
-    page index, ink variant, revision pk (enhance only), mapped align
-    page, the batch's ``page_order_version`` (enhance only — a reorder
-    changes which template page each scan page aligns to), and the
-    pipeline pins.
+    page index, ink variant, revision pk, mapped align page, the
+    batch's ``page_order_version`` (enhance — and anonymous renders,
+    which also align), and the pipeline pins plus the anon marker.
     """
-    revision_pk, align_page, _needed = _batch_page_align(batch, page, ink)
+    anon = anonymous_grading(batch.template.assignment.course)
+    revision_pk, align_page, _needed = _batch_page_align(batch, page, ink, anon=anon)
     return _render_cache_key(
         f"batch-pages/{batch.template.assignment.course_id}/"
         f"{batch.template.assignment_id}/{batch.pk}",
@@ -2381,10 +2510,11 @@ def _batch_page_key(*, batch: ScanBatch, page: int, ink: str) -> str:
             ink or "plain",
             str(revision_pk),
             str(align_page),
-            str(batch.page_order_version) if ink else "-",
+            str(batch.page_order_version) if ink or anon else "-",
             _ALIGN_PIPELINE_VERSION,
             _INK_PIPELINE_VERSION if ink else "-",
-        ],
+        ]
+        + (["anon"] if anon else []),
     )
 
 
@@ -2411,6 +2541,12 @@ def cached_packet_page_png(
     resolved_align_pdf = (
         _revision_pdf_bytes(revision) if isinstance(align_pdf, _Unset) else align_pdf
     )
+    anon = anonymous_grading(packet.assignment.course)
+    redact = (
+        _redact_rects_for_page(revision.regions if revision is not None else None, page)
+        if anon
+        else None
+    )
     key = _packet_page_key(packet=packet, page=page, ink=ink)
     return _cached_bytes(
         key,
@@ -2420,6 +2556,7 @@ def cached_packet_page_png(
             align_pdf=resolved_align_pdf,
             align_page=page,
             ink=ink or None,
+            redact=redact,
         ),
     )
 
@@ -2436,18 +2573,29 @@ def cached_batch_page_png(
 
     Same contract as ``cached_packet_page_png``; ``align_pdf`` is only
     consulted for the enhanced variant when the page maps onto a
-    template page.
+    template page — and for anonymous renders, which align even without
+    ink so identity redaction rects land in template space.
     """
     if pdf_bytes is None:
         pdf_bytes = default_store.open(batch.object_key).read()
-    _revision_pk, align_page, align_needed = _batch_page_align(batch, page, ink)
+    anon = anonymous_grading(batch.template.assignment.course)
+    revision = batch_current_revision(batch)
+    _revision_pk, align_page, align_needed = _batch_page_align(batch, page, ink, anon=anon)
     resolved_align_pdf = None
     if align_needed:
         resolved_align_pdf = (
-            _revision_pdf_bytes(batch_current_revision(batch))
-            if isinstance(align_pdf, _Unset)
-            else align_pdf
+            _revision_pdf_bytes(revision) if isinstance(align_pdf, _Unset) else align_pdf
         )
+    redact = None
+    if anon:
+        if align_needed and revision is not None:
+            redact = _redact_rects_for_page(revision.regions, align_page)
+        elif revision is not None:
+            # Anonymous but the page cannot be mapped onto a template
+            # page (defensive: bad page order / missing packet size) —
+            # fail closed with a full-page blackout rather than risk
+            # serving readable identity pixels.
+            redact = [[0.0, 0.0, 1.0, 1.0]]
     key = _batch_page_key(batch=batch, page=page, ink=ink)
     return _cached_bytes(
         key,
@@ -2457,6 +2605,7 @@ def cached_batch_page_png(
             align_pdf=resolved_align_pdf,
             align_page=align_page,
             ink=ink or None,
+            redact=redact,
         ),
     )
 
@@ -2489,13 +2638,15 @@ def _batch_needs_page_warm(batch: ScanBatch) -> bool:
 def _missing_page_warm_keys(course: Any, *, assignment: Assignment | None = None) -> list[str]:
     """Job item keys (``batch:{pk}``/``packet:{pk}``) with unwarmed pages."""
     batch_qs = ScanBatch.objects.filter(template__assignment__course=course).select_related(
-        "version__current_revision", "template__current_revision", "template__assignment"
+        "version__current_revision",
+        "template__current_revision",
+        "template__assignment__course",
     )
     packet_qs = ExamPacket.objects.filter(assignment__course=course).select_related(
         "version__current_revision",
         "template__current_revision",
-        "template__assignment",
-        "assignment",
+        "template__assignment__course",
+        "assignment__course",
     )
     if assignment is not None:
         batch_qs = batch_qs.filter(template__assignment=assignment)
@@ -2556,7 +2707,9 @@ def warm_scan_pages(item: JobItem, job: Job) -> None:
     if kind == "batch":
         batch = (
             ScanBatch.objects.select_related(
-                "version__current_revision", "template__current_revision", "template__assignment"
+                "version__current_revision",
+                "template__current_revision",
+                "template__assignment__course",
             )
             .filter(pk=pk)
             .first()
@@ -2584,8 +2737,8 @@ def warm_scan_pages(item: JobItem, job: Job) -> None:
                 "version__current_revision",
                 "batch__version__current_revision",
                 "template__current_revision",
-                "template__assignment",
-                "assignment",
+                "template__assignment__course",
+                "assignment__course",
             )
             .filter(pk=pk)
             .first()

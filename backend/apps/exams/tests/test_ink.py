@@ -934,10 +934,12 @@ def test_ink_warm_packet_failure_is_isolated(
     revision = tpl.current_revision
     assert revision is not None
     good_keys = {
-        services._enhanced_pdf_cache_key(packet=p, revision_pk=revision.pk)
+        services._packet_pdf_cache_key(packet=p, revision_pk=revision.pk, variant="enhance")
         for p in ExamPacket.objects.exclude(pk=bad_packet.pk)
     }
-    bad_key = services._enhanced_pdf_cache_key(packet=bad_packet, revision_pk=revision.pk)
+    bad_key = services._packet_pdf_cache_key(
+        packet=bad_packet, revision_pk=revision.pk, variant="enhance"
+    )
     assert all(default_store.exists(k) for k in good_keys)
     assert not default_store.exists(bad_key)
 

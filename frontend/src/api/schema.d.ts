@@ -705,7 +705,11 @@ export interface paths {
          *     ``?ink=enhance`` returns an image-only PDF with detected student
          *     handwriting tinted dark red — the grading workspace consumes it
          *     through the same PDF viewer. The original PDF is never replaced;
-         *     the enhanced variant is cached content-addressed.
+         *     the enhanced variant is cached content-addressed. Under course
+         *     anonymous grading both variants are raster renders with opaque
+         *     black boxes over the marked name/ID regions — the raw scan PDF is
+         *     never served because its pixels contain the student's identity
+         *     (ADR 0066).
          */
         get: operations["courses_assignments_exam_packets_file_retrieve"];
         put?: never;
@@ -753,7 +757,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description GET the packet's OCR reads and roster-suggestion evidence. */
+        /**
+         * @description GET the packet's OCR reads and roster-suggestion evidence.
+         *
+         *     Under course anonymous grading the read text is blanked: the OCR
+         *     strings are the student's handwritten name/ID and would defeat the
+         *     marked-region redaction (ADR 0066). Kind/page/region/confidence and
+         *     the aggregate suggestion stay visible — they carry no identity.
+         */
         get: operations["courses_assignments_exam_packets_match_suggestion_retrieve"];
         put?: never;
         post?: never;

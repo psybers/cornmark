@@ -114,6 +114,7 @@ def render_page_png(
     align_pdf: bytes | None = None,
     align_page: int = 0,
     ink: str | None = None,
+    redact: list[list[float]] | None = None,
 ) -> bytes:
     """Render one page to PNG bytes (0-based index).
 
@@ -126,7 +127,9 @@ def render_page_png(
 
     ``ink="enhance"`` returns the student-ink enhanced variant (hand-
     writing tinted dark red) of the same render; the plain variant is
-    unchanged and never replaced.
+    unchanged and never replaced. ``redact`` lists normalized
+    ``[x, y, w, h]`` rects painted opaque black after alignment —
+    anonymous-grading identity redaction.
     """
     result = _run_in_sandbox(
         _payload(
@@ -139,6 +142,7 @@ def render_page_png(
             ),
             align_page=align_page,
             ink=ink,
+            redact=redact,
         )
     )
     png_b64 = result.get("png_b64")
@@ -158,6 +162,7 @@ def extract_crops(
     align_page: int = 0,
     with_ink: bool = False,
     with_mask: bool = False,
+    blackout: bool = False,
 ) -> list[dict[str, Any]]:
     """Render ``page_index`` once and cut each normalized region on it.
 
@@ -174,8 +179,10 @@ def extract_crops(
     additionally returns a ``mask_png`` student-ink-only variant —
     scan pixels on the ink mask over white, trimmed to the ink
     bounding box — for recognizer input that must exclude printed
-    template content. Returns ``{kind, png, ink_png, mask_png}`` dicts
-    in region order.
+    template content. ``blackout`` replaces every crop with a solid
+    black image of the same size (anonymous-grading identity
+    redaction). Returns ``{kind, png, ink_png, mask_png}`` dicts in
+    region order.
     """
     if not regions:
         return []
@@ -193,6 +200,7 @@ def extract_crops(
             align_page=align_page,
             with_ink=with_ink,
             with_mask=with_mask,
+            blackout=blackout,
         )
     )
     crops = result.get("crops")
@@ -229,14 +237,19 @@ def render_enhanced_pdf(
     page_count: int,
     align_pdf: bytes | None = None,
     dpi: float = DEFAULT_DPI,
+    enhance: bool = True,
+    redact: list[dict[str, Any]] | None = None,
 ) -> bytes:
-    """Rasterize every page with student-ink enhancement into a PDF.
+    """Rasterize every page into an image-only PDF.
 
     Returns an image-only PDF (one page per input page, same order) so
     PDF viewers render the dark-red handwriting tint exactly like the
     per-page PNG variant. ``align_pdf`` is the template PDF used as the
     ink-mask reference (packet scans); pass ``None`` to enhance without
-    a template (all pages stay plain).
+    a template (all pages stay plain). ``enhance=False`` skips the
+    ink-mask pass entirely (aligned plain render). ``redact`` carries
+    ``{"page": int, "rect": [x, y, w, h]}`` entries painted opaque
+    black — anonymous-grading identity redaction.
     """
     result = _run_in_sandbox(
         _payload(
@@ -247,6 +260,8 @@ def render_enhanced_pdf(
                 base64.b64encode(align_pdf).decode("ascii") if align_pdf is not None else None
             ),
             page_count=page_count,
+            enhance=enhance,
+            redact=redact,
         )
     )
     pdf_b64 = result.get("pdf_b64")
