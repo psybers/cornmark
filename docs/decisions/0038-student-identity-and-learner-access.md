@@ -90,3 +90,13 @@ separate from login users until an explicit, audited act connects them.
   and learner access policy. AGENTS.md still states "only the Django
   superadmin creates users"; PLAN.md governs and the contradiction is
   flagged for amendment when Phase 14 implementation lands.
+
+## Amendment (learner exam summaries)
+
+Approved learners may additionally read a minimal summary of
+exam-mapped assignments in their approved courses — name, points
+due/possible, due date, and whether their own grade has been released —
+via the learner-scoped coursework endpoints (`/api/v1/learner/courses/…`).
+This is read-only metadata for the learner course page; exam
+authorization for grading, review, matching, and export remains
+unchanged, and no staff surfaces or other courses are exposed.
