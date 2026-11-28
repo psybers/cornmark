@@ -119,6 +119,12 @@ def update_course_settings(*, course: Course, data: dict[str, Any]) -> Course:
             locked.year_override = None if value is None or value == locked.lms_year else value
         if "anonymous_grading" in data:
             locked.anonymous_grading = bool(data["anonymous_grading"])
+        if "rubric_default_scoring_mode" in data:
+            locked.rubric_default_scoring_mode = data["rubric_default_scoring_mode"]
+        if "rubric_default_allow_negative" in data:
+            locked.rubric_default_allow_negative = bool(data["rubric_default_allow_negative"])
+        if "rubric_default_allow_over_max" in data:
+            locked.rubric_default_allow_over_max = bool(data["rubric_default_allow_over_max"])
         locked.save()
         return locked
 

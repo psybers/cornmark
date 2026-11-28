@@ -203,6 +203,59 @@ def test_points_validation(assignment: Assignment) -> None:
     services.create_question(assignment=assignment, title="Zero", points="0")
 
 
+def test_new_questions_inherit_course_rubric_defaults(
+    assignment: Assignment, course: Course
+) -> None:
+    existing = services.create_question(
+        assignment=assignment, title="Existing", points=Decimal("5.00")
+    )
+    Course.objects.filter(pk=course.pk).update(
+        rubric_default_scoring_mode="deductive",
+        rubric_default_allow_negative=True,
+        rubric_default_allow_over_max=True,
+    )
+
+    created = services.create_question(assignment=assignment, title="New", points=Decimal("5.00"))
+
+    existing.refresh_from_db()
+    assert existing.scoring_mode == "additive"
+    assert existing.allow_negative is False
+    assert existing.allow_over_max is False
+    assert created.scoring_mode == "deductive"
+    assert created.allow_negative is True
+    assert created.allow_over_max is True
+    assert created.rubric_defaults_inherited is True
+
+
+def test_inherited_rubric_defaults_do_not_block_parenting(
+    assignment: Assignment, course: Course
+) -> None:
+    Course.objects.filter(pk=course.pk).update(
+        rubric_default_scoring_mode="manual",
+        rubric_default_allow_negative=True,
+        rubric_default_allow_over_max=True,
+    )
+    section = services.create_question(assignment=assignment, title="Section")
+    child = services.create_question(
+        assignment=assignment, title="Child", points=Decimal("5.00"), parent_id=section.id
+    )
+
+    assert child.scoring_mode == "manual"
+    assert child.manual_base is None
+    assert child.allow_negative is True
+    assert child.allow_over_max is True
+
+
+def test_explicit_rubric_config_still_blocks_parenting(assignment: Assignment) -> None:
+    node = services.create_question(assignment=assignment, title="Configured")
+    services.update_rubric_config(question=node, allow_negative=True)
+
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(
+            assignment=assignment, title="Child", points=Decimal("1.00"), parent_id=node.id
+        )
+
+
 def test_points_rejected_on_parent(assignment: Assignment) -> None:
     parent = services.create_question(assignment=assignment, title="Parent")
     services.create_question(
@@ -575,6 +628,24 @@ def test_publish_manual_leaf_needs_no_items(assignment: Assignment, instructor: 
         manual_base="5.00",
         manual_base_set=True,
     )
+    services.publish_outline(assignment=assignment, actor=instructor)
+
+
+def test_manual_default_leaf_requires_base_before_publish(
+    assignment: Assignment, course: Course, instructor: User
+) -> None:
+    Course.objects.filter(pk=course.pk).update(rubric_default_scoring_mode="manual")
+    q = services.create_question(assignment=assignment, title="M", points=Decimal("10.00"))
+
+    assert q.scoring_mode == "manual"
+    assert q.manual_base is None
+    assert services.rubric_document(q)["ready"] is False
+    with pytest.raises(exceptions.ValidationError) as exc:
+        services.publish_outline(assignment=assignment, actor=instructor)
+    assert "no base score" in str(exc.value.detail)
+
+    services.update_rubric_config(question=q, manual_base="5.00", manual_base_set=True)
+    assert services.rubric_document(q)["ready"] is True
     services.publish_outline(assignment=assignment, actor=instructor)
 
 
