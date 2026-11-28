@@ -16,6 +16,8 @@ An **exam template** describes the physical layout of your blank exam so CornMar
 
 Each layout save creates an immutable template revision; corrections produce a new revision rather than editing history. Version labels, expected marker text, and applicable-question sets can be updated separately, and inapplicable questions appear as N/A in grading totals.
 
+![Exam template page](images/exam-template.png)
+
 ## Outlines
 
 The **outline** is the exam's logical structure:
@@ -23,5 +25,7 @@ The **outline** is the exam's logical structure:
 - Nest questions into groups; only **leaf** questions carry points and get graded.
 - Publication requires a valid leaf structure and a correct points total.
 - Setup locks after grading begins — plan the outline and rubric before the first grade is saved. The one exception: rubric items can still be added, and titles/descriptions/order edited, so a forgotten rubric line can be fixed mid-grading.
+
+![Outline editor](images/exam-outline.png)
 
 See [The exam grading workflow](exam-grading-workflow.md) for where these fit in the pipeline.

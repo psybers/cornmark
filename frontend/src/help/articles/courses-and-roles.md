@@ -12,6 +12,8 @@ Everything in CornMark happens inside a **course**. Staff see a list of their co
 
 Instructors edit course settings such as name/description/term/year, **anonymous grading**, and default rubric scoring. Anonymous grading shows staff each student's random identifier instead of their name (students still see real names) and redacts identity evidence in staff exam views; TAs can view settings but not change them.
 
+![Course overview page](images/course-overview.png)
+
 ## Staff roles
 
 - **Instructor** — full control: course setup, membership, exam ingestion and matching, grading setup, review approval, and grade export.
@@ -22,6 +24,8 @@ Only a superadmin creates staff accounts. Instructors add existing users to a co
 ## Students and the roster
 
 The course **roster** is the list of students synced from the institution's LMS. Roster entries are not login accounts — they are the identities that scanned exam packets are matched against.
+
+![Course roster page](images/course-roster.png)
 
 ## Joining a course (students)
 

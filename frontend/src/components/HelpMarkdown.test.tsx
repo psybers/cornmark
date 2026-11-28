@@ -66,3 +66,27 @@ describe("HelpMarkdown links", () => {
     expect(link).not.toHaveAttribute("target");
   });
 });
+
+describe("HelpMarkdown images", () => {
+  it("resolves bundled help images to their asset URL", () => {
+    renderMd("![course](images/course-overview.png)");
+    const img = screen.getByRole("img", { name: "course" });
+    // The literal markdown path is never a valid asset URL — a bundled
+    // resolution must rewrite it to the imported asset.
+    expect(img.getAttribute("src")).not.toBe("images/course-overview.png");
+    expect(img.getAttribute("src")).toContain("course-overview.png");
+  });
+
+  it("passes through image sources that are not bundled help images", () => {
+    renderMd("![diagram](https://example.com/diagram.png)");
+    const img = screen.getByRole("img", { name: "diagram" });
+    expect(img).toHaveAttribute("src", "https://example.com/diagram.png");
+    expect(img).toHaveAttribute("loading", "lazy");
+  });
+
+  it("does not rewrite absolute URLs whose basename matches a bundled image", () => {
+    renderMd("![ext](https://cdn.example.com/course-overview.png)");
+    const img = screen.getByRole("img", { name: "ext" });
+    expect(img).toHaveAttribute("src", "https://cdn.example.com/course-overview.png");
+  });
+});
