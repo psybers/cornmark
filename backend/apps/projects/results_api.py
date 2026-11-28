@@ -123,6 +123,8 @@ class StaffAttemptResultsSerializer(serializers.Serializer[dict[str, Any]]):
 
 
 class StudentTestResultSerializer(serializers.Serializer[dict[str, Any]]):
+    # ``id`` is the snapshot test ref — the regrade-request target handle.
+    id = serializers.CharField(read_only=True)
     name = serializers.CharField(read_only=True)
     score = serializers.CharField(read_only=True)
     passed = serializers.BooleanField(read_only=True)
@@ -139,6 +141,8 @@ class StudentTestResultSerializer(serializers.Serializer[dict[str, Any]]):
     # the field reads instance["source"] and is skipped when absent.
     source = serializers.CharField(read_only=True)  # type: ignore[assignment]
     cases = serializers.ListField(child=serializers.JSONField(), read_only=True)
+    # P19-02: latest dispute summary for this item, when one exists.
+    regrade_request = serializers.JSONField(read_only=True, allow_null=True, required=False)
 
 
 class StudentManualEntrySerializer(serializers.Serializer[dict[str, Any]]):
@@ -147,6 +151,7 @@ class StudentManualEntrySerializer(serializers.Serializer[dict[str, Any]]):
     max_points = serializers.CharField(read_only=True)
     score = serializers.CharField(allow_null=True, read_only=True)
     comment = serializers.CharField(read_only=True)
+    regrade_request = serializers.JSONField(read_only=True, allow_null=True, required=False)
 
 
 class StudentAttemptResultsSerializer(serializers.Serializer[dict[str, Any]]):
@@ -618,6 +623,10 @@ class LearnerAttemptResultsView(APIView):
         released = results.is_released(project)
         doc = results.student_results_document(attempt, released=released)
         if released:
+            # P19-02: embed per-item dispute status/notes on the grade view.
+            from apps.projects import regrade_requests_api
+
+            doc = regrade_requests_api.annotate_learner_results(doc, attempt)
             # P17-02: mark the learner's currently selected (best)
             # attempt so the UI can badge it; selection stays
             # unresolved while relevant regrades are pending

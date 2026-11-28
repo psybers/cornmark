@@ -28,6 +28,12 @@ from apps.projects.groups_api import (
     StaffGroupListCreateView,
     StaffGroupMembersView,
 )
+from apps.projects.regrade_requests_api import (
+    LearnerAttemptRegradeRequestCreateView,
+    StaffRegradeRequestDetailView,
+    StaffRegradeRequestListView,
+    StaffRegradeRequestResolveView,
+)
 from apps.projects.results_api import (
     LearnerAttemptAnnotationsView,
     LearnerAttemptFilesView,
@@ -212,6 +218,22 @@ urlpatterns = [
         StaffAttemptFilesView.as_view(),
         name="code-project-attempt-files",
     ),
+    # P19-02: learner regrade-request queue (instructor + TA).
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/regrade-requests/",
+        StaffRegradeRequestListView.as_view(),
+        name="code-project-regrade-request-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/regrade-requests/<int:request_id>/",
+        StaffRegradeRequestDetailView.as_view(),
+        name="code-project-regrade-request-detail",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/regrade-requests/<int:request_id>/resolve/",
+        StaffRegradeRequestResolveView.as_view(),
+        name="code-project-regrade-request-resolve",
+    ),
     # ADR 0064: project group membership (staff correction path).
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/groups/",
@@ -311,5 +333,11 @@ urlpatterns = [
         "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/annotations/",
         LearnerAttemptAnnotationsView.as_view(),
         name="learner-code-project-attempt-annotations",
+    ),
+    # P19-02: learner dispute filing on a visible attempt's item.
+    path(
+        "learner/courses/<str:course_id>/code-projects/<int:project_id>/submissions/<int:attempt_id>/regrade-requests/",
+        LearnerAttemptRegradeRequestCreateView.as_view(),
+        name="learner-code-project-attempt-regrade-request-create",
     ),
 ]
