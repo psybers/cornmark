@@ -6,8 +6,9 @@
  * Reads `src/help/screenshot-manifest.json` — a human-editable list of
  * shots (page, demo user, setup actions, output file). For each shot it
  * logs in as the configured demo user (once per user), resolves course /
- * assignment / grading-version / question / code-project / attempt IDs
- * through the live API so the manifest never hardcodes database IDs,
+ * assignment / grading-version / question / code-project / attempt /
+ * learner-course / learner-exam / learner-project IDs through the live API
+ * so the manifest never hardcodes database IDs,
  * performs any declared actions, waits for the page to settle, and writes
  * a PNG under `outputDir` (`src/help/images/`). Help articles reference
  * the files as `![alt](images/<file>.png)`; `HelpMarkdown` bundles them,
@@ -118,9 +119,10 @@ async function apiGetAll(page, url) {
     const res = await page.request.get(next);
     if (!res.ok()) throw new Error(`GET ${next} -> ${res.status()}`);
     const body = await res.json();
-    // Endpoints return either a DRF page ({results, next}) or a plain array.
+    // List endpoints return either a paginated `{results, next}` envelope
+    // or a plain array (e.g. the code-projects list).
     results.push(...(Array.isArray(body) ? body : (body.results ?? [body])));
-    next = body.next ?? null;
+    next = Array.isArray(body) ? null : (body.next ?? null);
   }
   return results;
 }
@@ -275,6 +277,43 @@ async function resolveShot(page, shot) {
   }
   // spec.project/attempt without spec.course is already rejected above:
   // they imply the first branch, which requires a resolved course.
+
+  // Learner scope: /api/v1/learner/* endpoints keyed by the learner login's
+  // approved enrollments rather than staff course membership.
+  if (spec.learnerCourse) {
+    const enrollments = await apiGetAll(page, "/api/v1/learner/enrollments/");
+    vars.learnerCourse = pickByName(
+      enrollments.map((e) => ({ id: e.course_id, name: e.course_name })),
+      spec.learnerCourse.nameContains,
+      "learner course",
+    );
+  }
+  if (spec.learnerExam || spec.learnerProject) {
+    const cid = vars.learnerCourse?.id;
+    if (cid === undefined) {
+      throw new Error(
+        `Shot "${shot.id}" resolves learnerExam/learnerProject but has no learnerCourse`,
+      );
+    }
+    if (spec.learnerExam) {
+      const exams = await apiGetAll(
+        page,
+        `/api/v1/learner/courses/${cid}/exams/`,
+      );
+      vars.learnerExam = pickByName(exams, spec.learnerExam.nameContains, "learner exam");
+    }
+    if (spec.learnerProject) {
+      const projects = await apiGetAll(
+        page,
+        `/api/v1/learner/courses/${cid}/code-projects/`,
+      );
+      vars.learnerProject = pickByName(
+        projects.map((p) => ({ id: p.id, name: p.assignment_name })),
+        spec.learnerProject.nameContains,
+        "learner project",
+      );
+    }
+  }
   return vars;
 }
 

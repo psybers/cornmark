@@ -22,6 +22,8 @@ Your course page groups coursework into three sections:
 
 Exams always appear under the grade sections — they have no due date, so they never show as upcoming. Once your instructor releases an exam's grades, its card gains a **View exam** link; unreleased exams show no exam action.
 
+![Learner coursework page](images/learner-coursework.png)
+
 ## Submitting
 
 Open a project to see its description, due date, attempt limit, and cooldown. The displayed deadline and remaining attempts already include any extension granted to you or your group.
@@ -30,6 +32,8 @@ If the project enables **group submissions**, use the **Your group** section to 
 
 Upload your project files or a ZIP archive. A dependency manifest is available only for languages that support one. Track progress while the run executes; certain failed attempts (for example dependency-resolution, compile-error, or infrastructure failures) do not count against your attempt limit.
 
+![Learner project page](images/learner-project.png)
+
 ## Results and feedback
 
 - **Before release:** you see per-test outcomes and your automated total. Hidden tests appear as "Hidden N" — their names, source, and expected output stay private.
@@ -37,5 +41,7 @@ Upload your project files or a ZIP archive. A dependency manifest is available o
 - **Released exams:** **View exam** opens your own scanned exam beside a per-question breakdown — each question's score, the rubric items applied, any adjustment, and instructor comments. If a grade looks wrong, use **Request a regrade** on that question to dispute it; the request and its resolution (with the instructor's note) appear in the same panel.
 - **Released project results:** each automated test and manual criterion offers a regrade action once results are released. Automated-test disputes can trigger a forced re-run; manual-criterion disputes let the instructor re-score. A denied request can be disputed again, and a pending one blocks duplicates.
 - You can review your attempt history and resubmit if the project's retry settings allow it.
+
+![Learner released-exam view](images/learner-exam.png)
 
 If your status shows pending, your join request is still awaiting instructor approval.

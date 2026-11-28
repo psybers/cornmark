@@ -1,5 +1,5 @@
 {
-  "_about": "Manifest for `pnpm screenshots` (frontend/scripts/capture-screenshots.mjs). Each entry under `shots` describes one screenshot: which demo user to log in as, which page to open, any setup actions, and which file to write under `outputDir`. `nameContains` values are tried in order, so entries keep working whether the demo DB was seeded by `reset_demo` (Biology 101 fixtures) or contains other test data. PNGs land in `src/help/images/` and are bundled via `HELP_IMAGES` — referenced by help articles as `![alt](images/<file>.png)` and by the signed-out landing page showcase; shots without an `article` exist for the landing page. See DEVELOPMENT.md 'UI screenshots'. JSON has no comments — per-shot `description` fields explain intent.",
+  "_about": "Manifest for `pnpm screenshots` (frontend/scripts/capture-screenshots.mjs). Each entry under `shots` describes one screenshot: which demo user to log in as, which page to open, any setup actions, and which file to write under `outputDir`. `nameContains` values are tried in order, so entries keep working whether the demo DB was seeded by `reset_demo` (Biology fixtures) or contains other test data. Staff shots resolve `course`/`assignment`/`version`/`question`/`project`/`attempt`; learner shots (login `learner`, the seeded blake.student account) resolve `learnerCourse`/`learnerExam`/`learnerProject` against `/api/v1/learner/*`. PNGs land in `src/help/images/` and are bundled via `HELP_IMAGES` — referenced by help articles as `![alt](images/<file>.png)` and by the signed-out landing page showcase; shots without an `article` exist for the landing page. See DEVELOPMENT.md 'UI screenshots'. JSON has no comments — per-shot `description` fields explain intent.",
   "baseURL": "http://localhost:5173",
   "outputDir": "src/help/images",
   "viewport": { "width": 1440, "height": 900, "deviceScaleFactor": 2 },
@@ -13,6 +13,11 @@
       "email": "ta@demo.cornmark.com",
       "password": "cornmark-demo",
       "description": "Seeded demo teaching assistant (grading but no setup/export)."
+    },
+    "learner": {
+      "email": "blake.student@demo.cornmark.com",
+      "password": "cornmark-demo",
+      "description": "Seeded demo learner (Blake Student) with approved enrollments in both demo courses, a released exam grade, and a released code-project attempt."
     }
   },
   "shots": [
@@ -120,12 +125,13 @@
     },
     {
       "id": "grading-workspace",
-      "description": "Grading workspace: scanned packet beside per-question rubric scoring for one student's submission. Captured as instructor so the shot does not depend on TA course membership in the seeded data. Targets Biology 202 \"Exam 2 - Written\" — the assignment `reset_demo` publishes a two-leaf outline and released grades on. Optional: requires at least one gradable submission in the grading queue (present after `reset_demo`; absent from datasets with only unconfirmed packets). Consumed by the landing-page showcase (`SHOWCASE` in HomePage.tsx) — the images glob bundles every file in images/, so don't commit a PNG nothing references.",
+      "article": "exam-grading-workflow",
+      "description": "Grading workspace: scanned packet beside per-question rubric scoring for one student's submission. Captured as instructor so the shot does not depend on TA course membership in the seeded data. Optional: requires at least one gradable submission in the grading queue (present after `reset_demo`; absent from datasets with only unconfirmed packets). Embedded in exam-grading-workflow.md — keep the article reference and this shot in sync; also consumed by the landing-page showcase (`SHOWCASE` in HomePage.tsx).",
       "login": "instructor",
       "optional": true,
       "resolve": {
-        "course": { "nameContains": ["Biology 202", "Molecular", "TestCourse"] },
-        "assignment": { "nameContains": ["Exam 2 - Written", "Exam 2"] },
+        "course": { "nameContains": ["Biology 202", "Biology 101", "TestCourse"] },
+        "assignment": { "nameContains": ["Exam 2", "Exam 1 - Written", "Exam 1"] },
         "version": { "queueStudentNameContains": ["Blake", "Student"] },
         "question": { "firstLeaf": true }
       },
@@ -193,6 +199,53 @@
       "url": "/settings",
       "waitFor": { "text": "Profile" },
       "file": "account-settings.png"
+    },
+    {
+      "id": "learner-home",
+      "article": "courses-and-roles",
+      "description": "Learner home page: the 'Your courses' cards shown to a signed-in student with approved course access.",
+      "login": "learner",
+      "url": "/",
+      "waitFor": { "selector": "ul[aria-label='Your course list']" },
+      "file": "learner-home.png"
+    },
+    {
+      "id": "learner-coursework",
+      "article": "code-projects-learner",
+      "description": "Learner coursework page: exams and code projects grouped into Upcoming / Grades released / Grades pending.",
+      "login": "learner",
+      "resolve": {
+        "learnerCourse": { "nameContains": ["Biology 202", "Molecular"] }
+      },
+      "url": "/learner/courses/{learnerCourse.id}/code-projects",
+      "waitFor": { "text": "Grades released" },
+      "file": "learner-coursework.png"
+    },
+    {
+      "id": "learner-project",
+      "article": "code-projects-learner",
+      "description": "Learner code-project page: description, due date, attempt history, and released per-test/manual results with dispute actions.",
+      "login": "learner",
+      "resolve": {
+        "learnerCourse": { "nameContains": ["Biology 202", "Molecular"] },
+        "learnerProject": { "nameContains": ["Project 1", "Project"] }
+      },
+      "url": "/learner/courses/{learnerCourse.id}/code-projects/{learnerProject.id}",
+      "waitFor": { "text": "Your attempts" },
+      "file": "learner-project.png"
+    },
+    {
+      "id": "learner-exam",
+      "article": "code-projects-learner",
+      "description": "Learner released-exam view: own scanned exam beside the per-question score/rubric/comment breakdown with regrade-request controls.",
+      "login": "learner",
+      "resolve": {
+        "learnerCourse": { "nameContains": ["Biology 202", "Molecular"] },
+        "learnerExam": { "nameContains": ["Exam 2", "Exam"] }
+      },
+      "url": "/learner/courses/{learnerCourse.id}/exams/{learnerExam.id}",
+      "waitFor": { "text": "Grades released" },
+      "file": "learner-exam.png"
     }
   ]
 }

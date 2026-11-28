@@ -39,4 +39,8 @@ Students self-register for course access with one reusable account per email:
 
 An instructor may revoke approved access later. Access is never inferred from a claimed email or name alone except under the exact auto-approve rule above.
 
+Once approved, the course appears under **Your courses** on the home page.
+
+![Learner home page](images/learner-home.png)
+
 See [Account and settings](account-settings.md) for profile details.
