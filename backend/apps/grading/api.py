@@ -1121,6 +1121,7 @@ class ExportPreviewSerializer(serializers.Serializer[Any]):
     counts = ReviewCountsSerializer(read_only=True)
     complete_count = serializers.IntegerField(read_only=True)
     students = ExportPreviewStudentSerializer(many=True, read_only=True)
+    needs_reexport = serializers.IntegerField(read_only=True)
 
 
 class ExportPreviewView(APIView):
@@ -1196,6 +1197,7 @@ class ExportItemSerializer(serializers.Serializer[Any]):
     status = serializers.CharField(read_only=True)
     attempts = serializers.IntegerField(read_only=True)
     error = serializers.CharField(read_only=True, allow_null=True)
+    needs_reexport = serializers.BooleanField(read_only=True)
 
 
 class ExportBatchSerializer(serializers.Serializer[Any]):
@@ -1209,6 +1211,7 @@ class ExportBatchSerializer(serializers.Serializer[Any]):
     requested_by_email = serializers.CharField(read_only=True, allow_null=True)
     created_at = serializers.DateTimeField(read_only=True)
     outcome_counts = serializers.DictField(read_only=True)
+    reexport = serializers.BooleanField(read_only=True)
 
 
 class ExportBatchDetailSerializer(ExportBatchSerializer):
@@ -1243,6 +1246,32 @@ class GradeExportListCreateView(APIView):
         _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
         _instructor_only(membership)
         batch = services.start_export(assignment=assignment, actor=cast(User, request.user))
+        payload = next(
+            b for b in services.export_batches(assignment=assignment) if b["id"] == batch.pk
+        )
+        return Response(ExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
+
+
+class GradeExportReexportView(APIView):
+    """POST start a targeted re-export of stale-marked students (ADR 0072).
+
+    Instructor-only, same current-approval requirement as a full export.
+    Writes only the students whose accepted export items a post-export
+    regrade resolution flagged ``needs_reexport`` — never the full
+    roster. Learners still marked but absent from the approved complete
+    set stay flagged: the divergence remains explicit, never silent.
+    """
+
+    serializer_class = ExportBatchSerializer
+
+    @extend_schema(
+        request=None,
+        responses={202: ExportBatchSerializer, 409: ErrorEnvelopeSerializer},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, assignment, membership = _course_assignment(request, course_id, assignment_id)
+        _instructor_only(membership)
+        batch = services.start_reexport(assignment=assignment, actor=cast(User, request.user))
         payload = next(
             b for b in services.export_batches(assignment=assignment) if b["id"] == batch.pk
         )

@@ -9,6 +9,7 @@ from apps.grading.api import (
     GradeExportDetailView,
     GradeExportListCreateView,
     GradeExportReconcileView,
+    GradeExportReexportView,
     GradeExportRetryView,
     GradeReleaseView,
     GradingMatrixView,
@@ -110,6 +111,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/export/",
         GradeExportListCreateView.as_view(),
         name="grading-export",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/export/reexport/",
+        GradeExportReexportView.as_view(),
+        name="grading-export-reexport",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/export/<int:batch_id>/",

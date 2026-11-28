@@ -8050,6 +8050,130 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/reexport/": {
+            "post": {
+                "operationId": "courses_assignments_grading_export_reexport_create",
+                "description": "POST start a targeted re-export of stale-marked students (ADR 0072).\n\nInstructor-only, same current-approval requirement as a full export.\nWrites only the students whose accepted export items a post-export\nregrade resolution flagged ``needs_reexport`` — never the full\nroster. Learners still marked but absent from the approved complete\nset stay flagged: the divergence remains explicit, never silent.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportBatch"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/files/{file_id}/rotation/": {
             "get": {
                 "operationId": "courses_assignments_grading_files_rotation_retrieve",
@@ -17510,6 +17634,131 @@
                         }
                     },
                     "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/courses/{course_id}/code-projects/{project_id}/exports/reexport/": {
+            "post": {
+                "operationId": "courses_code_projects_exports_reexport_create",
+                "description": "POST start a targeted re-export of stale-marked learners (ADR 0072).\n\nInstructor-only, same current-approval requirement as a full export.\nWrites only the learners whose accepted export items a post-export\nregrade resolution flagged ``needs_reexport`` — never the full\nroster. Marked learners still absent from the approved complete set\nstay flagged: the divergence remains explicit, never silent.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "project_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProjectExportBatch"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "additionalProperties": {}
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
                         "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
                         "content": {
                             "application/json": {
@@ -27870,6 +28119,10 @@
                         "type": "object",
                         "additionalProperties": {},
                         "readOnly": true
+                    },
+                    "reexport": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -27879,6 +28132,7 @@
                     "grading_revision",
                     "id",
                     "outcome_counts",
+                    "reexport",
                     "requested_by_email",
                     "status"
                 ]
@@ -27926,6 +28180,10 @@
                         "additionalProperties": {},
                         "readOnly": true
                     },
+                    "reexport": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "job_status": {
                         "type": "string",
                         "readOnly": true,
@@ -27954,6 +28212,7 @@
                     "items",
                     "job_status",
                     "outcome_counts",
+                    "reexport",
                     "requested_by_email",
                     "status"
                 ]
@@ -28021,6 +28280,10 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "needs_reexport": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -28028,6 +28291,7 @@
                     "error",
                     "id",
                     "intended_total",
+                    "needs_reexport",
                     "provider_user_id",
                     "status",
                     "student_name",
@@ -28093,6 +28357,10 @@
                             "$ref": "#/components/schemas/ExportPreviewStudent"
                         },
                         "readOnly": true
+                    },
+                    "needs_reexport": {
+                        "type": "integer",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -28104,6 +28372,7 @@
                     "counts",
                     "destination",
                     "grading_revision",
+                    "needs_reexport",
                     "students"
                 ]
             },
@@ -31794,6 +32063,10 @@
                         "type": "object",
                         "additionalProperties": {},
                         "readOnly": true
+                    },
+                    "reexport": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -31802,6 +32075,7 @@
                     "id",
                     "outcome_counts",
                     "project_id",
+                    "reexport",
                     "requested_by_email",
                     "results_revision",
                     "status",
@@ -31851,6 +32125,10 @@
                         "additionalProperties": {},
                         "readOnly": true
                     },
+                    "reexport": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "job_status": {
                         "type": "string",
                         "readOnly": true,
@@ -31878,6 +32156,7 @@
                     "job_status",
                     "outcome_counts",
                     "project_id",
+                    "reexport",
                     "requested_by_email",
                     "results_revision",
                     "status",
@@ -31925,6 +32204,10 @@
                         "type": "string",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "needs_reexport": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -31934,6 +32217,7 @@
                     "error",
                     "id",
                     "intended_total",
+                    "needs_reexport",
                     "provider_user_id",
                     "status",
                     "student_name"
@@ -33482,6 +33766,10 @@
                     "approval_current": {
                         "type": "boolean",
                         "readOnly": true
+                    },
+                    "needs_reexport": {
+                        "type": "integer",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -33489,6 +33777,7 @@
                     "approval_current",
                     "counts",
                     "destination",
+                    "needs_reexport",
                     "project_id",
                     "regrade",
                     "released",

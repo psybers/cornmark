@@ -1679,6 +1679,17 @@ def export_preview(*, assignment: Assignment) -> dict[str, Any]:
                 for s in dataset["students"]
                 if s["state"] == "complete"
             ],
+            # ADR 0072: accepted Canvas writes made stale by post-export
+            # regrade resolutions — explicit divergence until the
+            # instructor re-approves and runs the targeted re-export.
+            "needs_reexport": len(
+                {
+                    row["provider_user_id"]
+                    for row in ExportItem.objects.filter(
+                        batch__assignment=locked, needs_reexport=True
+                    ).values("provider_user_id")
+                }
+            ),
         }
 
 
@@ -1835,6 +1846,123 @@ def start_export(*, assignment: Assignment, actor: User) -> ExportBatch:
         return batch
 
 
+def mark_reexport_if_changed(*, assignment: Assignment, submission: Submission) -> None:
+    """Flag the student's latest accepted export item when their current
+    total differs from what Canvas received (ADR 0072).
+
+    "Previously exported" means the student's latest ``ExportItem``
+    reached ``ACCEPTED`` — in-flight, failed, and unreconciled items are
+    not exported state and resolve through the existing reconcile path.
+    The comparison is against the item's stored ``intended_total``
+    snapshot, so a resolution that nets to the same total marks nothing —
+    and a later resolution that reconverges the total clears the mark.
+    """
+    student = submission.enrollment.student
+    item = (
+        ExportItem.objects.filter(
+            batch__assignment=assignment,
+            provider_user_id=student.provider_user_id,
+            status=ExportItem.Status.ACCEPTED,
+        )
+        .order_by("-id")
+        .first()
+    )
+    if item is None:
+        return
+    dataset = review_dataset(assignment=assignment)
+    current = next(
+        (s["total"] for s in dataset["students"] if s["submission_id"] == submission.pk),
+        None,
+    )
+    current_total = Decimal(str(current)) if current is not None else None
+    ExportItem.objects.filter(pk=item.pk).update(
+        needs_reexport=current_total != item.intended_total,
+        updated_at=timezone.now(),
+    )
+
+
+def start_reexport(*, assignment: Assignment, actor: User) -> ExportBatch:
+    """Create a targeted re-export batch for stale-marked students (ADR 0072).
+
+    Same approval/destination/blocker binding as ``start_export`` — the
+    instructor must re-approve after resolutions settle, then this writes
+    ONLY the students whose accepted export items are flagged
+    ``needs_reexport``. Learners absent from the approved complete set
+    stay marked (explicit divergence) rather than being silently skipped
+    or zeroed.
+    """
+    with transaction.atomic():
+        locked = Assignment.objects.select_for_update().get(pk=assignment.pk)
+        state = review_approval_state(assignment=locked)
+        approval = state["approval"]
+        if approval is None or not state["approval_current"]:
+            raise ConflictError(
+                "Review approval is missing or stale; "
+                "approve the current review state before re-exporting."
+            )
+        if state["blockers"]:
+            raise ConflictError(
+                "Export is blocked by unresolved exam matches.",
+                payload={"blockers": state["blockers"]},
+            )
+        destination = _export_destination(locked)
+        course = locked.course
+        if destination is None or not course.external_course_id:
+            raise ConflictError("This assignment is not linked to an LMS course.")
+
+        stale_provider_ids = set(
+            ExportItem.objects.filter(batch__assignment=locked, needs_reexport=True).values_list(
+                "provider_user_id", flat=True
+            )
+        )
+        if not stale_provider_ids:
+            raise ConflictError("No exported grades are marked for re-export.")
+
+        targets = [
+            s
+            for s in (approval.snapshot or {}).get("students", [])
+            if s.get("state") == "complete" and s.get("total") is not None
+        ]
+        submissions = {
+            s.pk: s
+            for s in Submission.objects.filter(
+                pk__in=[t["submission_id"] for t in targets]
+            ).select_related("enrollment__student", "enrollment__course")
+        }
+        batch = ExportBatch.objects.create(
+            assignment=locked,
+            approval=approval,
+            requested_by=actor,
+            grading_revision=locked.grading_revision,
+            destination=destination,
+            reexport=True,
+        )
+        position = 0
+        for target in targets:
+            submission = submissions.get(target["submission_id"])
+            if submission is None:
+                continue
+            student = submission.enrollment.student
+            if student.provider_user_id not in stale_provider_ids:
+                continue
+            ExportItem.objects.create(
+                batch=batch,
+                submission=submission,
+                position=position,
+                student_name=student.name,
+                provider_user_id=student.provider_user_id,
+                intended_total=Decimal(str(target["total"])),
+            )
+            position += 1
+        if position == 0:
+            raise ConflictError(
+                "No marked students remain in the approved export set; "
+                "their divergence stays visible until grading completes."
+            )
+        _enqueue_export(batch, actor=actor)
+        return batch
+
+
 def _export_item_recheck(export_item: ExportItem) -> str | None:
     """Return a reason the item's write must not proceed, else None.
 
@@ -1896,6 +2024,15 @@ def _finish_export_item(export_item: ExportItem, status: str, *, error: str = ""
         finished_at=timezone.now(),
         updated_at=timezone.now(),
     )
+    if status == ExportItem.Status.ACCEPTED:
+        # ADR 0072: a recorded Canvas outcome supersedes every stale
+        # re-export mark for this student on this assignment — the LMS
+        # now holds the newest approved total.
+        ExportItem.objects.filter(
+            batch__assignment_id=export_item.batch.assignment_id,
+            provider_user_id=export_item.provider_user_id,
+            needs_reexport=True,
+        ).update(needs_reexport=False)
 
 
 def export_grade_item(item: Any, _job: Any) -> None:
@@ -2040,6 +2177,7 @@ def export_batches(*, assignment: Assignment) -> list[dict[str, Any]]:
             "requested_by_email": b.requested_by.email if b.requested_by else None,
             "created_at": b.created_at,
             "outcome_counts": _batch_outcome_counts(b),
+            "reexport": b.reexport,
         }
         for b in batches
     ]
@@ -2075,6 +2213,7 @@ def export_batch_detail(*, assignment: Assignment, batch_id: int) -> dict[str, A
             "status": i.status,
             "attempts": i.attempts,
             "error": i.error or None,
+            "needs_reexport": i.needs_reexport,
         }
         for i in batch.items.select_related(
             "submission__enrollment__student", "submission__enrollment__course"
@@ -2091,6 +2230,7 @@ def export_batch_detail(*, assignment: Assignment, batch_id: int) -> dict[str, A
         "requested_by_email": batch.requested_by.email if batch.requested_by else None,
         "created_at": batch.created_at,
         "outcome_counts": _batch_outcome_counts(batch),
+        "reexport": batch.reexport,
         "items": items,
     }
 

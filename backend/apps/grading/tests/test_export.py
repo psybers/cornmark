@@ -1320,3 +1320,213 @@ def test_export_cancelled_before_run_marks_items_not_sent(
     job2, _ = create_job(kind=services.KIND_EXPORT, actor=instructor, course=course)
     for item in batch.items.all():
         assert not JobItem.objects.filter(job=job2, key=str(item.pk)).exists()
+
+
+# --- P19-04: targeted Canvas re-export after post-export resolutions (ADR 0072) ---
+
+REEXPORT_URL = EXPORT_URL + "reexport/"
+
+
+def _reexport_url(course: Course, assignment: Assignment) -> str:
+    return REEXPORT_URL.format(course=course.pk, assignment=assignment.pk)
+
+
+def _exam_request(
+    assignment: Assignment,
+    submission: Submission,
+    version: SubmissionVersion,
+    question: Question,
+    *,
+    previous: Any = None,
+) -> Any:
+    from apps.grading.models import ExamRegradeRequest
+
+    return ExamRegradeRequest.objects.create(
+        assignment=assignment,
+        submission=submission,
+        enrollment=submission.enrollment,
+        version=version,
+        question=question,
+        previous=previous,
+        reason="I think this was marked wrong",
+    )
+
+
+def _resolve_adjusted(
+    assignment: Assignment,
+    request: Any,
+    actor: User,
+    course: Course,
+    *,
+    score: str,
+) -> None:
+    from apps.grading import regrade as regrade_services
+    from apps.grading.models import GradingResult
+
+    result = GradingResult.objects.get(version=request.version, question=request.question)
+    membership = CourseMember.objects.get(course=course, user=actor)
+    regrade_services.resolve_exam_regrade_request(
+        request=request,
+        actor=actor,
+        membership=membership,
+        outcome="adjusted",
+        note="Adjusted after review.",
+        expected_revision=result.revision,
+        adjustment=score,
+    )
+
+
+@pytest.mark.django_db
+def test_post_export_adjusted_resolution_marks_accepted_item(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    """ADR 0072: an adjusted resolution that changes an exported total
+    flags the student's accepted ExportItem; the preview surfaces the
+    divergence count."""
+    sub, version = _submission(assignment, course, instructor, name="Amy")
+    _grade(version, leaf, instructor, "8.00")
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+    item = batch.items.get()
+    assert item.status == ExportItem.Status.ACCEPTED
+    assert item.needs_reexport is False
+
+    request = _exam_request(assignment, sub, version, leaf)
+    _resolve_adjusted(assignment, request, instructor, course, score="9.00")
+
+    item.refresh_from_db()
+    assert item.needs_reexport is True
+    preview = client.get(
+        f"/api/v1/courses/{course.pk}/assignments/{assignment.pk}/grading/review/export-preview/"
+    ).json()
+    assert preview["needs_reexport"] == 1
+
+
+@pytest.mark.django_db
+def test_net_same_and_reconverged_resolutions_leave_no_mark(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    """A resolution that does not change the exported total marks
+    nothing; a later resolution that reconverges the total clears the
+    mark (ADR 0072 net-same rule)."""
+    sub, version = _submission(assignment, course, instructor, name="Amy")
+    _grade(version, leaf, instructor, "8.00")
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+    item = batch.items.get()
+
+    # Adjusted to the same score: no mark.
+    same = _exam_request(assignment, sub, version, leaf)
+    _resolve_adjusted(assignment, same, instructor, course, score="8.00")
+    item.refresh_from_db()
+    assert item.needs_reexport is False
+
+    # Diverge then reconverge: mark set, then cleared.
+    first = _exam_request(assignment, sub, version, leaf)
+    _resolve_adjusted(assignment, first, instructor, course, score="9.00")
+    item.refresh_from_db()
+    assert item.needs_reexport is True
+    second = _exam_request(assignment, sub, version, leaf, previous=first)
+    _resolve_adjusted(assignment, second, instructor, course, score="8.00")
+    item.refresh_from_db()
+    assert item.needs_reexport is False
+
+
+@pytest.mark.django_db
+def test_reexport_is_instructor_only_and_scoped_to_marked_students(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    ta: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    """Only instructors trigger re-export; the batch contains exactly
+    the marked students and overwrites via update_grade."""
+    sub_amy, v_amy = _submission(assignment, course, instructor, name="Amy")
+    _grade(v_amy, leaf, instructor, "8.00")
+    _sub_bob, v_bob = _submission(assignment, course, instructor, name="Bob")
+    _grade(v_bob, leaf, instructor, "7.00")
+
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    client.post(_export_url(course, assignment))
+    batch = ExportBatch.objects.get()
+    _run_batch(batch)
+    assert batch.items.count() == 2
+    assert len(recorder.calls) == 2
+
+    request = _exam_request(assignment, sub_amy, v_amy, leaf)
+    _resolve_adjusted(assignment, request, instructor, course, score="9.00")
+
+    # TA cannot trigger; instructor gets 409 while the approval is stale.
+    client.force_login(ta)
+    assert client.post(_reexport_url(course, assignment)).status_code == 403
+    client.force_login(instructor)
+    assert client.post(_reexport_url(course, assignment)).status_code == 409
+
+    _approve(course, assignment, client, instructor)
+    resp = client.post(_reexport_url(course, assignment))
+    assert resp.status_code == 202, resp.content
+    body = resp.json()
+    assert body["reexport"] is True
+
+    reexport = ExportBatch.objects.get(pk=body["id"])
+    assert reexport.items.count() == 1
+    new_item = reexport.items.get()
+    assert new_item.provider_user_id == sub_amy.enrollment.student.provider_user_id
+    assert new_item.intended_total == Decimal("9.00")
+
+    _run_batch(reexport)
+    new_item.refresh_from_db()
+    assert new_item.status == ExportItem.Status.ACCEPTED
+    # Exactly one new write — Bob was not re-exported.
+    assert len(recorder.calls) == 3
+    assert recorder.calls[-1]["user_id"] == sub_amy.enrollment.student.provider_user_id
+    assert recorder.calls[-1]["grade"] == Decimal("9.00")
+    # The accepted re-export cleared the stale mark.
+    old = ExportItem.objects.get(batch=batch, submission=sub_amy)
+    assert old.needs_reexport is False
+
+
+@pytest.mark.django_db
+def test_reexport_rejects_when_nothing_marked(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    leaf: Question,
+    instructor: User,
+    members: None,
+    published: None,
+    recorder: _Recorder,
+) -> None:
+    _s1, v1 = _submission(assignment, course, instructor, name="Amy")
+    _grade(v1, leaf, instructor, "8.00")
+    client.force_login(instructor)
+    _approve(course, assignment, client, instructor)
+    assert client.post(_reexport_url(course, assignment)).status_code == 409

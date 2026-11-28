@@ -31,6 +31,7 @@ from apps.jobs.registry import register_job_kind
 from apps.lms.models import Enrollment
 from apps.projects import selection
 from apps.projects.models import (
+    CodeAttempt,
     CodeProject,
     ProjectExportBatch,
     ProjectExportItem,
@@ -300,6 +301,144 @@ def _finish_export_item(export_item: ProjectExportItem, status: str, *, error: s
         finished_at=timezone.now(),
         updated_at=timezone.now(),
     )
+    if status == ProjectExportItem.Status.ACCEPTED:
+        # ADR 0072: a recorded Canvas outcome supersedes every stale
+        # re-export mark for this learner on this project.
+        ProjectExportItem.objects.filter(
+            batch__project_id=export_item.batch.project_id,
+            provider_user_id=export_item.provider_user_id,
+            needs_reexport=True,
+        ).update(needs_reexport=False)
+
+
+def mark_reexport_if_changed(*, project: CodeProject, attempt: CodeAttempt) -> None:
+    """Flag stale accepted export items after a post-export resolution
+    changed a learner's total (ADR 0072).
+
+    Every enrollment in the attempt's submission scope is checked —
+    group attempts fan out to all members (ADR 0064). "Previously
+    exported" means the learner's latest ``ProjectExportItem`` reached
+    ``ACCEPTED``; the comparison is against its stored ``intended_total``
+    snapshot, so net-same totals mark nothing — and a later resolution
+    that reconverges the total clears the mark. In-flight or
+    unreconciled items are not exported state and resolve through the
+    existing reconcile path first.
+    """
+    version = project.active_version
+    if version is None:
+        return
+    scope_attempts = list(selection._scope_attempts_qs(project, attempt))
+    submitter_ids = {a.enrollment_id for a in scope_attempts}
+    group = attempt.group if attempt.group_id is not None else None
+    enrollments = selection._scope_members(project, group, submitter_ids)
+    if not enrollments:
+        return
+    rows = {s["enrollment_id"]: s for s in selection.selection_students(project, version)}
+    for enrollment in enrollments:
+        item = (
+            ProjectExportItem.objects.filter(
+                batch__project=project,
+                enrollment=enrollment,
+                status=ProjectExportItem.Status.ACCEPTED,
+            )
+            .order_by("-id")
+            .first()
+        )
+        if item is None:
+            continue
+        row = rows.get(enrollment.pk)
+        current = row.get("combined_total") if row is not None else None
+        current_total = Decimal(str(current)) if current is not None else None
+        ProjectExportItem.objects.filter(pk=item.pk).update(
+            needs_reexport=current_total != item.intended_total,
+            updated_at=timezone.now(),
+        )
+
+
+def start_reexport(*, project: CodeProject, actor: User) -> ProjectExportBatch:
+    """Create a targeted re-export batch for stale-marked learners (ADR 0072).
+
+    Same approval/destination/regrade-pending binding as ``start_export``
+    — the instructor must re-approve after resolutions settle, then this
+    writes ONLY the learners whose accepted export items are flagged
+    ``needs_reexport``. Marked learners absent from the approved complete
+    set stay flagged: the divergence remains explicit, never silent.
+    """
+    with transaction.atomic():
+        locked = (
+            CodeProject.objects.select_for_update(of=("self",))
+            .select_related("active_version", "course__lms_connection", "assignment")
+            .get(pk=project.pk)
+        )
+        state = review_approval_state(project=locked)
+        approval = state["approval"]
+        if approval is None or not state["approval_current"]:
+            raise ConflictError(
+                "Review approval is missing or stale; "
+                "approve the current results state before re-exporting."
+            )
+        version = locked.active_version
+        if version is None:
+            raise ConflictError("This project has no published version to export.")
+        destination = state["destination"]
+        course = locked.course
+        if destination is None or not course.external_course_id:
+            raise ConflictError("This project is not linked to an LMS course.")
+
+        students = selection.selection_students(locked, version)
+        if any(s["state"] == "regrade_pending" for s in students):
+            raise ConflictError("Export is blocked while regrades are still pending.")
+
+        stale_provider_ids = set(
+            ProjectExportItem.objects.filter(
+                batch__project=locked, needs_reexport=True
+            ).values_list("provider_user_id", flat=True)
+        )
+        if not stale_provider_ids:
+            raise ConflictError("No exported grades are marked for re-export.")
+
+        targets = [
+            s
+            for s in (approval.snapshot or {}).get("students", [])
+            if s.get("state") == "complete"
+            and s.get("total") is not None
+            and s.get("provider_user_id") in stale_provider_ids
+        ]
+        if not targets:
+            raise ConflictError(
+                "No marked learners remain in the approved export set; "
+                "their divergence stays visible until grading completes."
+            )
+        enrollments = {
+            e.pk: e
+            for e in Enrollment.objects.filter(
+                pk__in=[t["enrollment_id"] for t in targets]
+            ).select_related("student")
+        }
+        batch = ProjectExportBatch.objects.create(
+            project=locked,
+            approval=approval,
+            requested_by=actor,
+            results_revision=locked.results_revision,
+            version=version.version,
+            destination=destination,
+            reexport=True,
+        )
+        for position, target in enumerate(targets):
+            enrollment = enrollments.get(target["enrollment_id"])
+            if enrollment is None:
+                continue
+            ProjectExportItem.objects.create(
+                batch=batch,
+                attempt_id=target.get("attempt_id"),
+                enrollment=enrollment,
+                position=position,
+                student_name=enrollment.student.name,
+                provider_user_id=target["provider_user_id"],
+                intended_total=Decimal(str(target["total"])),
+            )
+        _enqueue_export(batch, actor=actor)
+        return batch
 
 
 def _export_item_recheck(export_item: ProjectExportItem) -> str | None:
@@ -506,6 +645,7 @@ def export_batches(*, project: CodeProject) -> list[dict[str, Any]]:
             "requested_by_email": b.requested_by.email if b.requested_by else None,
             "created_at": b.created_at,
             "outcome_counts": _batch_outcome_counts(b),
+            "reexport": b.reexport,
         }
         for b in batches
     ]
@@ -543,6 +683,7 @@ def export_batch_detail(*, project: CodeProject, batch_id: int) -> dict[str, Any
             "status": i.status,
             "attempts": i.attempts,
             "error": i.error or None,
+            "needs_reexport": i.needs_reexport,
         }
         for i in batch.items.select_related(
             "enrollment__student",
@@ -563,6 +704,7 @@ def export_batch_detail(*, project: CodeProject, batch_id: int) -> dict[str, Any
         "requested_by_email": batch.requested_by.email if batch.requested_by else None,
         "created_at": batch.created_at,
         "outcome_counts": _batch_outcome_counts(batch),
+        "reexport": batch.reexport,
         "items": items,
     }
 
