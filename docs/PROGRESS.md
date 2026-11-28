@@ -2904,3 +2904,9 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 **Deferred** — live Playwright learner-flow spec → follow-up #291 (demo seed learner identities + code-project fixtures).
 
 **Next task** — none for Phase 19; milestone closes. Phase 20 per PLAN.md ordering.
+
+### Learner coursework grouping fix (branch `fix/learner-exam-grouping`)
+
+- **Change** — `LearnerCodeProjectsPage` no longer buckets exams by due date: exams have no learner-meaningful due date, so they were landing in "Upcoming" (or nowhere, when `due_at` was null). Exams now always group by release state — unreleased under "Grades pending", released under "Grades released" — matching past-due projects. Section copy and the `code-projects-learner` help article updated to describe the split.
+- **Tests** — `LearnerCodeProjectsPage.test.tsx` updated: exam fixture renamed and asserted inside "Grades pending" despite a future `due_at`; existing released/pending grouping coverage unchanged.
+- **Verification** — `pnpm vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 4 passed; `pnpm typecheck` + `pnpm lint` clean.
