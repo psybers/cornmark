@@ -1034,3 +1034,398 @@ def test_staff_and_learner_files_endpoints(
     resp = client.get(learner_base)
     assert resp.status_code == 200
     assert resp.json()["files"]
+
+
+# --- P19-04: targeted Canvas re-export after post-export resolutions (ADR 0072) ---
+
+
+def _export_accepted(project: CodeProject, instructor: User) -> Any:
+    """Approve is assumed current; run a full export to ACCEPTED."""
+    from apps.projects import export as export_mod
+
+    batch = export_mod.start_export(project=project, actor=instructor)
+    assert batch.job is not None
+    assert _run_job_body(batch.job.pk) is True
+    return batch
+
+
+def _criterion_request(project: CodeProject, attempt: CodeAttempt, enrollment: Enrollment) -> Any:
+    from apps.projects.models import ProjectRegradeRequest
+
+    criterion = project.manual_criteria.get(name="docs")
+    return ProjectRegradeRequest.objects.create(
+        project=project,
+        attempt=attempt,
+        enrollment=enrollment,
+        version=attempt.project_version,
+        target_kind=ProjectRegradeRequest.TargetKind.CRITERION,
+        target_ref=str(criterion.stable_key),
+        reason="I think this was marked wrong",
+    )
+
+
+def _resolve_adjusted(
+    project: CodeProject,
+    request: Any,
+    instructor: User,
+    *,
+    score: Decimal,
+) -> None:
+    from apps.projects import regrade_requests as rr
+
+    criterion_key = request.target_ref
+    score_row = ManualScore.objects.get(attempt=request.attempt, criterion_key=criterion_key)
+    membership = CourseMember.objects.get(course=project.course, user=instructor)
+    rr.resolve_project_regrade_request(
+        request=request,
+        actor=instructor,
+        membership=membership,
+        outcome="adjusted",
+        note="Adjusted after review.",
+        expected_revision=score_row.revision,
+        score=score,
+    )
+
+
+def test_post_export_adjusted_resolution_marks_and_scoped_reexport(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    learner2: Any,
+    instructor: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    members: None,
+) -> None:
+    """Full ADR 0072 flow: accepted export → criterion resolution lowers
+    the total → item flagged → stale approval blocks → re-approve →
+    instructor-only scoped re-export writes only the marked learner."""
+    from apps.projects import export as export_mod
+
+    attempt, _doc = _approved_complete_project(private_root, project, learner, instructor)
+    # A second fully graded learner stays unmarked — the scoped export
+    # must not touch them.
+    user2, _e2 = learner2
+    _graded_attempt(project, user2, instructor, "all")
+    export_mod.approve_review(project=project, actor=instructor)
+
+    batch = _export_accepted(project, instructor)
+    assert batch.items.count() == 2
+    assert len(recorder.calls) == 2
+    item = batch.items.get(enrollment__student__provider_user_id="s1")
+    assert item.status == ProjectExportItem.Status.ACCEPTED
+    assert item.needs_reexport is False
+
+    _u, enrollment = learner
+    request = _criterion_request(project, attempt, enrollment)
+    _resolve_adjusted(project, request, instructor, score=Decimal("1.00"))  # docs 3→1: 20→18
+
+    item.refresh_from_db()
+    assert item.needs_reexport is True
+    doc = export_mod.review_approval_state(project=project)
+    assert doc["approval_current"] is False
+
+    # Scoped re-export refuses while approval is stale.
+    with pytest.raises(ConflictError):
+        export_mod.start_reexport(project=project, actor=instructor)
+
+    export_mod.approve_review(project=project, actor=instructor)
+    reexport = export_mod.start_reexport(project=project, actor=instructor)
+    assert reexport.reexport is True
+    assert reexport.items.count() == 1
+    new_item = reexport.items.get()
+    assert new_item.provider_user_id == "s1"
+    assert new_item.intended_total == Decimal("18.00")
+
+    assert _run_job_body(reexport.job_id) is True
+    new_item.refresh_from_db()
+    assert new_item.status == ProjectExportItem.Status.ACCEPTED
+    # Exactly one new write, and it overwrote with the new total.
+    assert len(recorder.calls) == 3
+    assert recorder.calls[-1]["user_id"] == "s1"
+    assert recorder.calls[-1]["grade"] == Decimal("18.00")
+    # The accepted re-export cleared the stale mark.
+    item.refresh_from_db()
+    assert item.needs_reexport is False
+
+
+def test_net_same_and_reconverged_resolutions_leave_no_mark(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    members: None,
+) -> None:
+    """Net-same resolutions mark nothing; a reconverged total clears
+    the mark (ADR 0072)."""
+    from apps.projects.models import ProjectRegradeRequest
+
+    attempt, _doc = _approved_complete_project(private_root, project, learner, instructor)
+    batch = _export_accepted(project, instructor)
+    item = batch.items.get()
+    _u, enrollment = learner
+    criterion = project.manual_criteria.get(name="docs")
+
+    # Adjusted to the same score: no mark.
+    same = ProjectRegradeRequest.objects.create(
+        project=project,
+        attempt=attempt,
+        enrollment=enrollment,
+        version=attempt.project_version,
+        target_kind=ProjectRegradeRequest.TargetKind.CRITERION,
+        target_ref=str(criterion.stable_key),
+        reason="same",
+    )
+    _resolve_adjusted(project, same, instructor, score=Decimal("3.00"))
+    item.refresh_from_db()
+    assert item.needs_reexport is False
+
+    # Diverge (docs 3→1) then reconverge (1→3): mark set then cleared.
+    first = ProjectRegradeRequest.objects.create(
+        project=project,
+        attempt=attempt,
+        enrollment=enrollment,
+        version=attempt.project_version,
+        target_kind=ProjectRegradeRequest.TargetKind.CRITERION,
+        target_ref=str(criterion.stable_key),
+        reason="lower",
+    )
+    _resolve_adjusted(project, first, instructor, score=Decimal("1.00"))
+    item.refresh_from_db()
+    assert item.needs_reexport is True
+
+    second = ProjectRegradeRequest.objects.create(
+        project=project,
+        attempt=attempt,
+        enrollment=enrollment,
+        version=attempt.project_version,
+        target_kind=ProjectRegradeRequest.TargetKind.CRITERION,
+        target_ref=str(criterion.stable_key),
+        reason="restore",
+        previous=first,
+    )
+    _resolve_adjusted(project, second, instructor, score=Decimal("3.00"))
+    item.refresh_from_db()
+    assert item.needs_reexport is False
+
+
+def test_reexport_endpoint_requires_instructor(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    ta: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    members: None,
+) -> None:
+    """The reexport endpoint is instructor-only like every Canvas write."""
+    attempt, _doc = _approved_complete_project(private_root, project, learner, instructor)
+    _export_accepted(project, instructor)
+    _u, enrollment = learner
+    request = _criterion_request(project, attempt, enrollment)
+    _resolve_adjusted(project, request, instructor, score=Decimal("1.00"))
+    from apps.projects import export as export_mod
+
+    export_mod.approve_review(project=project, actor=instructor)
+    base = f"{BASE.format(course=course.pk)}/{project.pk}/exports/reexport/"
+    client.force_login(ta)
+    assert client.post(base, data="{}", content_type="application/json").status_code == 403
+    client.force_login(instructor)
+    resp = client.post(base, data="{}", content_type="application/json")
+    assert resp.status_code == 202, resp.content
+    assert resp.json()["reexport"] is True
+
+
+def test_group_attempt_resolution_marks_every_member_export(
+    private_root: Path,
+    course: Course,
+    lms_connection: LmsConnection,
+    assignment: Assignment,
+    instructor: User,
+    learner: Any,
+    learner2: Any,
+    recorder: _Recorder,
+    members: None,
+) -> None:
+    """ADR 0072/0064: one resolution on a shared group attempt flags the
+    accepted export item of EVERY member whose exported row changed."""
+    from apps.projects import export as export_mod
+    from apps.projects import groups
+    from apps.projects.models import ProjectRegradeRequest
+
+    # Group-enabled project on its own assignment (combined 7+3=10).
+    assignment2 = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p2",
+        name="Group Project",
+        points_possible=Decimal("10"),
+    )
+    project2 = services.create_project(
+        course=course, assignment=assignment2, group_submissions=True, group_max_size=3
+    )
+    services.create_test(
+        project=project2,
+        name="unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("7.00"),
+        source="def test_x(): pass",
+    )
+    services.create_criterion(project=project2, name="style", max_points=Decimal("3.00"))
+    services.publish_project(project=project2, actor=instructor)
+    project2.refresh_from_db()
+
+    user_a, enroll_a = learner
+    user_b, enroll_b = learner2
+    groups.learner_add_member(
+        project=project2,
+        enrollment=enroll_a,
+        actor=user_a,
+        target_enrollment_id=enroll_b.pk,
+    )
+    attempt, _ = submissions.submit_attempt(
+        user=user_b, project=project2, prepared=_prepare(project2)
+    )
+    _complete_with_runs(attempt)
+    criterion = project2.manual_criteria.get(name="style")
+    results.upsert_manual_score(
+        attempt=attempt,
+        actor=instructor,
+        criterion_key=criterion.stable_key,
+        score=Decimal("3.00"),
+        comment="",
+        expected_revision=0,
+    )
+
+    export_mod.approve_review(project=project2, actor=instructor)
+    batch = _export_accepted(project2, instructor)
+    assert batch.items.count() == 2  # one row per member enrollment
+    assert all(i.status == ProjectExportItem.Status.ACCEPTED for i in batch.items.all())
+
+    request = ProjectRegradeRequest.objects.create(
+        project=project2,
+        attempt=attempt,
+        enrollment=enroll_a,
+        version=attempt.project_version,
+        target_kind=ProjectRegradeRequest.TargetKind.CRITERION,
+        target_ref=str(criterion.stable_key),
+        reason="Group score looks wrong",
+    )
+    _resolve_adjusted(project2, request, instructor, score=Decimal("1.00"))
+
+    # Both members' accepted items are flagged — the shared score feeds
+    # both exported rows.
+    assert batch.items.filter(needs_reexport=True).count() == 2
+
+    export_mod.approve_review(project=project2, actor=instructor)
+    reexport = export_mod.start_reexport(project=project2, actor=instructor)
+    # Dedupe by student: two provider ids → two items, one per member.
+    assert reexport.items.count() == 2
+    assert {i.provider_user_id for i in reexport.items.all()} == {"s1", "s2"}
+
+
+def test_reexport_catches_divergence_without_regrade_mark(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    members: None,
+) -> None:
+    """Scoped re-export compares the approved snapshot to the latest
+    accepted item — divergence from ANY post-export mutation (here a
+    direct manual-score edit, no regrade request/flag) is still written."""
+    from apps.projects import export as export_mod
+
+    attempt, _doc = _approved_complete_project(private_root, project, learner, instructor)
+    batch = _export_accepted(project, instructor)
+    item = batch.items.get()
+    assert item.status == ProjectExportItem.Status.ACCEPTED
+
+    # Direct manual-score edit — no regrade resolution, so no flag.
+    criterion = project.manual_criteria.get(name="docs")
+    score = ManualScore.objects.get(attempt=attempt, criterion_key=criterion.stable_key)
+    results.upsert_manual_score(
+        attempt=attempt,
+        actor=instructor,
+        criterion_key=criterion.stable_key,
+        score=Decimal("1.00"),
+        comment="",
+        expected_revision=score.revision,
+    )
+    item.refresh_from_db()
+    assert item.needs_reexport is False
+
+    export_mod.approve_review(project=project, actor=instructor)
+    reexport = export_mod.start_reexport(project=project, actor=instructor)
+    assert reexport.items.count() == 1
+    assert reexport.items.get().intended_total == Decimal("18.00")
+
+
+def test_reconciled_reexport_preserves_newer_divergence_mark(
+    private_root: Path,
+    project: CodeProject,
+    learner: Any,
+    instructor: User,
+    lms_connection: LmsConnection,
+    recorder: _Recorder,
+    monkeypatch: pytest.MonkeyPatch,
+    members: None,
+) -> None:
+    """An accepted re-export write only proves Canvas holds ITS total.
+    When a newer resolution lands while the write was uncertain, the
+    reconcile→ACCEPTED transition must re-derive the mark — the newer
+    divergence stays explicit (ADR 0072)."""
+    from apps.projects import export as export_mod
+    from apps.projects import review_api
+    from apps.projects.models import ProjectRegradeRequest
+
+    attempt, _doc = _approved_complete_project(private_root, project, learner, instructor)
+    _u, enrollment = learner
+    batch = _export_accepted(project, instructor)
+    assert batch.items.get().status == ProjectExportItem.Status.ACCEPTED
+
+    # docs 3→1: total 20→18, item marked.
+    request = _criterion_request(project, attempt, enrollment)
+    _resolve_adjusted(project, request, instructor, score=Decimal("1.00"))
+    export_mod.approve_review(project=project, actor=instructor)
+    reexport = export_mod.start_reexport(project=project, actor=instructor)
+    new_item = reexport.items.get()
+    assert new_item.intended_total == Decimal("18.00")
+
+    # The write goes ambiguous; remote holds the intended 18.
+    rec = _Recorder(
+        behavior=lambda uid: (_ for _ in ()).throw(LMSAmbiguousError("timeout after send")),
+        remote={"s1": Decimal("18.00")},
+    )
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+    assert reexport.job_id is not None
+    assert _run_job_body(reexport.job_id) is True
+    new_item.refresh_from_db()
+    assert new_item.status == ProjectExportItem.Status.UNCERTAIN
+
+    # A newer resolution lands before reconcile: style 5→4, total 18→17.
+    style = project.manual_criteria.get(name="style")
+    style_request = ProjectRegradeRequest.objects.create(
+        project=project,
+        attempt=attempt,
+        enrollment=enrollment,
+        version=attempt.project_version,
+        target_kind=ProjectRegradeRequest.TargetKind.CRITERION,
+        target_ref=str(style.stable_key),
+        reason="style looks wrong",
+    )
+    _resolve_adjusted(project, style_request, instructor, score=Decimal("4.00"))
+
+    # Reconcile accepts the 18-write; the mark must move to the NEW
+    # latest accepted item because current total (17) != 18.
+    export_mod.reconcile_export(project=project, batch_id=reexport.pk)
+    new_item.refresh_from_db()
+    assert new_item.status == ProjectExportItem.Status.ACCEPTED
+    assert new_item.needs_reexport is True
+    assert review_api.review_document(project)["needs_reexport"] == 1

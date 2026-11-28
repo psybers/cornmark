@@ -19,7 +19,7 @@ from apps.accounts.models import User
 from apps.courses.models import CourseMember
 from apps.projects import export, regrade, selection
 from apps.projects.api import _project
-from apps.projects.models import CodeProject, ProjectReviewApproval
+from apps.projects.models import CodeProject, ProjectExportItem, ProjectReviewApproval
 
 
 def _instructor_only(membership: CourseMember) -> None:
@@ -78,6 +78,7 @@ class ReviewDocumentSerializer(serializers.Serializer[dict[str, Any]]):
     counts = serializers.DictField(read_only=True)
     approval = ApprovalSerializer(allow_null=True, read_only=True)
     approval_current = serializers.BooleanField(read_only=True)
+    needs_reexport = serializers.IntegerField(read_only=True)
 
 
 class ProjectExportItemSerializer(serializers.Serializer[dict[str, Any]]):
@@ -90,6 +91,7 @@ class ProjectExportItemSerializer(serializers.Serializer[dict[str, Any]]):
     status = serializers.CharField(read_only=True)
     attempts = serializers.IntegerField(read_only=True)
     error = serializers.CharField(allow_null=True, read_only=True)
+    needs_reexport = serializers.BooleanField(read_only=True)
 
 
 class ProjectExportBatchSerializer(serializers.Serializer[dict[str, Any]]):
@@ -102,6 +104,7 @@ class ProjectExportBatchSerializer(serializers.Serializer[dict[str, Any]]):
     requested_by_email = serializers.CharField(allow_null=True, read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
     outcome_counts = serializers.DictField(read_only=True)
+    reexport = serializers.BooleanField(read_only=True)
 
 
 class ProjectExportBatchDetailSerializer(ProjectExportBatchSerializer):
@@ -148,6 +151,17 @@ def review_document(project: CodeProject) -> dict[str, Any]:
         "counts": selection.selection_counts(students),
         "approval": _approval_dict(state["approval"]),
         "approval_current": state["approval_current"],
+        # ADR 0072: accepted Canvas writes made stale by post-export
+        # regrade resolutions — explicit divergence until the instructor
+        # re-approves and runs the targeted re-export.
+        "needs_reexport": len(
+            {
+                row["provider_user_id"]
+                for row in ProjectExportItem.objects.filter(
+                    batch__project=project, needs_reexport=True
+                ).values("provider_user_id")
+            }
+        ),
     }
 
 
@@ -222,6 +236,30 @@ class ProjectExportListCreateView(APIView):
         _course, project, membership = _project(request, course_id, project_id)
         _instructor_only(membership)
         batch = export.start_export(project=project, actor=cast(User, request.user))
+        payload = next(b for b in export.export_batches(project=project) if b["id"] == batch.pk)
+        return Response(ProjectExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
+
+
+class ProjectExportReexportView(APIView):
+    """POST start a targeted re-export of diverged learners (ADR 0072).
+
+    Instructor-only, same current-approval requirement as a full export.
+    Writes only the learners whose latest accepted export total differs
+    from the approved snapshot total — never the full roster. Marked
+    learners absent from the approved complete set stay flagged: the
+    divergence remains explicit, never silent.
+    """
+
+    serializer_class = ProjectExportBatchSerializer
+
+    @extend_schema(
+        request=None,
+        responses={202: ProjectExportBatchSerializer, 409: dict},
+    )
+    def post(self, request: Request, course_id: str, project_id: int) -> Response:
+        _course, project, membership = _project(request, course_id, project_id)
+        _instructor_only(membership)
+        batch = export.start_reexport(project=project, actor=cast(User, request.user))
         payload = next(b for b in export.export_batches(project=project) if b["id"] == batch.pk)
         return Response(ProjectExportBatchSerializer(payload).data, status=status.HTTP_202_ACCEPTED)
 

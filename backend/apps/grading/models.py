@@ -274,6 +274,11 @@ class ExportBatch(models.Model):
     )
     grading_revision = models.PositiveIntegerField()
     destination = models.JSONField(default=dict)
+    reexport = models.BooleanField(
+        default=False,
+        help_text="Targeted re-export of only the students marked stale "
+        "by post-export regrade resolutions (ADR 0072).",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -310,6 +315,11 @@ class ExportItem(models.Model):
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     attempts = models.PositiveIntegerField(default=0)
     error = models.TextField(blank=True, default="")
+    needs_reexport = models.BooleanField(
+        default=False,
+        help_text="This accepted write is stale: a post-export regrade "
+        "resolution changed the student's total (ADR 0072).",
+    )
     sent_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
