@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -79,6 +79,29 @@ function baseRoutes(me: unknown): Record<string, unknown> {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("HomePage signed-out landing", () => {
+  it("shows the screenshot showcase to anonymous visitors", async () => {
+    stubApi(baseRoutes(401));
+    render(
+      <MemoryRouter>
+        <HomePage />
+      </MemoryRouter>,
+    );
+
+    const showcase = await screen.findByRole("region", {
+      name: "See CornMark in action",
+    });
+    const images = within(showcase).getAllByRole("img");
+    // Every bundled showcase shot renders; optional captures that were
+    // skipped on a given dataset are filtered out instead.
+    expect(images.length).toBeGreaterThan(0);
+    for (const img of images) {
+      expect(img).toHaveAttribute("src");
+      expect(img.getAttribute("src")).not.toBe("");
+    }
+  });
 });
 
 describe("HomePage signed-in routing", () => {
