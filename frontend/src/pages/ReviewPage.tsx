@@ -7,7 +7,7 @@
  * dataset backs the JSON document and the formula-escaped CSV export.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -25,6 +25,7 @@ import {
   retryGradeExport,
   reviewExportUrl,
   startGradeExport,
+  startGradeReexport,
   type ExportPreview,
   type GradeExportBatch,
   type GradeExportBatchDetail,
@@ -32,6 +33,7 @@ import {
   type ReviewApprovalState,
   type ReviewTotals,
 } from "../api/client";
+import { ExamRegradeRequestsPanel } from "../components/ExamRegradeRequestsPanel";
 import { HelpLink } from "../components/HelpLink";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -112,13 +114,14 @@ export function ReviewPage() {
   const [exportBusy, setExportBusy] = useState(false);
   const [exportActionBusy, setExportActionBusy] = useState<number | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [reexportBusy, setReexportBusy] = useState(false);
   const [release, setRelease] = useState<GradeRelease | null>(null);
   const [releaseBusy, setReleaseBusy] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshApproval = () => {
+  const refreshApproval = useCallback(() => {
     if (!courseId || !aid) return;
     getReviewApprovalState(courseId, aid)
       .then(setApproval)
@@ -129,7 +132,7 @@ export function ReviewPage() {
     getGradeRelease(courseId, aid)
       .then(setRelease)
       .catch(() => setRelease(null));
-  };
+  }, [courseId, aid]);
 
   const refreshExports = () => {
     if (!courseId || !aid) return Promise.resolve();
@@ -219,6 +222,15 @@ export function ReviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasActiveExport, courseId, aid, expandedExport]);
 
+  // When the last active batch reaches a terminal state its accepted
+  // items may have cleared needs_reexport marks — refetch the preview
+  // so the re-export notice doesn't stay stale until a manual reload.
+  const wasActiveExport = useRef(false);
+  useEffect(() => {
+    if (wasActiveExport.current && !hasActiveExport) refreshApproval();
+    wasActiveExport.current = hasActiveExport;
+  }, [hasActiveExport, refreshApproval]);
+
   const onApprove = async () => {
     if (!courseId || !aid || approveBusy) return;
     setApproveBusy(true);
@@ -259,6 +271,24 @@ export function ReviewPage() {
       await refreshExports();
     } finally {
       setExportBusy(false);
+    }
+  };
+
+  // P19-04 (ADR 0072): targeted re-export writes only the students whose
+  // approved total differs from their latest accepted export — the fix
+  // for post-export resolutions and other score mutations.
+  const onReexport = async () => {
+    if (!courseId || !aid || reexportBusy || hasActiveExport) return;
+    setReexportBusy(true);
+    setExportError(null);
+    try {
+      await startGradeReexport(courseId, aid);
+      await Promise.all([refreshExports(), refreshApproval()]);
+    } catch (e) {
+      setExportError(errorMessage(e, "Re-export could not be started."));
+      await refreshExports();
+    } finally {
+      setReexportBusy(false);
     }
   };
 
@@ -500,6 +530,31 @@ export function ReviewPage() {
                     : "Export approved totals"}
                 </button>
               )}
+            {isInstructor &&
+              approval.approval_current &&
+              approval.blockers.length === 0 &&
+              preview?.destination &&
+              (preview.needs_reexport ?? 0) > 0 && (
+                <div className="mt-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <p>
+                    {preview.needs_reexport} exported score
+                    {preview.needs_reexport === 1 ? "" : "s"} changed since the
+                    last export — typically after a regrade resolution.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void onReexport()}
+                    disabled={reexportBusy || hasActiveExport}
+                    className="mt-1 rounded border border-amber-600 bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                  >
+                    {reexportBusy
+                      ? "Starting re-export…"
+                      : hasActiveExport
+                        ? "Export in progress…"
+                        : "Re-export changed scores only"}
+                  </button>
+                </div>
+              )}
             {exportError && (
               <p role="alert" className="mt-2 text-sm text-red-700">
                 {exportError}
@@ -536,6 +591,11 @@ export function ReviewPage() {
                         >
                           {EXPORT_STATUS_LABEL[b.status] ?? b.status}
                         </span>
+                        {b.reexport ? (
+                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs text-amber-800">
+                            Re-export
+                          </span>
+                        ) : null}
                         <span className="text-slate-600">
                           {outcomeSummary(b.outcome_counts)}
                         </span>
@@ -640,6 +700,11 @@ export function ReviewPage() {
                                     <td className="py-1 pr-2">
                                       {ITEM_STATUS_LABEL[item.status] ??
                                         item.status}
+                                      {item.needs_reexport ? (
+                                        <span className="ml-1 rounded border border-amber-300 bg-amber-50 px-1 py-0.5 text-[10px] text-amber-800">
+                                          changed
+                                        </span>
+                                      ) : null}
                                     </td>
                                     <td className="py-1 text-slate-500">
                                       {item.error ?? ""}
@@ -707,6 +772,26 @@ export function ReviewPage() {
           </div>
         </section>
       )}
+
+      {/* Learner regrade requests (P19, ADR 0071): course members work
+          the dispute queue here — resolution re-saves through the same
+          grading path as the workspace. */}
+      <section
+        aria-labelledby="regrade-requests-heading"
+        className="space-y-3 rounded-lg border border-slate-200 bg-white p-4"
+      >
+        <div className="flex items-center gap-2">
+          <h2
+            id="regrade-requests-heading"
+            className="text-sm font-semibold text-slate-800"
+          >
+            Regrade requests
+          </h2>
+        </div>
+        {courseId && aid ? (
+          <ExamRegradeRequestsPanel courseId={courseId} assignmentId={aid} />
+        ) : null}
+      </section>
 
       {data.complete_count === 0 ? (
         <EmptyState

@@ -123,14 +123,38 @@ const EXAM_DETAIL = {
 };
 
 function stubFetch(detail: unknown = EXAM_DETAIL, status = 200) {
-  const fetchMock = vi.fn().mockImplementation((url: string) => {
-    if (url === "/api/v1/learner/courses/1/exams/11/") {
-      return Promise.resolve(jsonResponse(detail, status));
-    }
-    return Promise.resolve(
-      jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404),
-    );
-  });
+  const fetchMock = vi.fn().mockImplementation(
+    (url: string, init?: RequestInit) => {
+      const method = init?.method ?? "GET";
+      if (url === "/api/v1/auth/csrf/") {
+        return Promise.resolve(jsonResponse({ csrf_token: "t" }));
+      }
+      if (url === "/api/v1/learner/courses/1/exams/11/") {
+        return Promise.resolve(jsonResponse(detail, status));
+      }
+      if (
+        url === "/api/v1/learner/courses/1/exams/11/regrade-requests/" &&
+        method === "POST"
+      ) {
+        return Promise.resolve(
+          jsonResponse(
+            {
+              id: 9,
+              status: "pending",
+              reason: "",
+              resolution_note: "",
+              created_at: "2026-11-21T00:00:00Z",
+              resolved_at: null,
+            },
+            201,
+          ),
+        );
+      }
+      return Promise.resolve(
+        jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404),
+      );
+    },
+  );
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
@@ -215,5 +239,81 @@ describe("LearnerExamPage", () => {
     stubFetch({ code: "nf", detail: "nf", request_id: "" }, 404);
     renderPage();
     expect(await screen.findByText(/not found|nf/i)).toBeInTheDocument();
+  });
+
+  it("lets the learner dispute a graded question and shows pending status", async () => {
+    const fetchMock = stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Midterm" });
+
+    // Question 1 is selected by default and has a grade to dispute.
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Request a regrade" }),
+    );
+    await userEvent.type(
+      screen.getByLabelText(/Why should this grade be reviewed/),
+      "Rubric item 2 should have applied",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Submit request" }));
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          url === "/api/v1/learner/courses/1/exams/11/regrade-requests/" &&
+          (init as RequestInit | undefined)?.method === "POST",
+      );
+      expect(call).toBeTruthy();
+      expect(JSON.parse(String((call![1] as RequestInit).body))).toEqual({
+        question_id: 1,
+        reason: "Rubric item 2 should have applied",
+      });
+    });
+    expect(
+      await screen.findByText("Regrade requested — under review"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the resolution note and re-dispute after a denial", async () => {
+    const denied = {
+      ...EXAM_DETAIL,
+      questions: EXAM_DETAIL.questions.map((q) =>
+        q.id === 1
+          ? {
+              ...q,
+              regrade_request: {
+                id: 4,
+                status: "denied",
+                resolution_note: "Rubric applied as written.",
+                created_at: "2026-11-21T00:00:00Z",
+                resolved_at: "2026-11-22T00:00:00Z",
+              },
+            }
+          : q,
+      ),
+    };
+    stubFetch(denied);
+    renderPage();
+    await screen.findByRole("heading", { name: "Midterm" });
+
+    expect(await screen.findByText("Regrade request denied")).toBeInTheDocument();
+    expect(screen.getByText(/Rubric applied as written/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Dispute this decision" }),
+    ).toBeInTheDocument();
+  });
+
+  it("offers no dispute on ungraded or non-applicable questions", async () => {
+    stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Midterm" });
+
+    // Question 3 has no result — nothing to dispute.
+    await userEvent.click(screen.getByRole("button", { name: /Question 3/ }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Question")).toHaveValue("3");
+    });
+    expect(
+      screen.queryByRole("button", { name: "Request a regrade" }),
+    ).not.toBeInTheDocument();
   });
 });

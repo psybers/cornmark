@@ -2859,3 +2859,191 @@ export function applyGroupGrade(
     { method: "POST", body: JSON.stringify(body) },
   );
 }
+
+// --- Regrade requests (P19, ADR 0071) ---
+
+export type ExamRegradeRequestStatus = "pending" | "upheld" | "adjusted" | "denied";
+
+export interface ExamRegradeRequestSummary {
+  id: number;
+  status: ExamRegradeRequestStatus;
+  reason: string;
+  resolution_note: string;
+  student_label: string;
+  question: { id: number; title: string; scoring_mode?: string };
+  version: { id: number; attempt: number };
+  previous_request_id: number | null;
+  resolved_by_email: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ExamRegradeRequestEvent {
+  id: number;
+  kind: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ExamRegradeRubricItem {
+  id: number;
+  title: string;
+  points: string | null;
+  group: string | null;
+  selected: boolean;
+}
+
+export interface ExamRegradeRequestTarget {
+  version_id: number | null;
+  version_attempt: number | null;
+  result_id: number | null;
+  score: string | null;
+  revision: number | null;
+  last_grader_email: string | null;
+  rubric_items?: ExamRegradeRubricItem[];
+}
+
+export interface ExamRegradeRequestDetail extends ExamRegradeRequestSummary {
+  superseded: boolean;
+  target: ExamRegradeRequestTarget;
+  events: ExamRegradeRequestEvent[];
+}
+
+export type ExamRegradeResolutionOutcome = "upheld" | "adjusted" | "denied";
+
+export interface ExamRegradeRequestResolveBody {
+  outcome: ExamRegradeResolutionOutcome;
+  note: string;
+  expected_revision?: number;
+  selected_item_ids?: number[];
+  adjustment?: string;
+  comment?: string;
+  manual_score?: string | null;
+}
+
+export function listExamRegradeRequests(
+  courseId: string,
+  assignmentId: number,
+  status?: string,
+): Promise<ExamRegradeRequestSummary[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<ExamRegradeRequestSummary[]>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/regrade-requests/${qs}`,
+  );
+}
+
+export function getExamRegradeRequest(
+  courseId: string,
+  assignmentId: number,
+  requestId: number,
+): Promise<ExamRegradeRequestDetail> {
+  return apiFetch<ExamRegradeRequestDetail>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/regrade-requests/${requestId}/`,
+  );
+}
+
+export function resolveExamRegradeRequest(
+  courseId: string,
+  assignmentId: number,
+  requestId: number,
+  body: ExamRegradeRequestResolveBody,
+): Promise<ExamRegradeRequestDetail> {
+  return apiFetch<ExamRegradeRequestDetail>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/regrade-requests/${requestId}/resolve/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function createLearnerExamRegradeRequest(
+  courseId: string,
+  assignmentId: number,
+  body: { question_id: number; reason: string },
+): Promise<{
+  id: number;
+  status: string;
+  reason: string;
+  resolution_note: string;
+  created_at: string;
+  resolved_at: string | null;
+}> {
+  return apiFetch(
+    `/api/v1/learner/courses/${courseId}/exams/${assignmentId}/regrade-requests/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function startGradeReexport(
+  courseId: string,
+  assignmentId: number,
+): Promise<GradeExportBatch> {
+  return apiFetch<GradeExportBatch>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/export/reexport/`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}
+
+export type ProjectRegradeRequest = components["schemas"]["ProjectRegradeRequest"];
+export type ProjectRegradeRequestDetail =
+  components["schemas"]["ProjectRegradeRequestDetail"];
+export type ProjectRegradeRequestResolveBody =
+  components["schemas"]["ProjectRegradeRequestResolve"];
+export type LearnerProjectRegradeRequestSummary =
+  components["schemas"]["LearnerProjectRegradeRequest"];
+export type LearnerExamRegradeRequestSummary =
+  components["schemas"]["LearnerExamRegradeRequestSummary"];
+
+export function listProjectRegradeRequests(
+  courseId: string,
+  projectId: number,
+  status?: string,
+): Promise<ProjectRegradeRequest[]> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return apiFetch<ProjectRegradeRequest[]>(
+    `${projectsBase(courseId)}/${projectId}/regrade-requests/${qs}`,
+  );
+}
+
+export function getProjectRegradeRequest(
+  courseId: string,
+  projectId: number,
+  requestId: number,
+): Promise<ProjectRegradeRequestDetail> {
+  return apiFetch<ProjectRegradeRequestDetail>(
+    `${projectsBase(courseId)}/${projectId}/regrade-requests/${requestId}/`,
+  );
+}
+
+export function resolveProjectRegradeRequest(
+  courseId: string,
+  projectId: number,
+  requestId: number,
+  body: ProjectRegradeRequestResolveBody,
+): Promise<ProjectRegradeRequestDetail> {
+  return apiFetch<ProjectRegradeRequestDetail>(
+    `${projectsBase(courseId)}/${projectId}/regrade-requests/${requestId}/resolve/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function createLearnerAttemptRegradeRequest(
+  courseId: string,
+  projectId: number,
+  attemptId: number,
+  body: { target_kind: "test" | "criterion"; target_ref: string; reason: string },
+): Promise<LearnerProjectRegradeRequestSummary> {
+  return apiFetch<LearnerProjectRegradeRequestSummary>(
+    `${learnerProjectsBase(courseId)}/${projectId}/submissions/${attemptId}/regrade-requests/`,
+    { method: "POST", body: JSON.stringify(body) },
+  );
+}
+
+export function startProjectReexport(
+  courseId: string,
+  projectId: number,
+): Promise<ProjectExportBatch> {
+  return apiFetch<ProjectExportBatch>(
+    `${projectsBase(courseId)}/${projectId}/exports/reexport/`,
+    { method: "POST", body: JSON.stringify({}) },
+  );
+}

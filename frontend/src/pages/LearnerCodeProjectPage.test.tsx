@@ -93,6 +93,7 @@ const FILES = {
 interface StubOptions {
   attempts?: unknown[];
   resultsStatus?: number;
+  results?: unknown;
   project?: Record<string, unknown>;
   files?: unknown;
   groupDoc?: unknown;
@@ -122,7 +123,7 @@ function stubFetch(opts: StubOptions = {}) {
       return Promise.resolve(
         opts.resultsStatus === 404
           ? jsonResponse({ detail: "not released" }, 404)
-          : jsonResponse(RESULTS),
+          : jsonResponse(opts.results ?? RESULTS),
       );
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/annotations/") {
@@ -141,6 +142,24 @@ function stubFetch(opts: StubOptions = {}) {
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/submissions/42/files/") {
       return Promise.resolve(jsonResponse(files));
+    }
+    if (
+      url ===
+        "/api/v1/learner/courses/1/code-projects/7/submissions/42/regrade-requests/" &&
+      method === "POST"
+    ) {
+      return Promise.resolve(
+        jsonResponse(
+          {
+            id: 9,
+            status: "pending",
+            resolution_note: "",
+            created_at: "2026-11-21T00:00:00Z",
+            resolved_at: null,
+          },
+          201,
+        ),
+      );
     }
     if (url === "/api/v1/learner/courses/1/code-projects/7/group/") {
       return Promise.resolve(
@@ -632,5 +651,109 @@ describe("LearnerCodeProjectPage", () => {
     expect(await screen.findByRole("heading", { name: "Your group" })).toBeInTheDocument();
     expect(screen.getByLabelText("Add a classmate")).toBeEnabled();
     expect(screen.queryByText(/group is full/i)).not.toBeInTheDocument();
+  });
+
+  it("lets a learner dispute a test result and shows the pending status", async () => {
+    const requests = stubFetch({
+      results: {
+        ...RESULTS,
+        tests: [
+          {
+            id: "t-ref-1",
+            name: "unit suite",
+            score: "12.00",
+            passed: true,
+            points: "12.00",
+            status: "passed",
+            cases: [],
+            regrade_request: null,
+          },
+        ],
+        manual: [
+          {
+            stable_key: "11111111-1111-1111-1111-111111111111",
+            name: "style",
+            max_points: "8.00",
+            score: "8.00",
+            comment: "Clean",
+            regrade_request: null,
+          },
+        ],
+      },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+
+    // Dispute a hidden-safe test by its opaque ref — the test row's
+    // button renders before the manual-criterion table's.
+    await userEvent.click(
+      (await screen.findAllByRole("button", { name: "Request a regrade" }))[0],
+    );
+    await userEvent.type(
+      screen.getByLabelText(/Why should this grade be reviewed/),
+      "Case 2 looks miscounted",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Submit request" }));
+
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.method === "POST" &&
+            r.url.endsWith("/submissions/42/regrade-requests/") &&
+            typeof r.body === "string" &&
+            r.body.includes('"target_kind":"test"') &&
+            r.body.includes('"target_ref":"t-ref-1"'),
+        ),
+      ).toBe(true),
+    );
+    expect(
+      await screen.findByText("Regrade requested — under review"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the resolution note and re-dispute action after a denial", async () => {
+    stubFetch({
+      results: {
+        ...RESULTS,
+        tests: [],
+        manual: [
+          {
+            stable_key: "k1",
+            name: "style",
+            max_points: "8.00",
+            score: "8.00",
+            comment: "Clean",
+            regrade_request: {
+              id: 4,
+              status: "denied",
+              resolution_note: "Rubric applied as written.",
+              created_at: "2026-11-21T00:00:00Z",
+              resolved_at: "2026-11-22T00:00:00Z",
+            },
+          },
+        ],
+      },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+
+    expect(await screen.findByText("Regrade request denied")).toBeInTheDocument();
+    expect(screen.getByText(/Rubric applied as written/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Dispute this decision" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides dispute actions before results are released", async () => {
+    stubFetch({
+      results: { ...RESULTS, released: false, manual: [] },
+    });
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: /Attempt 1/ }));
+    await screen.findByText(/Automated:/);
+    expect(
+      screen.queryByRole("button", { name: "Request a regrade" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -24,5 +24,7 @@ For uploaded exams, similar answers can be grouped so one grade applies to every
 
 - **Review Grades** records that an instructor reviewed the current results revision. Any later score or identity change invalidates it.
 - **Export** is an explicit instructor action that writes approved totals to a selected existing Canvas assignment. Export rechecks eligibility first and records partial/uncertain outcomes; it never silently zeroes missing work or retries ambiguous writes.
+- **Regrade requests** lists student disputes filed from the released exam view. Course staff resolve each one — uphold, deny, or adjust the score (with a fresh grading revision check); a denied request can be disputed again.
+- If approved totals change after an export — typically because a regrade request was resolved — the review page offers **Re-export changed scores only**, which writes just the students whose approved total differs from Canvas. Export history badges mark re-export batches and the items that changed.
 
 TAs can grade and review but cannot approve review or export.

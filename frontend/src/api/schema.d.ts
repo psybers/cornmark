@@ -19135,7 +19135,10 @@ export interface operations {
     };
     courses_code_projects_regrade_requests_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Filter by request status. */
+                status?: string;
+            };
             header?: never;
             path: {
                 course_id: string;

@@ -14,6 +14,7 @@ import {
   releaseProject,
   retryProjectExport,
   startProjectExport,
+  startProjectReexport,
   triggerProjectRegrade,
   getProjectExport,
   type CodeProject,
@@ -26,6 +27,7 @@ import {
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
 import { ProjectGroupsPanel } from "../components/ProjectGroupsPanel";
+import { ProjectRegradeRequestsPanel } from "../components/ProjectRegradeRequestsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -131,6 +133,11 @@ function ExportBatchRow({
         <span className="text-sm font-medium text-slate-800">
           Batch #{batch.id} — results revision {batch.results_revision}, version{" "}
           {batch.version}
+          {batch.reexport ? (
+            <span className="ml-2 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800">
+              Re-export
+            </span>
+          ) : null}
         </span>
         <span className="text-xs text-slate-500">
           {new Date(batch.created_at).toLocaleString()} ·{" "}
@@ -195,6 +202,11 @@ function ExportBatchRow({
                       <td className="px-3 py-2">{item.intended_total}</td>
                       <td className="px-3 py-2">
                         <ExportStatusBadge status={item.status} />
+                        {item.needs_reexport ? (
+                          <span className="ml-1 rounded border border-amber-300 bg-amber-50 px-1 py-0.5 text-[10px] text-amber-800">
+                            changed
+                          </span>
+                        ) : null}
                       </td>
                       <td className="px-3 py-2">{item.attempts}</td>
                       <td className="max-w-48 truncate px-3 py-2 text-red-700">
@@ -229,6 +241,7 @@ export function CodeProjectSubmissionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [reexportBusy, setReexportBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -269,6 +282,46 @@ export function CodeProjectSubmissionsPage() {
     }, 4000);
     return () => window.clearInterval(timer);
   }, [regradeActive, courseId, pid]);
+
+  // Poll export batches while one is queued/running; when the last one
+  // settles, reload so needs_reexport marks and batch badges refresh.
+  const hasActiveExport = (exports ?? []).some(
+    (b) => b.status === "pending" || b.status === "running",
+  );
+  useEffect(() => {
+    if (!hasActiveExport || !courseId || !Number.isInteger(pid)) return;
+    const timer = window.setInterval(() => {
+      void listProjectExports(courseId, pid)
+        .then((batches) => {
+          setExports(batches);
+          if (
+            !batches.some(
+              (b) => b.status === "pending" || b.status === "running",
+            )
+          ) {
+            void load();
+          }
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveExport, courseId, pid, load]);
+
+  // P19-04 (ADR 0072): targeted re-export writes only learners whose
+  // approved total differs from their latest accepted export.
+  async function onReexport() {
+    if (!courseId || !Number.isInteger(pid) || reexportBusy || hasActiveExport) return;
+    setReexportBusy(true);
+    setActionError(null);
+    try {
+      await startProjectReexport(courseId, pid);
+      await load();
+    } catch (e) {
+      setActionError(errorDetail(e, "Re-export could not be started."));
+    } finally {
+      setReexportBusy(false);
+    }
+  }
 
   async function run(key: string, fn: () => Promise<unknown>) {
     setBusy(key);
@@ -380,6 +433,22 @@ export function CodeProjectSubmissionsPage() {
                 Export to Canvas
               </button>
             ) : null}
+            {isInstructor &&
+            review.approval_current &&
+            (review.needs_reexport ?? 0) > 0 ? (
+              <button
+                type="button"
+                disabled={reexportBusy || busy !== null || hasActiveExport}
+                onClick={() => void onReexport()}
+                className="rounded border border-amber-600 bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
+              >
+                {reexportBusy
+                  ? "Starting re-export…"
+                  : hasActiveExport
+                    ? "Export in progress…"
+                    : `Re-export ${review.needs_reexport} changed score${review.needs_reexport === 1 ? "" : "s"}`}
+              </button>
+            ) : null}
           </div>
         </div>
 
@@ -417,6 +486,14 @@ export function CodeProjectSubmissionsPage() {
               <span className="text-emerald-700">up to date</span>
             )}
           </p>
+          {(review.needs_reexport ?? 0) > 0 ? (
+            <p className="text-sm text-amber-800">
+              {review.needs_reexport} exported score
+              {review.needs_reexport === 1 ? "" : "s"} changed since the last
+              export — re-approve current results, then use the targeted
+              re-export above (ADR 0072).
+            </p>
+          ) : null}
           {Object.keys(review.counts).length > 0 ? (
             <p className="text-xs text-slate-500">
               Selection states: {Object.entries(review.counts).map(([k, v]) => `${k}: ${v}`).join(", ")}
@@ -487,6 +564,23 @@ export function CodeProjectSubmissionsPage() {
             </tbody>
           </table>
         </div>
+      </section>
+
+      {/* Learner regrade requests (P19, ADR 0071): course members work
+          the dispute queue here — criterion disputes re-save the
+          ManualScore; test disputes trigger a forced re-execution. */}
+      <section
+        aria-labelledby="regrade-requests-heading"
+        className="rounded-lg border border-slate-200 bg-white p-6"
+      >
+        <h2 id="regrade-requests-heading" className="text-lg font-semibold">
+          Regrade requests
+        </h2>
+        {courseId && Number.isInteger(pid) ? (
+          <div className="mt-3">
+            <ProjectRegradeRequestsPanel courseId={courseId} projectId={pid} />
+          </div>
+        ) : null}
       </section>
 
       <section

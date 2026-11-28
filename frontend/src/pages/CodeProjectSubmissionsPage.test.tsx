@@ -139,6 +139,12 @@ function stubFetch(opts: StubOptions = {}) {
     if (url === "/api/v1/courses/1/code-projects/2/exports/" && method === "POST") {
       return Promise.resolve(jsonResponse(EXPORTS[0], 201));
     }
+    if (url === "/api/v1/courses/1/code-projects/2/exports/reexport/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ ...EXPORTS[0], id: 4, reexport: true }, 201));
+    }
+    if (url === "/api/v1/courses/1/code-projects/2/regrade-requests/") {
+      return Promise.resolve(jsonResponse([]));
+    }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -246,5 +252,52 @@ describe("CodeProjectSubmissionsPage", () => {
     expect(
       screen.queryByRole("button", { name: "Release results to students" }),
     ).not.toBeInTheDocument(); // released already in default fixture
+  });
+
+  it("offers a targeted re-export when approved scores changed", async () => {
+    const requests = stubFetch({
+      review: { ...REVIEW, approval_current: true, needs_reexport: 2 },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Submissions & review" });
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Re-export 2 changed scores" }),
+    );
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) => r.method === "POST" && r.url.endsWith("/exports/reexport/"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("hides the re-export action when nothing changed or for TAs", async () => {
+    stubFetch({ review: { ...REVIEW, approval_current: true } });
+    const { unmount } = renderPage();
+    await screen.findByRole("heading", { name: "Submissions & review" });
+    expect(
+      screen.queryByRole("button", { name: /Re-export .* changed score/ }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    stubFetch({
+      role: "ta",
+      review: { ...REVIEW, approval_current: true, needs_reexport: 1 },
+    });
+    renderPage();
+    await screen.findByRole("heading", { name: "Submissions & review" });
+    expect(
+      screen.queryByRole("button", { name: /Re-export .* changed score/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders the regrade-request queue section", async () => {
+    stubFetch();
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Regrade requests" }),
+    ).toBeInTheDocument();
   });
 });
