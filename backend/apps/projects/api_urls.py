@@ -16,6 +16,10 @@ from apps.projects.api import (
     TestDetailView,
     TestReorderView,
 )
+from apps.projects.extensions_api import (
+    CourseExtensionDetailView,
+    CourseExtensionListCreateView,
+)
 from apps.projects.groups_api import (
     LearnerGroupMemberAddView,
     LearnerGroupMemberRemoveView,
@@ -60,6 +64,17 @@ from apps.projects.submissions_api import (
 )
 
 urlpatterns = [
+    # ADR 0069: instructor-managed code-project extensions.
+    path(
+        "courses/<str:course_id>/code-project-extensions/",
+        CourseExtensionListCreateView.as_view(),
+        name="code-project-extension-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-project-extensions/<int:extension_id>/",
+        CourseExtensionDetailView.as_view(),
+        name="code-project-extension-detail",
+    ),
     path(
         "courses/<str:course_id>/code-projects/",
         ProjectListCreateView.as_view(),

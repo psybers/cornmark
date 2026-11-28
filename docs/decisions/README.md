@@ -86,6 +86,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0066](0066-anonymous-grading-marked-region-redaction.md) | Black-box redaction of marked identity regions under anonymous grading | Accepted |
 | [0067](0067-post-grading-rubric-amendments.md) | Score-neutral rubric amendments after grading begins | Accepted |
 | [0068](0068-course-rubric-defaults.md) | Course rubric defaults for new leaf questions | Accepted |
+| [0069](0069-code-project-extensions.md) | Code-project extensions for students and groups | Accepted (implemented) |
 
 ## Pending decisions
 

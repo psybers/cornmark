@@ -4,6 +4,7 @@ import { CodeProjectAttemptPage } from "./pages/CodeProjectAttemptPage";
 import { CodeProjectPage } from "./pages/CodeProjectPage";
 import { CodeProjectSubmissionsPage } from "./pages/CodeProjectSubmissionsPage";
 import { CodeProjectsPage } from "./pages/CodeProjectsPage";
+import { ExtensionsPage } from "./pages/ExtensionsPage";
 import { LearnerCodeProjectPage } from "./pages/LearnerCodeProjectPage";
 import { LearnerCodeProjectsPage } from "./pages/LearnerCodeProjectsPage";
 import { AnswerGroupsPage } from "./pages/AnswerGroupsPage";
@@ -37,6 +38,7 @@ export const appRoutes = (
     <Route path="courses/:courseId/roster" element={<RosterPage />} />
     <Route path="courses/:courseId/settings" element={<CourseSettingsPage />} />
     <Route path="courses/:courseId/code-projects" element={<CodeProjectsPage />} />
+    <Route path="courses/:courseId/extensions" element={<ExtensionsPage />} />
     <Route
       path="courses/:courseId/code-projects/:projectId"
       element={<CodeProjectPage />}

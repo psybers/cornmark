@@ -323,6 +323,7 @@ describe("CourseExamsPage", () => {
       "Overview",
       "Exams",
       "Code projects",
+      "Extensions",
       "Roster",
       "Settings",
     ]);
@@ -341,6 +342,10 @@ describe("CourseExamsPage", () => {
     expect(screen.getByRole("link", { name: "Code projects" })).toHaveAttribute(
       "href",
       "/courses/c1/code-projects",
+    );
+    expect(screen.getByRole("link", { name: "Extensions" })).toHaveAttribute(
+      "href",
+      "/courses/c1/extensions",
     );
     expect(
       screen.queryByRole("button", { name: /sync/i }),
