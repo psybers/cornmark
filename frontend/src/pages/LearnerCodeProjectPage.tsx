@@ -558,13 +558,6 @@ export function LearnerCodeProjectPage() {
               You are not in a group — submissions are individual.
             </p>
           )}
-          {groupDoc.group ? (
-            <p className="mt-2 text-xs text-slate-500">
-              {groupDoc.group.members.length > 1
-                ? "You can't remove yourself — ask a teammate or your instructor to remove you."
-                : "You can't remove yourself — ask your instructor to remove you."}
-            </p>
-          ) : null}
           {groupDoc.candidates.length > 0 ? (
             <div className="mt-3 flex items-end gap-2">
               <div className="flex-1">
