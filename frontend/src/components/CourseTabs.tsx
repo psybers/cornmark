@@ -6,6 +6,7 @@ export type CourseTab =
   | "overview"
   | "exams"
   | "code-projects"
+  | "extensions"
   | "roster"
   | "settings";
 
@@ -17,6 +18,7 @@ const TABS: { key: CourseTab; label: string; path: (courseId: string) => string 
     label: "Code projects",
     path: (id) => `/courses/${id}/code-projects`,
   },
+  { key: "extensions", label: "Extensions", path: (id) => `/courses/${id}/extensions` },
   { key: "roster", label: "Roster", path: (id) => `/courses/${id}/roster` },
   { key: "settings", label: "Settings", path: (id) => `/courses/${id}/settings` },
 ];

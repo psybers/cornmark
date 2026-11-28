@@ -404,6 +404,105 @@ class ProjectGroupMember(models.Model):
         return f"{self.enrollment_id} in group {self.group_id}"
 
 
+class ProjectExtension(models.Model):
+    """One instructor-managed extension for a code-project submission scope.
+
+    Extensions target the same scopes attempt limits/cooldowns use
+    (ADR 0064): a roster ``Enrollment`` for individual submissions, or a
+    ``ProjectGroup`` for grouped submissions. ``extra_attempts`` adds to
+    the project's attempt limit for that scope; ``extended_due_at`` is an
+    absolute deadline override — the later of the project ``due_at`` and
+    this value wins, so an extension can never shorten the project
+    schedule. At least one grant must be present; exactly one target must
+    be set (ADR 0069).
+    """
+
+    class TargetKind(models.TextChoices):
+        STUDENT = "student", _("Student")
+        GROUP = "group", _("Group")
+
+    project = models.ForeignKey(CodeProject, on_delete=models.CASCADE, related_name="extensions")
+    enrollment = models.ForeignKey(
+        "lms.Enrollment",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="project_extensions",
+    )
+    group = models.ForeignKey(
+        ProjectGroup,
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        related_name="extensions",
+    )
+    extra_attempts = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Additional attempts granted to this submission scope.",
+    )
+    extended_due_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Absolute deadline override for this submission scope.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("project_id", "id")
+        constraints = (
+            models.CheckConstraint(
+                condition=(
+                    Q(enrollment__isnull=False, group__isnull=True)
+                    | Q(enrollment__isnull=True, group__isnull=False)
+                ),
+                name="projectextension_one_target",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(extra_attempts__isnull=False, extra_attempts__gt=0)
+                    | Q(extended_due_at__isnull=False)
+                ),
+                name="projectextension_has_grant",
+            ),
+            models.CheckConstraint(
+                condition=Q(extra_attempts__isnull=True) | Q(extra_attempts__gt=0),
+                name="projectextension_attempts_positive",
+            ),
+            models.UniqueConstraint(
+                fields=("project", "enrollment"),
+                condition=Q(enrollment__isnull=False),
+                name="uniq_project_extension_enrollment",
+            ),
+            models.UniqueConstraint(
+                fields=("project", "group"),
+                condition=Q(group__isnull=False),
+                name="uniq_project_extension_group",
+            ),
+        )
+        indexes = (models.Index(fields=("project", "enrollment")),)
+
+    @property
+    def target_kind(self) -> str:
+        return self.TargetKind.GROUP if self.group_id is not None else self.TargetKind.STUDENT
+
+    def __str__(self) -> str:
+        target = (
+            f"group {self.group_id}"
+            if self.group_id is not None
+            else f"enrollment {self.enrollment_id}"
+        )
+        return f"extension {self.pk} for {target} ({self.project_id})"
+
+
 class CodeAttempt(models.Model):
     """One immutable accepted (or terminally failed) student submission.
 
