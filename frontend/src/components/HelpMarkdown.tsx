@@ -3,6 +3,7 @@ import ReactMarkdown from "react-markdown";
 import { Link } from "react-router";
 
 import { HELP_IMAGES } from "../lib/help";
+import { ZoomableImage } from "./ScreenshotLightbox";
 
 /** Render help-article Markdown. Internal `/…` links use SPA navigation. */
 export function HelpMarkdown({ text }: { text: string }) {
@@ -29,7 +30,9 @@ function HelpImage(props: ComponentProps<"img"> & { node?: unknown }) {
     isRelative && typeof src === "string"
       ? HELP_IMAGES.get(src.split("/").pop() ?? src)
       : undefined;
-  return <img src={bundled ?? src} alt={alt ?? ""} loading="lazy" {...imgProps} />;
+  return (
+    <ZoomableImage src={bundled ?? src} alt={alt ?? ""} {...imgProps} />
+  );
 }
 
 /** Anchor override: `/…` hrefs route inside the SPA, externals open safely. */
