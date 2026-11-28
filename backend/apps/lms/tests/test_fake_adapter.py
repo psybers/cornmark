@@ -148,12 +148,14 @@ def test_pdf_fixtures_are_real_multi_page_pdfs() -> None:
 
 
 def test_learners_are_not_login_users() -> None:
-    """Fixture learners must never look like application accounts.
+    """Roster records stay provider-side; only declared demo learners link.
 
-    Roster records are provider-side data; they carry no login identity.
-    ``LOGIN_IDENTITIES`` is only a spec for the seed command (P01-04).
+    ``LOGIN_IDENTITIES`` remains staff-only, and the single roster
+    ``login_id`` present is the declared learner binding consumed by the
+    seed's ADR 0045 roster match — never an application account by itself.
     """
-    assert all(u.login_id is None for u in fixtures.ROSTER)
+    learner_logins = {i.email for i in fixtures.LEARNER_LOGIN_IDENTITIES}
+    assert all(u.login_id is None or u.login_id in learner_logins for u in fixtures.ROSTER)
     assert {i.role for i in fixtures.LOGIN_IDENTITIES} == {"instructor", "ta"}
 
 
