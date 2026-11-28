@@ -414,6 +414,44 @@ def test_one_open_request_and_denied_only_redispute(
 
 
 @pytest.mark.django_db
+def test_criterion_ref_is_canonicalized(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    """Non-canonical UUID spellings must hit the same one-open-request
+    invariant — the stored ref is always the canonical lowercase form."""
+    user, _ = learner
+    client.force_login(user)
+    resp = _file(client, course, project, attempt.pk, "criterion", str(criterion_key).upper())
+    assert resp.status_code == 201, resp.content
+    row = ProjectRegradeRequest.objects.get(pk=resp.json()["id"])
+    assert row.target_ref == str(criterion_key)
+    # A differently-spelled spelling of the same key → 409, not a second
+    # pending request on a parallel chain.
+    braced = "{" + str(criterion_key) + "}"
+    assert _file(client, course, project, attempt.pk, "criterion", braced).status_code == 409
+    assert (
+        ProjectRegradeRequest.objects.filter(
+            attempt=attempt, target_kind="criterion", status="pending"
+        ).count()
+        == 1
+    )
+    # The learner doc shows the summary via the canonical key.
+    doc = client.get(
+        f"{LEARNER_BASE.format(course=course.pk)}/{project.pk}/submissions/{attempt.pk}/results/"
+    ).json()
+    entry = next(m for m in doc["manual"] if m["stable_key"] == str(criterion_key))
+    assert entry["regrade_request"]["status"] == "pending"
+
+
+@pytest.mark.django_db
 def test_upheld_item_cannot_be_redisputed(
     client: Client,
     private_root: Path,

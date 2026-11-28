@@ -26,6 +26,22 @@ from apps.projects.results_api import _learner_attempt
 # --- Serializers ---
 
 
+class _StrictSerializer(serializers.Serializer[dict[str, Any]]):
+    """Reject unknown keys instead of silently dropping them (PLAN.md §3)."""
+
+    def to_internal_value(self, data: Any) -> dict[str, Any]:
+        if isinstance(data, dict):
+            known = {
+                name
+                for name, field in self.fields.items()
+                if not field.read_only and not field.write_only
+            }
+            unknown = sorted(set(data) - known)
+            if unknown:
+                raise exceptions.ValidationError({key: "Unsupported field." for key in unknown})
+        return cast(dict[str, Any], super().to_internal_value(data))
+
+
 class RegradeRequestAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     attempt_number = serializers.IntegerField(read_only=True)
@@ -87,13 +103,13 @@ class RegradeRequestDetailSerializer(RegradeRequestSerializer):
     events = RegradeRequestEventSerializer(many=True, read_only=True, required=False)
 
 
-class RegradeRequestCreateSerializer(serializers.Serializer[dict[str, Any]]):
+class RegradeRequestCreateSerializer(_StrictSerializer):
     target_kind = serializers.ChoiceField(choices=ProjectRegradeRequest.TargetKind.values)
     target_ref = serializers.CharField(max_length=64)
     reason = serializers.CharField()
 
 
-class RegradeRequestResolveSerializer(serializers.Serializer[dict[str, Any]]):
+class RegradeRequestResolveSerializer(_StrictSerializer):
     outcome = serializers.ChoiceField(
         choices=[
             ProjectRegradeRequest.Status.UPHELD,

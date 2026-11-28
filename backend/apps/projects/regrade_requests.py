@@ -120,6 +120,11 @@ def file_project_regrade_request(
         raise exceptions.ValidationError(
             {"target_ref": "This item is not on the attempt's graded version."}
         )
+    if target_kind == ProjectRegradeRequest.TargetKind.CRITERION:
+        # ``uuid.UUID`` accepts non-canonical spellings (uppercase, braces,
+        # no hyphens); canonicalize so the one-open constraint, the
+        # ``previous`` chain, and learner summaries all key on one form.
+        target_ref = str(uuid.UUID(target_ref))
     if (
         target_kind == ProjectRegradeRequest.TargetKind.TEST
         and not TestRun.objects.filter(
@@ -199,10 +204,15 @@ def _ta_may_resolve(request: ProjectRegradeRequest, actor: User) -> bool:
     """TA rule (ADR 0071): criterion disputes only for the last grader.
 
     ``ManualScore.last_grader`` is nullable (``SET_NULL``) — a missing
-    score row or a null actor means instructor-only. Test disputes are
-    exempt: automated outcomes have no human grader, so any course
-    staff may resolve them (currently only ``denied`` — see
-    ``resolve_project_regrade_request``).
+    score row or a null actor means instructor-only. The read is
+    unlocked, so a concurrent ``upsert_manual_score`` can flip
+    ``last_grader`` between this check and the resolve commit (same
+    caveat as the exam-side sibling). Eligibility is attempt-scoped:
+    a TA may also resolve a superseded criterion they once graded;
+    ``adjusted`` still 409s when the criterion is gone from the current
+    version. Test disputes are exempt: automated outcomes have no
+    human grader, so any course staff may resolve them (currently only
+    ``denied`` — see ``resolve_project_regrade_request``).
     """
     if request.target_kind == ProjectRegradeRequest.TargetKind.TEST:
         return True
@@ -512,7 +522,10 @@ def regrade_request_list(
             "version",
             "resolved_by",
         )
-        .prefetch_related("attempt__group__members__enrollment__student__connection")
+        .prefetch_related(
+            "attempt__group__members__enrollment__course",
+            "attempt__group__members__enrollment__student__connection",
+        )
     )
     if status_filter:
         qs = qs.filter(status=status_filter)
