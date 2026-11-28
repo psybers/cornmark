@@ -30,10 +30,10 @@ Grade in the workspace question-by-question. Every saved result is graded on sav
 
 ## 6. Review Grades
 
-An instructor reviews the current results revision before export. Any later score or identity change invalidates the review.
+An instructor reviews the current results revision before export. Any later score or identity change invalidates the review. Learners can dispute a released grade per question; disputes appear under **Regrade requests** on the review page for staff to resolve — upheld, denied, or adjusted.
 
 ## 7. Export
 
-On explicit instructor action, approved totals are written to the selected existing Canvas assignment. Partial or uncertain outcomes are recorded, never silently retried.
+On explicit instructor action, approved totals are written to the selected existing Canvas assignment. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted **Re-export changed scores only** that writes just the diverged students.
 
 Deeper dives: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).

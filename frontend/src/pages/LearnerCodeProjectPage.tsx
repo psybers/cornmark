@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router";
 import {
   ApiError,
   addLearnerGroupMember,
+  createLearnerAttemptRegradeRequest,
   getLearnerAttemptResults,
   getLearnerProjectGroup,
   listLearnerAttemptAnnotations,
@@ -14,9 +15,14 @@ import {
   type LearnerAttempt,
   type LearnerGroupDocument,
   type LearnerProject,
+  type LearnerProjectRegradeRequestSummary,
   type StudentAnnotation,
   type StudentAttemptResults,
 } from "../api/client";
+import {
+  RegradeDisputeForm,
+  RegradeRequestStatus,
+} from "../components/RegradeRequestStatus";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { LearnerAttemptReview } from "../components/LearnerAttemptReview";
 import { FilePicker } from "../components/FilePicker";
@@ -93,10 +99,100 @@ function FieldBlock({ label, value }: { label: string; value: unknown }) {
 
 function AttemptResults({
   results,
+  courseId,
+  projectId,
+  attemptId,
+  isGroupAttempt,
+  onRequestFiled,
 }: {
   results: StudentAttemptResults;
+  courseId: string;
+  projectId: number;
+  attemptId: number;
+  isGroupAttempt: boolean;
+  onRequestFiled: (
+    kind: "test" | "criterion",
+    ref: string,
+    summary: LearnerProjectRegradeRequestSummary,
+  ) => void;
 }) {
   const [openRun, setOpenRun] = useState<number | null>(null);
+  // One dispute form open at a time, keyed "test:<ref>" / "criterion:<key>".
+  const [disputing, setDisputing] = useState<string | null>(null);
+  const [disputeBusy, setDisputeBusy] = useState(false);
+  const [disputeError, setDisputeError] = useState<string | null>(null);
+
+  // Filing requires the course-wide results release (same gate as the
+  // endpoint); re-disputes are only allowed after a denied resolution.
+  const canDispute = (summary: LearnerProjectRegradeRequestSummary | null) =>
+    results.released && (summary === null || summary.status === "denied");
+
+  async function submitDispute(
+    kind: "test" | "criterion",
+    ref: string,
+    reason: string,
+  ) {
+    setDisputeBusy(true);
+    setDisputeError(null);
+    try {
+      const created = await createLearnerAttemptRegradeRequest(
+        courseId,
+        projectId,
+        attemptId,
+        { target_kind: kind, target_ref: ref, reason },
+      );
+      onRequestFiled(kind, ref, created);
+      setDisputing(null);
+    } catch (e) {
+      setDisputeError(
+        e instanceof ApiError ? e.message : "Could not file the request.",
+      );
+    } finally {
+      setDisputeBusy(false);
+    }
+  }
+
+  function disputeControls(
+    kind: "test" | "criterion",
+    ref: string,
+    label: string,
+    summary: LearnerProjectRegradeRequestSummary | null,
+  ) {
+    const key = `${kind}:${ref}`;
+    if (disputing === key) {
+      return (
+        <div className="mt-2">
+          {isGroupAttempt ? (
+            <p className="mb-1 text-xs text-slate-500">
+              This is a shared group attempt — your request applies to the
+              whole group's grade for this item.
+            </p>
+          ) : null}
+          <RegradeDisputeForm
+            itemLabel={label}
+            busy={disputeBusy}
+            error={disputeError}
+            onSubmit={(reason) => void submitDispute(kind, ref, reason)}
+            onCancel={() => {
+              setDisputing(null);
+              setDisputeError(null);
+            }}
+          />
+        </div>
+      );
+    }
+    return (
+      <RegradeRequestStatus
+        summary={summary}
+        canDispute={canDispute(summary)}
+        onDispute={() => {
+          setDisputeError(null);
+          setDisputing(key);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-4 rounded border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
@@ -136,6 +232,8 @@ function AttemptResults({
         <ul className="space-y-2">
           {results.tests.map((t, i) => {
             const testRecord = t as Record<string, unknown>;
+            const requestSummary = (t.regrade_request ??
+              null) as LearnerProjectRegradeRequestSummary | null;
             const topLevelFields = Object.entries(testRecord).filter(
               ([key]) =>
                 ![
@@ -172,6 +270,11 @@ function AttemptResults({
                     {t.points ? ` / ${t.points}` : ""}
                   </span>
                 </button>
+                <div className="px-3 pb-2">
+                  {typeof t.id === "string" && t.id
+                    ? disputeControls("test", t.id, t.name, requestSummary)
+                    : null}
+                </div>
                 {openRun === i ? (
                   <div className="space-y-2 border-t border-slate-100 px-3 py-2 text-xs">
                     {t.status ? (
@@ -229,18 +332,31 @@ function AttemptResults({
                 <th className="px-3 py-2">Criterion</th>
                 <th className="px-3 py-2">Score</th>
                 <th className="px-3 py-2">Comment</th>
+                <th className="px-3 py-2">Regrade</th>
               </tr>
             </thead>
             <tbody>
-              {results.manual.map((m) => (
-                <tr key={m.stable_key} className="border-t border-slate-100">
-                  <td className="px-3 py-2">{m.name}</td>
-                  <td className="px-3 py-2">
-                    {m.score ?? "—"} / {m.max_points}
-                  </td>
-                  <td className="px-3 py-2 text-slate-600">{m.comment}</td>
-                </tr>
-              ))}
+              {results.manual.map((m) => {
+                const requestSummary = (m.regrade_request ??
+                  null) as LearnerProjectRegradeRequestSummary | null;
+                return (
+                  <tr key={m.stable_key} className="border-t border-slate-100">
+                    <td className="px-3 py-2">{m.name}</td>
+                    <td className="px-3 py-2">
+                      {m.score ?? "—"} / {m.max_points}
+                    </td>
+                    <td className="px-3 py-2 text-slate-600">{m.comment}</td>
+                    <td className="px-3 py-2">
+                      {disputeControls(
+                        "criterion",
+                        m.stable_key,
+                        m.name,
+                        requestSummary,
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -408,6 +524,38 @@ export function LearnerCodeProjectPage() {
     setSelectedAttempt(attemptId);
     if (attemptId !== null) loadAttemptDetails(attemptId);
   }
+
+  // After a dispute is filed, patch the loaded results doc so the item
+  // shows its pending status without a refetch (ADR 0071).
+  const onRequestFiled = useCallback(
+    (
+      kind: "test" | "criterion",
+      ref: string,
+      summary: LearnerProjectRegradeRequestSummary,
+    ) => {
+      setResults((prev) => {
+        if (prev === null) return prev;
+        const data = prev.data;
+        return {
+          ...prev,
+          data: {
+            ...data,
+            tests: data.tests.map((t) =>
+              kind === "test" && t.id === ref
+                ? { ...t, regrade_request: summary }
+                : t,
+            ),
+            manual: data.manual.map((m) =>
+              kind === "criterion" && m.stable_key === ref
+                ? { ...m, regrade_request: summary }
+                : m,
+            ),
+          },
+        };
+      });
+    },
+    [],
+  );
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -752,7 +900,14 @@ export function LearnerCodeProjectPage() {
                     ) : null}
                     {results?.attemptId === a.id ? (
                       <>
-                        <AttemptResults results={results.data} />
+                        <AttemptResults
+                          results={results.data}
+                          courseId={courseId!}
+                          projectId={pid}
+                          attemptId={a.id}
+                          isGroupAttempt={a.group != null}
+                          onRequestFiled={onRequestFiled}
+                        />
                         {results.data.released ? (
                           <LearnerAttemptReview
                             courseId={courseId!}

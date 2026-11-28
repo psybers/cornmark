@@ -330,6 +330,7 @@ def _request_dict(request: ExamRegradeRequest) -> dict[str, Any]:
         "question": {
             "id": request.question_id,
             "title": request.question.title,
+            "scoring_mode": request.question.scoring_mode,
         },
         "version": {
             "id": request.version_id,

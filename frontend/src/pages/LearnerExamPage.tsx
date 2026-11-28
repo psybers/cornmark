@@ -13,12 +13,18 @@ import { Link, useParams, useSearchParams } from "react-router";
 
 import {
   ApiError,
+  createLearnerExamRegradeRequest,
   getLearnerExam,
   learnerExamFileUrl,
   type InkVariant,
   type LearnerExamDetail,
   type LearnerExamQuestion,
+  type LearnerExamRegradeRequestSummary,
 } from "../api/client";
+import {
+  RegradeDisputeForm,
+  RegradeRequestStatus,
+} from "../components/RegradeRequestStatus";
 import { InkToggle } from "../components/InkToggle";
 import {
   MAX_ZOOM as PDF_MAX_ZOOM,
@@ -36,8 +42,54 @@ function errorMessage(e: unknown, fallback: string): string {
 
 const FRAME_MARGIN = 0.85;
 
-function QuestionResult({ question }: { question: LearnerExamQuestion }) {
+function QuestionResult({
+  question,
+  courseId,
+  assignmentId,
+  applicable,
+  onRequestFiled,
+}: {
+  question: LearnerExamQuestion;
+  courseId: string;
+  assignmentId: number;
+  applicable: boolean;
+  onRequestFiled: (questionId: number, summary: LearnerExamRegradeRequestSummary) => void;
+}) {
   const result = question.result;
+  const summary = question.regrade_request ?? null;
+  // A dispute needs a persisted grade to contest; re-disputes are only
+  // allowed after a denied resolution (ADR 0071).
+  const canDispute =
+    applicable &&
+    result !== null &&
+    (summary === null || summary.status === "denied");
+  const [disputing, setDisputing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [disputeError, setDisputeError] = useState<string | null>(null);
+
+  async function submitDispute(reason: string) {
+    setBusy(true);
+    setDisputeError(null);
+    try {
+      const created = await createLearnerExamRegradeRequest(courseId, assignmentId, {
+        question_id: question.id,
+        reason,
+      });
+      onRequestFiled(question.id, {
+        id: created.id,
+        status: created.status,
+        resolution_note: created.resolution_note,
+        created_at: created.created_at,
+        resolved_at: created.resolved_at,
+      });
+      setDisputing(false);
+    } catch (e) {
+      setDisputeError(e instanceof ApiError ? e.message : "Could not file the request.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between gap-2">
@@ -96,6 +148,24 @@ function QuestionResult({ question }: { question: LearnerExamQuestion }) {
             </div>
           ) : null}
         </>
+      )}
+      {disputing ? (
+        <RegradeDisputeForm
+          itemLabel={question.title}
+          busy={busy}
+          error={disputeError}
+          onSubmit={(reason) => void submitDispute(reason)}
+          onCancel={() => {
+            setDisputing(false);
+            setDisputeError(null);
+          }}
+        />
+      ) : (
+        <RegradeRequestStatus
+          summary={summary}
+          canDispute={canDispute}
+          onDispute={() => setDisputing(true)}
+        />
       )}
     </div>
   );
@@ -186,6 +256,22 @@ export function LearnerExamPage() {
     questions[0]?.id ??
     null;
   const selectedQuestion = questions.find((q) => q.id === questionId) ?? null;
+
+  const onRequestFiled = useCallback(
+    (qid: number, summary: LearnerExamRegradeRequestSummary) => {
+      setExam((prev) =>
+        prev === null
+          ? prev
+          : {
+              ...prev,
+              questions: prev.questions.map((q) =>
+                q.id === qid ? { ...q, regrade_request: summary } : q,
+              ),
+            },
+      );
+    },
+    [],
+  );
 
   const regionsForQuestion = useMemo(
     () =>
@@ -608,7 +694,13 @@ export function LearnerExamPage() {
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto p-3">
                 {selectedQuestion ? (
-                  <QuestionResult question={selectedQuestion} />
+                  <QuestionResult
+                    question={selectedQuestion}
+                    courseId={courseId ?? ""}
+                    assignmentId={aid}
+                    applicable={isApplicable(selectedQuestion.id)}
+                    onRequestFiled={onRequestFiled}
+                  />
                 ) : (
                   <p className="text-sm text-slate-600">
                     No questions are defined for this exam yet.

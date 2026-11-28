@@ -114,6 +114,7 @@ const PREVIEW = {
     { submission_id: 5, student_name: "Amy First", total: "14.00" },
     { submission_id: 6, student_name: "Bob Second", total: "12.00" },
   ],
+  needs_reexport: 0,
 };
 
 const COURSE = { id: "c1", name: "Bio 101", role: "instructor" };
@@ -129,6 +130,7 @@ const EXPORT_BATCH = {
   assignment_id: 7,
   status: "succeeded",
   grading_revision: 3,
+  reexport: false,
   destination: {
     provider: "fake",
     base_url: "fake://t",
@@ -270,6 +272,14 @@ function stubApi(
         return Promise.resolve(serverError("history unavailable"));
       }
       return Promise.resolve(jsonResponse(exports));
+    }
+    if (url.endsWith("/grading/export/reexport/")) {
+      return Promise.resolve(
+        jsonResponse({ ...EXPORT_BATCH, id: 4, reexport: true }, 202),
+      );
+    }
+    if (url.endsWith("/grading/regrade-requests/")) {
+      return Promise.resolve(jsonResponse([]));
     }
     if (url.endsWith("/grading/review/")) {
       return Promise.resolve(jsonResponse(review));
@@ -671,5 +681,50 @@ describe("ReviewPage", () => {
     expect(
       screen.queryByRole("button", { name: "Retry failed" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers a targeted re-export when approved scores changed", async () => {
+    const fetchMock = stubApi(
+      REVIEW,
+      CURRENT_APPROVAL,
+      { ...PREVIEW, needs_reexport: 2 },
+      COURSE,
+      [EXPORT_BATCH],
+    );
+    renderApp();
+
+    const button = await screen.findByRole("button", {
+      name: "Re-export changed scores only",
+    });
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input, init]) =>
+            String(input).endsWith("/grading/export/reexport/") &&
+            (init as RequestInit | undefined)?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("hides the re-export action without changed scores or from TAs", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, { ...COURSE, role: "ta" }, [
+      EXPORT_BATCH,
+    ]);
+    renderApp();
+    expect(await screen.findByText("Succeeded")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Re-export changed scores only" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders the regrade-request queue section", async () => {
+    stubApi(REVIEW, CURRENT_APPROVAL, PREVIEW, COURSE, []);
+    renderApp();
+    expect(
+      await screen.findByRole("heading", { name: "Regrade requests" }),
+    ).toBeInTheDocument();
   });
 });
