@@ -12,11 +12,15 @@ Instructors and TAs create code projects linked to an existing Canvas assignment
 
 Publishing creates an immutable project-version snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Unpublishing keeps version history, and deletion is only available while the project has no retained submission history.
 
+![Code projects list](images/code-projects.png)
+
 ## Tests and criteria
 
 Tests support three kinds: unit-test source, CLI cases (argv/stdin → stdout/exit), and function cases (typed arguments → result). Each test has points, visibility, a timeout, and controls for which input/output details students can see. Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 
 Manual rubric criteria are configured separately for instructor-graded aspects. The combined test + criteria total must match the Canvas assignment maximum before publishing; zero-point Canvas assignments require all tests at 0 points and no manual criteria.
+
+![Project tests and manual criteria](images/code-project-detail.png)
 
 ## Groups and extensions
 
@@ -33,5 +37,7 @@ The course **Extensions** tab lets instructors grant a student extra attempts an
 - **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands.
 - If approved totals change after an export, the review offers a targeted **Re-export** that writes only the students whose totals differ from Canvas.
 - Review approval, Canvas export, and extension management remain instructor-only. TAs can grade and release results; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
+
+![Submissions and review](images/code-project-submissions.png)
 
 See [Code projects for students](code-projects-learner.md) for the student side.

@@ -1,5 +1,5 @@
 {
-  "_about": "Manifest for `pnpm help:screenshots` (frontend/scripts/capture-help-screenshots.mjs). Each entry under `shots` describes one screenshot: which demo user to log in as, which page to open, any setup actions, and which file to write under `outputDir`. `nameContains` values are tried in order, so entries keep working whether the demo DB was seeded by `reset_demo` (Biology 101 fixtures) or contains other test data. See DEVELOPMENT.md 'Help screenshots'. JSON has no comments — per-shot `description` fields explain intent.",
+  "_about": "Manifest for `pnpm screenshots` (frontend/scripts/capture-screenshots.mjs). Each entry under `shots` describes one screenshot: which demo user to log in as, which page to open, any setup actions, and which file to write under `outputDir`. `nameContains` values are tried in order, so entries keep working whether the demo DB was seeded by `reset_demo` (Biology 101 fixtures) or contains other test data. PNGs land in `src/help/images/` and are bundled via `HELP_IMAGES` — referenced by help articles as `![alt](images/<file>.png)` and by the signed-out landing page showcase; shots without an `article` exist for the landing page. See DEVELOPMENT.md 'UI screenshots'. JSON has no comments — per-shot `description` fields explain intent.",
   "baseURL": "http://localhost:5173",
   "outputDir": "src/help/images",
   "viewport": { "width": 1440, "height": 900, "deviceScaleFactor": 2 },
@@ -120,19 +120,70 @@
     },
     {
       "id": "grading-workspace",
-      "article": "exam-grading-workflow",
-      "description": "Grading workspace: scanned packet beside per-question rubric scoring for one student's submission. Captured as instructor so the shot does not depend on TA course membership in the seeded data. Optional: requires at least one gradable submission in the grading queue (present after `reset_demo`; absent from datasets with only unconfirmed packets). Once captured, embed it in exam-grading-workflow.md as ![Grading workspace](images/grading-workspace.png) — the images glob bundles every file in images/, so don't commit a PNG no article references.",
+      "description": "Grading workspace: scanned packet beside per-question rubric scoring for one student's submission. Captured as instructor so the shot does not depend on TA course membership in the seeded data. Targets Biology 202 \"Exam 2 - Written\" — the assignment `reset_demo` publishes a two-leaf outline and released grades on. Optional: requires at least one gradable submission in the grading queue (present after `reset_demo`; absent from datasets with only unconfirmed packets). Consumed by the landing-page showcase (`SHOWCASE` in HomePage.tsx) — the images glob bundles every file in images/, so don't commit a PNG nothing references.",
       "login": "instructor",
       "optional": true,
       "resolve": {
-        "course": { "nameContains": ["Biology 101", "TestCourse"] },
-        "assignment": { "nameContains": ["Exam 1 - Written", "Exam 1"] },
+        "course": { "nameContains": ["Biology 202", "Molecular", "TestCourse"] },
+        "assignment": { "nameContains": ["Exam 2 - Written", "Exam 2"] },
         "version": { "queueStudentNameContains": ["Blake", "Student"] },
         "question": { "firstLeaf": true }
       },
       "url": "/courses/{course.id}/assignments/{assignment.id}/grading/{version.id}?question={question.id}",
       "waitFor": { "text": "Grading —" },
       "file": "grading-workspace.png"
+    },
+    {
+      "id": "code-projects",
+      "article": "code-projects-staff",
+      "description": "Code projects list: published projects linked to Canvas assignments with submission progress. Embedded in code-projects-staff.md and used by the landing-page showcase.",
+      "login": "instructor",
+      "resolve": {
+        "course": { "nameContains": ["Biology 202", "Molecular", "TestCourse"] }
+      },
+      "url": "/courses/{course.id}/code-projects",
+      "waitFor": { "text": "Code projects linked" },
+      "file": "code-projects.png"
+    },
+    {
+      "id": "code-project-detail",
+      "article": "code-projects-staff",
+      "description": "Code project setup: language, schedule, attempt limits, tests, and manual criteria for one project. Embedded in code-projects-staff.md.",
+      "login": "instructor",
+      "resolve": {
+        "course": { "nameContains": ["Biology 202", "Molecular", "TestCourse"] },
+        "project": { "nameContains": ["Project 1", "Python"] }
+      },
+      "url": "/courses/{course.id}/code-projects/{project.id}",
+      "waitFor": { "text": "Project 1" },
+      "file": "code-project-detail.png"
+    },
+    {
+      "id": "code-project-submissions",
+      "article": "code-projects-staff",
+      "description": "Submissions & review: per-student attempt status, automated test runs, manual scores, and release state. Embedded in code-projects-staff.md and used by the landing-page showcase.",
+      "login": "instructor",
+      "resolve": {
+        "course": { "nameContains": ["Biology 202", "Molecular", "TestCourse"] },
+        "project": { "nameContains": ["Project 1", "Python"] }
+      },
+      "url": "/courses/{course.id}/code-projects/{project.id}/submissions",
+      "waitFor": { "text": "Submissions & review" },
+      "file": "code-project-submissions.png"
+    },
+    {
+      "id": "code-project-attempt",
+      "description": "Attempt inspection: one student's submitted files, per-test runner output, and manual criterion scores/comments. Landing-page showcase (no help article). Optional: requires at least one code-project attempt (present after `reset_demo`; absent from datasets with no submissions).",
+      "login": "instructor",
+      "optional": true,
+      "resolve": {
+        "course": { "nameContains": ["Biology 202", "Molecular", "TestCourse"] },
+        "project": { "nameContains": ["Project 1", "Python"] },
+        "attempt": { "studentNameContains": ["Blake", "Student"] }
+      },
+      "url": "/courses/{course.id}/code-projects/{project.id}/submissions/{attempt.id}",
+      "waitFor": { "text": "— attempt" },
+      "file": "code-project-attempt.png"
     },
     {
       "id": "account-settings",
