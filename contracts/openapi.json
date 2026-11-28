@@ -5273,7 +5273,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/{packet_id}/file/": {
             "get": {
                 "operationId": "courses_assignments_exam_packets_file_retrieve",
-                "description": "GET the packet PDF inline for full-packet preview (private).\n\n``?ink=enhance`` returns an image-only PDF with detected student\nhandwriting tinted dark red — the grading workspace consumes it\nthrough the same PDF viewer. The original PDF is never replaced;\nthe enhanced variant is cached content-addressed.",
+                "description": "GET the packet PDF inline for full-packet preview (private).\n\n``?ink=enhance`` returns an image-only PDF with detected student\nhandwriting tinted dark red — the grading workspace consumes it\nthrough the same PDF viewer. The original PDF is never replaced;\nthe enhanced variant is cached content-addressed. Under course\nanonymous grading both variants are raster renders with opaque\nblack boxes over the marked name/ID regions — the raw scan PDF is\nnever served because its pixels contain the student's identity\n(ADR 0066).",
                 "parameters": [
                     {
                         "in": "path",
@@ -5642,7 +5642,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/{packet_id}/match-suggestion/": {
             "get": {
                 "operationId": "courses_assignments_exam_packets_match_suggestion_retrieve",
-                "description": "GET the packet's OCR reads and roster-suggestion evidence.",
+                "description": "GET the packet's OCR reads and roster-suggestion evidence.\n\nUnder course anonymous grading the read text is blanked: the OCR\nstrings are the student's handwritten name/ID and would defeat the\nmarked-region redaction (ADR 0066). Kind/page/region/confidence and\nthe aggregate suggestion stay visible — they carry no identity.",
                 "parameters": [
                     {
                         "in": "path",
@@ -20887,7 +20887,7 @@
         "/api/v1/courses/{course_id}/submission-files/{file_id}/": {
             "get": {
                 "operationId": "courses_submission_files_retrieve",
-                "description": "Stream a cached submission PDF to course members (P02-06).\n\nBytes come only from private storage — never the LMS — so files stay\nreadable after provider download URLs expire. Any course member\n(instructor or TA) may download; non-members and files outside the\ncourse get the same 404. Only IMPORTED files with stored bytes are\nserved; pending/failed/unsupported records are not downloadable.",
+                "description": "Stream a cached submission PDF to course members (P02-06).\n\nBytes come only from private storage — never the LMS — so files stay\nreadable after provider download URLs expire. Any course member\n(instructor or TA) may download; non-members and files outside the\ncourse get the same 404. Only IMPORTED files with stored bytes are\nserved; pending/failed/unsupported records are not downloadable.\nUnder course anonymous grading, files backed by an uploaded exam\npacket serve the redacted raster variant instead of the raw scan —\nthe scan's pixels contain the student's handwritten name/ID\n(ADR 0066). If the packet link was lost (``exam_packet`` is\nSET_NULL), no safe variant exists and the request 404s. Canvas-\nimported files carry no marked regions and are served unchanged.",
                 "parameters": [
                     {
                         "in": "path",

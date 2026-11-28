@@ -933,7 +933,10 @@ class ScanBatchPageRenderView(APIView):
         _course, assignment = _course_assignment_instructor(request, course_id, assignment_id)
         template = _template_for_assignment_strict(assignment)
         batch = get_object_or_404(
-            ScanBatch.objects.select_related("template__current_revision", "template__assignment"),
+            ScanBatch.objects.select_related(
+                "template__current_revision",
+                "template__assignment__course",
+            ),
             pk=batch_id,
             template=template,
         )
@@ -978,7 +981,10 @@ class PacketPageRenderView(APIView):
         template = _template_for_assignment_strict(assignment)
         packet = get_object_or_404(
             ExamPacket.objects.select_related(
-                "batch", "template__current_revision", "template__assignment", "assignment"
+                "batch",
+                "template__current_revision",
+                "template__assignment__course",
+                "assignment__course",
             ),
             pk=packet_id,
             template=template,
@@ -1207,7 +1213,7 @@ def _packet_for_assignment(
             "enrollment__course",
             "suggested_enrollment__student",
             "suggested_enrollment__course",
-            "assignment",
+            "assignment__course",
         ),
         pk=packet_id,
         assignment=assignment,
@@ -1414,7 +1420,11 @@ class ExamPacketFileView(APIView):
     ``?ink=enhance`` returns an image-only PDF with detected student
     handwriting tinted dark red — the grading workspace consumes it
     through the same PDF viewer. The original PDF is never replaced;
-    the enhanced variant is cached content-addressed.
+    the enhanced variant is cached content-addressed. Under course
+    anonymous grading both variants are raster renders with opaque
+    black boxes over the marked name/ID regions — the raw scan PDF is
+    never served because its pixels contain the student's identity
+    (ADR 0066).
     """
 
     @extend_schema(
@@ -1435,6 +1445,11 @@ class ExamPacketFileView(APIView):
             # writes exactly the cache entry this endpoint reads.
             try:
                 data = services.packet_enhanced_pdf(packet=packet, pdf_bytes=data)
+            except RenderError as exc:
+                raise exceptions.ValidationError({"detail": str(exc)}) from exc
+        elif services.anonymous_grading(packet.assignment.course):
+            try:
+                data = services.packet_redacted_pdf(packet=packet, pdf_bytes=data)
             except RenderError as exc:
                 raise exceptions.ValidationError({"detail": str(exc)}) from exc
         response = HttpResponse(data, content_type="application/pdf")
@@ -1520,15 +1535,26 @@ class IdentityReadSerializer(serializers.ModelSerializer[IdentityRead]):
 
 
 class ExamPacketSuggestionView(APIView):
-    """GET the packet's OCR reads and roster-suggestion evidence."""
+    """GET the packet's OCR reads and roster-suggestion evidence.
+
+    Under course anonymous grading the read text is blanked: the OCR
+    strings are the student's handwritten name/ID and would defeat the
+    marked-region redaction (ADR 0066). Kind/page/region/confidence and
+    the aggregate suggestion stay visible — they carry no identity.
+    """
 
     @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request: Request, course_id: str, assignment_id: int, packet_id: int) -> Response:
         packet = _packet_for_assignment(request, course_id, assignment_id, packet_id)
+        reads = IdentityReadSerializer(packet.identity_reads.all(), many=True).data
+        if services.anonymous_grading(packet.assignment.course):
+            for read in reads:
+                read["raw_text"] = ""
+                read["normalized_text"] = ""
         return Response(
             {
                 "suggestion": packet.suggestion or {},
                 "suggested_enrollment_id": packet.suggested_enrollment_id,
-                "reads": IdentityReadSerializer(packet.identity_reads.all(), many=True).data,
+                "reads": reads,
             }
         )
