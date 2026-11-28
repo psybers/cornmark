@@ -2454,6 +2454,52 @@ export function deleteProjectGroup(
   });
 }
 
+// --- Code project extensions (ADR 0069) --------------------------------------
+
+export type ProjectExtension = components["schemas"]["ExtensionDocument"];
+export type ProjectExtensionCreateBody = components["schemas"]["ExtensionCreate"];
+export type ProjectExtensionUpdateBody = components["schemas"]["PatchedExtensionUpdate"];
+
+function projectExtensionsBase(courseId: string): string {
+  return `/api/v1/courses/${courseId}/code-project-extensions`;
+}
+
+/** Staff: every code-project extension in the course (instructor + TA). */
+export function listProjectExtensions(courseId: string): Promise<ProjectExtension[]> {
+  return apiFetch<ProjectExtension[]>(`${projectExtensionsBase(courseId)}/`);
+}
+
+/** Instructor: grant extra attempts and/or an extended due date. */
+export function createProjectExtension(
+  courseId: string,
+  body: ProjectExtensionCreateBody,
+): Promise<ProjectExtension> {
+  return apiFetch<ProjectExtension>(`${projectExtensionsBase(courseId)}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateProjectExtension(
+  courseId: string,
+  extensionId: number,
+  body: ProjectExtensionUpdateBody,
+): Promise<ProjectExtension> {
+  return apiFetch<ProjectExtension>(`${projectExtensionsBase(courseId)}/${extensionId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}
+
+export function deleteProjectExtension(
+  courseId: string,
+  extensionId: number,
+): Promise<void> {
+  return apiFetch<void>(`${projectExtensionsBase(courseId)}/${extensionId}/`, {
+    method: "DELETE",
+  });
+}
+
 // --- Similar-answer grouping (P12-02) --------------------------------------
 
 const answerQuestionBase = (courseId: string, assignmentId: number, questionId: number) =>

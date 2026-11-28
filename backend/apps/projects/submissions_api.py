@@ -36,11 +36,12 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses.models import Course
 from apps.jobs.models import Job
-from apps.projects import languages, submissions
+from apps.projects import extensions, languages, submissions
 from apps.projects.api import _project
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
+    ProjectExtension,
     ProjectGroupMember,
     TestRun,
 )
@@ -130,6 +131,7 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     description = serializers.CharField(read_only=True)
     attempts_used = serializers.IntegerField(read_only=True)
     attempts_remaining = serializers.IntegerField(allow_null=True, read_only=True)
+    has_extension = serializers.BooleanField(read_only=True)
     cooldown_until = serializers.DateTimeField(allow_null=True, read_only=True)
     published = serializers.BooleanField(read_only=True)
     # Course (LMS) timezone for displaying open/due instants, matching
@@ -379,7 +381,9 @@ def _staff_attempt_dict(attempt: CodeAttempt, *, include_runs: bool) -> dict[str
 
 
 def _learner_project_dict(
-    project: CodeProject, usage: tuple[int, Any] | None = None
+    project: CodeProject,
+    usage: tuple[int, Any] | None = None,
+    extension: ProjectExtension | None = None,
 ) -> dict[str, Any]:
     used, last_submitted_at = usage or (0, None)
     cooldown_until = (
@@ -390,14 +394,15 @@ def _learner_project_dict(
     published = (
         project.state == CodeProject.State.PUBLISHED and project.active_version_id is not None
     )
+    attempt_limit = extensions.effective_attempt_limit(project, extension)
     return {
         "id": project.id,
         "assignment_name": project.assignment.name,
         "state": project.state,
         "language": project.language,
         "open_at": project.open_at,
-        "due_at": project.due_at,
-        "attempt_limit": project.attempt_limit,
+        "due_at": extensions.effective_due_at(project, extension),
+        "attempt_limit": attempt_limit,
         "cooldown": project.cooldown,
         "group_submissions": project.group_submissions,
         "group_max_size": project.group_max_size,
@@ -405,9 +410,8 @@ def _learner_project_dict(
         # students only see it once a version is in force.
         "description": project.description if published else "",
         "attempts_used": used,
-        "attempts_remaining": (
-            None if project.attempt_limit is None else max(project.attempt_limit - used, 0)
-        ),
+        "attempts_remaining": (None if attempt_limit is None else max(attempt_limit - used, 0)),
+        "has_extension": extension is not None,
         "cooldown_until": cooldown_until,
         "published": published,
         "time_zone": project.course.lms_time_zone,
@@ -458,7 +462,13 @@ class LearnerProjectListView(APIView):
             .order_by("id")
         )
         usage = submissions.attempt_usage_by_project(projects, enrollment)
-        return Response([_learner_project_dict(p, usage.get(p.id)) for p in projects])
+        scope_extensions = extensions.scope_extensions_by_project(projects, enrollment)
+        return Response(
+            [
+                _learner_project_dict(p, usage.get(p.id), scope_extensions.get(p.id))
+                for p in projects
+            ]
+        )
 
 
 def _learner_attempts_qs(project: CodeProject, enrollment: Any) -> Any:
