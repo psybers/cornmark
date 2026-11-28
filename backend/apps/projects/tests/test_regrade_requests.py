@@ -1,0 +1,938 @@
+"""Code-project regrade-request tests (Phase 19, ADR 0071).
+
+Covers learner filing on visible-results attempts (own + group work),
+the staff queue/detail/resolve endpoints, the pending →
+upheld|adjusted|denied lifecycle with append-only events, one-open-
+request enforcement, denied-only re-disputes, instructor/TA last-grader
+authority on criterion disputes, test disputes accepting only ``denied``
+until P19-03 re-execution, superseded targets resolving against current
+state, and anonymous-grading label safety.
+"""
+
+import json
+import uuid
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.test import Client
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.accounts.testutils import approved_learner_link
+from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
+from apps.projects import results, services, submissions
+from apps.projects.models import (
+    CodeAttempt,
+    CodeProject,
+    ManualScore,
+    ProjectGroup,
+    ProjectGroupMember,
+    ProjectRegradeRequest,
+    ProjectRegradeRequestEvent,
+    ProjectTest,
+    TestRun,
+)
+
+BASE = "/api/v1/courses/{course}/code-projects"
+LEARNER_BASE = "/api/v1/learner/courses/{course}/code-projects"
+
+SOURCE = b"def main():\n    return 42\n"
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None) -> Course:
+    return Course.objects.create(name="Bio 101")
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p1",
+        name="Project 1",
+        points_possible=Decimal("20"),
+    )
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def ta(db: None) -> User:
+    return User.objects.create_user(email="ta@example.com", password="pw")
+
+
+@pytest.fixture
+def other_ta(db: None) -> User:
+    return User.objects.create_user(email="other-ta@example.com", password="pw")
+
+
+@pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="outsider@example.com", password="pw")
+
+
+@pytest.fixture
+def members(course: Course, instructor: User, ta: User, other_ta: User) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    CourseMember.objects.create(course=course, user=other_ta, role=CourseMember.Role.TA)
+
+
+def _make_enrollment(course: Course, provider_id: str, name: str) -> tuple[User, Enrollment]:
+    connection_obj = LmsConnection.objects.create(
+        owner=User.objects.create_user(email=f"conn-{provider_id}@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://learner.fake.invalid",
+    )
+    student = Student.objects.create(
+        connection=connection_obj, provider_user_id=provider_id, name=name
+    )
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    user = User.objects.create_user(email=f"{provider_id}@example.com", password="pw")
+    approved_learner_link(user=user, enrollment=enrollment, name=name)
+    return user, enrollment
+
+
+@pytest.fixture
+def learner(db: None, course: Course) -> tuple[User, Enrollment]:
+    return _make_enrollment(course, "s1", "Learner")
+
+
+@pytest.fixture
+def project(course: Course, assignment: Assignment) -> CodeProject:
+    """Published project: one visible unit test, one hidden function
+    test, one visible function test, one manual criterion."""
+    project = services.create_project(course=course, assignment=assignment)
+    services.create_test(
+        project=project,
+        name="visible unit",
+        kind=ProjectTest.Kind.UNIT_TEST,
+        points=Decimal("5.00"),
+        visibility=ProjectTest.Visibility.VISIBLE,
+        revealed_fields=["output"],
+        source="def test_x(): pass",
+    )
+    services.create_test(
+        project=project,
+        name="hidden func",
+        kind=ProjectTest.Kind.FUNCTION,
+        points=Decimal("4.00"),
+        visibility=ProjectTest.Visibility.HIDDEN,
+        target_function="main",
+        cases=[{"arguments": ["1"], "expected": {"literal": "2"}}],
+    )
+    services.create_test(
+        project=project,
+        name="visible func",
+        kind=ProjectTest.Kind.FUNCTION,
+        points=Decimal("3.00"),
+        visibility=ProjectTest.Visibility.VISIBLE,
+        target_function="main",
+        revealed_fields=["arguments", "actual"],
+        cases=[{"arguments": ["1"], "expected": {"literal": "2"}}],
+    )
+    services.create_criterion(project=project, name="style", max_points=Decimal("8.00"))
+    publisher = User.objects.create_user(email="pub@example.com", password="pw")
+    services.publish_project(project=project, actor=publisher)
+    project.refresh_from_db()
+    return project
+
+
+def _submit(project: CodeProject, user: User) -> CodeAttempt:
+    prepared = submissions.prepare_submission(project=project, filename="solution.py", data=SOURCE)
+    attempt, _created = submissions.submit_attempt(user=user, project=project, prepared=prepared)
+    return attempt
+
+
+def _make_runs(attempt: CodeAttempt, project: CodeProject) -> None:
+    tests = {t.name: t for t in project.tests.all()}
+    common = {"attempt": attempt, "project_version": attempt.project_version}
+    for name, status_, score in (
+        ("visible unit", TestRun.Status.PASSED, Decimal("5.00")),
+        ("hidden func", TestRun.Status.FAILED, Decimal("0.00")),
+        ("visible func", TestRun.Status.FAILED, Decimal("0.00")),
+    ):
+        TestRun.objects.create(
+            **common,
+            test_ref=str(tests[name].id),
+            name=name,
+            kind="function" if "func" in name else "unit_test",
+            points=Decimal("5.00") if name == "visible unit" else Decimal("4.00"),
+            status=status_,
+            score=score,
+            details={},
+        )
+    CodeAttempt.objects.filter(pk=attempt.pk).update(
+        state=CodeAttempt.State.COMPLETED, finished_at=timezone.now()
+    )
+    attempt.refresh_from_db()
+
+
+@pytest.fixture
+def attempt(
+    private_root: Path, project: CodeProject, learner: tuple[User, Enrollment]
+) -> CodeAttempt:
+    user, _enrollment = learner
+    attempt = _submit(project, user)
+    _make_runs(attempt, project)
+    return attempt
+
+
+@pytest.fixture
+def released(project: CodeProject, instructor: User) -> None:
+    results.release_project(project=project, actor=instructor)
+
+
+@pytest.fixture
+def criterion_key(project: CodeProject) -> uuid.UUID:
+    return project.manual_criteria.get().stable_key
+
+
+def _test_ref(project: CodeProject, name: str = "visible func") -> str:
+    return str(project.tests.get(name=name).id)
+
+
+def _staff_urls(course: Course, project: CodeProject) -> dict[str, str]:
+    base = f"{BASE.format(course=course.pk)}/{project.pk}/regrade-requests"
+    return {
+        "queue": f"{base}/",
+        "detail": f"{base}/{{request}}/",
+        "resolve": f"{base}/{{request}}/resolve/",
+    }
+
+
+def _learner_url(course: Course, project: CodeProject, attempt_id: int) -> str:
+    return (
+        f"{LEARNER_BASE.format(course=course.pk)}/{project.pk}"
+        f"/submissions/{attempt_id}/regrade-requests/"
+    )
+
+
+def _file(
+    client: Client,
+    course: Course,
+    project: CodeProject,
+    attempt_id: int,
+    target_kind: str,
+    target_ref: Any,
+    reason: str = "I think this was marked wrong",
+) -> Any:
+    return client.post(
+        _learner_url(course, project, attempt_id),
+        data=json.dumps(
+            {"target_kind": target_kind, "target_ref": str(target_ref), "reason": reason}
+        ),
+        content_type="application/json",
+    )
+
+
+def _resolve(
+    client: Client,
+    course: Course,
+    project: CodeProject,
+    request_id: int,
+    **payload: Any,
+) -> Any:
+    return client.post(
+        _staff_urls(course, project)["resolve"].format(request=request_id),
+        data=json.dumps(payload),
+        content_type="application/json",
+    )
+
+
+# --- Learner filing ---
+
+
+@pytest.mark.django_db
+def test_file_requires_release_and_learner_scope(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    members: None,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    # Pre-release: the results surface 404s, so disputes do too.
+    assert _file(client, course, project, attempt.pk, "test", _test_ref(project)).status_code == 404
+
+    results.release_project(project=project, actor=instructor)
+    # Outsider learner (no enrollment link) → 404.
+    outsider_user = User.objects.create_user(email="noaccess@example.com", password="pw")
+    client.force_login(outsider_user)
+    assert _file(client, course, project, attempt.pk, "test", _test_ref(project)).status_code == 404
+
+    client.force_login(user)
+    resp = _file(client, course, project, attempt.pk, "test", _test_ref(project))
+    assert resp.status_code == 201, resp.content
+    doc = resp.json()
+    assert doc["status"] == "pending"
+    assert ProjectRegradeRequest.objects.get(pk=doc["id"]).version_id == attempt.project_version_id
+
+
+@pytest.mark.django_db
+def test_file_rejects_invalid_targets(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    released: None,
+    members: None,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    # Unknown kind / missing ref / empty reason.
+    assert _file(client, course, project, attempt.pk, "bogus", "1").status_code == 400
+    assert _file(client, course, project, attempt.pk, "test", "").status_code == 400
+    assert (
+        _file(
+            client, course, project, attempt.pk, "test", _test_ref(project), reason=" "
+        ).status_code
+        == 400
+    )
+    # Test ref not in the graded snapshot.
+    assert _file(client, course, project, attempt.pk, "test", "999999").status_code == 400
+    # Criterion key not in the snapshot.
+    assert (
+        _file(
+            client, course, project, attempt.pk, "criterion", "00000000-0000-0000-0000-000000000000"
+        ).status_code
+        == 400
+    )
+    # A test in the snapshot but with no run on this attempt/version.
+    # (All three fixture tests have runs; a bogus-but-valid snapshot id
+    # is covered above — here verify a *pending* attempt cannot be disputed.)
+    pending = _submit(project, user)
+    assert _file(client, course, project, pending.pk, "test", _test_ref(project)).status_code == 400
+
+
+@pytest.mark.django_db
+def test_file_criterion_and_hidden_test_targets(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    """Hidden tests are disputable by their opaque ref; the learner doc
+    exposes only the positional label, never the real name."""
+    user, _ = learner
+    client.force_login(user)
+    hidden_ref = _test_ref(project, "hidden func")
+    resp = _file(client, course, project, attempt.pk, "test", hidden_ref)
+    assert resp.status_code == 201, resp.content
+    resp = _file(client, course, project, attempt.pk, "criterion", criterion_key)
+    assert resp.status_code == 201, resp.content
+
+    doc = client.get(
+        f"{LEARNER_BASE.format(course=course.pk)}/{project.pk}/submissions/{attempt.pk}/results/"
+    ).json()
+    hidden_entry = next(t for t in doc["tests"] if t["id"] == hidden_ref)
+    assert hidden_entry["name"] == "Hidden 1"
+    assert hidden_entry["regrade_request"]["status"] == "pending"
+    criterion_entry = next(m for m in doc["manual"] if m["stable_key"] == str(criterion_key))
+    assert criterion_entry["regrade_request"]["status"] == "pending"
+    # Undisputed items carry a null summary.
+    other = next(t for t in doc["tests"] if t["id"] != hidden_ref)
+    assert other["regrade_request"] is None
+
+
+@pytest.mark.django_db
+def test_one_open_request_and_denied_only_redispute(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    first = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    # Second open request on the same item → 409.
+    assert _file(client, course, project, attempt.pk, "test", _test_ref(project)).status_code == 409
+
+    client.force_login(instructor)
+    # Test disputes accept only ``denied`` until P19-03 re-execution.
+    assert _resolve(client, course, project, first, outcome="upheld", note="x").status_code == 400
+    assert _resolve(client, course, project, first, outcome="adjusted", note="x").status_code == 400
+    assert (
+        _resolve(
+            client, course, project, first, outcome="denied", note="Not a grading error."
+        ).status_code
+        == 200
+    )
+
+    # Denied → re-dispute allowed, linked to the prior request.
+    client.force_login(user)
+    second = _file(
+        client, course, project, attempt.pk, "test", _test_ref(project), reason="Reconsider"
+    ).json()["id"]
+    row = ProjectRegradeRequest.objects.get(pk=second)
+    assert row.previous_id == first
+    assert row.status == "pending"
+
+    client.force_login(instructor)
+    assert (
+        _resolve(client, course, project, second, outcome="denied", note="Still no.").status_code
+        == 200
+    )
+    # A third dispute links to the newest denied request.
+    client.force_login(user)
+    third = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    assert ProjectRegradeRequest.objects.get(pk=third).previous_id == second
+
+
+@pytest.mark.django_db
+def test_upheld_item_cannot_be_redisputed(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "criterion", criterion_key).json()["id"]
+
+    client.force_login(instructor)
+    # Grade the criterion first so ``upheld`` has a score to stand behind.
+    score = results.upsert_manual_score(
+        attempt=attempt,
+        actor=instructor,
+        criterion_key=criterion_key,
+        score=Decimal("4.00"),
+        comment="",
+        expected_revision=0,
+    )
+    assert (
+        _resolve(
+            client,
+            course,
+            project,
+            request_id,
+            outcome="upheld",
+            note="The score stands.",
+        ).status_code
+        == 200
+    )
+    client.force_login(user)
+    assert _file(client, course, project, attempt.pk, "criterion", criterion_key).status_code == 409
+    assert score.revision == 1
+
+
+# --- Staff queue / documents ---
+
+
+@pytest.mark.django_db
+def test_queue_requires_membership_and_lists_requests(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    outsider: User,
+    released: None,
+    members: None,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    # File on the *hidden* test: staff documents show the real name —
+    # staff surfaces are not visibility-filtered (ADR 0046/0071).
+    request_id = _file(
+        client, course, project, attempt.pk, "test", _test_ref(project, "hidden func")
+    ).json()["id"]
+
+    client.force_login(outsider)
+    urls = _staff_urls(course, project)
+    assert client.get(urls["queue"]).status_code == 404
+    assert client.get(urls["detail"].format(request=request_id)).status_code == 404
+
+    client.force_login(instructor)
+    rows = client.get(urls["queue"]).json()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["id"] == request_id
+    assert row["status"] == "pending"
+    assert row["target_kind"] == "test"
+    assert row["student_label"] == "Learner"
+    assert row["attempt"]["id"] == attempt.pk
+    # Staff see the real (hidden) test name — staff documents are not
+    # visibility-filtered.
+    assert row["target_label"] == "hidden func"
+
+    detail = client.get(urls["detail"].format(request=request_id)).json()
+    assert detail["target"]["run"]["id"] is not None
+    assert detail["target"]["superseded"] is False
+    assert [e["kind"] for e in detail["events"]] == ["filed"]
+
+    # Status filter.
+    assert client.get(urls["queue"] + "?status=adjusted").json() == []
+    assert len(client.get(urls["queue"] + "?status=pending").json()) == 1
+    assert client.get(urls["queue"] + "?status=bogus").status_code == 400
+
+
+@pytest.mark.django_db
+def test_staff_labels_use_display_name_under_anonymous_grading(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+) -> None:
+    """Anonymous grading (ADR 0065/0066): staff docs show the anon id,
+    never the learner's login email."""
+    course.anonymous_grading = True
+    course.save(update_fields=["anonymous_grading"])
+    _user, enrollment = learner
+    client.force_login(_user)
+    _file(client, course, project, attempt.pk, "test", _test_ref(project))
+
+    client.force_login(instructor)
+    rows = client.get(_staff_urls(course, project)["queue"]).json()
+    assert rows[0]["student_label"] == enrollment.display_name
+    assert "@example.com" not in rows[0]["student_label"]
+
+
+# --- Criterion resolution ---
+
+
+@pytest.mark.django_db
+def test_instructor_adjusted_criterion_resolution_flows_through_upsert(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    user, _ = learner
+    # Pre-grade the criterion so adjusted has a before/after.
+    results.upsert_manual_score(
+        attempt=attempt,
+        actor=instructor,
+        criterion_key=criterion_key,
+        score=Decimal("2.00"),
+        comment="ok",
+        expected_revision=0,
+    )
+    score = ManualScore.objects.get(attempt=attempt, criterion_key=criterion_key)
+    project.refresh_from_db()
+    revision_before = project.results_revision
+
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "criterion", criterion_key).json()["id"]
+
+    client.force_login(instructor)
+    response = _resolve(
+        client,
+        course,
+        project,
+        request_id,
+        outcome="adjusted",
+        note="Fair point — revised.",
+        expected_revision=score.revision,
+        score="6.00",
+    )
+    assert response.status_code == 200, response.content
+    doc = response.json()
+    assert doc["status"] == "adjusted"
+
+    score.refresh_from_db()
+    assert score.score == Decimal("6.00")
+    assert score.comment == "ok"  # omitted comment preserves the stored one
+    assert score.last_grader_id == instructor.pk
+    # The audited upsert path bumped results_revision exactly once.
+    project.refresh_from_db()
+    assert project.results_revision == revision_before + 1
+    resolved = ProjectRegradeRequestEvent.objects.get(request_id=request_id, kind="resolved")
+    assert resolved.payload["score_before"] == "2.00"
+    assert resolved.payload["score_after"] == "6.00"
+
+    # The learner sees the new score and the resolution note.
+    client.force_login(user)
+    results_doc = client.get(
+        f"{LEARNER_BASE.format(course=course.pk)}/{project.pk}/submissions/{attempt.pk}/results/"
+    ).json()
+    entry = next(m for m in results_doc["manual"] if m["stable_key"] == str(criterion_key))
+    assert entry["score"] == "6.00"
+    assert entry["regrade_request"]["status"] == "adjusted"
+    assert entry["regrade_request"]["resolution_note"] == "Fair point — revised."
+
+
+@pytest.mark.django_db
+def test_adjusted_requires_cas_and_rejects_stale(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "criterion", criterion_key).json()["id"]
+
+    client.force_login(instructor)
+    # Missing CAS token / missing score.
+    assert (
+        _resolve(client, course, project, request_id, outcome="adjusted", note="x").status_code
+        == 400
+    )
+    assert (
+        _resolve(
+            client, course, project, request_id, outcome="adjusted", note="x", expected_revision=0
+        ).status_code
+        == 400
+    )
+    # Stale revision → 409, request stays pending.
+    results.upsert_manual_score(
+        attempt=attempt,
+        actor=instructor,
+        criterion_key=criterion_key,
+        score=Decimal("3.00"),
+        comment="",
+        expected_revision=0,
+    )
+    score = ManualScore.objects.get(attempt=attempt, criterion_key=criterion_key)
+    stale = _resolve(
+        client,
+        course,
+        project,
+        request_id,
+        outcome="adjusted",
+        note="x",
+        expected_revision=score.revision + 5,
+        score="5.00",
+    )
+    assert stale.status_code == 409
+    assert ProjectRegradeRequest.objects.get(pk=request_id).status == "pending"
+
+
+@pytest.mark.django_db
+def test_resolve_requires_note_and_rejects_double_resolution(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+
+    client.force_login(instructor)
+    assert (
+        _resolve(client, course, project, request_id, outcome="denied", note=" ").status_code == 400
+    )
+    assert (
+        _resolve(client, course, project, request_id, outcome="denied", note="ok").status_code
+        == 200
+    )
+    # Retried resolve with a malformed payload still reports 409.
+    assert (
+        _resolve(client, course, project, request_id, outcome="adjusted", note="x").status_code
+        == 409
+    )
+
+
+# --- TA authority ---
+
+
+@pytest.mark.django_db
+def test_ta_criterion_resolution_requires_last_grader(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    ta: User,
+    other_ta: User,
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    user, _ = learner
+    # The TA last-graded the criterion.
+    results.upsert_manual_score(
+        attempt=attempt,
+        actor=ta,
+        criterion_key=criterion_key,
+        score=Decimal("5.00"),
+        comment="",
+        expected_revision=0,
+    )
+    score = ManualScore.objects.get(attempt=attempt, criterion_key=criterion_key)
+
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "criterion", criterion_key).json()["id"]
+
+    # The other TA did not last-grade it → 403.
+    client.force_login(other_ta)
+    assert (
+        _resolve(
+            client,
+            course,
+            project,
+            request_id,
+            outcome="adjusted",
+            note="x",
+            expected_revision=score.revision,
+            score="6.00",
+        ).status_code
+        == 403
+    )
+    # The last grader may adjust it.
+    client.force_login(ta)
+    assert (
+        _resolve(
+            client,
+            course,
+            project,
+            request_id,
+            outcome="adjusted",
+            note="Adjusted.",
+            expected_revision=score.revision,
+            score="7.00",
+        ).status_code
+        == 200
+    )
+
+
+@pytest.mark.django_db
+def test_ta_denied_criterion_resolution_without_last_grader(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    ta: User,
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    """No ManualScore row (or a null last_grader) → instructor-only."""
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "criterion", criterion_key).json()["id"]
+
+    client.force_login(ta)
+    assert (
+        _resolve(client, course, project, request_id, outcome="denied", note="no").status_code
+        == 403
+    )
+    # A score written outside the audited path has no last_grader.
+    ManualScore.objects.create(
+        attempt=attempt,
+        criterion_key=criterion_key,
+        criterion_name="style",
+        max_points=Decimal("8.00"),
+        score=Decimal("4.00"),
+    )
+    assert (
+        _resolve(client, course, project, request_id, outcome="denied", note="no").status_code
+        == 403
+    )
+    client.force_login(instructor)
+    assert (
+        _resolve(client, course, project, request_id, outcome="upheld", note="ok").status_code
+        == 200
+    )
+
+
+@pytest.mark.django_db
+def test_ta_may_deny_test_dispute(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    ta: User,
+    released: None,
+    members: None,
+) -> None:
+    """Test outcomes have no human grader — any course staff may deny."""
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    client.force_login(ta)
+    assert (
+        _resolve(
+            client, course, project, request_id, outcome="denied", note="Not a bug."
+        ).status_code
+        == 200
+    )
+
+
+# --- Superseded targets / groups / misc ---
+
+
+@pytest.mark.django_db
+def test_superseded_target_resolves_against_current_version(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    """Republish moves the results version; the request stays open and
+    an ``adjusted`` resolution applies to the criterion under the new
+    version's snapshot (stable_key carries across versions)."""
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "criterion", criterion_key).json()["id"]
+
+    # Republish (same config → new version row) — the attempt's results
+    # version becomes the new active version.
+    services.publish_project(project=project, actor=instructor)
+    project.refresh_from_db()
+
+    client.force_login(instructor)
+    detail = client.get(_staff_urls(course, project)["detail"].format(request=request_id)).json()
+    assert detail["target"]["superseded"] is True
+
+    response = _resolve(
+        client,
+        course,
+        project,
+        request_id,
+        outcome="adjusted",
+        note="Applied.",
+        expected_revision=0,
+        score="8.00",
+    )
+    assert response.status_code == 200, response.content
+    score = ManualScore.objects.get(attempt=attempt, criterion_key=criterion_key)
+    assert score.score == Decimal("8.00")
+
+
+@pytest.mark.django_db
+def test_group_member_can_file_on_shared_attempt(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    released: None,
+    members: None,
+) -> None:
+    """ADR 0064/0066: any current group member may dispute the shared
+    attempt; the queue shows group context."""
+    project.group_submissions = True
+    project.group_max_size = 3
+    project.save(update_fields=["group_submissions", "group_max_size"])
+
+    owner_user, owner_enrollment = learner
+    mate_user, mate_enrollment = _make_enrollment(course, "s2", "Mate")
+    group = ProjectGroup.objects.create(project=project, created_by=owner_user)
+    ProjectGroupMember.objects.create(group=group, project=project, enrollment=owner_enrollment)
+    ProjectGroupMember.objects.create(group=group, project=project, enrollment=mate_enrollment)
+    attempt.group = group
+    attempt.save(update_fields=["group"])
+
+    # A non-member learner still cannot see the attempt.
+    stranger_user, _ = _make_enrollment(course, "s3", "Stranger")
+    client.force_login(stranger_user)
+    assert _file(client, course, project, attempt.pk, "test", _test_ref(project)).status_code == 404
+
+    # A current member files on the shared attempt.
+    client.force_login(mate_user)
+    resp = _file(client, course, project, attempt.pk, "test", _test_ref(project))
+    assert resp.status_code == 201, resp.content
+    request_id = resp.json()["id"]
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.enrollment_id == mate_enrollment.pk
+    assert row.attempt_id == attempt.pk
+
+    # Staff queue shows the group roster.
+    instructor = User.objects.get(email="instructor@example.com")
+    client.force_login(instructor)
+    detail = client.get(_staff_urls(course, project)["detail"].format(request=request_id)).json()
+    member_names = {m["name"] for m in detail["group"]["members"]}
+    assert {"Learner", "Mate"} <= member_names
+
+
+@pytest.mark.django_db
+def test_filing_does_not_mutate_results_state(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    released: None,
+    members: None,
+) -> None:
+    """Filing never bumps ``results_revision`` — review approval and
+    export eligibility are untouched (ADR 0071)."""
+    user, _ = learner
+    project.refresh_from_db()
+    before = project.results_revision
+    client.force_login(user)
+    assert _file(client, course, project, attempt.pk, "test", _test_ref(project)).status_code == 201
+    project.refresh_from_db()
+    assert project.results_revision == before
