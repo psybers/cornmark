@@ -14,15 +14,16 @@ order: 21
 
 ## Coursework list
 
-Your course page groups everything with a due date into three sections:
+Your course page groups coursework into three sections:
 
-- **Upcoming** — items that are not yet past due.
-- **Grades released** — past-due items whose grade has been released to you.
-- **Grades pending** — past-due items whose grade has not been released yet.
+- **Upcoming** — code projects that are not yet past due.
+- **Grades released** — exams, and past-due projects, whose grade has been released to you.
+- **Grades pending** — exams whose grade has not been released yet, and past-due projects still awaiting release.
 
-Exams appear in the list with their due date and points. Once your
-instructor releases an exam's grades, its card gains a **View exam**
-link; unreleased exams show no exam action.
+Exams always appear under the grade sections — they have no due date, so
+they never show as upcoming. Once your instructor releases an exam's
+grades, its card gains a **View exam** link; unreleased exams show no
+exam action.
 
 ## Submitting
 
