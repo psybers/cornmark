@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import {
@@ -14,7 +14,9 @@ function isExamMapped(assignment: Assignment): boolean {
   return (
     assignment.has_template ||
     assignment.has_batches ||
-    assignment.has_confirmed_matches
+    assignment.has_confirmed_matches ||
+    assignment.has_outline ||
+    assignment.has_grades
   );
 }
 
@@ -207,9 +209,14 @@ function NewExamForm({
   onContinue: (assignmentId: string) => void;
 }) {
   const [assignmentId, setAssignmentId] = useState("");
+  const assignmentSelectRef = useRef<HTMLSelectElement>(null);
   const eligibleAssignments = assignments.filter(
     (a) => !isExamMapped(a) && !a.has_code_project,
   );
+
+  useEffect(() => {
+    assignmentSelectRef.current?.focus();
+  }, []);
 
   return (
     <form
@@ -233,7 +240,9 @@ function NewExamForm({
         </label>
         <select
           id="new-exam-assignment"
+          ref={assignmentSelectRef}
           required
+          aria-describedby="new-exam-assignment-hint"
           value={assignmentId}
           onChange={(event) => setAssignmentId(event.target.value)}
           className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
@@ -245,7 +254,7 @@ function NewExamForm({
             </option>
           ))}
         </select>
-        <p className="mt-1 text-xs text-slate-500">
+        <p id="new-exam-assignment-hint" className="mt-1 text-xs text-slate-500">
           Only Canvas assignments that are not already exams or code projects
           are listed. Exams link to an existing LMS assignment; CornMark never
           creates assignments.
