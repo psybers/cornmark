@@ -2880,3 +2880,27 @@ All Phase 10 tasks merged: P10-01 accessibility/failure-state review (#57, PR #1
 - **Verification** — `pnpm vitest run` → 55 files / 468 tests passed; `pnpm exec tsc --noEmit` clean; `pnpm exec eslint src --max-warnings 0` clean; `pnpm build` clean; `pytest apps/grading/tests/test_regrade_requests.py apps/projects/tests/test_regrade_requests.py` → 55 passed; ruff/mypy clean; `scripts/check-api-drift.sh` regenerated identical-then-committed artifacts. Hidden-test privacy preserved: learner UI only ever sees student-visible names ("Hidden N"); staff-only target labels come from the pinned version snapshot.
 - **Help** — `exam-grading-workflow.md`, `grading-review-export.md`, `code-projects-learner.md`, `code-projects-staff.md` updated for disputes, resolution queues, and targeted re-export.
 - **Next task** — land (commit, push, PR/review/CI/merge per worktree workflow), pull `main`, `docker compose up -d --build` + rebuild frontend assets; then P19-GATE (#285) closes the milestone.
+
+### P19-GATE — Phase 19 acceptance gate evidence (issue #285)
+
+Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: issues #280–#284 merged via PRs #286–#290; milestone "Phase 19: Student regrade requests" closes with this entry.
+
+**Gate coverage → evidence**
+
+- **Lifecycle tests** — `apps/grading/tests/test_regrade_requests.py` (27) + `apps/projects/tests/test_regrade_requests.py` (28): filing, `pending → upheld | adjusted | denied` (+ project `reexecute`), denied-as-moot, denied-only linked re-dispute chains (`previous_request_id`), one-open-request 409s (incl. UUID-canonicalization regression), append-only event history asserted on every transition, double-resolve 409 precedence over input validation.
+- **Permission tests** — instructor resolves anything; TA only last-saved items (`GradingResultEntry` latest actor for exams — null actor falls back to instructor-only; `ManualScore.last_grader` for project criteria); test disputes open to any course staff; learner filing scoped to own release-gated attempts (404 before release, non-member, non-visible attempt); group attempts (ADR 0064) fileable by any in-scope member.
+- **Resolution paths** — exam `adjusted` flows through `create_result`/`update_result` (CAS `expected_revision`, `GradingResultEntry` audit, `grading_revision` bump → review/export invalidation); project criterion `adjusted` through `upsert_manual_score`; test `reexecute` enqueues a `projects.test_rerun` job that force-persists a whole-attempt re-run under the current version (`_persist_version_runs(force=True)`), settling `adjusted`/`upheld` from the disputed score delta; the `rerun` event snapshots every prior `TestRun` outcome before overwrite; deferred triggers attach via the env-build funnel + `sweep_pending` recovery.
+- **Post-export tests** — `test_export.py` +4 / `test_review_export.py` +4: `needs_reexport` marks on score-changing resolutions (comparison-based `start_reexport` — approved snapshot total vs latest `ACCEPTED` `intended_total`), scoped batches contain exactly diverged students, `update_grade` overwrite under current approval, nothing-marked 409, group fan-out, accepted re-export clears marks, net-same/reconverged resolutions leave no mark, uncertain→reconcile preserves marks.
+- **Anonymous-grading / hidden-test visibility** — staff documents label via `Enrollment.display_name` (anon_id under ADR 0065/0066); hidden tests appear in learner docs only as student-visible labels/outcome, dispute refs are opaque snapshot refs; staff-only `target_label` resolves from the pinned version.
+- **Frontend** — Vitest 55 files / 468 tests incl. 15 new P19 tests (learner exam +3, learner project +3, staff panels 7, review/submissions reexport+queue 6→ adjusted counts per file). Accessibility: labeled controls, fieldset/legend rubric picker, `role=alert` errors. **Playwright live coverage deferred → #291**: the demo seed has no learner login identities and no code-project fixtures, so a live learner-dispute spec requires seed work beyond gate scope.
+- **Contract/CI** — `check-api-drift.sh` clean on every slice; main CI run 46135012428 (8519abe) all jobs green incl. browser live workflows, broker smoke, and the four pytest legs.
+
+**Verification commands (this gate)**
+
+- `.venv/bin/python -m pytest apps/grading/tests/test_regrade_requests.py apps/grading/tests/test_export.py apps/projects/tests/test_regrade_requests.py apps/projects/tests/test_review_export.py apps/projects/test_rerun.py -q` → **109 passed** (main @ 8519abe).
+- `pnpm vitest run` → 468 passed; `tsc`/`eslint`/`build` clean (recorded per-slice; unchanged since).
+- `docker compose up -d --build` + `migrate` → stack up, no pending migrations; `GET /api/v1/auth/csrf/` → 200.
+
+**Deferred** — live Playwright learner-flow spec → follow-up #291 (demo seed learner identities + code-project fixtures).
+
+**Next task** — none for Phase 19; milestone closes. Phase 20 per PLAN.md ordering.
