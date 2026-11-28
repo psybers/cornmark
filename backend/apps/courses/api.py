@@ -848,7 +848,9 @@ class LearnerExamListView(APIView):
     """GET exam-mapped assignments visible to the learner's enrollment.
 
     Mirrors the staff ``isExamMapped`` signals (template/batches/matches/
-    outline/grades) but returns only learner-safe fields. ``grade_released``
+    outline/grades) but returns only learner-safe fields, and excludes
+    code-project-mapped assignments so they never appear twice on the
+    learner coursework list. ``grade_released``
     is true once an approved export item for the learner's submission was
     accepted by the LMS — the point the grade actually reaches the student.
     """
@@ -868,7 +870,7 @@ class LearnerExamListView(APIView):
         assignments = list(
             Assignment.objects.filter(course=course)
             .annotate(**_assignment_exam_annotations())
-            .filter(exam_mapped)
+            .filter(exam_mapped & ~Q(has_code_project=True))
             .order_by("due_at", "name", "id")
         )
         released_ids: set[int] = set()

@@ -92,7 +92,9 @@ function CourseworkCard({ item, courseId }: { item: CourseworkItem; courseId: st
           // Exam viewing is a later phase; the button is intentionally inert.
           <button
             type="button"
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+            disabled
+            title="Exam viewing is not available yet."
+            className="cursor-not-allowed rounded bg-slate-300 px-4 py-2 text-sm font-medium text-slate-500"
           >
             View exam
           </button>
@@ -132,7 +134,8 @@ function CourseworkSection({
 export function LearnerCodeProjectsPage() {
   usePageTitle("Coursework");
   const { courseId } = useParams<{ courseId: string }>();
-  const [data, setData] = useState<{ items: CourseworkItem[]; now: number } | null>(null);
+  const [items, setItems] = useState<CourseworkItem[] | null>(null);
+  const [now, setNow] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -166,7 +169,7 @@ export function LearnerCodeProjectsPage() {
           }),
         ),
       ];
-      setData({ items, now: Date.now() });
+      setItems(items);
       setError(null);
     } catch (e) {
       setError(errorDetail(e, "Failed to load coursework."));
@@ -177,14 +180,25 @@ export function LearnerCodeProjectsPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
-  if (error && !data) {
+  // Refresh the "now" used for past-due grouping so items move sections
+  // when a due boundary passes while the page stays open.
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const interval = window.setInterval(update, 60_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
+  if (error && !items) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
-  if (!data) {
+  if (!items || now === null) {
     return <LoadingState label="Loading coursework…" />;
   }
-
-  const { items, now } = data;
   const isPastDue = (item: CourseworkItem) =>
     item.dueAt !== null && Date.parse(item.dueAt) <= now;
   const upcoming = items.filter((i) => !isPastDue(i)).sort(byDueAsc);
@@ -206,7 +220,7 @@ export function LearnerCodeProjectsPage() {
       {items.length === 0 ? (
         <EmptyState
           title="No coursework yet"
-          description="Published code projects and exams for your course will appear here."
+          description="Code projects and exams for your course will appear here."
         />
       ) : (
         <>

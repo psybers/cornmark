@@ -21,6 +21,7 @@ from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
 from apps.grading.models import ExportBatch, ExportItem
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student, Submission
+from apps.projects.models import CodeProject
 
 EXAMS_URL = "/api/v1/learner/courses/{course}/exams/"
 
@@ -144,6 +145,21 @@ def test_exam_list_returns_only_exam_mapped_assignments(
     assert rows[0]["points_possible"] == "100.00"
     assert rows[0]["grade_released"] is False
     assert rows[0]["time_zone"] == course.lms_time_zone
+
+
+@pytest.mark.django_db
+def test_exam_list_excludes_code_project_mapped_assignments(
+    client: Client, course: Course, learner: Any
+) -> None:
+    """An assignment carrying both exam signals and a code project must
+    appear only on the project side of the coursework list."""
+    user, _enrollment = learner
+    dual_mapped = _exam_assignment(course, name="Dual mapped")
+    CodeProject.objects.create(course=course, assignment=dual_mapped)
+
+    client.force_login(user)
+    rows = client.get(EXAMS_URL.format(course=course.pk)).json()
+    assert rows == []
 
 
 @pytest.mark.django_db

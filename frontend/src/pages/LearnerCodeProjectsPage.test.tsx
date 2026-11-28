@@ -124,6 +124,7 @@ describe("LearnerCodeProjectsPage", () => {
     // Exams get an inert "View exam" button — no navigation target yet.
     const viewExam = screen.getByRole("button", { name: "View exam" });
     expect(viewExam).toBeInTheDocument();
+    expect(viewExam).toBeDisabled();
     expect(viewExam).not.toHaveAttribute("href");
   });
 
