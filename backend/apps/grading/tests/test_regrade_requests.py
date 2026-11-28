@@ -940,3 +940,164 @@ def test_pending_request_does_not_block_review_approval(
     assert _file(client, course, assignment, leaf.pk).status_code == 201
     assignment.refresh_from_db()
     assert assignment.grading_revision == before
+
+
+@pytest.mark.django_db
+def test_ta_adjusted_resolution_regrades_last_saved_item(
+    client: Client,
+    course: Course,
+    ta: User,
+    learner: User,
+    members: None,
+    assignment: Assignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    published: None,
+    released: None,
+) -> None:
+    """A TA who last saved the disputed item may resolve ``adjusted`` —
+    the re-save goes through the same CAS path as any grading edit."""
+    entry = leaf.rubric_entries.get()
+    ta_result = grading_services.create_result(
+        version=version, question=leaf, actor=ta, selected_item_ids=[entry.pk]
+    )
+    client.force_login(learner)
+    request_id = _file(client, course, assignment, leaf.pk).json()["id"]
+
+    client.force_login(ta)
+    response = _resolve(
+        client,
+        course,
+        assignment,
+        request_id,
+        outcome="adjusted",
+        note="Partial credit restored.",
+        expected_revision=ta_result.revision,
+        adjustment="2.00",
+    )
+    assert response.status_code == 200, response.content
+    ta_result.refresh_from_db()
+    assert ta_result.score == Decimal("6.00")
+    assert ta_result.last_grader_id == ta.pk
+    assert ExamRegradeRequest.objects.get(pk=request_id).status == "adjusted"
+
+
+@pytest.mark.django_db
+def test_ta_denied_when_current_version_has_no_result(
+    client: Client,
+    course: Course,
+    instructor: User,
+    ta: User,
+    learner: User,
+    members: None,
+    assignment: Assignment,
+    leaf: Question,
+    submission: Submission,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """TA eligibility is judged on the current active version: after a
+    superseding attempt appears with no result yet, the item is
+    instructor-only even though a TA last saved the pinned version."""
+    client.force_login(learner)
+    request_id = _file(client, course, assignment, leaf.pk).json()["id"]
+    SubmissionVersion.objects.create(
+        submission=submission, attempt=2, provider_submission_id="sub-2"
+    )
+
+    client.force_login(ta)
+    assert (
+        _resolve(client, course, assignment, request_id, outcome="upheld", note="no").status_code
+        == 403
+    )
+    client.force_login(instructor)
+    assert (
+        _resolve(client, course, assignment, request_id, outcome="denied", note="moot").status_code
+        == 200
+    )
+
+
+@pytest.mark.django_db
+def test_adjusted_resolution_conflicts_when_submission_excluded(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    assignment: Assignment,
+    leaf: Question,
+    submission: Submission,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """Excluding the submission after filing leaves nothing to adjust —
+    ``adjusted`` conflicts and staff must deny as moot."""
+    client.force_login(learner)
+    request_id = _file(client, course, assignment, leaf.pk).json()["id"]
+
+    submission.state = Submission.State.EXCLUDED
+    submission.save(update_fields=["state"])
+    client.force_login(instructor)
+    response = _resolve(
+        client,
+        course,
+        assignment,
+        request_id,
+        outcome="adjusted",
+        note="trying anyway",
+        expected_revision=result.revision,
+        adjustment="1.00",
+    )
+    assert response.status_code == 409
+    assert ExamRegradeRequest.objects.get(pk=request_id).status == "pending"
+
+
+@pytest.mark.django_db
+def test_file_rejects_excused_version(
+    client: Client,
+    course: Course,
+    learner: User,
+    members: None,
+    assignment: Assignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """Excused work is not graded, so there is nothing to dispute."""
+    version.excused = True
+    version.save(update_fields=["excused"])
+    client.force_login(learner)
+    assert _file(client, course, assignment, leaf.pk).status_code == 400
+
+
+@pytest.mark.django_db
+def test_double_resolve_reports_conflict_before_input_validation(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    assignment: Assignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """A retried resolve on an already-resolved request returns 409 even
+    when the new payload would otherwise fail validation."""
+    client.force_login(learner)
+    request_id = _file(client, course, assignment, leaf.pk).json()["id"]
+
+    client.force_login(instructor)
+    assert (
+        _resolve(client, course, assignment, request_id, outcome="upheld", note="ok").status_code
+        == 200
+    )
+    # Malformed retry (adjusted without expected_revision) still 409s.
+    assert (
+        _resolve(client, course, assignment, request_id, outcome="adjusted", note="x").status_code
+        == 409
+    )

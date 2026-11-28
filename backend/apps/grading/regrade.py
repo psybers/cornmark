@@ -89,18 +89,22 @@ def file_exam_regrade_request(
         raise exceptions.ValidationError(
             {"question": "This question is not on the student's exam version."}
         )
+    if version.excused:
+        raise exceptions.ValidationError({"detail": "Excused work cannot be disputed."})
     if not GradingResult.objects.filter(version=version, question=question).exists():
         raise exceptions.ValidationError({"question": "This question has no grade to dispute."})
 
-    previous = _latest_request(submission=submission, question=question)
-    if previous is not None:
-        if previous.status == ExamRegradeRequest.Status.PENDING:
-            raise ConflictError("An open regrade request already exists for this item.")
-        if previous.status != ExamRegradeRequest.Status.DENIED:
-            raise ConflictError("Only a denied regrade request may be disputed again.")
-
     try:
         with transaction.atomic():
+            # Re-read inside the transaction so ``previous`` reflects the
+            # newest committed request; the one-open constraint below is
+            # still the race guard for concurrent filings.
+            previous = _latest_request(submission=submission, question=question)
+            if previous is not None:
+                if previous.status == ExamRegradeRequest.Status.PENDING:
+                    raise ConflictError("An open regrade request already exists for this item.")
+                if previous.status != ExamRegradeRequest.Status.DENIED:
+                    raise ConflictError("Only a denied regrade request may be disputed again.")
             request = ExamRegradeRequest.objects.create(
                 assignment=assignment,
                 submission=submission,
@@ -122,9 +126,14 @@ def file_exam_regrade_request(
                     "previous_request_id": previous.pk if previous else None,
                 },
             )
-    except IntegrityError:
-        # Lost the one-open-request race: the partial unique constraint
-        # on (submission, question) WHERE status='pending' fired.
+    except IntegrityError as exc:
+        # Lost the one-open-request race: only the partial unique
+        # constraint on (submission, question) WHERE status='pending'
+        # maps to a conflict; anything else is a real integrity failure.
+        cause = exc.__cause__
+        constraint = getattr(getattr(cause, "diag", None), "constraint_name", None)
+        if constraint != "unique_open_exam_regrade_request":
+            raise
         raise ConflictError("An open regrade request already exists for this item.") from None
     return request
 
@@ -153,8 +162,15 @@ def _ta_may_resolve(request: ExamRegradeRequest, actor: User) -> bool:
     """TA rule (ADR 0071): only the latest saver of the target result.
 
     ``GradingResultEntry.actor`` is nullable (``SET_NULL``) — a null or
-    missing actor means instructor-only. When no result exists on the
-    current version yet, no TA has saved the item, so instructors only.
+    missing actor means instructor-only. Eligibility is evaluated
+    against the submission's *current* active version ("resolve against
+    current state"): when that version has no result yet — e.g. the
+    pinned version was superseded — no TA has saved the item there, so
+    instructors only. The read is not under the result lock, so a
+    concurrent grading save can change the latest entry between this
+    check and commit; for ``adjusted`` the ``expected_revision`` CAS on
+    the result still catches score mutations, leaving only a narrow
+    window for ``upheld``/``denied`` status/note resolutions.
     """
     _version, result = _resolution_target(request)
     if result is None:
@@ -187,30 +203,32 @@ def resolve_exam_regrade_request(
     the outcome without touching scores. A non-empty resolution note is
     required for every outcome and is student-visible.
     """
-    note = _clean_text(note, "note", max_length=_MAX_NOTE)
-    grading_fields = {
-        "selected_item_ids": selected_item_ids,
-        "manual_score": manual_score,
-        "adjustment": adjustment,
-        "comment": comment,
-    }
-    has_grading_input = any(
-        value is not grading_services._UNSET for value in grading_fields.values()
-    )
-    if outcome != ExamRegradeRequest.Status.ADJUSTED:
-        if has_grading_input or expected_revision is not None:
-            raise exceptions.ValidationError(
-                {"detail": "Grading inputs are only accepted for an adjusted resolution."}
-            )
-    elif expected_revision is None:
-        raise exceptions.ValidationError(
-            {"expected_revision": "An adjusted resolution requires expected_revision."}
-        )
-
     with transaction.atomic():
         locked = ExamRegradeRequest.objects.select_for_update().get(pk=request.pk)
+        # Resolved-state conflicts take precedence over input validation
+        # so a retried resolve always reports 409, never a stale 400.
         if locked.status != ExamRegradeRequest.Status.PENDING:
             raise ConflictError("This regrade request has already been resolved.")
+
+        note = _clean_text(note, "note", max_length=_MAX_NOTE)
+        grading_fields = {
+            "selected_item_ids": selected_item_ids,
+            "manual_score": manual_score,
+            "adjustment": adjustment,
+            "comment": comment,
+        }
+        has_grading_input = any(
+            value is not grading_services._UNSET for value in grading_fields.values()
+        )
+        if outcome != ExamRegradeRequest.Status.ADJUSTED:
+            if has_grading_input or expected_revision is not None:
+                raise exceptions.ValidationError(
+                    {"detail": "Grading inputs are only accepted for an adjusted resolution."}
+                )
+        elif expected_revision is None:
+            raise exceptions.ValidationError(
+                {"expected_revision": "An adjusted resolution requires expected_revision."}
+            )
 
         if membership.role != CourseMember.Role.INSTRUCTOR and not _ta_may_resolve(locked, actor):
             raise exceptions.PermissionDenied(
