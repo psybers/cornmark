@@ -8,11 +8,13 @@ order: 3
 
 ## Your account
 
-Staff accounts are created by your administrator — there is no public signup for instructor or TA access. Students self-register only for code projects (see [Courses, roles, and joining](courses-and-roles.md)).
+Staff accounts are created by your administrator — there is no public signup for instructor or TA access. Students self-register for course access through course invite codes (see [Courses, roles, and joining](courses-and-roles.md)).
 
 ## Settings
 
-The **Settings** page lets you update your display name (first/last name). Your email address is your login identity and can't be changed there.
+The **Settings** page lets staff update their display name (first/last name); learner accounts do not currently have a profile-name editor. Your email address is your login identity and can't be changed there.
+
+Staff also use Settings to add and manage LMS connections — for example Canvas or the offline fake provider — including API tokens, base URLs, course syncs, reconnects, and deletion. Tokens are stored encrypted and are never shown again. Learners do not manage LMS connections.
 
 ## Sessions
 

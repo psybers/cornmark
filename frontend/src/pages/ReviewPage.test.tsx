@@ -652,6 +652,33 @@ describe("ReviewPage", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("lets a TA release grades to learners", async () => {
+    const fetchMock = stubApi(REVIEW, APPROVAL_STATE, PREVIEW, {
+      ...COURSE,
+      role: "ta",
+    });
+    renderApp();
+
+    const button = await screen.findByRole("button", {
+      name: "Release grades to learners",
+    });
+    fireEvent.click(button);
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input, init]) =>
+            String(input).endsWith("/grading/release/") &&
+            (init as RequestInit | undefined)?.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    expect(await screen.findByText("Released to learners")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Approve current review" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("shows the released state without a button when already released", async () => {
     stubApi(REVIEW, APPROVAL_STATE, PREVIEW, COURSE, [], {
       release: {
