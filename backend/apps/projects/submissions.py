@@ -50,7 +50,7 @@ from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.jobs.services import sanitize_text
 from apps.lms.models import Enrollment
-from apps.projects import envbuild, languages
+from apps.projects import envbuild, extensions, languages
 from apps.projects.languages import ProjectLanguage
 from apps.projects.models import (
     CodeAttempt,
@@ -403,10 +403,17 @@ def check_eligibility(
         raise ConflictError("This project is not currently accepting submissions.")
     if project.open_at is not None and now < project.open_at:
         raise ConflictError("Submissions for this project have not opened yet.")
-    if project.due_at is not None and now > project.due_at:
+    # Resolve the submission scope the same way intake does so the
+    # extension lookup and the attempt count always agree (ADR 0069).
+    if group is None:
+        group = _submission_group(project, enrollment)
+    extension = extensions.extension_for_scope(project, enrollment, group)
+    due_at = extensions.effective_due_at(project, extension)
+    if due_at is not None and now > due_at:
         raise ConflictError("The submission deadline for this project has passed.")
-    attempts = _consuming_attempts(project, enrollment, group)
-    if project.attempt_limit is not None and attempts.count() >= project.attempt_limit:
+    attempts = _consuming_attempts_qs(_scope_attempts(project, enrollment, group))
+    attempt_limit = extensions.effective_attempt_limit(project, extension)
+    if attempt_limit is not None and attempts.count() >= attempt_limit:
         raise ConflictError("The attempt limit for this project has been reached.")
     if project.cooldown is not None:
         last = (
