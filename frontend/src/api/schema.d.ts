@@ -2755,7 +2755,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description DELETE remove a member (self included) from the caller's group. */
+        /** @description DELETE remove another member from the caller's group (no self-removal). */
         delete: operations["learner_courses_code_projects_group_members_destroy"];
         options?: never;
         head?: never;

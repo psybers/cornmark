@@ -5,7 +5,8 @@ Two scopes share this module:
 - **Learner** (``/api/v1/learner/...``): approved students (ADR 0038)
   read their group state and add-member candidate list, add roster
   students to their group (auto-creating it on first add), and remove
-  members — including themselves. Everyone else gets 404.
+  *other* members — self-removal is rejected so a member can only
+  leave when someone else removes them. Everyone else gets 404.
 - **Staff** (``/api/v1/courses/...``): instructors *and* TAs (the M5
   broadening) list all project groups with the full active roster and
   create/replace/delete memberships — the correction path for
@@ -146,7 +147,7 @@ class LearnerGroupMemberAddView(APIView):
 
 
 class LearnerGroupMemberRemoveView(APIView):
-    """DELETE remove a member (self included) from the caller's group."""
+    """DELETE remove another member from the caller's group (no self-removal)."""
 
     serializer_class = LearnerGroupDocumentSerializer
 

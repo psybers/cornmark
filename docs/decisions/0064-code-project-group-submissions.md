@@ -55,7 +55,9 @@ grade per learner).
 - Any active roster student may be added — including learners without a
   login account (they cannot sign in, but staff/teammates can place them).
   The caller is always a member of their own group; any current member
-  may add/remove members, including themselves.
+  may add members and remove *other* members — self-removal is rejected,
+  so a member leaves only when a teammate or staff removes them (a
+  one-member group cannot dissolve itself from inside).
 - Learner visibility: a learner sees their own attempts plus attempts of
   groups they currently belong to; attempts they personally submitted
   remain visible after leaving a group.
