@@ -116,8 +116,10 @@ async function apiGetAll(page, url) {
     const res = await page.request.get(next);
     if (!res.ok()) throw new Error(`GET ${next} -> ${res.status()}`);
     const body = await res.json();
-    results.push(...(body.results ?? [body]));
-    next = body.next ?? null;
+    // List endpoints return either a paginated `{results, next}` envelope
+    // or a plain array (learner endpoints).
+    results.push(...(Array.isArray(body) ? body : (body.results ?? [body])));
+    next = Array.isArray(body) ? null : (body.next ?? null);
   }
   return results;
 }
@@ -212,6 +214,43 @@ async function resolveShot(page, shot) {
     }
   } else if (spec.version || spec.question) {
     throw new Error(`Shot "${shot.id}" resolves version/question without a course`);
+  }
+
+  // Learner scope: /api/v1/learner/* endpoints keyed by the learner login's
+  // approved enrollments rather than staff course membership.
+  if (spec.learnerCourse) {
+    const enrollments = await apiGetAll(page, "/api/v1/learner/enrollments/");
+    vars.learnerCourse = pickByName(
+      enrollments.map((e) => ({ id: e.course_id, name: e.course_name })),
+      spec.learnerCourse.nameContains,
+      "learner course",
+    );
+  }
+  if (spec.learnerExam || spec.learnerProject) {
+    const cid = vars.learnerCourse?.id;
+    if (cid === undefined) {
+      throw new Error(
+        `Shot "${shot.id}" resolves learnerExam/learnerProject but has no learnerCourse`,
+      );
+    }
+    if (spec.learnerExam) {
+      const exams = await apiGetAll(
+        page,
+        `/api/v1/learner/courses/${cid}/exams/`,
+      );
+      vars.learnerExam = pickByName(exams, spec.learnerExam.nameContains, "learner exam");
+    }
+    if (spec.learnerProject) {
+      const projects = await apiGetAll(
+        page,
+        `/api/v1/learner/courses/${cid}/code-projects/`,
+      );
+      vars.learnerProject = pickByName(
+        projects.map((p) => ({ id: p.id, name: p.assignment_name })),
+        spec.learnerProject.nameContains,
+        "learner project",
+      );
+    }
   }
   return vars;
 }
