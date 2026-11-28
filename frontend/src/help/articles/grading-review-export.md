@@ -34,4 +34,8 @@ If groups are still unfinalized, the page warns before opening the grading works
 - If approved totals change after an export — typically because a regrade request was resolved — the review page offers **Re-export changed scores only**, which writes just the students whose approved total differs from Canvas.
 - **Regrade requests** lists student disputes filed from the released exam view. Instructors can resolve any request; a TA can resolve only items they last saved or graded. Resolutions can uphold, deny, or adjust the grade through the normal grading path with a fresh revision check, and a denied request can be disputed again.
 
+![Grading matrix](images/grading-matrix.png)
+
 TAs can grade, review, and release learner grades, but cannot approve review or export.
+
+![Review totals page](images/review-totals.png)
