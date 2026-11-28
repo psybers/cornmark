@@ -1429,6 +1429,7 @@ def _run_function_cpp(
                             env=_c_env(spec),
                             timeout=timeout,
                             max_output=max_output,
+                            marker_prefix=_h.RESULT_MARKER + nonce + " ",
                         )
                         worker = _ch._extract_worker(outcome, nonce)
                     else:
