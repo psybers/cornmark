@@ -44,7 +44,7 @@ const RELEASED_PROJECT = {
 
 const EXAM = {
   id: 11,
-  name: "Upcoming exam",
+  name: "Fall midterm",
   points_possible: "100.00",
   due_at: "2099-06-01T23:59:00Z",
   time_zone: "America/Chicago",
@@ -112,12 +112,21 @@ afterEach(() => {
 });
 
 describe("LearnerCodeProjectsPage", () => {
-  it("lists upcoming projects and exams with working actions", async () => {
+  it("lists upcoming projects and groups exams by release state", async () => {
     stubFetch();
     renderPage();
     expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
     expect(screen.getByText(/2 of 3 attempts remaining/)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Upcoming exam" })).toBeInTheDocument();
+    // Exams never sit in Upcoming — even with a future due date they group
+    // under Grades pending until the instructor releases them.
+    const pending = screen.getByRole("heading", { name: "Grades pending" });
+    const pendingSection = pending.closest("section") as HTMLElement;
+    const examCard = within(pendingSection)
+      .getByRole("heading", { name: "Fall midterm" })
+      .closest("li") as HTMLElement;
+    expect(
+      within(examCard).queryByRole("link", { name: "View exam" }),
+    ).not.toBeInTheDocument();
 
     const projectLink = screen.getByRole("link", { name: "Open project" });
     expect(projectLink).toHaveAttribute("href", "/learner/courses/1/code-projects/7");

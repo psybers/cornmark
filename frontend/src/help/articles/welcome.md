@@ -17,7 +17,7 @@ CornMark is a grading workspace for courses that combine **written exams** and *
 
 - **Instructors** set up courses, exams, rubrics, and projects; verify student matches; approve reviews; and control grade export.
 - **TAs** help with grading and review but cannot change course setup, membership, exam matching, or exports.
-- **Students** self-register for code projects, submit attempts, and view released feedback. Students do not grade or see unreleased test details.
+- **Students** self-register for course access, submit code-project attempts, and view released feedback. Students do not grade or see unreleased test details.
 
 ## Where to start
 

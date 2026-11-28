@@ -198,9 +198,13 @@ export function LearnerCodeProjectsPage() {
   }
   const isPastDue = (item: CourseworkItem) =>
     item.dueAt !== null && Date.parse(item.dueAt) <= now;
-  const upcoming = items.filter((i) => !isPastDue(i)).sort(byDueAsc);
-  const graded = items.filter((i) => isPastDue(i) && i.released).sort(byDueDesc);
-  const pending = items.filter((i) => isPastDue(i) && !i.released).sort(byDueDesc);
+  // Exams have no learner-meaningful due date, so they never sit in
+  // Upcoming — they group by grade-release state like settled projects.
+  const isSettled = (item: CourseworkItem) =>
+    item.kind === "exam" || isPastDue(item);
+  const upcoming = items.filter((i) => !isSettled(i)).sort(byDueAsc);
+  const graded = items.filter((i) => isSettled(i) && i.released).sort(byDueDesc);
+  const pending = items.filter((i) => isSettled(i) && !i.released).sort(byDueDesc);
 
   return (
     <div className="space-y-8">
@@ -210,7 +214,8 @@ export function LearnerCodeProjectsPage() {
           <HelpLink slug="code-projects-learner" />
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          Exams and code projects for your course. Past-due items are split by
+          Exams and code projects for your course. Upcoming lists projects
+          that are not yet past due; exams and past-due projects are split by
           whether your grade has been released.
         </p>
       </div>
@@ -223,19 +228,19 @@ export function LearnerCodeProjectsPage() {
         <>
           <CourseworkSection
             title="Upcoming"
-            description="Items that are not yet past due."
+            description="Code projects that are not yet past due."
             items={upcoming}
             courseId={courseId ?? ""}
           />
           <CourseworkSection
             title="Grades released"
-            description="Past-due items whose grade has been released to you."
+            description="Exams and past-due projects whose grade has been released to you."
             items={graded}
             courseId={courseId ?? ""}
           />
           <CourseworkSection
             title="Grades pending"
-            description="Past-due items whose grade has not been released yet."
+            description="Exams and past-due projects whose grade has not been released yet."
             items={pending}
             courseId={courseId ?? ""}
           />

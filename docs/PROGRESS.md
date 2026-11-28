@@ -2905,6 +2905,28 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 
 **Next task** — none for Phase 19; milestone closes. Phase 20 per PLAN.md ordering.
 
+### Learner coursework grouping fix (branch `fix/learner-exam-grouping`)
+
+- **Change** — `LearnerCodeProjectsPage` no longer buckets exams by due date: exams have no learner-meaningful due date, so they were landing in "Upcoming" (or nowhere, when `due_at` was null). Exams now always group by release state — unreleased under "Grades pending", released under "Grades released" — matching past-due projects. Section copy and the `code-projects-learner` help article updated to describe the split.
+- **Tests** — `LearnerCodeProjectsPage.test.tsx` updated: exam fixture renamed and asserted inside "Grades pending" despite a future `due_at`; existing released/pending grouping coverage unchanged.
+- **Verification** — `pnpm vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 4 passed; `pnpm typecheck` + `pnpm lint` clean.
+
+### Help-center accuracy pass (branch `help-accuracy`)
+
+- **Scope** — user request: verify the nine published help articles in `frontend/src/help/articles/` against the implemented CornMark UI and update stale guidance. The review also caught one UI/ADR mismatch: the exam Review page now shows the learner grade-release control to course staff (instructor or TA), matching ADR 0070 and the release API; review approval/export controls remain instructor-only. No backend, API contract, migration, or database change.
+- **Updates** — refreshed student self-registration/course-access wording and auto-approve roster matching (`courses-and-roles`, `welcome`, `account-settings`, `code-projects-learner`); documented course tabs/settings, anonymous-grading display/redaction behavior, and staff LMS connections; replaced stale exam-template creation modes with the current four `NewVersionDialog` flows plus immutable revisions/applicable-question N/A behavior; rewrote the exam workflow around the actual pipeline labels (**Outline → Template → Batches → Matches → Grading → Review**) including rubric publication/amendments, answer groups, learner grade release, regrade requests, and targeted re-export; updated scan-batch version detection/order correction, packet unconfirm, and anonymous-grading caveats; documented code-project group submissions, staff group management, extensions, dependency-manifest/language limits, refunded failure kinds, project regrade/re-export authority, and post-release hidden-test visibility; corrected learner display-name and roster wording.
+- **Verification** — `pnpm vitest run src/pages/ReviewPage.test.tsx` → 18 passed (including new TA release coverage); `pnpm lint` clean; `pnpm typecheck` clean; `pnpm test` → 55 files / 469 tests passed; `pnpm build` clean (existing >500 kB chunk warning only); `git diff --check` clean.
+- **Limitations** — help text describes shipped UI behavior but does not add new user-facing controls; packet-level exclude remains API-supported where the UI exposes excluded state/reason but no exclusion action.
+- **Next task** — land per worktree workflow, then pull `main` and redeploy the stack/frontend assets.
+
+### Help-article screenshots (branch `help-screenshots`)
+
+- **Change** — help articles can embed UI screenshots: `![alt](images/<file>.png)` resolves through a bundled `HELP_IMAGES` map (`import.meta.glob` over `frontend/src/help/images/`, keyed by basename) in `HelpMarkdown`; unknown/external sources pass through unchanged. Images ship in the frontend bundle like article text — no server route, same public-by-construction property.
+- **Regeneration tooling** — `frontend/src/help/screenshot-manifest.json` is a human-editable shot list (demo `login` user or anonymous, URL with `{course.id}`/`{assignment.id}`/`{version.id}`/`{question.id}` tokens resolved live via the API by `nameContains` candidate lists, `waitFor`, a small `actions` DSL, `fullPage`/`element` capture options, `optional` for data-dependent shots). `frontend/scripts/capture-help-screenshots.mjs` (`pnpm help:screenshots`, `-- --filter <id>`, `-- --list`) logs each user in once, auto-starts `pnpm dev` if needed, captures PNGs into `src/help/images/`, and exits non-zero on required-shot failures. Documented in DEVELOPMENT.md "Help article screenshots" + command register.
+- **Content** — 9 screenshots embedded across `courses-and-roles`, `exam-template-outline`, `scan-batches-matching`, `grading-review-export`, and `account-settings` articles.
+- **Verification** — `pnpm help:screenshots` run against the live Compose demo backend: 9/10 shots captured, `grading-workspace` SKIPped (`optional: true`) because this dev database's grading queue is empty — it resolves after `reset_demo` (gradable fixture submissions). `pnpm typecheck`/`lint`/`test` (469) /`build` clean; all 9 PNGs emitted as hashed bundle assets.
+- **Next task** — land (commit, push, PR/review/CI/merge per worktree workflow), pull `main`, `docker compose up -d --build`; frontend rebuild needed since images ship in built assets (`pnpm build` inside the image / compose rebuild covers it).
+
 ### Demo learner identities and live regrade-request coverage (branch `issue-291-regrade`, issue #291)
 
 - **Scope** — closes the P19-GATE deferral: the offline demo now has a real learner login plus released exam-grading and code-project fixtures, and CI `e2e-live` runs a live learner-dispute → staff-resolution → learner-visible-note spec.

@@ -2,13 +2,34 @@ import type { ComponentProps } from "react";
 import ReactMarkdown from "react-markdown";
 import { Link } from "react-router";
 
+import { HELP_IMAGES } from "../lib/help";
+
 /** Render help-article Markdown. Internal `/…` links use SPA navigation. */
 export function HelpMarkdown({ text }: { text: string }) {
   return (
     <div className="help-body">
-      <ReactMarkdown components={{ a: HelpLink }}>{text}</ReactMarkdown>
+      <ReactMarkdown components={{ a: HelpLink, img: HelpImage }}>{text}</ReactMarkdown>
     </div>
   );
+}
+
+/**
+ * Article images resolve through the bundled `HELP_IMAGES` map (keyed by
+ * basename, so `images/foo.png` and `foo.png` both work). Unknown sources
+ * render as written so external URLs still function.
+ */
+function HelpImage(props: ComponentProps<"img"> & { node?: unknown }) {
+  const rest = { ...props };
+  delete rest.node;
+  const { src, alt, ...imgProps } = rest;
+  // Only relative sources resolve through the bundle — an absolute URL
+  // whose basename happens to match a help image must stay external.
+  const isRelative = typeof src === "string" && !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src);
+  const bundled =
+    isRelative && typeof src === "string"
+      ? HELP_IMAGES.get(src.split("/").pop() ?? src)
+      : undefined;
+  return <img src={bundled ?? src} alt={alt ?? ""} loading="lazy" {...imgProps} />;
 }
 
 /** Anchor override: `/…` hrefs route inside the SPA, externals open safely. */
