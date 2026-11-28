@@ -22,6 +22,7 @@ The primary workflow is **connect → sync course roster → import LMS PDFs or 
 | M3: Release candidate | 9–10 | An instructor reviews and exports verified totals; deployment and recovery are documented and tested. |
 | M4: Grouped grading pilot | 11–13 | An instructor or TA groups similar answers per leaf question and grades each group as a unit, with every answer retaining its own editable result. |
 | M5: Code projects | 14–18 | Students self-register (instructor-approved) and submit Python projects; instructors/TAs author tests and criteria, grade attempts in an isolated runner, and release feedback course-wide. |
+| M6: Regrade requests | 19 | Learners dispute released grades per item; instructors and eligible TAs resolve with audited history, and post-export changes trigger targeted Canvas re-export. |
 
 M2 is a usable internal grading pilot. M3 is required before production use. M4 and M5 are post-release enhancements on parallel tracks; neither gates the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
 
@@ -39,7 +40,7 @@ M2 is a usable internal grading pilot. M3 is required before production use. M4 
 ### Explicitly deferred
 
 - Scanner hardware integration and non-PDF image uploads. Scanners produce PDFs uploaded by instructors.
-- Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals — except the authorized M5 code-project student workflows (self-registration, submission, and post-release feedback) and source annotations on code attempts. Answer-content recognition is in scope only for the Phases 11–13 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
+- Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals — except the authorized M5 code-project student workflows (self-registration, submission, and post-release feedback), learner exam grade visibility (ADR 0070), the Phase 19 regrade-request surfaces, and source annotations on code attempts. Answer-content recognition is in scope only for the Phases 11–13 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
 - Non-PDF submissions — except M5 Python source-file/ZIP code-project submissions — multiple independent assessments of the same answer, and grader-score aggregation.
 - Live collaborative text editing, automatic work claiming, WebSockets, and automatic export.
 - Multi-institution tenancy, institutional SSO, additional LMS implementations, LMS rubric passback, and localized interfaces.
@@ -560,6 +561,20 @@ Define the product contract and choose the recognizer before building the pipeli
 
 **Gate:** CI passes all Python/frontend lint, typecheck, pytest (incl. PostgreSQL concurrency and real RabbitMQ/Celery), Vitest, OpenAPI/type drift, Playwright, Django deployment checks, and frontend build for the whole product. Sandbox isolation evidence comes from genuine boundary tests, not mocks. Backup restoration and interrupted-job recovery succeed for code-project data. Record remaining risks and verification evidence in `docs/PROGRESS.md`; absent live Canvas verification is reported as a release blocker for live export, not hidden by passing mocks.
 
+### Phase 19 — Student regrade requests
+
+**Depends on:** Phases 9 and 17 (review/export machinery for exams and code projects); exam-side requests additionally depend on the learner exam-grade-release surface. Decisions: ADR 0071 (request lifecycle and resolution authority), ADR 0072 (post-export re-export).
+
+- Learner-initiated regrade requests on released grades for both uploaded-scan/PDF exams and code projects. Exam requests target one leaf question on the learner's active acknowledged submission version; code-project requests target one automated test or one manual criterion on the graded attempt. Group attempts (ADR 0064): any member may request, and resolution applies to the shared attempt.
+- Request lifecycle `pending → upheld | adjusted | denied` with a required student reason and a student-visible resolution note. Requests carry an append-only event history; a denied item may be re-disputed as a new request linked to the prior sequence. At most one open request exists per item.
+- Requests are allowed at any time after grade release — before or after Canvas export — and never block review approval or export. Resolutions flow through the existing transactional save paths and invalidate review/export eligibility exactly like any other score change.
+- Resolution authority: instructors resolve any request; a TA may resolve only items they last saved or graded (`GradingResultEntry` latest actor for exam questions, `ManualScore.last_grader` for code criteria). Automated test outcomes have no human grader; any course staff (instructor or TA) may resolve a test dispute by re-running the attempt under the current published version through the existing regrade machinery — there is no manual override of automated test scores. Canvas re-export is instructor-only.
+- Requests and resolutions respect existing visibility rules: hidden code tests expose only their student-visible label/outcome in request UI; under anonymous grading (ADR 0065) staff see requests under the same anonymized labels as the grading workspace — no new identity exposure.
+- No notification system: students see request status and resolution notes on their grade views on next load.
+- A resolution that changes a total already written to Canvas marks the affected students' export items for targeted re-export (ADR 0072): an instructor-triggered export scoped to changed students only, reusing the existing `update_grade` overwrite path and its reconciliation semantics. Group fan-out may mark multiple members' export rows.
+
+**Gate:** Request lifecycle tests cover create/resolve/deny/re-dispute, one-open-request enforcement, and full history retention; permission tests prove instructor/TA last-saver rules and learner scoping (own attempts only, approved enrollment required, release-gated); resolution tests prove exam saves and project re-runs/criterion adjustments flow through existing audited paths; post-export tests prove only changed students are re-exported via grade overwrite, uncertain outcomes reconcile, and Canvas divergence is never silent; anonymous-grading and hidden-test visibility tests prove no identity or unrevealed-detail leakage; OpenAPI/type drift clean.
+
 ## 7. Verification and agent execution protocol
 
 ### Required working procedure
@@ -623,3 +638,4 @@ The defaults below permit implementation to begin. Record any user overrides and
 | Code-project grading/release | Confirmed: best automated attempt + manual scores; publish regrades all retained attempts; course-wide permanent-open release by instructor/TA, separate from Canvas approval/export | Phase 17 |
 | Retention and operational ownership | Document a deployment-specific policy before production | Phase 10; production blocker until assigned |
 | Live integration credentials | Use offline adapter until an authorized test course is available | Live release verification only |
+| Regrade requests | Confirmed: per-item learner requests on released exam/code-project grades at any time post-release; instructors resolve all, TAs only last-saved items; automated test disputes re-run by any course staff; post-export changes require instructor-triggered targeted re-export | Phase 19 |

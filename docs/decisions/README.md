@@ -88,6 +88,8 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0068](0068-course-rubric-defaults.md) | Course rubric defaults for new leaf questions | Accepted |
 | [0069](0069-code-project-extensions.md) | Code-project extensions for students and groups | Accepted (implemented) |
 | [0070](0070-learner-exam-grade-view.md) | Learner exam grade view and course-wide grade release | Accepted (implemented) |
+| [0071](0071-student-regrade-requests.md) | Student regrade requests — lifecycle, per-item targeting, resolution authority | Accepted (product decisions; implementation not started) |
+| [0072](0072-post-export-regrade-reexport.md) | Targeted Canvas re-export after post-export regrade resolutions | Accepted (product decisions; implementation not started) |
 
 ## Pending decisions
 
