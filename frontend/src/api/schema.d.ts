@@ -1106,13 +1106,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description POST start a targeted re-export of stale-marked students (ADR 0072).
+         * @description POST start a targeted re-export of diverged students (ADR 0072).
          *
          *     Instructor-only, same current-approval requirement as a full export.
-         *     Writes only the students whose accepted export items a post-export
-         *     regrade resolution flagged ``needs_reexport`` — never the full
-         *     roster. Learners still marked but absent from the approved complete
-         *     set stay flagged: the divergence remains explicit, never silent.
+         *     Writes only the students whose latest accepted export total differs
+         *     from the approved snapshot total — never the full roster. Students
+         *     absent from the approved complete set stay marked: the divergence
+         *     remains explicit, never silent.
          */
         post: operations["courses_assignments_grading_export_reexport_create"];
         delete?: never;
@@ -2293,13 +2293,13 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description POST start a targeted re-export of stale-marked learners (ADR 0072).
+         * @description POST start a targeted re-export of diverged learners (ADR 0072).
          *
          *     Instructor-only, same current-approval requirement as a full export.
-         *     Writes only the learners whose accepted export items a post-export
-         *     regrade resolution flagged ``needs_reexport`` — never the full
-         *     roster. Marked learners still absent from the approved complete set
-         *     stay flagged: the divergence remains explicit, never silent.
+         *     Writes only the learners whose latest accepted export total differs
+         *     from the approved snapshot total — never the full roster. Marked
+         *     learners absent from the approved complete set stay flagged: the
+         *     divergence remains explicit, never silent.
          */
         post: operations["courses_code_projects_exports_reexport_create"];
         delete?: never;

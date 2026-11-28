@@ -8053,7 +8053,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/reexport/": {
             "post": {
                 "operationId": "courses_assignments_grading_export_reexport_create",
-                "description": "POST start a targeted re-export of stale-marked students (ADR 0072).\n\nInstructor-only, same current-approval requirement as a full export.\nWrites only the students whose accepted export items a post-export\nregrade resolution flagged ``needs_reexport`` — never the full\nroster. Learners still marked but absent from the approved complete\nset stay flagged: the divergence remains explicit, never silent.",
+                "description": "POST start a targeted re-export of diverged students (ADR 0072).\n\nInstructor-only, same current-approval requirement as a full export.\nWrites only the students whose latest accepted export total differs\nfrom the approved snapshot total — never the full roster. Students\nabsent from the approved complete set stay marked: the divergence\nremains explicit, never silent.",
                 "parameters": [
                     {
                         "in": "path",
@@ -17689,7 +17689,7 @@
         "/api/v1/courses/{course_id}/code-projects/{project_id}/exports/reexport/": {
             "post": {
                 "operationId": "courses_code_projects_exports_reexport_create",
-                "description": "POST start a targeted re-export of stale-marked learners (ADR 0072).\n\nInstructor-only, same current-approval requirement as a full export.\nWrites only the learners whose accepted export items a post-export\nregrade resolution flagged ``needs_reexport`` — never the full\nroster. Marked learners still absent from the approved complete set\nstay flagged: the divergence remains explicit, never silent.",
+                "description": "POST start a targeted re-export of diverged learners (ADR 0072).\n\nInstructor-only, same current-approval requirement as a full export.\nWrites only the learners whose latest accepted export total differs\nfrom the approved snapshot total — never the full roster. Marked\nlearners absent from the approved complete set stay flagged: the\ndivergence remains explicit, never silent.",
                 "parameters": [
                     {
                         "in": "path",
