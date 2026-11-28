@@ -7,6 +7,7 @@ import logoUrl from "../assets/logo.svg";
 import { LearnerCourses } from "../components/LearnerCourses";
 import { HelpLink } from "../components/HelpLink";
 import { HELP_IMAGES } from "../lib/help";
+import { ZoomableImage } from "../components/ScreenshotLightbox";
 import { CoursesPage } from "./CoursesPage";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -161,10 +162,10 @@ function LandingShowcase() {
             key={shot.file}
             className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
           >
-            <img
+            <ZoomableImage
               src={shot.src}
               alt={`${shot.title} — CornMark screenshot`}
-              loading="lazy"
+              buttonClassName="w-full"
               className="aspect-[16/10] w-full bg-slate-100 object-cover object-top"
             />
             <div className="p-4">
