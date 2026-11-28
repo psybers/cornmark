@@ -47,8 +47,10 @@ out of band by the instructor because the plan cannot guarantee
 identity without a separate verification process.
 
 Approved learner accounts receive a distinct access policy: scoped
-querysets limited to their linked enrollment's course and code-project
-data, no staff/superadmin privileges, and no implicit course access.
+querysets limited to their linked enrollment's course, code-project
+data, and (per the amendment below) read-only exam-mapped assignment
+summaries, no staff/superadmin privileges, and no implicit course
+access.
 Exam authorization, membership management, and Canvas export
 permissions are unchanged — student accounts are managed through the
 approval workflow, not the superadmin-only path, and TAs cannot

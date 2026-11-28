@@ -43,6 +43,7 @@ from apps.projects.models import (
     CodeProject,
     ProjectExtension,
     ProjectGroupMember,
+    ProjectRelease,
     TestRun,
 )
 from apps.runner.client import RunnerClient, RunnerError, RunnerUnavailable
@@ -134,6 +135,10 @@ class LearnerProjectSerializer(serializers.Serializer[dict[str, Any]]):
     has_extension = serializers.BooleanField(read_only=True)
     cooldown_until = serializers.DateTimeField(allow_null=True, read_only=True)
     published = serializers.BooleanField(read_only=True)
+    # True once the project is released and the learner has attempt
+    # results they can see — the "grade released to them" signal for the
+    # learner coursework list.
+    released = serializers.BooleanField(read_only=True)
     # Course (LMS) timezone for displaying open/due instants, matching
     # the zone Canvas uses for the linked assignment.
     time_zone = serializers.CharField(allow_null=True, read_only=True)
@@ -384,6 +389,8 @@ def _learner_project_dict(
     project: CodeProject,
     usage: tuple[int, Any] | None = None,
     extension: ProjectExtension | None = None,
+    *,
+    released: bool = False,
 ) -> dict[str, Any]:
     used, last_submitted_at = usage or (0, None)
     cooldown_until = (
@@ -414,6 +421,7 @@ def _learner_project_dict(
         "has_extension": extension is not None,
         "cooldown_until": cooldown_until,
         "published": published,
+        "released": released,
         "time_zone": project.course.lms_time_zone,
     }
 
@@ -461,11 +469,33 @@ class LearnerProjectListView(APIView):
             .select_related("assignment", "active_version", "course")
             .order_by("id")
         )
+        released_project_ids = set(
+            ProjectRelease.objects.filter(project__in=projects).values_list("project_id", flat=True)
+        )
         usage = submissions.attempt_usage_by_project(projects, enrollment)
         scope_extensions = extensions.scope_extensions_by_project(projects, enrollment)
+        # "Released to the learner" needs both the course-wide release and
+        # at least one attempt they can actually see results for (their own
+        # submissions plus current group work, ADR 0064).
+        member_group_ids = ProjectGroupMember.objects.filter(
+            project__in=projects, enrollment=enrollment
+        ).values("group_id")
+        attempted_project_ids = set(
+            CodeAttempt.objects.filter(
+                Q(project__in=projects)
+                & (Q(enrollment=enrollment) | Q(group_id__in=member_group_ids))
+            )
+            .values_list("project_id", flat=True)
+            .distinct()
+        )
         return Response(
             [
-                _learner_project_dict(p, usage.get(p.id), scope_extensions.get(p.id))
+                _learner_project_dict(
+                    p,
+                    usage.get(p.id),
+                    scope_extensions.get(p.id),
+                    released=p.id in released_project_ids and p.id in attempted_project_ids,
+                )
                 for p in projects
             ]
         )

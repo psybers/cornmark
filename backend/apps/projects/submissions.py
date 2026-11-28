@@ -45,6 +45,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import CourseJoinRequest, User
+from apps.courses import services as course_services
 from apps.courses.models import Course
 from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
@@ -109,16 +110,7 @@ def learner_enrollment_for(user: User, course: Course) -> Enrollment | None:
     """The learner's active roster enrollment backing an approved
     registration in ``course`` (ADR 0038). ``None`` for everyone else —
     callers translate that to 404 so scope is never leaked."""
-    return (
-        Enrollment.objects.filter(
-            course=course,
-            state=Enrollment.State.ACTIVE,
-            join_requests__registration__user=user,
-            join_requests__status=CourseJoinRequest.Status.APPROVED,
-        )
-        .select_related("student", "course")
-        .first()
-    )
+    return course_services.learner_enrollment_for(user, course)
 
 
 def _learner_enrollment_or_404(user: User, course: Course) -> Enrollment:

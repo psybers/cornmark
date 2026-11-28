@@ -35,7 +35,7 @@ from apps.exams.models import (
     PacketStatus,
     ScanBatch,
 )
-from apps.grading.models import GradingResult
+from apps.grading.models import ExportItem, GradingResult
 from apps.lms.crypto import LMSCredentialError, decrypt_token
 from apps.lms.models import Assignment, Enrollment
 from apps.projects.models import CodeProject
@@ -277,6 +277,32 @@ class CourseRosterView(ListAPIView[Enrollment]):
         return qs
 
 
+def _assignment_exam_annotations() -> dict[str, Any]:
+    """Exists annotations marking which exam-grading surfaces an
+    assignment has touched — the same signals the staff assignment table
+    uses to decide an assignment is exam-mapped."""
+    return {
+        "has_template": Exists(ExamTemplate.objects.filter(assignment=OuterRef("pk"))),
+        # Only a fully split (ready) batch yields matchable packets.
+        "has_batches": Exists(
+            ScanBatch.objects.filter(
+                template__assignment=OuterRef("pk"),
+                status=BatchStatus.READY,
+            )
+        ),
+        "has_confirmed_matches": Exists(
+            ExamPacket.objects.filter(assignment=OuterRef("pk"), status=PacketStatus.CONFIRMED)
+        ),
+        # Any outline node means exam grading setup has started, including
+        # Canvas-submission exams that never get a scan template.
+        "has_outline": Exists(Question.objects.filter(assignment=OuterRef("pk"))),
+        "has_grades": Exists(
+            GradingResult.objects.filter(version__submission__assignment=OuterRef("pk"))
+        ),
+        "has_code_project": Exists(CodeProject.objects.filter(assignment=OuterRef("pk"))),
+    }
+
+
 class CourseAssignmentListView(ListAPIView[Assignment]):
     """List cached assignments for a course (any member)."""
 
@@ -288,24 +314,7 @@ class CourseAssignmentListView(ListAPIView[Assignment]):
 
     def get_queryset(self) -> QuerySet[Assignment]:
         return Assignment.objects.filter(course=self.course).annotate(
-            has_template=Exists(ExamTemplate.objects.filter(assignment=OuterRef("pk"))),
-            # Only a fully split (ready) batch yields matchable packets.
-            has_batches=Exists(
-                ScanBatch.objects.filter(
-                    template__assignment=OuterRef("pk"),
-                    status=BatchStatus.READY,
-                )
-            ),
-            has_confirmed_matches=Exists(
-                ExamPacket.objects.filter(assignment=OuterRef("pk"), status=PacketStatus.CONFIRMED)
-            ),
-            # Any outline node means exam grading setup has started, including
-            # Canvas-submission exams that never get a scan template.
-            has_outline=Exists(Question.objects.filter(assignment=OuterRef("pk"))),
-            has_grades=Exists(
-                GradingResult.objects.filter(version__submission__assignment=OuterRef("pk"))
-            ),
-            has_code_project=Exists(CodeProject.objects.filter(assignment=OuterRef("pk"))),
+            **_assignment_exam_annotations()
         )
 
 
@@ -796,6 +805,93 @@ class CourseSettingsView(APIView):
         serializer.is_valid(raise_exception=True)
         course = services.update_course_settings(course=course, data=serializer.validated_data)
         return Response(_settings_data(course))
+
+
+def _learner_course_and_enrollment(request: Request, course_id: str) -> tuple[Course, Enrollment]:
+    """Resolve course + the caller's active learner enrollment (ADR 0038)."""
+    try:
+        pk = int(course_id)
+    except ValueError:
+        raise Http404 from None
+    course = get_object_or_404(Course, pk=pk)
+    enrollment = services.learner_enrollment_for(cast(User, request.user), course)
+    if enrollment is None:
+        raise Http404
+    return course, enrollment
+
+
+class LearnerExamSerializer(serializers.Serializer[dict[str, Any]]):
+    """Minimal exam summary for the learner's course list."""
+
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    time_zone = serializers.CharField(allow_null=True, read_only=True)
+    grade_released = serializers.BooleanField(read_only=True)
+
+
+def _learner_exam_dict(
+    assignment: Assignment, *, grade_released: bool, time_zone: str | None
+) -> dict[str, Any]:
+    return {
+        "id": assignment.pk,
+        "name": assignment.name,
+        "points_possible": str(assignment.points_possible),
+        "due_at": assignment.due_at,
+        "time_zone": time_zone,
+        "grade_released": grade_released,
+    }
+
+
+class LearnerExamListView(APIView):
+    """GET exam-mapped assignments visible to the learner's enrollment.
+
+    Mirrors the staff ``isExamMapped`` signals (template/batches/matches/
+    outline/grades) but returns only learner-safe fields, and excludes
+    code-project-mapped assignments so they never appear twice on the
+    learner coursework list. ``grade_released``
+    is true once an approved export item for the learner's submission was
+    accepted by the LMS — the point the grade actually reaches the student.
+    """
+
+    serializer_class = LearnerExamSerializer
+
+    @extend_schema(responses={200: LearnerExamSerializer(many=True)})
+    def get(self, request: Request, course_id: str) -> Response:
+        course, enrollment = _learner_course_and_enrollment(request, course_id)
+        exam_mapped = (
+            Q(has_template=True)
+            | Q(has_batches=True)
+            | Q(has_confirmed_matches=True)
+            | Q(has_outline=True)
+            | Q(has_grades=True)
+        )
+        assignments = list(
+            Assignment.objects.filter(course=course)
+            .annotate(**_assignment_exam_annotations())
+            .filter(exam_mapped & ~Q(has_code_project=True))
+            .order_by("due_at", "name", "id")
+        )
+        released_ids: set[int] = set()
+        if assignments:
+            released_ids = set(
+                ExportItem.objects.filter(
+                    submission__enrollment=enrollment,
+                    submission__assignment_id__in=[a.pk for a in assignments],
+                    status=ExportItem.Status.ACCEPTED,
+                ).values_list("submission__assignment_id", flat=True)
+            )
+        return Response(
+            [
+                _learner_exam_dict(
+                    a,
+                    grade_released=a.pk in released_ids,
+                    time_zone=course.lms_time_zone,
+                )
+                for a in assignments
+            ]
+        )
 
 
 class LearnerEnrollmentSerializer(serializers.ModelSerializer[Enrollment]):

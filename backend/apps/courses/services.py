@@ -55,6 +55,22 @@ def learner_courses_for_user(user: User) -> "QuerySet[Course]":
     return Course.objects.filter(enrollments__in=learner_enrollments_for_user(user)).distinct()
 
 
+def learner_enrollment_for(user: User, course: Course) -> Enrollment | None:
+    """The learner's active roster enrollment backing an approved
+    registration in ``course`` (ADR 0038). ``None`` for everyone else —
+    callers translate that to 404 so scope is never leaked."""
+    return (
+        Enrollment.objects.filter(
+            course=course,
+            state=Enrollment.State.ACTIVE,
+            join_requests__registration__user=user,
+            join_requests__status=CourseJoinRequest.Status.APPROVED,
+        )
+        .select_related("student", "course")
+        .first()
+    )
+
+
 def instructor_count(course: Course) -> int:
     return CourseMember.objects.filter(course=course, role=CourseMember.Role.INSTRUCTOR).count()
 

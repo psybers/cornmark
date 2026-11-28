@@ -22966,6 +22966,95 @@
                 }
             }
         },
+        "/api/v1/learner/courses/{course_id}/exams/": {
+            "get": {
+                "operationId": "learner_courses_exams_list",
+                "description": "GET exam-mapped assignments visible to the learner's enrollment.\n\nMirrors the staff ``isExamMapped`` signals (template/batches/matches/\noutline/grades) but returns only learner-safe fields. ``grade_released``\nis true once an approved export item for the learner's submission was\naccepted by the LMS — the point the grade actually reaches the student.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "learner"
+                ],
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/components/schemas/LearnerExam"
+                                    }
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/learner/enrollments/": {
             "get": {
                 "operationId": "learner_enrollments_list",
@@ -28091,6 +28180,47 @@
                     "student_name"
                 ]
             },
+            "LearnerExam": {
+                "type": "object",
+                "description": "Minimal exam summary for the learner's course list.",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "name": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points_possible": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "due_at": {
+                        "type": "string",
+                        "format": "date-time",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "grade_released": {
+                        "type": "boolean",
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "due_at",
+                    "grade_released",
+                    "id",
+                    "name",
+                    "points_possible",
+                    "time_zone"
+                ]
+            },
             "LearnerGroup": {
                 "type": "object",
                 "properties": {
@@ -28236,6 +28366,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "released": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "time_zone": {
                         "type": "string",
                         "readOnly": true,
@@ -28258,6 +28392,7 @@
                     "language",
                     "open_at",
                     "published",
+                    "released",
                     "state",
                     "time_zone"
                 ]

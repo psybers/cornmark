@@ -17,6 +17,7 @@ from apps.courses.api import (
     CourseRosterView,
     CourseSettingsView,
     LearnerEnrollmentListView,
+    LearnerExamListView,
     LearnerRegistrationView,
 )
 
@@ -77,6 +78,11 @@ urlpatterns = [
         "courses/<str:course_id>/invite/rotate/",
         CourseInviteRotateView.as_view(),
         name="course-invite-rotate",
+    ),
+    path(
+        "learner/courses/<str:course_id>/exams/",
+        LearnerExamListView.as_view(),
+        name="learner-exam-list",
     ),
     path(
         "learner/enrollments/",
