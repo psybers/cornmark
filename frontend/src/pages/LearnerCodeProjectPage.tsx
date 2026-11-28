@@ -275,6 +275,7 @@ export function LearnerCodeProjectPage() {
   const [groupError, setGroupError] = useState<string | null>(null);
   const [groupBusy, setGroupBusy] = useState(false);
   const [candidateId, setCandidateId] = useState("");
+  const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     if (!courseId || !Number.isInteger(pid)) return;
@@ -524,14 +525,37 @@ export function LearnerCodeProjectPage() {
                     ) : null}
                   </span>
                   {m.enrollment_id !== groupDoc.enrollment_id ? (
-                    <button
-                      type="button"
-                      disabled={groupBusy}
-                      onClick={() => void handleGroupRemove(m.enrollment_id)}
-                      aria-label={`Remove ${m.name} (member ${i + 1})`}
-                      title="Remove from group"
-                      className="rounded p-1 text-red-600 hover:bg-red-50 hover:text-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 disabled:opacity-50"
-                    >
+                    confirmRemoveId === m.enrollment_id ? (
+                      <span className="flex items-center gap-2 text-xs">
+                        <span className="text-red-700">Remove {m.name}?</span>
+                        <button
+                          type="button"
+                          disabled={groupBusy}
+                          onClick={() => {
+                            setConfirmRemoveId(null);
+                            void handleGroupRemove(m.enrollment_id);
+                          }}
+                          className="font-medium text-red-700 hover:underline disabled:opacity-50"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmRemoveId(null)}
+                          className="text-slate-600 hover:underline"
+                        >
+                          Keep
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={groupBusy}
+                        onClick={() => setConfirmRemoveId(m.enrollment_id)}
+                        aria-label={`Remove ${m.name} (member ${i + 1})`}
+                        title="Remove from group"
+                        className="rounded p-1 text-red-600 hover:bg-red-50 hover:text-red-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 disabled:opacity-50"
+                      >
                       <svg
                         aria-hidden="true"
                         viewBox="0 0 24 24"
@@ -548,7 +572,8 @@ export function LearnerCodeProjectPage() {
                         <line x1="10" x2="10" y1="11" y2="17" />
                         <line x1="14" x2="14" y1="11" y2="17" />
                       </svg>
-                    </button>
+                      </button>
+                    )
                   ) : null}
                 </li>
               ))}
