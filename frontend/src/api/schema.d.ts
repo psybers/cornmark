@@ -1213,6 +1213,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/regrade-requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET the assignment's regrade-request queue (course members). */
+        get: operations["courses_assignments_grading_regrade_requests_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/regrade-requests/{request_id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description GET one request with its event history and current target (members). */
+        get: operations["courses_assignments_grading_regrade_requests_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/regrade-requests/{request_id}/resolve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description POST the terminal resolution for one pending request. */
+        post: operations["courses_assignments_grading_regrade_requests_resolve_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/release/": {
         parameters: {
             query?: never;
@@ -3019,6 +3070,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/learner/courses/{course_id}/exams/{assignment_id}/regrade-requests/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST a regrade request on the caller's own released exam item.
+         *
+         *     Same 404 scope as the released exam detail — approved enrollment,
+         *     exam-mapped assignment, course-wide grade release — so unreleased
+         *     or out-of-scope targets never reveal existence (ADR 0038/0070/0071).
+         */
+        post: operations["learner_courses_exams_regrade_requests_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/learner/enrollments/": {
         parameters: {
             query?: never;
@@ -4400,6 +4474,7 @@ export interface components {
             readonly title: string;
             readonly points: string | null;
             readonly scoring_mode: string;
+            readonly regrade_request: components["schemas"]["LearnerExamRegradeRequestSummary"] | null;
             readonly result: components["schemas"]["LearnerExamResult"] | null;
         };
         /** @description One rubric entry applied to a graded question. */
@@ -4413,6 +4488,33 @@ export interface components {
         LearnerExamRegion: {
             readonly page: number;
             readonly rect: number[];
+        };
+        /** @description Created request echo; status fields only — no staff internals. */
+        LearnerExamRegradeRequest: {
+            readonly id: number;
+            readonly status: string;
+            readonly reason: string;
+            readonly resolution_note: string;
+            readonly created_at: string;
+            readonly resolved_at: string | null;
+        };
+        /**
+         * @description File a regrade request on one leaf question of the learner's exam.
+         *
+         *     ``reason`` is required and student-visible to staff; the request
+         *     pins the learner's active acknowledged submission version (ADR 0071).
+         */
+        LearnerExamRegradeRequestCreate: {
+            question_id: number;
+            reason: string;
+        };
+        /** @description Latest regrade request on one question (Phase 19, ADR 0071). */
+        LearnerExamRegradeRequestSummary: {
+            readonly id: number;
+            readonly status: string;
+            readonly resolution_note: string;
+            readonly created_at: string;
+            readonly resolved_at: string | null;
         };
         /** @description Per-question grading outcome visible to the learner. */
         LearnerExamResult: {
@@ -5117,6 +5219,82 @@ export interface components {
         /** @description Uniform acceptance body — identical for new and duplicate emails. */
         RegistrationSubmit: {
             status: string;
+        };
+        /** @description Staff-facing request document; decimals/dates serialize as strings. */
+        RegradeRequest: {
+            readonly id: number;
+            readonly status: string;
+            readonly reason: string;
+            readonly resolution_note: string;
+            readonly student_label: string;
+            readonly question: {
+                [key: string]: unknown;
+            };
+            readonly version: {
+                [key: string]: unknown;
+            };
+            readonly previous_request_id: number | null;
+            readonly resolved_by_email: string | null;
+            readonly resolved_at: string | null;
+            readonly created_at: string;
+            readonly updated_at: string;
+        };
+        /** @description Staff-facing request document; decimals/dates serialize as strings. */
+        RegradeRequestDetail: {
+            readonly id: number;
+            readonly status: string;
+            readonly reason: string;
+            readonly resolution_note: string;
+            readonly student_label: string;
+            readonly question: {
+                [key: string]: unknown;
+            };
+            readonly version: {
+                [key: string]: unknown;
+            };
+            readonly previous_request_id: number | null;
+            readonly resolved_by_email: string | null;
+            readonly resolved_at: string | null;
+            readonly created_at: string;
+            readonly updated_at: string;
+            readonly superseded: boolean;
+            readonly target: {
+                [key: string]: unknown;
+            };
+            readonly events: components["schemas"]["RegradeRequestEvent"][];
+        };
+        RegradeRequestEvent: {
+            readonly id: number;
+            readonly kind: string;
+            readonly payload: {
+                [key: string]: unknown;
+            };
+            readonly created_at: string;
+        };
+        /**
+         * @description Resolution payload; grading fields apply only to ``adjusted``.
+         *
+         *     ``expected_revision`` is the CAS token for the result on the
+         *     submission's current active version: the current ``revision`` when a
+         *     result exists, ``0`` when staff must create it. ``score`` is never
+         *     accepted — the save path recomputes it.
+         */
+        RegradeRequestResolve: {
+            /**
+             * @description * `upheld` - upheld
+             *     * `adjusted` - adjusted
+             *     * `denied` - denied
+             * @enum {string}
+             */
+            outcome: "upheld" | "adjusted" | "denied";
+            note: string;
+            expected_revision?: number;
+            selected_item_ids?: number[];
+            /** Format: decimal */
+            manual_score?: string | null;
+            /** Format: decimal */
+            adjustment?: string;
+            comment?: string;
         };
         RegradeStatus: {
             readonly pending_attempts: number;
@@ -11810,6 +11988,245 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_regrade_requests_list: {
+        parameters: {
+            query?: {
+                /** @description Filter by request status. */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegradeRequest"][];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_regrade_requests_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                request_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegradeRequestDetail"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_regrade_requests_resolve_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                request_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegradeRequestResolve"];
+                "application/x-www-form-urlencoded": components["schemas"]["RegradeRequestResolve"];
+                "multipart/form-data": components["schemas"]["RegradeRequestResolve"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegradeRequestDetail"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -22107,6 +22524,106 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    learner_courses_exams_regrade_requests_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LearnerExamRegradeRequestCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["LearnerExamRegradeRequestCreate"];
+                "multipart/form-data": components["schemas"]["LearnerExamRegradeRequestCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LearnerExamRegradeRequest"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

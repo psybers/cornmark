@@ -38,6 +38,7 @@ from apps.exams.models import (
     ScanBatch,
 )
 from apps.exams.render import RenderError
+from apps.grading import regrade as regrade_services
 from apps.grading import services as grading_services
 from apps.grading.models import ExamGradeRelease, GradingResult
 from apps.lms.crypto import LMSCredentialError, decrypt_token
@@ -968,6 +969,16 @@ class LearnerExamResultSerializer(serializers.Serializer[dict[str, Any]]):
     items = LearnerExamQuestionItemSerializer(many=True, read_only=True)
 
 
+class LearnerExamRegradeRequestSummarySerializer(serializers.Serializer[dict[str, Any]]):
+    """Latest regrade request on one question (Phase 19, ADR 0071)."""
+
+    id = serializers.IntegerField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    resolution_note = serializers.CharField(read_only=True)
+    created_at = serializers.CharField(read_only=True)
+    resolved_at = serializers.CharField(read_only=True, allow_null=True)
+
+
 class LearnerExamQuestionSerializer(serializers.Serializer[dict[str, Any]]):
     """One leaf question on the learner's exam with its result."""
 
@@ -975,6 +986,7 @@ class LearnerExamQuestionSerializer(serializers.Serializer[dict[str, Any]]):
     title = serializers.CharField(read_only=True)
     points = serializers.CharField(read_only=True, allow_null=True)
     scoring_mode = serializers.CharField(read_only=True)
+    regrade_request = LearnerExamRegradeRequestSummarySerializer(read_only=True, allow_null=True)
     result = LearnerExamResultSerializer(read_only=True, allow_null=True)
 
 
@@ -1042,6 +1054,76 @@ class LearnerExamDetailView(APIView):
             assignment=assignment, enrollment=enrollment
         )
         return Response(LearnerExamDetailSerializer(document).data)
+
+
+class LearnerExamRegradeRequestCreateSerializer(serializers.Serializer[dict[str, Any]]):
+    """File a regrade request on one leaf question of the learner's exam.
+
+    ``reason`` is required and student-visible to staff; the request
+    pins the learner's active acknowledged submission version (ADR 0071).
+    """
+
+    question_id = serializers.IntegerField()
+    reason = serializers.CharField()
+
+
+class LearnerExamRegradeRequestSerializer(serializers.Serializer[dict[str, Any]]):
+    """Created request echo; status fields only — no staff internals."""
+
+    id = serializers.IntegerField(read_only=True)
+    status = serializers.CharField(read_only=True)
+    reason = serializers.CharField(read_only=True)
+    resolution_note = serializers.CharField(read_only=True)
+    created_at = serializers.CharField(read_only=True)
+    resolved_at = serializers.CharField(read_only=True, allow_null=True)
+
+
+class LearnerExamRegradeRequestCreateView(APIView):
+    """POST a regrade request on the caller's own released exam item.
+
+    Same 404 scope as the released exam detail — approved enrollment,
+    exam-mapped assignment, course-wide grade release — so unreleased
+    or out-of-scope targets never reveal existence (ADR 0038/0070/0071).
+    """
+
+    serializer_class = LearnerExamRegradeRequestCreateSerializer
+
+    @extend_schema(
+        request=LearnerExamRegradeRequestCreateSerializer,
+        responses={201: LearnerExamRegradeRequestSerializer},
+    )
+    def post(self, request: Request, course_id: str, assignment_id: int) -> Response:
+        _course, enrollment, assignment = _learner_released_exam_context(
+            request, course_id, assignment_id
+        )
+        serializer = LearnerExamRegradeRequestCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        question = get_object_or_404(Question, pk=data["question_id"], assignment=assignment)
+        regrade_request = regrade_services.file_exam_regrade_request(
+            assignment=assignment,
+            enrollment=enrollment,
+            user=cast(User, request.user),
+            question=question,
+            reason=data["reason"],
+        )
+        return Response(
+            LearnerExamRegradeRequestSerializer(
+                {
+                    "id": regrade_request.pk,
+                    "status": regrade_request.status,
+                    "reason": regrade_request.reason,
+                    "resolution_note": regrade_request.resolution_note,
+                    "created_at": regrade_request.created_at.isoformat(),
+                    "resolved_at": (
+                        regrade_request.resolved_at.isoformat()
+                        if regrade_request.resolved_at
+                        else None
+                    ),
+                }
+            ).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 def _learner_ink_variant(request: Request) -> str:

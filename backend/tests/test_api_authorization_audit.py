@@ -38,7 +38,7 @@ from apps.accounts.models import StudentRegistration
 from apps.assignments.models import Question, RubricEntry
 from apps.courses.models import Course, CourseMember
 from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateRevision
-from apps.grading.models import ExportBatch, GradingResult
+from apps.grading.models import ExamRegradeRequest, ExportBatch, GradingResult
 from apps.grouping.models import AnswerGroup, AnswerGroupRun
 from apps.jobs.models import Job
 from apps.lms.models import (
@@ -306,6 +306,16 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             assignment=lms_assignment, question=question, status="succeeded"
         )
         answer_group = AnswerGroup.objects.create(run=answer_run, label="Audit group")
+        # P19-01 row so the exam regrade-request detail/resolve routes
+        # resolve a real record (``request_id``).
+        regrade_request = ExamRegradeRequest.objects.create(
+            assignment=lms_assignment,
+            submission=version.submission,
+            enrollment=version.submission.enrollment,
+            version=version,
+            question=question,
+            reason="audit",
+        )
 
         def params(course: Course, assignment: Assignment) -> dict[str, str]:
             member = CourseMember.objects.filter(course=course).order_by("pk").first()
@@ -337,6 +347,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "criterion_key": str(criterion.stable_key),
                 "annotation_id": str(annotation.pk),
                 "run_id": str(test_run.pk),
+                "request_id": str(regrade_request.pk),
                 "group_id": str(answer_group.pk),
                 "enrollment_id": str(enrollment.pk),
                 "extension_id": str(extension.pk),
