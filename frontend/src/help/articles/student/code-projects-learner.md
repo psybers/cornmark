@@ -1,7 +1,6 @@
 ---
 title: Coursework for students
 description: Registering, submitting code, viewing exams, and released feedback.
-audience: learner
 category: Code projects
 order: 21
 ---
