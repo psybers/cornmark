@@ -199,8 +199,15 @@ def request_test_rerun(*, request: ProjectRegradeRequest, actor: User, note: str
     )
     if envbuild.environment_image(version) is None:
         # ADR 0044: defer item creation until the env build lands;
-        # ``enqueue_pending_for_version`` picks this request up.
+        # ``enqueue_pending_for_version`` picks this request up. Clear
+        # ``rerun_item`` — it still points at the previous trigger's
+        # terminal item, and the funnel selects on NULL. The latest
+        # ``rerun`` event keeps the request "in progress" so a second
+        # trigger cannot stack events while it waits.
         envbuild.ensure_env_build(version)
+        if request.rerun_item_id is not None:
+            request.rerun_item = None
+            request.save(update_fields=["rerun_item"])
         return
     _ensure_rerun_item(request=request, event=event, actor=actor)
 
@@ -227,11 +234,45 @@ def enqueue_pending_for_version(version: ProjectVersion) -> int:
             event = _latest_rerun_event(request)
             if event is None:
                 continue
-            actor_id = (event.payload or {}).get("actor_id")
-            actor = User.objects.filter(pk=actor_id).first() if actor_id else None
-            _ensure_rerun_item(request=request, event=event, actor=actor)
-            created += 1
+            try:
+                actor_id = (event.payload or {}).get("actor_id")
+                actor = User.objects.filter(pk=actor_id).first() if actor_id else None
+                _ensure_rerun_item(request=request, event=event, actor=actor)
+                created += 1
+            except Exception:
+                # One bad request must not strand the rest; the periodic
+                # sweep retries whatever is still deferred.
+                logger.exception("Deferred test re-run item failed for request %s", request.pk)
     return created
+
+
+def sweep_pending() -> int:
+    """Periodic recovery for deferred re-run triggers.
+
+    ``enqueue_pending_for_version`` only runs inside the env-build
+    completion funnel; a funnel exception or a lost delivery would
+    otherwise strand requests forever (``rerun_item=NULL`` + latest
+    ``rerun`` event blocks manual re-trigger). This attaches items for
+    every still-deferred request whose version image now exists.
+    """
+    version_ids = (
+        ProjectRegradeRequest.objects.filter(
+            status=ProjectRegradeRequest.Status.PENDING,
+            target_kind=ProjectRegradeRequest.TargetKind.TEST,
+            rerun_item__isnull=True,
+        )
+        .filter(events__kind=ProjectRegradeRequestEvent.Kind.RERUN)
+        .values_list("project__active_version", flat=True)
+        .distinct()
+    )
+    total = 0
+    for version_id in version_ids:
+        if version_id is None:
+            continue
+        version = ProjectVersion.objects.filter(pk=version_id).first()
+        if version is not None:
+            total += enqueue_pending_for_version(version)
+    return total
 
 
 # --- Execution handler ---
@@ -265,6 +306,14 @@ def _resolve_after_rerun(
         if event is None:
             return
         payload = event.payload or {}
+        if payload.get("version_id") != version.pk:
+            # A publish landed between trigger and execution: the
+            # ``prior_runs`` baseline was snapshotted under a different
+            # version, so an adjusted/upheld verdict would compare
+            # cross-version scores. The persisted runs are still valid
+            # regrade data; leave the request pending for staff to
+            # re-trigger (fresh snapshot) or deny as moot.
+            return
         prior_runs = {
             str(r.get("test_ref")): r
             for r in (payload.get("prior_runs") or [])
@@ -393,4 +442,5 @@ __all__ = [
     "enqueue_pending_for_version",
     "request_test_rerun",
     "run_test_rerun_item",
+    "sweep_pending",
 ]

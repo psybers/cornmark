@@ -5,7 +5,7 @@ import logging
 from celery import shared_task
 
 from apps.courses.models import Course
-from apps.projects import envbuild
+from apps.projects import envbuild, test_rerun
 from apps.projects.models import CodeProject
 
 logger = logging.getLogger(__name__)
@@ -32,6 +32,12 @@ def sweep_env_builds() -> int:
                     enqueued += 1
         except Exception:
             logger.exception("sweep_env_builds failed for course %s", course.pk)
+    try:
+        # P19-03: attach items for test-dispute re-runs deferred on an
+        # env build whose funnel delivery was lost or raised.
+        test_rerun.sweep_pending()
+    except Exception:
+        logger.exception("sweep_env_builds test re-run sweep failed")
     if enqueued:
         logger.info("sweep_env_builds enqueued builds for %s version(s)", enqueued)
     return enqueued

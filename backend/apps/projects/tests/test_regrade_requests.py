@@ -1398,3 +1398,111 @@ def test_ta_may_reexecute_test_dispute(
     assert resp.status_code == 200, resp.content
     row = ProjectRegradeRequest.objects.get(pk=request_id)
     assert row.events.get(kind="rerun").payload["actor_id"] == ta.pk
+
+
+@pytest.mark.django_db
+def test_deferred_retrigger_after_terminal_item_is_funneled(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review regression: a re-trigger deferred on an unbuilt image must
+    clear the stale ``rerun_item`` pointer or the env-build funnel (and
+    the periodic sweep) never attaches its item."""
+    from apps.projects import envbuild, test_rerun
+
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    client.force_login(instructor)
+    assert _reexecute(client, course, project, request_id).status_code == 200
+
+    # First item fails terminally.
+    def boom(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return {"request_id": "x", "status": "error", "error": {"message": "boom"}, "tests": []}
+
+    monkeypatch.setattr("apps.projects.test_rerun.RunnerClient.run", boom)
+    _run_rerun_job()
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.rerun_item is not None and row.rerun_item.status == "failed"
+
+    # Re-trigger while the image is unbuilt → deferred, pointer cleared.
+    monkeypatch.setattr(envbuild, "environment_image", lambda version: None)
+    assert _reexecute(client, course, project, request_id, note="Again.").status_code == 200
+    row.refresh_from_db()
+    assert row.status == "pending"
+    assert row.rerun_item_id is None
+    assert row.events.filter(kind="rerun").count() == 2
+
+    # Image lands → the periodic sweep attaches the deferred item.
+    monkeypatch.setattr(
+        envbuild, "environment_image", lambda version: "cornmark-runner-env:py3.13-test"
+    )
+    assert test_rerun.sweep_pending() == 1
+    row.refresh_from_db()
+    assert row.rerun_item is not None and row.rerun_item.status == "pending"
+    latest_event = row.events.filter(kind="rerun").order_by("-id").first()
+    assert row.rerun_item.key == f"testrerun:{request_id}:{latest_event.pk}"
+
+
+@pytest.mark.django_db
+def test_publish_between_trigger_and_run_leaves_request_pending(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review regression: when a publish lands between trigger and
+    execution, the run still persists under the new version but the
+    request must NOT auto-resolve — the prior_runs baseline was
+    snapshotted under the old version (cross-version comparison)."""
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    client.force_login(instructor)
+    assert _reexecute(client, course, project, request_id).status_code == 200
+
+    # Publish v2 (timeout-only change keeps totals) before the worker runs.
+    unit = project.tests.get(name="visible unit")
+    services.update_test(test=unit, timeout_seconds=30)
+    publisher = User.objects.create_user(email="pub3@example.com", password="pw")
+    services.publish_project(project=project, actor=publisher)
+    project.refresh_from_db()
+    version2 = project.active_version
+    assert version2 is not None and version2.version == 2
+
+    monkeypatch.setattr(
+        "apps.projects.test_rerun.RunnerClient.run",
+        lambda self, payload: _rerun_response(version2),
+    )
+    _run_rerun_job()
+
+    # Runs persisted under v2 (valid regrade data) but no verdict.
+    assert TestRun.objects.filter(attempt=attempt, project_version=version2).count() == 3
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.status == "pending"
+    assert not row.events.filter(kind="resolved").exists()
+    # Staff can re-trigger under the current version for a real verdict.
+    assert _reexecute(client, course, project, request_id, note="Re-check v2.").status_code == 200
+    row.refresh_from_db()
+    assert row.events.filter(kind="rerun").count() == 2
+    _run_rerun_job()
+    row.refresh_from_db()
+    # The second trigger's baseline already includes the first run's
+    # outcomes, so an identical re-run resolves upheld — the verdict is
+    # honest under the current version.
+    assert row.status == "upheld"
+    assert row.resolution_note == "Re-check v2."
