@@ -6,13 +6,16 @@ staff/superuser flags granting no bypass.
 """
 
 import json
+from decimal import Decimal
 from typing import Any, cast
 
 import pytest
 from django.test import Client
 
 from apps.accounts.models import User
+from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment
 
 COURSES_URL = "/api/v1/courses/"
 CSRF_URL = "/api/v1/auth/csrf/"
@@ -146,6 +149,36 @@ def test_course_detail_requires_membership(
         response = csrf_client.get(url)
         assert response.status_code == 404
         assert _json(response)["code"] == "not_found"
+
+
+@pytest.mark.django_db
+def test_assignment_list_marks_outline_setup(csrf_client: Client, course: Course) -> None:
+    configured = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-outline",
+        name="Configured exam",
+        points_possible=Decimal("10.00"),
+    )
+    Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-plain",
+        name="Plain assignment",
+        points_possible=Decimal("10.00"),
+    )
+    Question.objects.create(
+        assignment=configured,
+        title="Question 1",
+        points=Decimal("10.00"),
+        position=0,
+    )
+
+    _login(csrf_client, "instructor@example.com")
+    response = csrf_client.get(f"{COURSES_URL}{course.pk}/assignments/")
+
+    assert response.status_code == 200
+    rows = {row["name"]: row for row in _json(response)["results"]}
+    assert rows["Configured exam"]["has_outline"] is True
+    assert rows["Plain assignment"]["has_outline"] is False
 
 
 @pytest.mark.django_db

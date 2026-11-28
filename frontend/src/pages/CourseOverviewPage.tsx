@@ -38,7 +38,13 @@ function missingIds(e: RosterEnrollment): string[] {
 
 function assignmentMapping(a: Assignment, project: CodeProjectListItem | undefined) {
   if (project || a.has_code_project) return "code-project" as const;
-  if (a.has_template || a.has_batches || a.has_confirmed_matches || a.has_grades) {
+  if (
+    a.has_template ||
+    a.has_batches ||
+    a.has_confirmed_matches ||
+    a.has_outline ||
+    a.has_grades
+  ) {
     return "exam" as const;
   }
   return "unmapped" as const;

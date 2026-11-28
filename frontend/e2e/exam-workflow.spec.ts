@@ -251,10 +251,11 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     expect(assignment, "seeded midterm assignment").toBeTruthy();
 
     await page.goto(`/courses/${course!.id}/exams`);
+    await page.getByRole("button", { name: "New exam" }).click();
     await page
-      .getByRole("row", { name: /Midterm - Written/ })
-      .getByRole("link", { name: "Template" })
-      .click();
+      .getByLabel("Canvas assignment")
+      .selectOption(String(assignment.id));
+    await page.getByRole("button", { name: "Continue to template" }).click();
     await expect(page).toHaveURL(
       `/courses/${course!.id}/assignments/${assignment!.id}/exam-template`,
     );

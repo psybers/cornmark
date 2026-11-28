@@ -25,6 +25,7 @@ from rest_framework.views import APIView
 
 from apps.accounts import services as registration_services
 from apps.accounts.models import CourseJoinRequest, StudentRegistration, User
+from apps.assignments.models import Question
 from apps.courses import services
 from apps.courses.models import Course, CourseInvite, CourseMember
 from apps.exams.models import (
@@ -197,6 +198,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
     has_template = serializers.BooleanField(read_only=True)
     has_batches = serializers.BooleanField(read_only=True)
     has_confirmed_matches = serializers.BooleanField(read_only=True)
+    has_outline = serializers.BooleanField(read_only=True)
     has_grades = serializers.BooleanField(read_only=True)
     has_code_project = serializers.BooleanField(read_only=True)
 
@@ -213,6 +215,7 @@ class AssignmentSerializer(serializers.ModelSerializer[Assignment]):
             "has_template",
             "has_batches",
             "has_confirmed_matches",
+            "has_outline",
             "has_grades",
             "has_code_project",
         ]
@@ -296,6 +299,9 @@ class CourseAssignmentListView(ListAPIView[Assignment]):
             has_confirmed_matches=Exists(
                 ExamPacket.objects.filter(assignment=OuterRef("pk"), status=PacketStatus.CONFIRMED)
             ),
+            # Any outline node means exam grading setup has started, including
+            # Canvas-submission exams that never get a scan template.
+            has_outline=Exists(Question.objects.filter(assignment=OuterRef("pk"))),
             has_grades=Exists(
                 GradingResult.objects.filter(version__submission__assignment=OuterRef("pk"))
             ),

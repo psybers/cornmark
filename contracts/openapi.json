@@ -24543,6 +24543,10 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "has_outline": {
+                        "type": "boolean",
+                        "readOnly": true
+                    },
                     "has_grades": {
                         "type": "boolean",
                         "readOnly": true
@@ -24559,6 +24563,7 @@
                     "has_code_project",
                     "has_confirmed_matches",
                     "has_grades",
+                    "has_outline",
                     "has_template",
                     "id",
                     "name",
