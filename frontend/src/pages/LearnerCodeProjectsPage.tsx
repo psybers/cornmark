@@ -88,17 +88,14 @@ function CourseworkCard({ item, courseId }: { item: CourseworkItem; courseId: st
           >
             Open project
           </Link>
-        ) : (
-          // Exam viewing is a later phase; the button is intentionally inert.
-          <button
-            type="button"
-            disabled
-            title="Exam viewing is not available yet."
-            className="cursor-not-allowed rounded bg-slate-300 px-4 py-2 text-sm font-medium text-slate-500"
+        ) : item.exam && item.exam.grade_released ? (
+          <Link
+            to={`/learner/courses/${courseId}/exams/${item.exam.id}`}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
           >
             View exam
-          </button>
-        )}
+          </Link>
+        ) : null}
       </div>
     </li>
   );

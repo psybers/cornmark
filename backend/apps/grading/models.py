@@ -322,3 +322,35 @@ class ExportItem(models.Model):
                 fields=("batch", "position"), name="unique_export_item_position"
             ),
         )
+
+
+class ExamGradeRelease(models.Model):
+    """Course-wide grade release for one exam-mapped assignment.
+
+    Mirrors ``projects.ProjectRelease`` (ADR 0070): once a row exists,
+    approved learners may read their own per-question results, rubric
+    selections, and feedback for that exam, and the release is
+    permanent-open — later grading changes become visible as produced.
+    There is no unrelease path; a second release request returns the
+    existing row. Independent of Canvas export: releasing does not
+    write grades to the LMS.
+    """
+
+    assignment = models.OneToOneField(
+        "lms.Assignment", on_delete=models.CASCADE, related_name="grade_release"
+    )
+    released_at = models.DateTimeField()
+    released_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+
+    def __str__(self) -> str:
+        return f"grade release for assignment {self.assignment_id}"

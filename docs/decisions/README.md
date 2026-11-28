@@ -87,6 +87,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0067](0067-post-grading-rubric-amendments.md) | Score-neutral rubric amendments after grading begins | Accepted |
 | [0068](0068-course-rubric-defaults.md) | Course rubric defaults for new leaf questions | Accepted |
 | [0069](0069-code-project-extensions.md) | Code-project extensions for students and groups | Accepted (implemented) |
+| [0070](0070-learner-exam-grade-view.md) | Learner exam grade view and course-wide grade release | Accepted (implemented) |
 
 ## Pending decisions
 

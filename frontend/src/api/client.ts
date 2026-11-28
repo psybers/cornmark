@@ -1527,6 +1527,27 @@ export function getExportPreview(
   );
 }
 
+// --- Exam grade release to learners (ADR 0070) -------------------------------
+
+export function getGradeRelease(
+  courseId: string,
+  assignmentId: number,
+): Promise<GradeRelease> {
+  return apiFetch<GradeRelease>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/release/`,
+  );
+}
+
+export function releaseExamGrades(
+  courseId: string,
+  assignmentId: number,
+): Promise<GradeRelease> {
+  return apiFetch<GradeRelease>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/release/`,
+    { method: "POST" },
+  );
+}
+
 // --- Controlled grade export (P09-04) ----------------------------------------
 
 export type GradeExportBatch = components["schemas"]["ExportBatch"];
@@ -2016,7 +2037,11 @@ export type ProjectExportBatchDetail = components["schemas"]["ProjectExportBatch
 export type ProjectExportItem = components["schemas"]["ProjectExportItem"];
 export type LearnerProject = components["schemas"]["LearnerProject"];
 export type LearnerExam = components["schemas"]["LearnerExam"];
+export type LearnerExamDetail = components["schemas"]["LearnerExamDetail"];
+export type LearnerExamQuestion = components["schemas"]["LearnerExamQuestion"];
+export type LearnerExamResult = components["schemas"]["LearnerExamResult"];
 export type LearnerAttempt = components["schemas"]["LearnerAttempt"];
+export type GradeRelease = components["schemas"]["GradeRelease"];
 export type StudentAttemptResults = components["schemas"]["StudentAttemptResults"];
 export type StudentTestResult = components["schemas"]["StudentTestResult"];
 export type StudentManualEntry = components["schemas"]["StudentManualEntry"];
@@ -2300,6 +2325,27 @@ export function listLearnerProjects(courseId: string): Promise<LearnerProject[]>
 /** Exam-mapped assignments for the learner's course (ADR 0038 scope). */
 export function listLearnerExams(courseId: string): Promise<LearnerExam[]> {
   return apiFetch<LearnerExam[]>(`/api/v1/learner/courses/${courseId}/exams/`);
+}
+
+/** Released grade view for the learner's own exam work (ADR 0070). */
+export function getLearnerExam(
+  courseId: string,
+  assignmentId: number,
+): Promise<LearnerExamDetail> {
+  return apiFetch<LearnerExamDetail>(
+    `/api/v1/learner/courses/${courseId}/exams/${assignmentId}/`,
+  );
+}
+
+/** Same-origin URL for one of the learner's own exam files. */
+export function learnerExamFileUrl(
+  courseId: string,
+  assignmentId: number,
+  fileId: number,
+  ink: InkVariant = "",
+): string {
+  const base = `/api/v1/learner/courses/${courseId}/exams/${assignmentId}/files/${fileId}/`;
+  return ink ? `${base}?ink=${ink}` : base;
 }
 
 export function listLearnerAttempts(

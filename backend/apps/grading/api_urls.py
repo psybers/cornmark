@@ -10,6 +10,7 @@ from apps.grading.api import (
     GradeExportListCreateView,
     GradeExportReconcileView,
     GradeExportRetryView,
+    GradeReleaseView,
     GradingMatrixView,
     GradingProgressView,
     GradingQueueView,
@@ -119,6 +120,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/export/<int:batch_id>/retry/",
         GradeExportRetryView.as_view(),
         name="grading-export-retry",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/release/",
+        GradeReleaseView.as_view(),
+        name="grading-release",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/export-preview/",

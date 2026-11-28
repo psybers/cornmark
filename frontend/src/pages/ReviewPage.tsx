@@ -17,15 +17,18 @@ import {
   getExportPreview,
   getGradeExport,
   getGradeExports,
+  getGradeRelease,
   getReviewApprovalState,
   getReviewTotals,
   reconcileGradeExport,
+  releaseExamGrades,
   retryGradeExport,
   reviewExportUrl,
   startGradeExport,
   type ExportPreview,
   type GradeExportBatch,
   type GradeExportBatchDetail,
+  type GradeRelease,
   type ReviewApprovalState,
   type ReviewTotals,
 } from "../api/client";
@@ -109,6 +112,9 @@ export function ReviewPage() {
   const [exportBusy, setExportBusy] = useState(false);
   const [exportActionBusy, setExportActionBusy] = useState<number | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [release, setRelease] = useState<GradeRelease | null>(null);
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [releaseError, setReleaseError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,6 +126,9 @@ export function ReviewPage() {
     getExportPreview(courseId, aid)
       .then(setPreview)
       .catch(() => setPreview(null));
+    getGradeRelease(courseId, aid)
+      .then(setRelease)
+      .catch(() => setRelease(null));
   };
 
   const refreshExports = () => {
@@ -161,13 +170,15 @@ export function ReviewPage() {
       getReviewApprovalState(courseId, aid),
       getExportPreview(courseId, aid),
       getCourse(courseId),
+      getGradeRelease(courseId, aid),
     ])
-      .then(([d, a, p, c]) => {
+      .then(([d, a, p, c, r]) => {
         if (cancelled) return;
         setData(d);
         setApproval(a);
         setPreview(p);
         setIsInstructor(c.role === "instructor");
+        setRelease(r);
       })
       .catch((e) => {
         if (!cancelled)
@@ -220,6 +231,19 @@ export function ReviewPage() {
       refreshApproval();
     } finally {
       setApproveBusy(false);
+    }
+  };
+
+  const onReleaseGrades = async () => {
+    if (!courseId || !aid || releaseBusy) return;
+    setReleaseBusy(true);
+    setReleaseError(null);
+    try {
+      setRelease(await releaseExamGrades(courseId, aid));
+    } catch (e) {
+      setReleaseError(errorMessage(e, "Release failed."));
+    } finally {
+      setReleaseBusy(false);
     }
   };
 
@@ -631,6 +655,54 @@ export function ReviewPage() {
                   );
                 })}
               </ul>
+            )}
+          </div>
+
+          {/* Learner grade release (ADR 0070): a separate, permanent
+              control — independent of Canvas export — that exposes each
+              learner's own per-question results, rubric selections, and
+              feedback on the learner exam view. */}
+          <div className="border-t border-slate-100 pt-3">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Learner grade release
+            </h3>
+            {release?.released ? (
+              <p className="text-sm text-slate-700">
+                <span className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs text-emerald-800">
+                  Released to learners
+                </span>{" "}
+                {release.released_at
+                  ? `on ${new Date(release.released_at).toLocaleString()}`
+                  : ""}
+                {release.released_by_email
+                  ? ` by ${release.released_by_email}`
+                  : ""}
+                . Grades cannot be un-released.
+              </p>
+            ) : (
+              <>
+                <p className="text-sm text-slate-700">
+                  Releasing makes each learner's own per-question scores,
+                  applied rubric items, and comments visible on their exam
+                  view. This does not send anything to the LMS and cannot be
+                  undone.
+                </p>
+                {isInstructor && (
+                  <button
+                    type="button"
+                    onClick={() => void onReleaseGrades()}
+                    disabled={releaseBusy}
+                    className="mt-2 rounded border border-sky-600 bg-sky-600 px-3 py-1 text-sm text-white hover:bg-sky-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                  >
+                    {releaseBusy ? "Releasing…" : "Release grades to learners"}
+                  </button>
+                )}
+              </>
+            )}
+            {releaseError && (
+              <p role="alert" className="mt-2 text-sm text-red-700">
+                {releaseError}
+              </p>
             )}
           </div>
         </section>

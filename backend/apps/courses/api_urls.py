@@ -17,6 +17,8 @@ from apps.courses.api import (
     CourseRosterView,
     CourseSettingsView,
     LearnerEnrollmentListView,
+    LearnerExamDetailView,
+    LearnerExamFileView,
     LearnerExamListView,
     LearnerRegistrationView,
 )
@@ -83,6 +85,16 @@ urlpatterns = [
         "learner/courses/<str:course_id>/exams/",
         LearnerExamListView.as_view(),
         name="learner-exam-list",
+    ),
+    path(
+        "learner/courses/<str:course_id>/exams/<int:assignment_id>/",
+        LearnerExamDetailView.as_view(),
+        name="learner-exam-detail",
+    ),
+    path(
+        "learner/courses/<str:course_id>/exams/<int:assignment_id>/files/<int:file_id>/",
+        LearnerExamFileView.as_view(),
+        name="learner-exam-file",
     ),
     path(
         "learner/enrollments/",
