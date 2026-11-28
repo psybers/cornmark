@@ -91,7 +91,7 @@ function stubApi(opts: {
   return { calls };
 }
 
-function renderPanel(canEdit = true) {
+function renderPanel(canEdit = true, canAmend = false) {
   return render(
     <RubricPanel
       courseId="c1"
@@ -99,6 +99,7 @@ function renderPanel(canEdit = true) {
       questionId={11}
       questionTitle="Question 1"
       canEdit={canEdit}
+      canAmend={canAmend}
     />,
   );
 }
@@ -262,6 +263,53 @@ describe("RubricPanel", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(/nonnegative/i);
     // Edit mode stays open with the rejected draft intact.
     expect(screen.getByLabelText("Points for Part A")).toHaveValue("-1.00");
+  });
+
+  it("allows score-neutral amendments but locks scoring fields once grading begins", async () => {
+    const { calls } = stubApi();
+    renderPanel(false, true);
+    expect(await screen.findByText("Part A")).toBeInTheDocument();
+    expect(screen.getByText(/Grading has begun/)).toBeInTheDocument();
+
+    // Additions, renames, and reordering stay available.
+    expect(screen.getByRole("button", { name: "+ Add item" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Add group" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "+ Item in group" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move Part A down" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Part A" })).toBeInTheDocument();
+
+    // Scoring-affecting operations stay locked.
+    expect(screen.queryByRole("button", { name: "Delete Part A" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Group Part A under previous group" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Move Grouped item out of its group" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Copy rubric…" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Scoring mode")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save rubric settings" })).not.toBeInTheDocument();
+
+    // Editing offers title/description but not points.
+    await userEvent.click(screen.getByRole("button", { name: "Edit Part A" }));
+    expect(screen.getByLabelText("Points for Part A")).toBeDisabled();
+    const titleInput = screen.getByLabelText("Title for Part A");
+    await userEvent.clear(titleInput);
+    await userEvent.type(titleInput, "Part A revised");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PATCH" &&
+            c.url.includes("/entries/1/") &&
+            (c.body as Record<string, unknown>).title === "Part A revised",
+        ),
+      ).toBe(true),
+    );
+    // No points field is ever sent in amendment mode.
+    const patch = calls.find((c) => c.method === "PATCH")!;
+    expect(patch.body).not.toHaveProperty("points");
   });
 });
 

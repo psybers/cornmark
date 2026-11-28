@@ -9,6 +9,7 @@ import pytest
 from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
@@ -342,6 +343,116 @@ def test_published_outline_locks_rubric_mutations(
         services.update_rubric_config(question=leaf, allow_negative=True)
     with pytest.raises(ConflictError):
         services.create_rubric_entry(question=leaf, kind="item", title="I", points=Decimal("1.00"))
+
+
+def _begin_grading(assignment: Assignment) -> None:
+    """Simulate the P06-02 first-save marker without grading fixtures."""
+    Assignment.objects.filter(pk=assignment.pk).update(grading_started_at=timezone.now())
+
+
+def test_grading_started_allows_score_neutral_amendments(
+    assignment: Assignment, leaf: Question, instructor: User
+) -> None:
+    """ADR 0067: once grading begins, rubric entries can still be added
+    and renamed/reordered — none of these change a persisted score."""
+    item = services.create_rubric_entry(
+        question=leaf, kind="item", title="I", points=Decimal("1.00")
+    )
+    group = services.create_rubric_entry(question=leaf, kind="group", title="G")
+    services.publish_outline(assignment=assignment, actor=instructor)
+    _begin_grading(assignment)
+
+    added = services.create_rubric_entry(
+        question=leaf, kind="item", title="Late item", points=Decimal("2.00")
+    )
+    assert added.points == Decimal("2.00")
+    services.create_rubric_entry(
+        question=leaf,
+        kind="item",
+        title="In group",
+        points=Decimal("0.50"),
+        parent_id=group.id,
+    )
+
+    services.update_rubric_entry(entry=item, title="Renamed", description="why")
+    services.update_rubric_entry(entry=added, position=0, position_set=True)
+
+    doc = _doc(leaf)
+    top = [e for e in doc["entries"] if e["parent_id"] is None]
+    assert top[0]["id"] == added.id
+    assert next(e for e in doc["entries"] if e["id"] == item.id)["title"] == "Renamed"
+
+
+def test_grading_started_locks_scoring_rubric_mutations(
+    assignment: Assignment, leaf: Question, instructor: User
+) -> None:
+    """Points, grouping, deletion, and rubric config stay locked once
+    grading exists — they would change or invalidate saved scores."""
+    item = services.create_rubric_entry(
+        question=leaf, kind="item", title="I", points=Decimal("1.00")
+    )
+    group = services.create_rubric_entry(question=leaf, kind="group", title="G")
+    services.publish_outline(assignment=assignment, actor=instructor)
+    _begin_grading(assignment)
+
+    with pytest.raises(ConflictError):
+        services.update_rubric_entry(entry=item, points=Decimal("2.00"), points_set=True)
+    with pytest.raises(ConflictError):
+        services.update_rubric_entry(entry=item, parent_id=group.id, parent_set=True)
+    with pytest.raises(ConflictError):
+        services.update_rubric_entry(entry=item, parent_id=None, parent_set=True)
+    with pytest.raises(ConflictError):
+        services.delete_rubric_entry(entry=item)
+    with pytest.raises(ConflictError):
+        services.update_rubric_config(question=leaf, allow_negative=True)
+    # Outline mutations are unchanged: still locked while published.
+    with pytest.raises(ConflictError):
+        services.update_question(question=leaf, title="Renamed")
+
+
+def test_api_rubric_amendments_after_grading_begins(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    leaf: Question,
+) -> None:
+    item = services.create_rubric_entry(
+        question=leaf, kind="item", title="I", points=Decimal("1.00")
+    )
+    services.publish_outline(assignment=assignment, actor=instructor)
+    _begin_grading(assignment)
+    client.force_login(instructor)
+
+    body = client.get(BASE.format(course=course.pk, assignment=assignment.pk) + "/").json()
+    assert body["grading_started"] is True
+
+    resp = _json(
+        client,
+        "patch",
+        _entry_url(course, assignment, leaf.id, item.id),
+        {"title": "Renamed"},
+    )
+    assert resp.status_code == 200
+
+    resp = _json(
+        client,
+        "patch",
+        _entry_url(course, assignment, leaf.id, item.id),
+        {"points": "2.00"},
+    )
+    assert resp.status_code == 409
+
+    resp = _json(
+        client,
+        "post",
+        _entries_url(course, assignment, leaf.id),
+        {"kind": "item", "title": "Added", "points": "1.00"},
+    )
+    assert resp.status_code == 201
+
+    assert client.delete(_entry_url(course, assignment, leaf.id, item.id)).status_code == 409
 
 
 def _manual(leaf: Question, base: Any = None, base_set: bool = True, **flags: Any) -> None:

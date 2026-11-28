@@ -26,6 +26,8 @@ interface Props {
   questionId: number;
   questionTitle: string;
   canEdit: boolean;
+  /** Published + grading begun: score-neutral amendments only (ADR 0067). */
+  canAmend?: boolean;
 }
 
 type ConfigDraft = {
@@ -85,6 +87,7 @@ export function RubricPanel({
   questionId,
   questionTitle,
   canEdit,
+  canAmend = false,
 }: Props) {
   const [rubric, setRubric] = useState<Rubric | null>(null);
   const [loading, setLoading] = useState(true);
@@ -217,7 +220,7 @@ export function RubricPanel({
     if (editingEntry.title.trim() !== entry.title) patch.title = editingEntry.title.trim();
     if (editingEntry.description !== entry.description)
       patch.description = editingEntry.description;
-    if (entry.kind === "item") {
+    if (entry.kind === "item" && !amend) {
       const next = editingEntry.points.trim();
       if (next !== (entry.points ?? "")) patch.points = next;
     }
@@ -311,6 +314,9 @@ export function RubricPanel({
     });
   };
 
+  const amend = canAmend && !canEdit;
+  const entriesEditable = canEdit || amend;
+
   const tree = useMemo(() => buildEntryTree(rubric?.entries ?? []), [rubric]);
 
   const renderEntry = (node: EntryNode, siblings: EntryNode[], depth: number): ReactNode => {
@@ -341,10 +347,11 @@ export function RubricPanel({
               <input
                 aria-label={`Points for ${entry.title}`}
                 value={editingEntry!.points}
+                disabled={amend}
                 onChange={(e) =>
                   setEditingEntry({ ...editingEntry!, points: e.target.value })
                 }
-                className="w-24 rounded border border-slate-300 px-2 py-1 text-sm"
+                className="w-24 rounded border border-slate-300 px-2 py-1 text-sm disabled:bg-slate-100"
               />
             ) : null}
             <input
@@ -392,7 +399,7 @@ export function RubricPanel({
             {entry.description ? (
               <span className="text-xs text-slate-500">{entry.description}</span>
             ) : null}
-            {canEdit ? (
+            {entriesEditable ? (
               <span className="ml-auto flex flex-wrap items-center gap-1">
                 <button
                   type="button"
@@ -412,7 +419,7 @@ export function RubricPanel({
                 >
                   ↓
                 </button>
-                {entry.kind === "item" && depth === 0 ? (
+                {canEdit && entry.kind === "item" && depth === 0 ? (
                   <button
                     type="button"
                     aria-label={`Group ${entry.title} under previous group`}
@@ -423,7 +430,7 @@ export function RubricPanel({
                     Group
                   </button>
                 ) : null}
-                {entry.kind === "item" && entry.parent_id !== null ? (
+                {canEdit && entry.kind === "item" && entry.parent_id !== null ? (
                   <button
                     type="button"
                     aria-label={`Move ${entry.title} out of its group`}
@@ -450,7 +457,8 @@ export function RubricPanel({
                 >
                   Edit
                 </button>
-                {confirming ? (
+                {canEdit ? (
+                  confirming ? (
                   <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
                     {childCount > 0
                       ? `Delete group and its ${childCount} item(s)?`
@@ -482,17 +490,18 @@ export function RubricPanel({
                       Cancel
                     </button>
                   </span>
-                ) : (
-                  <button
-                    type="button"
-                    aria-label={`Delete ${entry.title}`}
-                    disabled={busy}
-                    onClick={() => requestDelete(entry, childCount)}
-                    className="rounded border border-red-200 px-1.5 py-0.5 text-xs text-red-700 disabled:opacity-40"
-                  >
-                    Delete
-                  </button>
-                )}
+                  ) : (
+                    <button
+                      type="button"
+                      aria-label={`Delete ${entry.title}`}
+                      disabled={busy}
+                      onClick={() => requestDelete(entry, childCount)}
+                      className="rounded border border-red-200 px-1.5 py-0.5 text-xs text-red-700 disabled:opacity-40"
+                    >
+                      Delete
+                    </button>
+                  )
+                ) : null}
               </span>
             ) : null}
           </div>
@@ -508,7 +517,7 @@ export function RubricPanel({
             ) : (
               <p className="px-1 text-xs text-slate-400">No items in this group.</p>
             )}
-            {canEdit ? (
+            {entriesEditable ? (
               <button
                 type="button"
                 disabled={busy}
@@ -544,6 +553,13 @@ export function RubricPanel({
       <h3 className="text-sm font-semibold text-slate-800">
         Rubric — {MODE_LABELS[rubric.scoring_mode] ?? rubric.scoring_mode}
       </h3>
+      {amend ? (
+        <p className="mt-1 text-xs text-slate-500">
+          Grading has begun — you can add items and edit titles, descriptions,
+          and order. Points, grouping, and deletion are locked.
+        </p>
+      ) : null}
+
       {rubric.ready ? null : (
         <p className="mt-1 text-xs text-amber-700">
           This leaf needs at least one rubric item (or manual scoring) before the
@@ -633,7 +649,7 @@ export function RubricPanel({
           ) : (
             <ul className="space-y-1">{tree.map((n) => renderEntry(n, tree, 0))}</ul>
           )}
-          {canEdit ? (
+          {entriesEditable ? (
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
@@ -651,14 +667,16 @@ export function RubricPanel({
               >
                 + Add group
               </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void openPicker()}
-                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 disabled:opacity-40"
-              >
-                Copy rubric…
-              </button>
+              {canEdit ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void openPicker()}
+                  className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 disabled:opacity-40"
+                >
+                  Copy rubric…
+                </button>
+              ) : null}
             </div>
           ) : null}
           {showPicker ? (
