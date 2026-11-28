@@ -5,8 +5,8 @@ submissions plus current group work); staff get a per-project queue,
 detail, and resolve endpoints. Resolution authority mirrors ADR 0071:
 instructors resolve anything; TAs only criterion items they last
 graded (``ManualScore.last_grader``); test disputes are open to any
-course staff but currently accept only ``denied`` until P19-03's
-forced re-execution lands.
+course staff; ``reexecute`` triggers the P19-03 forced re-execution
+which settles the request adjusted/upheld when the re-run persists.
 """
 
 from typing import Any, cast
@@ -42,27 +42,27 @@ class _StrictSerializer(serializers.Serializer[dict[str, Any]]):
         return cast(dict[str, Any], super().to_internal_value(data))
 
 
-class RegradeRequestAttemptSerializer(serializers.Serializer[dict[str, Any]]):
+class ProjectRegradeAttemptSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     attempt_number = serializers.IntegerField(read_only=True)
 
 
-class RegradeRequestGroupMemberSerializer(serializers.Serializer[dict[str, Any]]):
+class ProjectRegradeGroupMemberSerializer(serializers.Serializer[dict[str, Any]]):
     enrollment_id = serializers.IntegerField(read_only=True)
     name = serializers.CharField(read_only=True)
 
 
-class RegradeRequestGroupSerializer(serializers.Serializer[dict[str, Any]]):
+class ProjectRegradeGroupSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
-    members = RegradeRequestGroupMemberSerializer(many=True, read_only=True)
+    members = ProjectRegradeGroupMemberSerializer(many=True, read_only=True)
 
 
-class RegradeRequestVersionSerializer(serializers.Serializer[dict[str, Any]]):
+class ProjectRegradeVersionSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     version = serializers.IntegerField(read_only=True)
 
 
-class RegradeRequestSerializer(serializers.Serializer[dict[str, Any]]):
+class ProjectRegradeRequestSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     status = serializers.ChoiceField(choices=ProjectRegradeRequest.Status.choices, read_only=True)
     reason = serializers.CharField(read_only=True)
@@ -71,17 +71,18 @@ class RegradeRequestSerializer(serializers.Serializer[dict[str, Any]]):
     target_ref = serializers.CharField(read_only=True)
     target_label = serializers.CharField(read_only=True)
     student_label = serializers.CharField(read_only=True)
-    attempt = RegradeRequestAttemptSerializer(read_only=True)
-    group = RegradeRequestGroupSerializer(read_only=True, allow_null=True)
-    version = RegradeRequestVersionSerializer(read_only=True)
+    attempt = ProjectRegradeAttemptSerializer(read_only=True)
+    group = ProjectRegradeGroupSerializer(read_only=True, allow_null=True)
+    version = ProjectRegradeVersionSerializer(read_only=True)
     previous_request_id = serializers.IntegerField(read_only=True, allow_null=True)
+    rerun_item_status = serializers.CharField(read_only=True, allow_null=True)
     resolved_by_email = serializers.CharField(read_only=True, allow_null=True)
     resolved_at = serializers.DateTimeField(read_only=True, allow_null=True)
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
 
 
-class RegradeRequestTargetContextSerializer(serializers.Serializer[dict[str, Any]]):
+class ProjectRegradeTargetContextSerializer(serializers.Serializer[dict[str, Any]]):
     superseded = serializers.BooleanField(read_only=True)
     version_id = serializers.IntegerField(read_only=True)
     version = serializers.IntegerField(read_only=True)
@@ -91,30 +92,31 @@ class RegradeRequestTargetContextSerializer(serializers.Serializer[dict[str, Any
     run = serializers.JSONField(read_only=True, allow_null=True, required=False)
 
 
-class RegradeRequestEventSerializer(serializers.Serializer[dict[str, Any]]):
+class ProjectRegradeEventSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     kind = serializers.CharField(read_only=True)
     payload = serializers.JSONField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
 
 
-class RegradeRequestDetailSerializer(RegradeRequestSerializer):
-    target = RegradeRequestTargetContextSerializer(read_only=True)
-    events = RegradeRequestEventSerializer(many=True, read_only=True, required=False)
+class ProjectRegradeRequestDetailSerializer(ProjectRegradeRequestSerializer):
+    target = ProjectRegradeTargetContextSerializer(read_only=True)
+    events = ProjectRegradeEventSerializer(many=True, read_only=True, required=False)
 
 
-class RegradeRequestCreateSerializer(_StrictSerializer):
+class ProjectRegradeRequestCreateSerializer(_StrictSerializer):
     target_kind = serializers.ChoiceField(choices=ProjectRegradeRequest.TargetKind.values)
     target_ref = serializers.CharField(max_length=64)
     reason = serializers.CharField()
 
 
-class RegradeRequestResolveSerializer(_StrictSerializer):
+class ProjectRegradeRequestResolveSerializer(_StrictSerializer):
     outcome = serializers.ChoiceField(
         choices=[
             ProjectRegradeRequest.Status.UPHELD,
             ProjectRegradeRequest.Status.ADJUSTED,
             ProjectRegradeRequest.Status.DENIED,
+            "reexecute",
         ]
     )
     note = serializers.CharField()
@@ -125,7 +127,7 @@ class RegradeRequestResolveSerializer(_StrictSerializer):
     comment = serializers.CharField(required=False, allow_blank=True)
 
 
-class LearnerRegradeRequestSerializer(serializers.Serializer[dict[str, Any]]):
+class LearnerProjectRegradeRequestSerializer(serializers.Serializer[dict[str, Any]]):
     """Learner-visible request summary embedded per disputed item."""
 
     id = serializers.IntegerField(read_only=True)
@@ -141,9 +143,9 @@ class LearnerRegradeRequestSerializer(serializers.Serializer[dict[str, Any]]):
 class StaffRegradeRequestListView(APIView):
     """GET the project's regrade-request queue (instructor + TA)."""
 
-    serializer_class = RegradeRequestSerializer
+    serializer_class = ProjectRegradeRequestSerializer
 
-    @extend_schema(responses={200: RegradeRequestSerializer(many=True)})
+    @extend_schema(responses={200: ProjectRegradeRequestSerializer(many=True)})
     def get(self, request: Request, course_id: str, project_id: int) -> Response:
         _course, project, _membership = _project(request, course_id, project_id)
         status_filter = request.query_params.get("status") or None
@@ -156,9 +158,9 @@ class StaffRegradeRequestListView(APIView):
 class StaffRegradeRequestDetailView(APIView):
     """GET one request with events and current resolution context."""
 
-    serializer_class = RegradeRequestDetailSerializer
+    serializer_class = ProjectRegradeRequestDetailSerializer
 
-    @extend_schema(responses={200: RegradeRequestDetailSerializer})
+    @extend_schema(responses={200: ProjectRegradeRequestDetailSerializer})
     def get(self, request: Request, course_id: str, project_id: int, request_id: int) -> Response:
         _course, project, _membership = _project(request, course_id, project_id)
         obj = regrade_requests.regrade_request_or_404(project=project, request_id=request_id)
@@ -168,15 +170,16 @@ class StaffRegradeRequestDetailView(APIView):
 class StaffRegradeRequestResolveView(APIView):
     """POST resolve a pending request (instructor any; TA last-grader only)."""
 
-    serializer_class = RegradeRequestDetailSerializer
+    serializer_class = ProjectRegradeRequestDetailSerializer
 
     @extend_schema(
-        request=RegradeRequestResolveSerializer, responses={200: RegradeRequestDetailSerializer}
+        request=ProjectRegradeRequestResolveSerializer,
+        responses={200: ProjectRegradeRequestDetailSerializer},
     )
     def post(self, request: Request, course_id: str, project_id: int, request_id: int) -> Response:
         _course, project, membership = _project(request, course_id, project_id)
         obj = regrade_requests.regrade_request_or_404(project=project, request_id=request_id)
-        serializer = RegradeRequestResolveSerializer(data=request.data)
+        serializer = ProjectRegradeRequestResolveSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
         _UNSET = regrade_requests._UNSET
@@ -205,16 +208,17 @@ class LearnerAttemptRegradeRequestCreateView(APIView):
     submission or a current group membership (ADR 0064) — and completed.
     """
 
-    serializer_class = LearnerRegradeRequestSerializer
+    serializer_class = LearnerProjectRegradeRequestSerializer
 
     @extend_schema(
-        request=RegradeRequestCreateSerializer, responses={201: LearnerRegradeRequestSerializer}
+        request=ProjectRegradeRequestCreateSerializer,
+        responses={201: LearnerProjectRegradeRequestSerializer},
     )
     def post(self, request: Request, course_id: str, project_id: int, attempt_id: int) -> Response:
         course, project, attempt = _learner_attempt(request, course_id, project_id, attempt_id)
         enrollment = submissions.learner_enrollment_for(cast(User, request.user), course)
         assert enrollment is not None  # _learner_attempt already resolved it
-        serializer = RegradeRequestCreateSerializer(data=request.data)
+        serializer = ProjectRegradeRequestCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = cast(dict[str, Any], serializer.validated_data)
         obj = regrade_requests.file_project_regrade_request(

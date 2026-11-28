@@ -12,9 +12,11 @@ exactly like any other score change. Requests never gate review
 approval or export.
 
 Test disputes have no human-graded score to adjust: ``denied``
-resolutions record the rejection directly, while ``adjusted``/``upheld``
-require the forced re-execution machinery (P19-03) and are rejected
-until it lands. There is never a manual override of automated scores.
+resolutions record the rejection directly, ``adjusted``/``upheld`` are
+rejected (the terminal status is decided by the re-run, not chosen),
+and ``reexecute`` triggers the P19-03 forced re-execution — the
+request stays pending until the worker settles it from the before/after
+score. There is never a manual override of automated scores.
 """
 
 import uuid
@@ -29,6 +31,7 @@ from apps.accounts.models import User
 from apps.courses.models import CourseMember
 from apps.lms.models import Enrollment
 from apps.projects import results as project_results
+from apps.projects import test_rerun
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
@@ -257,10 +260,11 @@ def resolve_project_regrade_request(
     (0 = no row yet), audit entries, and the ``results_revision`` bump
     that invalidates review approval/export apply unchanged.
     ``upheld``/``denied`` record the outcome without touching scores.
-    Test disputes accept only ``denied`` until P19-03's forced
-    re-execution lands; ``adjusted``/``upheld`` are rejected because
-    they cannot be recorded honestly without a re-run. A non-empty
-    resolution note is required for every outcome.
+    Test disputes reject ``adjusted``/``upheld`` — the terminal status
+    is decided by the re-run — and accept ``reexecute`` instead, which
+    triggers forced re-execution (P19-03) and leaves the request
+    pending for the worker to settle. A non-empty resolution note is
+    required for every outcome.
     """
     with transaction.atomic():
         locked = ProjectRegradeRequest.objects.select_for_update().get(pk=request.pk)
@@ -284,18 +288,12 @@ def resolve_project_regrade_request(
                 and locked.target_kind == ProjectRegradeRequest.TargetKind.TEST
             ):
                 raise exceptions.ValidationError(
-                    {
-                        "outcome": "Test disputes resolve via re-execution; "
-                        "only 'denied' is available."
-                    }
+                    {"outcome": "Test disputes resolve via 'reexecute' or 'denied'."}
                 )
         else:
             if locked.target_kind == ProjectRegradeRequest.TargetKind.TEST:
                 raise exceptions.ValidationError(
-                    {
-                        "outcome": "Test disputes resolve via re-execution; "
-                        "only 'denied' is available."
-                    }
+                    {"outcome": "Test disputes resolve via 'reexecute' or 'denied'."}
                 )
             if expected_revision is _UNSET:
                 raise exceptions.ValidationError(
@@ -305,18 +303,30 @@ def resolve_project_regrade_request(
                 raise exceptions.ValidationError(
                     {"score": "An adjusted resolution requires score."}
                 )
+        _REEXECUTE = "reexecute"
+        if outcome == _REEXECUTE and locked.target_kind != ProjectRegradeRequest.TargetKind.TEST:
+            raise exceptions.ValidationError(
+                {"outcome": "Re-execution is only available for test disputes."}
+            )
         _RESOLVABLE = (
             ProjectRegradeRequest.Status.UPHELD,
             ProjectRegradeRequest.Status.ADJUSTED,
             ProjectRegradeRequest.Status.DENIED,
         )
-        if outcome not in _RESOLVABLE:
+        if outcome != _REEXECUTE and outcome not in _RESOLVABLE:
             raise exceptions.ValidationError({"outcome": "Unsupported resolution outcome."})
 
         if membership.role != CourseMember.Role.INSTRUCTOR and not _ta_may_resolve(locked, actor):
             raise exceptions.PermissionDenied(
                 "Only the staff member who last graded this item may resolve it."
             )
+
+        if outcome == _REEXECUTE:
+            # P19-03: staff-triggered forced re-execution. The request
+            # stays pending; the worker settles it adjusted/upheld once
+            # the re-run persists (or staff deny it outright instead).
+            test_rerun.request_test_rerun(request=locked, actor=actor, note=note)
+            return locked
 
         score_before: str | None = None
         score_after: str | None = None
@@ -427,6 +437,9 @@ def _request_dict(request: ProjectRegradeRequest) -> dict[str, Any]:
             "version": request.version.version,
         },
         "previous_request_id": request.previous_id,
+        "rerun_item_status": (
+            request.rerun_item.status if request.rerun_item is not None else None
+        ),
         "resolved_by_email": (request.resolved_by.email if request.resolved_by else None),
         "resolved_at": request.resolved_at.isoformat() if request.resolved_at else None,
         "created_at": request.created_at.isoformat(),
@@ -521,6 +534,7 @@ def regrade_request_list(
             "attempt__group",
             "version",
             "resolved_by",
+            "rerun_item",
         )
         .prefetch_related(
             "attempt__group__members__enrollment__course",
@@ -550,6 +564,7 @@ def regrade_request_or_404(*, project: CodeProject, request_id: int) -> ProjectR
             "attempt__group",
             "version",
             "resolved_by",
+            "rerun_item",
         ).prefetch_related("attempt__group__members__enrollment__student__connection"),
         pk=request_id,
         project=project,
