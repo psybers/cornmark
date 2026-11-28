@@ -108,6 +108,15 @@ export function RubricPanel({
   } | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
+  // Amendment mode (grading begun): new entries need an explicit points
+  // value up front because item points lock immediately after creation.
+  const [pendingAdd, setPendingAdd] = useState<{
+    kind: "item" | "group";
+    parentId: number | null;
+  } | null>(null);
+  const [addTitle, setAddTitle] = useState("");
+  const [addPoints, setAddPoints] = useState("");
+
   // Copy-rubric picker state (P05-02).
   const [showPicker, setShowPicker] = useState(false);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -179,6 +188,33 @@ export function RubricPanel({
         parent_id: parentId,
       }),
     );
+  };
+
+  const startAdd = (kind: "item" | "group", parentId: number | null = null) => {
+    if (amend) {
+      setPendingAdd({ kind, parentId });
+      setAddTitle("");
+      setAddPoints("");
+    } else {
+      addEntry(kind, parentId);
+    }
+  };
+
+  const submitAdd = () => {
+    if (!pendingAdd || !addTitle.trim()) return;
+    const isItem = pendingAdd.kind === "item";
+    if (isItem && addPoints.trim() === "") return;
+    void run(() =>
+      createRubricEntry(courseId, assignmentId, questionId, {
+        kind: pendingAdd.kind,
+        title: addTitle.trim(),
+        description: "",
+        points: isItem ? addPoints.trim() : null,
+        parent_id: pendingAdd.parentId,
+      }),
+    ).then((ok) => {
+      if (ok) setPendingAdd(null);
+    });
   };
 
   const moveEntry = (node: EntryNode, siblings: EntryNode[], dir: -1 | 1) => {
@@ -521,7 +557,7 @@ export function RubricPanel({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => addEntry("item", entry.id)}
+                onClick={() => startAdd("item", entry.id)}
                 className="mt-1 rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
               >
                 + Item in group
@@ -649,12 +685,60 @@ export function RubricPanel({
           ) : (
             <ul className="space-y-1">{tree.map((n) => renderEntry(n, tree, 0))}</ul>
           )}
+          {pendingAdd ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded border border-slate-200 bg-white p-2">
+              <span className="text-xs text-slate-600">
+                New {pendingAdd.kind}
+                {pendingAdd.parentId !== null
+                  ? ` in "${
+                      rubric.entries.find((e) => e.id === pendingAdd.parentId)?.title ??
+                      "group"
+                    }"`
+                  : ""}
+              </span>
+              <input
+                aria-label="New rubric entry title"
+                value={addTitle}
+                onChange={(e) => setAddTitle(e.target.value)}
+                placeholder="Title"
+                className="w-44 rounded border border-slate-300 px-2 py-1 text-sm"
+              />
+              {pendingAdd.kind === "item" ? (
+                <input
+                  aria-label="New rubric item points"
+                  value={addPoints}
+                  onChange={(e) => setAddPoints(e.target.value)}
+                  placeholder="Points"
+                  className="w-24 rounded border border-slate-300 px-2 py-1 text-sm"
+                />
+              ) : null}
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  !addTitle.trim() ||
+                  (pendingAdd.kind === "item" && addPoints.trim() === "")
+                }
+                onClick={submitAdd}
+                className="rounded bg-sky-600 px-2 py-1 text-xs font-medium text-white disabled:opacity-50"
+              >
+                Add
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingAdd(null)}
+                className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
+              >
+                Cancel
+              </button>
+            </div>
+          ) : null}
           {entriesEditable ? (
             <div className="mt-2 flex flex-wrap gap-2">
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => addEntry("item")}
+                onClick={() => startAdd("item")}
                 className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 disabled:opacity-40"
               >
                 + Add item
@@ -662,7 +746,7 @@ export function RubricPanel({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => addEntry("group")}
+                onClick={() => startAdd("group")}
                 className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600 disabled:opacity-40"
               >
                 + Add group
@@ -679,7 +763,7 @@ export function RubricPanel({
               ) : null}
             </div>
           ) : null}
-          {showPicker ? (
+          {canEdit && showPicker ? (
             <div className="mt-2 rounded border border-slate-200 bg-white p-2">
               <p className="text-xs font-medium text-slate-700">
                 Copy rubric from another leaf question — this replaces the current

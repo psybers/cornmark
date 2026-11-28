@@ -14,7 +14,7 @@ Define the exam's question structure — nested groups down to **leaf questions*
 
 ## 2. Create Rubric
 
-Configure scoring for every leaf: additive or deductive rubric items, manual scores, or adjustments. Once grading begins, published configuration is locked so results stay comparable.
+Configure scoring for every leaf: additive or deductive rubric items, manual scores, or adjustments. Once grading begins, published configuration is locked so results stay comparable — with one exception: rubric items can still be added and titles/descriptions/order edited, while points, grouping, and deletion stay locked.
 
 ## 3. Manage Submissions
 
