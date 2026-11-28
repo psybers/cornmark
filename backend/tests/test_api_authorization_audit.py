@@ -56,6 +56,7 @@ from apps.projects.models import (
     ManualCriterion,
     ManualScore,
     ProjectExportBatch,
+    ProjectExtension,
     ProjectTest,
     ProjectVersion,
     SourceAnnotation,
@@ -243,6 +244,10 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
         attempt.archive_checksum = "0" * 64
         attempt.archive_size = len(archive_bytes)
         attempt.save(update_fields=["archive_object_key", "archive_checksum", "archive_size"])
+        # ADR 0069 row so the course extension routes resolve a real record.
+        extension = ProjectExtension.objects.create(
+            project=project, enrollment=enrollment, extra_attempts=1
+        )
         # P17-01 rows so the results/score/annotation routes resolve real
         # records: criterion_key addresses ManualScore upsert/history,
         # annotation_id the annotation detail/history, run_id the
@@ -334,6 +339,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "run_id": str(test_run.pk),
                 "group_id": str(answer_group.pk),
                 "enrollment_id": str(enrollment.pk),
+                "extension_id": str(extension.pk),
             }
 
         yield {
@@ -459,6 +465,8 @@ def test_seeded_records_resolve_for_members(
         f"courses/{p['course_id']}/code-projects/{p['project_id']}/exports/",
         f"courses/{p['course_id']}/code-projects/{p['project_id']}/exports/{p['project_export_batch_id']}/",
         f"courses/{p['course_id']}/code-projects/{p['project_id']}/attempts/{p['attempt_id']}/files/",
+        f"courses/{p['course_id']}/code-project-extensions/",
+        f"courses/{p['course_id']}/code-project-extensions/{p['extension_id']}/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-template/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-batches/{e['scan_batch_id']}/",
         f"courses/{e['course_id']}/assignments/{e['assignment_id']}/exam-packets/{e['packet_id']}/file/",
