@@ -379,6 +379,22 @@ def test_learner_target_uses_student_scope_when_groups_disabled(
     assert extension.group_id is None
 
 
+def test_learner_target_duplicate_group_extension_conflicts(
+    course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    project = _project(course, assignment, group_submissions=True, group_max_size=2)
+    enrollment = _enrollment(course, connection, "ada", "Ada")
+    group = ProjectGroup.objects.create(project=project)
+    ProjectGroupMember.objects.create(project=project, group=group, enrollment=enrollment)
+    extensions.create_extension(
+        project=project, target_type="group", target_id=group.pk, extra_attempts=1
+    )
+    with pytest.raises(ConflictError):
+        extensions.create_extension(
+            project=project, target_type="learner", target_id=enrollment.pk, extra_attempts=1
+        )
+
+
 def test_api_learner_target_resolves_group(
     client: Client,
     course: Course,
