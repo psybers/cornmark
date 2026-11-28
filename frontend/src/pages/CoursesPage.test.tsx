@@ -347,23 +347,23 @@ describe("CourseExamsPage", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("hides assignments already mapped to a code project", async () => {
+  it("lists only exam-mapped assignments", async () => {
     stubApi({
       "/api/v1/courses/c1/assignments/": {
-        count: 2,
+        count: 3,
         next: null,
         previous: null,
         results: [
           {
             id: "11",
-            name: "Quiz 1",
-            points_possible: "10.00",
+            name: "Midterm Exam",
+            points_possible: "50.00",
             published: true,
             external_assignment_id: "ext-1",
             has_template: true,
             has_batches: true,
             has_confirmed_matches: true,
-            has_grades: true,
+            has_grades: false,
             has_code_project: false,
           },
           {
@@ -378,16 +378,29 @@ describe("CourseExamsPage", () => {
             has_grades: false,
             has_code_project: true,
           },
+          {
+            id: "13",
+            name: "Weekly quiz",
+            points_possible: "10.00",
+            published: true,
+            external_assignment_id: "ext-3",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+          },
         ],
       },
     });
     renderApp("/courses/c1/exams");
 
-    expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "Midterm Exam" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Build a parser" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "Weekly quiz" })).not.toBeInTheDocument();
   });
 
-  it("disables phase links until the previous phase has data", async () => {
+  it("disables phase links until scan, match, and grade data exists", async () => {
     stubApi({
       "/api/v1/courses/c1/assignments/": {
         count: 1,
@@ -400,7 +413,7 @@ describe("CourseExamsPage", () => {
             points_possible: "10.00",
             published: true,
             external_assignment_id: "ext-1",
-            has_template: false,
+            has_template: true,
             has_batches: false,
             has_confirmed_matches: false,
             has_grades: false,
@@ -411,19 +424,166 @@ describe("CourseExamsPage", () => {
     });
     renderApp("/courses/c1/exams");
     await screen.findByRole("cell", { name: "Quiz 1" });
-    // Outline and Template stay reachable; later phases are disabled.
-    expect(
-      screen.getByRole("link", { name: "Outline" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Template" }),
-    ).toBeInTheDocument();
-    for (const label of ["Batches", "Matches", "Grading", "Review"]) {
+    // Outline, Template, and Batches stay reachable once the template
+    // exists; later phases are disabled.
+    for (const label of ["Outline", "Template", "Batches"]) {
+      expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
+    }
+    for (const label of ["Matches", "Grading", "Review"]) {
       expect(
         screen.queryByRole("link", { name: label }),
       ).not.toBeInTheDocument();
       expect(screen.getByText(label)).toHaveAttribute("aria-disabled", "true");
     }
+  });
+
+  it("shows New exam guidance when no exams are mapped", async () => {
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 1,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "13",
+            name: "Weekly quiz",
+            points_possible: "10.00",
+            published: true,
+            external_assignment_id: "ext-3",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1/exams");
+
+    expect(await screen.findByText("No exams yet")).toBeInTheDocument();
+    expect(
+      screen.getByText("Use New exam to map a Canvas assignment to CornMark exam grading."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New exam" })).toBeInTheDocument();
+  });
+
+  it("opens the New exam form with only unmapped Canvas assignments", async () => {
+    const user = userEvent.setup();
+    stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 3,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "11",
+            name: "Midterm Exam",
+            points_possible: "50.00",
+            published: true,
+            external_assignment_id: "ext-1",
+            has_template: true,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+          },
+          {
+            id: "12",
+            name: "Build a parser",
+            points_possible: "20.00",
+            published: true,
+            external_assignment_id: "ext-2",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: true,
+          },
+          {
+            id: "13",
+            name: "Final Exam",
+            points_possible: "100.00",
+            published: true,
+            external_assignment_id: "ext-3",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1/exams");
+
+    await user.click(await screen.findByRole("button", { name: "New exam" }));
+    const select = screen.getByLabelText("Canvas assignment") as HTMLSelectElement;
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      "",
+      "13",
+    ]);
+    expect(screen.getByRole("button", { name: "Continue to template" })).toBeDisabled();
+  });
+
+  it("continues from New exam to the selected assignment's template page", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubApi({
+      "/api/v1/courses/c1/assignments/": {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          {
+            id: "11",
+            name: "Midterm Exam",
+            points_possible: "50.00",
+            published: true,
+            external_assignment_id: "ext-1",
+            has_template: true,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+          },
+          {
+            id: "13",
+            name: "Final Exam",
+            points_possible: "100.00",
+            published: true,
+            external_assignment_id: "ext-3",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_grades: false,
+            has_code_project: false,
+          },
+        ],
+      },
+    });
+    renderApp("/courses/c1/exams");
+
+    await user.click(await screen.findByRole("button", { name: "New exam" }));
+    await user.selectOptions(screen.getByLabelText("Canvas assignment"), "13");
+    await user.click(screen.getByRole("button", { name: "Continue to template" }));
+
+    await waitFor(() =>
+      expect(
+        (fetchMock.mock.calls as unknown as [string, RequestInit?][]).some(
+          ([url]) => url === "/api/v1/courses/c1/assignments/13/exam-template/",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("hides the New exam action from TAs", async () => {
+    stubApi({
+      "/api/v1/courses/c1/": { ...COURSE, role: "ta" },
+    });
+    renderApp("/courses/c1/exams");
+
+    expect(await screen.findByRole("cell", { name: "Quiz 1" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New exam" })).not.toBeInTheDocument();
   });
 });
 
