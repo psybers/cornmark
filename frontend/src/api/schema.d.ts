@@ -4346,6 +4346,7 @@ export interface components {
             readonly published_at: string | null;
             readonly published_by_email: string | null;
             readonly revision: number | null;
+            readonly grading_started: boolean;
         };
         /** @description Flat outline node in depth-first order; points are decimal strings. */
         OutlineQuestion: {

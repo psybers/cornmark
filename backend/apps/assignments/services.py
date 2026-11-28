@@ -76,6 +76,27 @@ def _ensure_unpublished(assignment: Assignment) -> None:
         raise ConflictError("Unpublish the grading setup before editing the outline.")
 
 
+def _rubric_entries_editable(assignment: Assignment) -> bool:
+    """Guard rubric-entry mutations; True means post-grading amendment mode.
+
+    Unpublished drafts edit freely. While published but before grading
+    begins, entries still require unpublish-first like every other
+    configuration mutation. Once grading has begun the publication is
+    locked, but score-neutral amendments stay available: graders select
+    rubric items by row id and every save recomputes from the live
+    entries, so *adding* entries and renaming/reordering existing ones
+    cannot change any persisted score. Points, reparenting, and
+    deletion stay locked because they would alter or invalidate saved
+    results (PLAN.md §3, ADR 0067).
+    """
+    if not OutlinePublication.objects.filter(assignment=assignment).exists():
+        return False
+    assignment.refresh_from_db()
+    if not _grading_started(assignment):
+        raise ConflictError("Unpublish the grading setup before editing the outline.")
+    return True
+
+
 def _load_nodes(assignment_id: int) -> dict[int, Question]:
     return {
         q.id: q
@@ -946,7 +967,7 @@ def create_rubric_entry(
     """
     with transaction.atomic():
         _lock_assignment(question.assignment)
-        _ensure_unpublished(question.assignment)
+        _rubric_entries_editable(question.assignment)
         question.refresh_from_db()
         _ensure_leaf(question)
         if kind not in RubricEntry.Kind.values:
@@ -1002,10 +1023,20 @@ def update_rubric_entry(
     ``kind`` is immutable after creation. Reparenting follows the same
     rules as creation (groups only, no nested groups); item points are
     re-validated against the leaf's current scoring mode.
+
+    Once grading has begun only score-neutral fields may change:
+    titles, descriptions, and sibling order. Points and reparenting
+    alter what saved results compute to, so they stay locked with the
+    rest of the published configuration (ADR 0067).
     """
     with transaction.atomic():
         _lock_assignment(entry.question.assignment)
-        _ensure_unpublished(entry.question.assignment)
+        amending = _rubric_entries_editable(entry.question.assignment)
+        if amending and (points_set or parent_set):
+            raise ConflictError(
+                "Grading has begun; rubric item points and grouping are "
+                "locked. Only titles, descriptions, and order can change."
+            )
         entry.question.refresh_from_db()
         _ensure_leaf(entry.question)
         entries = _entries_map(entry.question)

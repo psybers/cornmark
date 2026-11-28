@@ -240,8 +240,8 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 ### Configuration and submission versioning
 
 - Outline and rubrics are editable drafts until **Publish grading setup** validates the whole assignment.
-- Before any grading exists, an instructor can unpublish and edit. After grading begins, structural/point/item changes are locked for the first release. Copying the assignment configuration to a new assignment remains possible; automatic regrading is deferred.
-- Keep published configuration immutable so saved scores and audit entries retain their meaning. Fixing this restriction later requires an explicit migration/regrade workflow.
+- Before any grading exists, an instructor can unpublish and edit. After grading begins, structural/point changes stay locked for the first release, with one exception: score-neutral rubric amendments remain allowed — instructors may add rubric items/groups and edit existing entries' titles, descriptions, and sibling order, because saved results select items by id and recompute identically (ADR 0067). Item points, reparenting, deletion, scoring mode/base/bounds, and all outline changes remain locked. Copying the assignment configuration to a new assignment remains possible; automatic regrading is deferred.
+- Keep published configuration immutable so saved scores and audit entries retain their meaning — configuration revision snapshots are never rewritten, and post-grading amendments apply to the live rubric only, never altering an already-saved score. Fixing the remaining lock requires an explicit migration/regrade workflow.
 - Import resubmissions as new immutable versions. Never overwrite PDFs or transfer scores silently. Show the new attempt as needing grading; retain old results and require instructor acknowledgment of the active attempt change.
 - Review and export use only the active acknowledged version. A pending attempt change blocks export for that student.
 - For multiple PDF attachments, preserve their order and provide a file picker. Show unsupported/missing/corrupt file errors explicitly; never silently grade only an arbitrary first file.

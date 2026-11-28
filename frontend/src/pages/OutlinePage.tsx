@@ -117,6 +117,7 @@ function QuestionRow({
   siblings,
   index,
   canEdit,
+  canAmend,
   busy,
   confirmingDelete,
   handlers,
@@ -129,6 +130,7 @@ function QuestionRow({
   siblings: TreeNode[];
   index: number;
   canEdit: boolean;
+  canAmend: boolean;
   busy: boolean;
   confirmingDelete: number | null;
   handlers: RowHandlers;
@@ -338,6 +340,7 @@ function QuestionRow({
           questionId={q.id}
           questionTitle={q.title}
           canEdit={canEdit && !editing}
+          canAmend={canAmend && !editing}
         />
       ) : null}
       {children}
@@ -349,6 +352,7 @@ function Group({
   nodes,
   depth,
   canEdit,
+  canAmend,
   busy,
   confirmingDelete,
   handlers,
@@ -358,6 +362,7 @@ function Group({
   nodes: TreeNode[];
   depth: number;
   canEdit: boolean;
+  canAmend: boolean;
   busy: boolean;
   confirmingDelete: number | null;
   handlers: RowHandlers;
@@ -375,6 +380,7 @@ function Group({
             siblings={nodes}
             index={index}
             canEdit={canEdit}
+            canAmend={canAmend}
             busy={busy}
             confirmingDelete={confirmingDelete}
             handlers={handlers}
@@ -387,6 +393,7 @@ function Group({
                   nodes={node.children}
                   depth={depth + 1}
                   canEdit={canEdit}
+                  canAmend={canAmend}
                   busy={busy}
                   confirmingDelete={confirmingDelete}
                   handlers={handlers}
@@ -434,6 +441,7 @@ function TreeView({
   nodes,
   depth,
   canEdit,
+  canAmend,
   busy,
   confirmingDelete,
   handlers,
@@ -443,6 +451,7 @@ function TreeView({
   nodes: TreeNode[];
   depth: number;
   canEdit: boolean;
+  canAmend: boolean;
   busy: boolean;
   confirmingDelete: number | null;
   handlers: RowHandlers;
@@ -454,6 +463,7 @@ function TreeView({
       nodes={nodes}
       depth={depth}
       canEdit={canEdit}
+      canAmend={canAmend}
       busy={busy}
       confirmingDelete={confirmingDelete}
       handlers={handlers}
@@ -633,7 +643,9 @@ export function OutlinePage() {
   if (!outline) return null;
 
   const published = outline.published_at != null;
+  const gradingStarted = outline.grading_started === true;
   const canEdit = isInstructor && !published;
+  const canAmendRubrics = isInstructor && published && gradingStarted;
   const s = outline.summary;
   const missingPoints = outline.questions.filter(
     (q) => q.descendant_count === 0 && q.points === null,
@@ -678,8 +690,10 @@ export function OutlinePage() {
             {outline.published_at
               ? ` at ${new Date(outline.published_at).toLocaleString()}`
               : ""}
-            {outline.revision != null ? ` · revision ${outline.revision}` : ""} — the
-            outline is locked until it is unpublished.
+            {outline.revision != null ? ` · revision ${outline.revision}` : ""}
+            {gradingStarted
+              ? " — grading has begun; the outline is locked, but rubric items can still be added and relabeled (points, grouping, and deletion stay locked)."
+              : " — the outline is locked until it is unpublished."}
           </p>
         ) : null}
       </div>
@@ -735,14 +749,20 @@ export function OutlinePage() {
             </button>
           ) : null}
           {published ? (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void run(() => unpublishOutline(courseId!, aid))}
-              className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
-            >
-              Unpublish grading setup
-            </button>
+            gradingStarted ? (
+              <span className="text-sm text-slate-500">
+                Grading has begun — setup is locked.
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(() => unpublishOutline(courseId!, aid))}
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
+              >
+                Unpublish grading setup
+              </button>
+            )
           ) : (
             <button
               type="button"
@@ -784,6 +804,7 @@ export function OutlinePage() {
               nodes={tree}
               depth={0}
               canEdit={canEdit}
+              canAmend={canAmendRubrics}
               busy={busy}
               confirmingDelete={confirmingDelete}
               handlers={handlers}

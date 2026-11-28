@@ -28073,9 +28073,14 @@
                         "type": "integer",
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "grading_started": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
+                    "grading_started",
                     "published_at",
                     "published_by_email",
                     "questions",
