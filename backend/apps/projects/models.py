@@ -1140,6 +1140,17 @@ class ProjectRegradeRequest(models.Model):
         related_name="+",
     )
     resolved_at = models.DateTimeField(null=True, blank=True)
+    # Latest forced re-execution JobItem triggered by a ``reexecute``
+    # resolution attempt (P19-03). Points at the most recent trigger so
+    # staff see live progress and re-triggers are allowed once it is
+    # terminal; ``null`` while a trigger waits on the env build.
+    rerun_item = models.ForeignKey(
+        "jobs.JobItem",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1165,14 +1176,20 @@ class ProjectRegradeRequestEvent(models.Model):
     """Append-only history entry for one project regrade request.
 
     ``filed`` records the learner's dispute (reason + target snapshot);
+    ``rerun`` records a staff ``reexecute`` resolution attempt — the
+    note, triggering actor, and a snapshot of every prior ``TestRun``
+    outcome for the attempt under the version about to be re-run, so
+    ``update_or_create`` persistence never silently loses them (P19-03);
     ``resolved`` records the staff outcome, note, and — for criterion
     ``adjusted`` resolutions — the manual-score before/after produced by
-    the audited upsert path. Rows are never updated or deleted.
+    the audited upsert path, or for test disputes the re-run's
+    before/after disputed score. Rows are never updated or deleted.
     """
 
     class Kind(models.TextChoices):
         FILED = "filed", _("Filed")
         RESOLVED = "resolved", _("Resolved")
+        RERUN = "rerun", _("Re-run requested")
 
     request = models.ForeignKey(
         ProjectRegradeRequest, on_delete=models.CASCADE, related_name="events"

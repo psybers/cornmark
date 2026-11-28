@@ -22,6 +22,7 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.accounts.testutils import approved_learner_link
 from apps.courses.models import Course, CourseMember
+from apps.jobs.models import Job
 from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.projects import results, services, submissions
 from apps.projects.models import (
@@ -974,3 +975,535 @@ def test_filing_does_not_mutate_results_state(
     assert _file(client, course, project, attempt.pk, "test", _test_ref(project)).status_code == 201
     project.refresh_from_db()
     assert project.results_revision == before
+
+
+# --- P19-03: forced re-execution for test disputes ---
+
+
+def _rerun_response(version: Any, outcomes: dict[str, str] | None = None) -> dict[str, Any]:
+    """Runner response keyed on the version snapshot's test ids.
+
+    ``outcomes`` maps test_ref → runner status (default ``passed``).
+    """
+    outcomes = outcomes or {}
+    tests = []
+    for spec in version.snapshot.get("tests") or []:
+        ref = str(spec["id"])
+        status_ = outcomes.get(ref, "passed")
+        tests.append(
+            {
+                "id": ref,
+                "kind": spec.get("kind"),
+                "status": status_,
+                "exit_code": 0 if status_ == "passed" else 1,
+                "stdout": "ok" if status_ == "passed" else "boom",
+                "stderr": "",
+            }
+        )
+    return {
+        "request_id": "x",
+        "status": "ok",
+        "resolved_requirements": "",
+        "tests": tests,
+        "timing": {},
+    }
+
+
+def _reexecute(
+    client: Client,
+    course: Course,
+    project: CodeProject,
+    request_id: int,
+    note: str = "Re-run please",
+) -> Any:
+    return _resolve(client, course, project, request_id, outcome="reexecute", note=note)
+
+
+def _run_rerun_job() -> None:
+    from apps.jobs.tasks import _run_job_body
+
+    job = Job.objects.filter(kind="projects.test_rerun").order_by("-id").first()
+    assert job is not None
+    assert _run_job_body(job.pk) is True
+
+
+@pytest.mark.django_db
+def test_reexecute_enqueues_forced_rerun_and_stays_pending(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+
+    client.force_login(instructor)
+    resp = _reexecute(client, course, project, request_id)
+    assert resp.status_code == 200, resp.content
+    doc = resp.json()
+    assert doc["status"] == "pending"
+    assert doc["rerun_item_status"] == "pending"
+
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.status == "pending"
+    assert row.rerun_item_id is not None
+    rerun_event = row.events.get(kind="rerun")
+    payload = rerun_event.payload
+    assert payload["note"] == "Re-run please"
+    assert payload["actor_id"] == instructor.pk
+    assert payload["target_ref"] == _test_ref(project)
+    # Prior outcomes for every test under the version are preserved.
+    prior = {r["test_ref"]: r for r in payload["prior_runs"]}
+    assert set(prior) == {
+        _test_ref(project, "visible unit"),
+        _test_ref(project, "hidden func"),
+        _test_ref(project),
+    }
+    assert prior[_test_ref(project)]["score"] == "0.00"
+    assert prior[_test_ref(project, "visible unit")]["score"] == "5.00"
+
+    job = Job.objects.get(course=course, kind="projects.test_rerun")
+    item = job.items.get()
+    assert item.key == f"testrerun:{request_id}:{rerun_event.pk}"
+    assert job.requested_by_id == instructor.pk
+
+    # A second trigger while the item is live → 409.
+    assert _reexecute(client, course, project, request_id).status_code == 409
+
+
+@pytest.mark.django_db
+def test_reexecute_rejects_criterion_target(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    criterion_key: uuid.UUID,
+    members: None,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "criterion", criterion_key).json()["id"]
+    client.force_login(instructor)
+    assert _reexecute(client, course, project, request_id).status_code == 400
+    assert not Job.objects.filter(kind="projects.test_rerun").exists()
+
+
+@pytest.mark.django_db
+def test_rerun_item_adjusts_disputed_score_and_audits_incidental_changes(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    disputed_ref = _test_ref(project)  # "visible func" — failed, score 0
+    request_id = _file(client, course, project, attempt.pk, "test", disputed_ref).json()["id"]
+    client.force_login(instructor)
+    assert (
+        _reexecute(client, course, project, request_id, note="Please re-check.").status_code == 200
+    )
+
+    project.refresh_from_db()
+    version = project.active_version
+    revision_before = project.results_revision
+    # Everything passes now — the disputed test AND the previously
+    # failed hidden func (incidental nondeterministic change).
+    monkeypatch.setattr(
+        "apps.projects.test_rerun.RunnerClient.run",
+        lambda self, payload: _rerun_response(version),
+    )
+    _run_rerun_job()
+
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.status == "adjusted"
+    assert row.resolution_note == "Please re-check."
+    assert row.resolved_by_id == instructor.pk
+    assert row.resolved_at is not None
+    resolved = row.events.get(kind="resolved")
+    assert resolved.payload["outcome"] == "adjusted"
+    assert resolved.payload["source"] == "rerun"
+    assert resolved.payload["prior_score"] == "0.00"
+    assert resolved.payload["new_score"] == "3.00"
+
+    # Same-version rows updated in place (no new TestRun rows), the
+    # incidental hidden-func change persisted too, attempt untouched.
+    version_runs = TestRun.objects.filter(attempt=attempt, project_version=version)
+    assert version_runs.count() == 3
+    assert version_runs.get(test_ref=disputed_ref).score == Decimal("3.00")
+    assert version_runs.get(test_ref=_test_ref(project, "hidden func")).score == Decimal("4.00")
+    attempt.refresh_from_db()
+    assert attempt.state == CodeAttempt.State.COMPLETED
+    project.refresh_from_db()
+    assert project.results_revision > revision_before
+
+
+@pytest.mark.django_db
+def test_rerun_item_upheld_when_score_identical(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    disputed_ref = _test_ref(project)
+    request_id = _file(client, course, project, attempt.pk, "test", disputed_ref).json()["id"]
+    client.force_login(instructor)
+    assert _reexecute(client, course, project, request_id, note="Runner check.").status_code == 200
+
+    project.refresh_from_db()
+    version = project.active_version
+    # Re-run reproduces the same failures → identical disputed score.
+    outcomes = {disputed_ref: "failed", _test_ref(project, "hidden func"): "failed"}
+    monkeypatch.setattr(
+        "apps.projects.test_rerun.RunnerClient.run",
+        lambda self, payload: _rerun_response(version, outcomes),
+    )
+    _run_rerun_job()
+
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.status == "upheld"
+    assert row.resolution_note == "Runner check."
+    resolved = row.events.get(kind="resolved")
+    assert resolved.payload["outcome"] == "upheld"
+    assert resolved.payload["prior_score"] == resolved.payload["new_score"] == "0.00"
+
+
+@pytest.mark.django_db
+def test_rerun_item_redelivery_is_idempotent(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    client.force_login(instructor)
+    assert _reexecute(client, course, project, request_id).status_code == 200
+
+    project.refresh_from_db()
+    version = project.active_version
+    calls = {"n": 0}
+
+    def fake_run(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        calls["n"] += 1
+        return _rerun_response(version)
+
+    monkeypatch.setattr("apps.projects.test_rerun.RunnerClient.run", fake_run)
+    _run_rerun_job()
+    assert calls["n"] == 1
+    # Redeliver the same item: the request is resolved → no runner call.
+    from apps.projects import test_rerun
+
+    job = Job.objects.get(kind="projects.test_rerun")
+    item = job.items.get()
+    test_rerun.run_test_rerun_item(item, job)
+    assert calls["n"] == 1
+    assert ProjectRegradeRequest.objects.get(pk=request_id).status == "adjusted"
+
+
+@pytest.mark.django_db
+def test_rerun_item_failure_keeps_pending_and_allows_retrigger(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    client.force_login(instructor)
+    assert _reexecute(client, course, project, request_id).status_code == 200
+
+    def boom(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "request_id": "x",
+            "status": "error",
+            "error": {"message": "runner exploded"},
+            "tests": [],
+        }
+
+    monkeypatch.setattr("apps.projects.test_rerun.RunnerClient.run", boom)
+    _run_rerun_job()
+
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.status == "pending"
+    assert row.rerun_item is not None and row.rerun_item.status == "failed"
+    # Prior TestRuns untouched by the failed run.
+    assert TestRun.objects.get(attempt=attempt, test_ref=_test_ref(project)).score == Decimal(
+        "0.00"
+    )
+
+    # Re-trigger after the terminal failure → new event + new item.
+    project.refresh_from_db()
+    version = project.active_version
+    old_item_id = row.rerun_item_id
+    monkeypatch.setattr(
+        "apps.projects.test_rerun.RunnerClient.run",
+        lambda self, payload: _rerun_response(version),
+    )
+    assert _reexecute(client, course, project, request_id, note="Retry it.").status_code == 200
+    row.refresh_from_db()
+    assert row.events.filter(kind="rerun").count() == 2
+    assert row.rerun_item is not None and row.rerun_item.status == "pending"
+    assert row.rerun_item_id != old_item_id
+    _run_rerun_job()
+    row.refresh_from_db()
+    assert row.status == "adjusted"
+    assert row.resolution_note == "Retry it."
+
+
+@pytest.mark.django_db
+def test_reexecute_rejects_superseded_target(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+) -> None:
+    """A republish that drops the disputed test leaves the request open;
+    re-execution is rejected so staff deny it as moot."""
+    user, _ = learner
+    client.force_login(user)
+    disputed = project.tests.get(name="visible func")
+    request_id = _file(client, course, project, attempt.pk, "test", str(disputed.id)).json()["id"]
+
+    services.delete_test(test=disputed)
+    # Keep the published total at the Canvas maximum (20) after the
+    # 3-point test is removed.
+    services.update_criterion(
+        criterion=project.manual_criteria.get(name="style"),
+        max_points=Decimal("11.00"),
+        max_points_set=True,
+    )
+    publisher = User.objects.create_user(email="pub2@example.com", password="pw")
+    services.publish_project(project=project, actor=publisher)
+    project.refresh_from_db()
+
+    client.force_login(instructor)
+    assert _reexecute(client, course, project, request_id).status_code == 409
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.status == "pending"
+    assert not Job.objects.filter(kind="projects.test_rerun").exists()
+    # Deny-as-moot still works.
+    assert (
+        _resolve(
+            client, course, project, request_id, outcome="denied", note="Test removed."
+        ).status_code
+        == 200
+    )
+
+
+@pytest.mark.django_db
+def test_reexecute_defers_item_until_env_image_ready(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ADR 0044: a trigger while the env image is unbuilt records the
+    event but creates no item; the env-build funnel attaches it later."""
+    from apps.projects import envbuild, test_rerun
+
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    client.force_login(instructor)
+
+    monkeypatch.setattr(envbuild, "environment_image", lambda version: None)
+    assert _reexecute(client, course, project, request_id).status_code == 200
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.status == "pending"
+    assert row.rerun_item_id is None
+    assert row.events.filter(kind="rerun").count() == 1
+    # In-progress guard still applies while awaiting the build.
+    assert _reexecute(client, course, project, request_id).status_code == 409
+
+    # Image lands → funnel creates the item.
+    monkeypatch.setattr(
+        envbuild, "environment_image", lambda version: "cornmark-runner-env:py3.13-test"
+    )
+    version = project.active_version
+    assert version is not None
+    assert test_rerun.enqueue_pending_for_version(version) == 1
+    row.refresh_from_db()
+    assert row.rerun_item_id is not None
+    assert row.rerun_item.status == "pending"
+
+
+@pytest.mark.django_db
+def test_ta_may_reexecute_test_dispute(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    ta: User,
+    released: None,
+    members: None,
+) -> None:
+    """Any course staff may trigger a test-dispute re-run (ADR 0071)."""
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    client.force_login(ta)
+    resp = _reexecute(client, course, project, request_id)
+    assert resp.status_code == 200, resp.content
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.events.get(kind="rerun").payload["actor_id"] == ta.pk
+
+
+@pytest.mark.django_db
+def test_deferred_retrigger_after_terminal_item_is_funneled(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review regression: a re-trigger deferred on an unbuilt image must
+    clear the stale ``rerun_item`` pointer or the env-build funnel (and
+    the periodic sweep) never attaches its item."""
+    from apps.projects import envbuild, test_rerun
+
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    client.force_login(instructor)
+    assert _reexecute(client, course, project, request_id).status_code == 200
+
+    # First item fails terminally.
+    def boom(self: Any, payload: dict[str, Any]) -> dict[str, Any]:
+        return {"request_id": "x", "status": "error", "error": {"message": "boom"}, "tests": []}
+
+    monkeypatch.setattr("apps.projects.test_rerun.RunnerClient.run", boom)
+    _run_rerun_job()
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.rerun_item is not None and row.rerun_item.status == "failed"
+
+    # Re-trigger while the image is unbuilt → deferred, pointer cleared.
+    monkeypatch.setattr(envbuild, "environment_image", lambda version: None)
+    assert _reexecute(client, course, project, request_id, note="Again.").status_code == 200
+    row.refresh_from_db()
+    assert row.status == "pending"
+    assert row.rerun_item_id is None
+    assert row.events.filter(kind="rerun").count() == 2
+
+    # Image lands → the periodic sweep attaches the deferred item.
+    monkeypatch.setattr(
+        envbuild, "environment_image", lambda version: "cornmark-runner-env:py3.13-test"
+    )
+    assert test_rerun.sweep_pending() == 1
+    row.refresh_from_db()
+    assert row.rerun_item is not None and row.rerun_item.status == "pending"
+    latest_event = row.events.filter(kind="rerun").order_by("-id").first()
+    assert latest_event is not None
+    assert row.rerun_item.key == f"testrerun:{request_id}:{latest_event.pk}"
+
+
+@pytest.mark.django_db
+def test_publish_between_trigger_and_run_leaves_request_pending(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    project: CodeProject,
+    attempt: CodeAttempt,
+    learner: tuple[User, Enrollment],
+    instructor: User,
+    released: None,
+    members: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review regression: when a publish lands between trigger and
+    execution, the run still persists under the new version but the
+    request must NOT auto-resolve — the prior_runs baseline was
+    snapshotted under the old version (cross-version comparison)."""
+    user, _ = learner
+    client.force_login(user)
+    request_id = _file(client, course, project, attempt.pk, "test", _test_ref(project)).json()["id"]
+    client.force_login(instructor)
+    assert _reexecute(client, course, project, request_id).status_code == 200
+
+    # Publish v2 (timeout-only change keeps totals) before the worker runs.
+    unit = project.tests.get(name="visible unit")
+    services.update_test(test=unit, timeout_seconds=30)
+    publisher = User.objects.create_user(email="pub3@example.com", password="pw")
+    services.publish_project(project=project, actor=publisher)
+    project.refresh_from_db()
+    version2 = project.active_version
+    assert version2 is not None and version2.version == 2
+
+    monkeypatch.setattr(
+        "apps.projects.test_rerun.RunnerClient.run",
+        lambda self, payload: _rerun_response(version2),
+    )
+    _run_rerun_job()
+
+    # Runs persisted under v2 (valid regrade data) but no verdict.
+    assert TestRun.objects.filter(attempt=attempt, project_version=version2).count() == 3
+    row = ProjectRegradeRequest.objects.get(pk=request_id)
+    assert row.status == "pending"
+    assert not row.events.filter(kind="resolved").exists()
+    # Staff can re-trigger under the current version for a real verdict.
+    assert _reexecute(client, course, project, request_id, note="Re-check v2.").status_code == 200
+    row.refresh_from_db()
+    assert row.events.filter(kind="rerun").count() == 2
+    _run_rerun_job()
+    row.refresh_from_db()
+    # The second trigger's baseline already includes the first run's
+    # outcomes, so an identical re-run resolves upheld — the verdict is
+    # honest under the current version.
+    assert row.status == "upheld"
+    assert row.resolution_note == "Re-check v2."

@@ -378,13 +378,19 @@ def _enqueue_regrades_for_version(version: ProjectVersion) -> None:
     call it anyway, and this is where the deferred work lands. Lazy
     import: ``regrade`` already imports this module.
     """
-    from apps.projects import regrade
+    from apps.projects import regrade, test_rerun
 
     for project in CodeProject.objects.filter(active_version=version).only("pk"):
         try:
             regrade.enqueue_regrade(project, actor=None)
         except Exception:
             logger.exception("Deferred regrade enqueue failed for project %s", project.pk)
+    try:
+        # P19-03: test-dispute re-runs triggered while this version's
+        # env image was still building get their items now.
+        test_rerun.enqueue_pending_for_version(version)
+    except Exception:
+        logger.exception("Deferred test re-run enqueue failed for version %s", version.pk)
 
 
 def _keep_image_tags() -> list[str]:

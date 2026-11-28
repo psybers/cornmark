@@ -4643,6 +4643,16 @@ export interface components {
             readonly released: boolean;
             readonly time_zone: string | null;
         };
+        /** @description Learner-visible request summary embedded per disputed item. */
+        LearnerProjectRegradeRequest: {
+            readonly id: number;
+            readonly status: string;
+            readonly resolution_note: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly resolved_at: string | null;
+        };
         /**
          * @description The caller's own registration record for status display (ADR 0038).
          *
@@ -4674,16 +4684,6 @@ export interface components {
             readonly decided_at: string | null;
             /** Format: date-time */
             readonly created_at: string;
-        };
-        /** @description Learner-visible request summary embedded per disputed item. */
-        LearnerRegradeRequest: {
-            readonly id: number;
-            readonly status: string;
-            readonly resolution_note: string;
-            /** Format: date-time */
-            readonly created_at: string;
-            /** Format: date-time */
-            readonly resolved_at: string | null;
         };
         LmsConnection: {
             readonly id: string;
@@ -5228,6 +5228,125 @@ export interface components {
             readonly submitted_count: number;
             readonly enrolled_count: number;
         };
+        ProjectRegradeAttempt: {
+            readonly id: number;
+            readonly attempt_number: number;
+        };
+        ProjectRegradeEvent: {
+            readonly id: number;
+            readonly kind: string;
+            readonly payload: unknown;
+            /** Format: date-time */
+            readonly created_at: string;
+        };
+        ProjectRegradeGroup: {
+            readonly id: number;
+            readonly members: components["schemas"]["ProjectRegradeGroupMember"][];
+        };
+        ProjectRegradeGroupMember: {
+            readonly enrollment_id: number;
+            readonly name: string;
+        };
+        ProjectRegradeRequest: {
+            readonly id: number;
+            /**
+             * @description * `pending` - Pending
+             *     * `upheld` - Upheld
+             *     * `adjusted` - Adjusted
+             *     * `denied` - Denied
+             * @enum {string}
+             */
+            readonly status: "pending" | "upheld" | "adjusted" | "denied";
+            readonly reason: string;
+            readonly resolution_note: string;
+            readonly target_kind: string;
+            readonly target_ref: string;
+            readonly target_label: string;
+            readonly student_label: string;
+            readonly attempt: components["schemas"]["ProjectRegradeAttempt"];
+            readonly group: components["schemas"]["ProjectRegradeGroup"] | null;
+            readonly version: components["schemas"]["ProjectRegradeVersion"];
+            readonly previous_request_id: number | null;
+            readonly rerun_item_status: string | null;
+            readonly resolved_by_email: string | null;
+            /** Format: date-time */
+            readonly resolved_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+        };
+        /** @description Reject unknown keys instead of silently dropping them (PLAN.md §3). */
+        ProjectRegradeRequestCreate: {
+            /**
+             * @description * `test` - test
+             *     * `criterion` - criterion
+             * @enum {string}
+             */
+            target_kind: "test" | "criterion";
+            target_ref: string;
+            reason: string;
+        };
+        ProjectRegradeRequestDetail: {
+            readonly id: number;
+            /**
+             * @description * `pending` - Pending
+             *     * `upheld` - Upheld
+             *     * `adjusted` - Adjusted
+             *     * `denied` - Denied
+             * @enum {string}
+             */
+            readonly status: "pending" | "upheld" | "adjusted" | "denied";
+            readonly reason: string;
+            readonly resolution_note: string;
+            readonly target_kind: string;
+            readonly target_ref: string;
+            readonly target_label: string;
+            readonly student_label: string;
+            readonly attempt: components["schemas"]["ProjectRegradeAttempt"];
+            readonly group: components["schemas"]["ProjectRegradeGroup"] | null;
+            readonly version: components["schemas"]["ProjectRegradeVersion"];
+            readonly previous_request_id: number | null;
+            readonly rerun_item_status: string | null;
+            readonly resolved_by_email: string | null;
+            /** Format: date-time */
+            readonly resolved_at: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly updated_at: string;
+            readonly target: components["schemas"]["ProjectRegradeTargetContext"];
+            readonly events: components["schemas"]["ProjectRegradeEvent"][];
+        };
+        /** @description Reject unknown keys instead of silently dropping them (PLAN.md §3). */
+        ProjectRegradeRequestResolve: {
+            /**
+             * @description * `upheld` - upheld
+             *     * `adjusted` - adjusted
+             *     * `denied` - denied
+             *     * `reexecute` - reexecute
+             * @enum {string}
+             */
+            outcome: "upheld" | "adjusted" | "denied" | "reexecute";
+            note: string;
+            expected_revision?: number;
+            /** Format: decimal */
+            score?: string | null;
+            comment?: string;
+        };
+        ProjectRegradeTargetContext: {
+            readonly superseded: boolean;
+            readonly version_id: number;
+            readonly version: number;
+            readonly criterion_present: boolean;
+            readonly test_present: boolean;
+            readonly score: unknown;
+            readonly run: unknown;
+        };
+        ProjectRegradeVersion: {
+            readonly id: number;
+            readonly version: number;
+        };
         ProjectTest: {
             readonly id: number;
             readonly name: string;
@@ -5322,17 +5441,6 @@ export interface components {
             readonly resolved_at: string | null;
             readonly created_at: string;
             readonly updated_at: string;
-        };
-        /** @description Reject unknown keys instead of silently dropping them (PLAN.md §3). */
-        RegradeRequestCreate: {
-            /**
-             * @description * `test` - test
-             *     * `criterion` - criterion
-             * @enum {string}
-             */
-            target_kind: "test" | "criterion";
-            target_ref: string;
-            reason: string;
         };
         /** @description Staff-facing request document; decimals/dates serialize as strings. */
         RegradeRequestDetail: {
@@ -18796,7 +18904,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RegradeRequest"][];
+                    "application/json": components["schemas"]["ProjectRegradeRequest"][];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -18864,7 +18972,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RegradeRequestDetail"];
+                    "application/json": components["schemas"]["ProjectRegradeRequestDetail"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -18927,9 +19035,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RegradeRequestResolve"];
-                "application/x-www-form-urlencoded": components["schemas"]["RegradeRequestResolve"];
-                "multipart/form-data": components["schemas"]["RegradeRequestResolve"];
+                "application/json": components["schemas"]["ProjectRegradeRequestResolve"];
+                "application/x-www-form-urlencoded": components["schemas"]["ProjectRegradeRequestResolve"];
+                "multipart/form-data": components["schemas"]["ProjectRegradeRequestResolve"];
             };
         };
         responses: {
@@ -18938,7 +19046,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RegradeRequestDetail"];
+                    "application/json": components["schemas"]["ProjectRegradeRequestDetail"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
@@ -22627,9 +22735,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RegradeRequestCreate"];
-                "application/x-www-form-urlencoded": components["schemas"]["RegradeRequestCreate"];
-                "multipart/form-data": components["schemas"]["RegradeRequestCreate"];
+                "application/json": components["schemas"]["ProjectRegradeRequestCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["ProjectRegradeRequestCreate"];
+                "multipart/form-data": components["schemas"]["ProjectRegradeRequestCreate"];
             };
         };
         responses: {
@@ -22638,7 +22746,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LearnerRegradeRequest"];
+                    "application/json": components["schemas"]["LearnerProjectRegradeRequest"];
                 };
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */

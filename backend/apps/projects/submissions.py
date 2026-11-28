@@ -840,6 +840,7 @@ def _persist_version_runs(
     response: dict[str, Any],
     *,
     finish_attempt: bool,
+    force: bool = False,
 ) -> None:
     """Write per-test ``TestRun`` rows for ``version`` atomically.
 
@@ -849,7 +850,11 @@ def _persist_version_runs(
     already terminal, only ``TestRun`` rows pinned to ``version`` are
     written (``update_or_create`` keeps redelivery idempotent), and the
     project's ``results_revision`` still bumps so approvals/exports go
-    stale. Automated regrades never touch attempt state, limits, or
+    stale. ``force=True`` (P19-03 test-dispute re-execution) skips the
+    coverage short-circuit so an already-covered attempt re-runs under
+    the same version; prior outcomes are preserved by the caller in
+    request event history before this overwrites them in place.
+    Automated regrades never touch attempt state, limits, or
     cooldowns — they never consume student retries (PLAN.md §3).
     """
     snapshot = version.snapshot or {}
@@ -866,7 +871,7 @@ def _persist_version_runs(
         expected = CodeAttempt.State.PENDING if finish_attempt else CodeAttempt.State.COMPLETED
         if locked.state != expected:
             return
-        if not finish_attempt and _runs_cover_version(locked, version, specs):
+        if not finish_attempt and not force and _runs_cover_version(locked, version, specs):
             return  # idempotent redelivery: coverage already persisted
         for spec in specs:
             test_ref = str(spec.get("id"))
