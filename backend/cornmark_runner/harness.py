@@ -200,6 +200,7 @@ def _run_limited(
     env: dict[str, str],
     timeout: float,
     max_output: int,
+    marker_prefix: str | None = None,
 ) -> dict[str, Any]:
     """Run ``cmd`` with stdin payload, wall-clock timeout, output caps.
 
@@ -208,6 +209,14 @@ def _run_limited(
     killed (SIGKILL, descendants included) on timeout or output flood.
     After the child exits its process group is killed again to reap any
     detached descendants before results are read.
+
+    ``marker_prefix`` optionally names a line prefix (e.g. a nonce-tagged
+    result marker); the payload of the LAST matching line in the full
+    captured stdout — not just the retained tail — is returned as
+    ``marker``. Descendant processes can keep writing to the inherited
+    stdout after the worker exits, which can push the real marker out of
+    the ``max_output`` tail window; scanning the full buffer keeps result
+    extraction immune to that flood.
     """
     result: dict[str, Any] = {
         "exit_code": None,
@@ -217,6 +226,7 @@ def _run_limited(
         "output_exceeded": False,
         "spawn_error": None,
         "truncated": False,
+        "marker": None,
     }
     with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
         try:
@@ -292,15 +302,59 @@ def _run_limited(
             if stdin_stream is not None:
                 with suppress(OSError):
                     stdin_stream.close()
-        out_f.seek(0)
-        err_f.seek(0)
-        out_bytes = out_f.read()
-        err_bytes = err_f.read()
+        out_bytes = _read_all_pread(out_f.fileno())
+        err_bytes = _read_all_pread(err_f.fileno())
     result["stdout"] = _tail_text(out_bytes, max_output)
     result["stderr"] = _tail_text(err_bytes, max_output)
     if len(out_bytes) > max_output or len(err_bytes) > max_output:
         result["truncated"] = True
+    if marker_prefix is not None:
+        result["marker"] = _last_marker_payload(out_bytes, marker_prefix)
     return result
+
+
+def _read_all_pread(fd: int) -> bytes:
+    """Read a whole capture file without moving its shared offset.
+
+    stdout/stderr are inherited file descriptions: a descendant that
+    escapes the process-group kill keeps writing through the same offset.
+    A seek+read would move that offset and let the next descendant
+    ``write()`` land mid-file, overwriting already-captured bytes —
+    including the nonce-tagged result marker. ``pread`` reads at an
+    explicit offset and leaves the writers' position untouched.
+    """
+    size = os.fstat(fd).st_size
+    chunks: list[bytes] = []
+    offset = 0
+    while offset < size:
+        chunk = os.pread(fd, min(1 << 20, size - offset), offset)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        offset += len(chunk)
+    return b"".join(chunks)
+
+
+def _last_marker_payload(data: bytes, prefix: str) -> str | None:
+    """Payload of the last line in ``data`` starting with ``prefix``.
+
+    Searches the full buffer (which ``_run_limited`` already holds in
+    memory) rather than the retained tail so post-exit descendant spam
+    cannot evict the real marker. Walks backwards so floods of forged
+    marker lines stay cheap.
+    """
+    needle = prefix.encode("utf-8")
+    pos = len(data)
+    while True:
+        i = data.rfind(needle, 0, pos)
+        if i < 0:
+            return None
+        # The prefix must begin a line: start of buffer or right after \n.
+        if i == 0 or data[i - 1 : i] == b"\n":
+            end = data.find(b"\n", i + len(needle))
+            line = data[i:] if end < 0 else data[i:end]
+            return line[len(needle) :].decode("utf-8", errors="replace")
+        pos = i
 
 
 def _kill_group(pid: int) -> None:
@@ -377,8 +431,14 @@ def run_function_case(
         env=_worker_env(spec),
         timeout=timeout,
         max_output=max_output,
+        marker_prefix=RESULT_MARKER,
     )
-    parsed = _extract_worker_result(outcome["stdout"])
+    marker = outcome.get("marker")
+    parsed = (
+        _parse_worker_payload(marker)
+        if marker is not None
+        else _extract_worker_result(outcome["stdout"])
+    )
     outcome["worker"] = parsed
     return outcome
 
