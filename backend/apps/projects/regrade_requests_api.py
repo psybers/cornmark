@@ -11,7 +11,7 @@ which settles the request adjusted/upheld when the re-run persists.
 
 from typing import Any, cast
 
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import exceptions, serializers, status
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -145,7 +145,18 @@ class StaffRegradeRequestListView(APIView):
 
     serializer_class = ProjectRegradeRequestSerializer
 
-    @extend_schema(responses={200: ProjectRegradeRequestSerializer(many=True)})
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "status",
+                str,
+                OpenApiParameter.QUERY,
+                required=False,
+                description="Filter by request status.",
+            )
+        ],
+        responses={200: ProjectRegradeRequestSerializer(many=True)},
+    )
     def get(self, request: Request, course_id: str, project_id: int) -> Response:
         _course, project, _membership = _project(request, course_id, project_id)
         status_filter = request.query_params.get("status") or None

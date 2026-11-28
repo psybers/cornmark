@@ -22,6 +22,8 @@ Manual rubric criteria are configured separately for instructor-graded aspects.
 - Instructors and TAs grade attempts with manual criterion scores and comments, and annotate source ranges in a read-only viewer.
 - Publishing a new test/rubric version can trigger regrading of existing attempts with progress tracking.
 - **Release** publishes results course-wide (per-student or all at once) so students see outcomes, automated totals, and released feedback.
+- **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are resolved by re-saving the manual score (with a revision check); test disputes can trigger a forced re-execution of the attempt's tests, then resolve automatically once the new run lands.
+- If approved totals change after an export, the review offers a targeted **Re-export** that writes only the students whose totals differ from Canvas.
 - Review approval and Canvas export remain instructor-only.
 
 See [Code projects for students](code-projects-learner.md) for the student side.
