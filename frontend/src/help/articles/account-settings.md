@@ -12,7 +12,7 @@ Staff accounts are created by your administrator — there is no public signup f
 
 ## Settings
 
-The **Settings** page lets you update your display name (first/last name). Your email address is your login identity and can't be changed there.
+The **Settings** page lets staff update their display name (first/last name); learner accounts do not currently have a profile-name editor. Your email address is your login identity and can't be changed there.
 
 Staff also use Settings to add and manage LMS connections — for example Canvas or the offline fake provider — including API tokens, base URLs, course syncs, reconnects, and deletion. Tokens are stored encrypted and are never shown again. Learners do not manage LMS connections.
 

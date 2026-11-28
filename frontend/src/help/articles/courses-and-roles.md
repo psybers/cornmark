@@ -21,7 +21,7 @@ Only a superadmin creates staff accounts. Instructors add existing users to a co
 
 ## Students and the roster
 
-The course **roster** is the list of students synced from the institution's LMS (or managed for the course). Roster entries are not login accounts — they are the identities that scanned exam packets are matched against.
+The course **roster** is the list of students synced from the institution's LMS. Roster entries are not login accounts — they are the identities that scanned exam packets are matched against.
 
 ## Joining a course (students)
 

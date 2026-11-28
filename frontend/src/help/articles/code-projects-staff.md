@@ -14,7 +14,7 @@ Publishing creates an immutable project-version snapshot and automatically regra
 
 ## Tests and criteria
 
-Tests support three kinds: unit-test source, CLI cases (argv/stdin → stdout/exit), and function cases (typed arguments → result). Each test has points, visibility, a timeout, and controls for which input/output details students can see. Hidden tests and their details are never exposed to students before release; the server enforces this on every endpoint.
+Tests support three kinds: unit-test source, CLI cases (argv/stdin → stdout/exit), and function cases (typed arguments → result). Each test has points, visibility, a timeout, and controls for which input/output details students can see. Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 
 Manual rubric criteria are configured separately for instructor-graded aspects. The combined test + criteria total must match the Canvas assignment maximum before publishing; zero-point Canvas assignments require all tests at 0 points and no manual criteria.
 
@@ -30,8 +30,8 @@ The course **Extensions** tab lets instructors grant a student extra attempts an
 - Instructors and TAs grade attempts with manual criterion scores and comments, and annotate source ranges in a read-only viewer.
 - Publishing a new test/rubric version can trigger regrading of existing attempts with progress tracking.
 - **Release results to students** publishes results course-wide so students see outcomes, automated totals, and released feedback. Release is permanent and idempotent.
-- **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are resolved by re-saving the manual score (with a revision check); test disputes can trigger a forced whole-attempt re-execution under the current version, then resolve automatically once the new run lands.
+- **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands.
 - If approved totals change after an export, the review offers a targeted **Re-export** that writes only the students whose totals differ from Canvas.
-- Review approval, Canvas export, and extension management remain instructor-only. TAs can grade and release results; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes through the forced re-run path.
+- Review approval, Canvas export, and extension management remain instructor-only. TAs can grade and release results; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
 
 See [Code projects for students](code-projects-learner.md) for the student side.
