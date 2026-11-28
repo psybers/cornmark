@@ -1,7 +1,6 @@
 ---
 title: Courses, roles, and joining
 description: How courses, memberships, invite codes, and join requests work.
-audience: everyone
 category: Getting started
 order: 2
 ---

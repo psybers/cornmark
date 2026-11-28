@@ -1,7 +1,6 @@
 ---
 title: Grading, review, and export
 description: The grading workspace, answer groups, review approval, learner release, and Canvas export.
-audience: staff
 category: Exam grading
 order: 13
 ---
@@ -32,7 +31,7 @@ If groups are still unfinalized, the page warns before opening the grading works
 - **Release grades to learners** is a separate, permanent action available to course staff (instructors and TAs). It exposes each learner's own per-question scores, applied rubric items, and comments on the learner exam view; it does not send anything to Canvas and cannot be undone.
 - **Export approved totals** is an explicit instructor action that writes approved totals only — no comments — to the selected existing Canvas assignment. Export rechecks eligibility first and records partial/uncertain outcomes; it never silently zeroes missing work or retries ambiguous writes. Export history shows batch status, per-student outcomes, re-export badges, and changed-score markers; instructors can reconcile uncertain outcomes or retry failed items.
 - If approved totals change after an export — typically because a regrade request was resolved — the review page offers **Re-export changed scores only**, which writes just the students whose approved total differs from Canvas.
-- **Regrade requests** lists student disputes filed from the released exam view. Instructors can resolve any request; a TA can resolve only items they last saved or graded. Resolutions can uphold, deny, or adjust the grade through the normal grading path with a fresh revision check, and a denied request can be disputed again.
+- **Regrade requests** lists student disputes filed from the released exam view. Instructors can resolve any request; a TA can resolve only items they last saved. Resolutions can uphold, deny, or adjust the grade through the normal grading path with a fresh revision check, and a denied request can be disputed again.
 
 ![Grading matrix](images/grading-matrix.png)
 
