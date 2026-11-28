@@ -364,6 +364,10 @@ def _student_test_dict(
     """
     spec = spec or {}
     base = {
+        # ``id`` is the version-snapshot test ref — an opaque handle the
+        # learner needs to file a regrade request (P19-02); it reveals
+        # nothing about hidden-test content.
+        "id": run.test_ref,
         "score": _decimal_str(run.score) or "0.00",
         "passed": run.status == TestRun.Status.PASSED,
     }

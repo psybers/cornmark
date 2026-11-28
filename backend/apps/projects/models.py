@@ -1060,3 +1060,132 @@ class ProjectLanguageConfig(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({'enabled' if self.enabled else 'disabled'})"
+
+
+class ProjectRegradeRequest(models.Model):
+    """Learner dispute of one automated test or manual criterion on a
+    code-project attempt (Phase 19, ADR 0071).
+
+    Targets are per-attempt items: ``target_kind`` selects an automated
+    ``test`` (``target_ref`` = the version snapshot's ``test_ref``) or a
+    ``criterion`` (``target_ref`` = the criterion ``stable_key``). The
+    request pins the ``version`` whose results the learner saw at
+    filing; staff resolve against current state — the project's active
+    published version's results — or deny as moot. Group attempts share
+    one request per item across all members (ADR 0064).
+
+    Lifecycle ``pending → upheld | adjusted | denied``; at most one
+    ``pending`` request per (attempt, target), enforced by a partial
+    unique constraint; a ``denied`` item may be re-disputed as a new
+    request linked through ``previous``. Criterion ``adjusted``
+    resolutions re-save the ``ManualScore`` through the audited
+    ``upsert_manual_score`` path; test ``adjusted``/``upheld``
+    resolutions require the forced re-execution machinery (P19-03) —
+    there is never a manual override of automated scores.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        UPHELD = "upheld", _("Upheld")
+        ADJUSTED = "adjusted", _("Adjusted")
+        DENIED = "denied", _("Denied")
+
+    class TargetKind(models.TextChoices):
+        TEST = "test", _("Automated test")
+        CRITERION = "criterion", _("Manual criterion")
+
+    project = models.ForeignKey(
+        CodeProject, on_delete=models.CASCADE, related_name="regrade_requests"
+    )
+    attempt = models.ForeignKey(
+        CodeAttempt, on_delete=models.CASCADE, related_name="regrade_requests"
+    )
+    # The learner enrollment that filed (for group attempts any current
+    # member may file on the shared attempt — ADR 0064).
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.CASCADE, related_name="project_regrade_requests"
+    )
+    filed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    version = models.ForeignKey(
+        ProjectVersion,
+        on_delete=models.PROTECT,
+        related_name="regrade_requests",
+        help_text="Results version the learner saw at filing.",
+    )
+    target_kind = models.CharField(max_length=20, choices=TargetKind.choices)
+    # ``test_ref`` for tests, ``str(stable_key)`` for criteria — the same
+    # opaque item identity the learner's results document exposes.
+    target_ref = models.CharField(max_length=64)
+    previous = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="redisputes",
+    )
+    reason = models.TextField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    resolution_note = models.TextField(blank=True, default="")
+    resolved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("attempt", "target_kind", "target_ref"),
+                condition=Q(status="pending"),
+                name="unique_open_project_regrade_request",
+            ),
+        )
+        indexes = (
+            models.Index(fields=("project", "status")),
+            models.Index(fields=("attempt", "target_kind", "target_ref")),
+        )
+
+    def __str__(self) -> str:
+        return f"project regrade request {self.pk} ({self.status})"
+
+
+class ProjectRegradeRequestEvent(models.Model):
+    """Append-only history entry for one project regrade request.
+
+    ``filed`` records the learner's dispute (reason + target snapshot);
+    ``resolved`` records the staff outcome, note, and — for criterion
+    ``adjusted`` resolutions — the manual-score before/after produced by
+    the audited upsert path. Rows are never updated or deleted.
+    """
+
+    class Kind(models.TextChoices):
+        FILED = "filed", _("Filed")
+        RESOLVED = "resolved", _("Resolved")
+
+    request = models.ForeignKey(
+        ProjectRegradeRequest, on_delete=models.CASCADE, related_name="events"
+    )
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"{self.kind} on request {self.request_id}"
