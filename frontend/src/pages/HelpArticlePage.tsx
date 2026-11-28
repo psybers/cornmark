@@ -1,13 +1,56 @@
-import { Link, useParams } from "react-router";
+import { useEffect } from "react";
+import { Link, useParams, useSearchParams } from "react-router";
 
 import { HelpMarkdown } from "../components/HelpMarkdown";
-import { getHelpArticle, groupHelpArticles, helpArticlesFor } from "../lib/help";
+import {
+  groupHelpArticles,
+  HELP_VIEWS,
+  helpArticlesForView,
+  resolveHelpArticle,
+  type HelpView,
+} from "../lib/help";
+import {
+  getHelpViewCookie,
+  setHelpViewCookie,
+  useHelpView,
+} from "../lib/helpView";
 import { usePageTitle } from "../lib/usePageTitle";
+
+function isHelpView(value: string | null): value is HelpView {
+  return HELP_VIEWS.includes(value as HelpView);
+}
+
+const ORIGIN_LABELS = {
+  instructor: "instructors",
+  ta: "teaching assistants",
+  student: "students",
+} as const;
 
 export function HelpArticlePage() {
   const { slug } = useParams<{ slug: string }>();
-  const article = slug ? getHelpArticle(slug) : undefined;
+  const [searchParams] = useSearchParams();
+
+  // `?role=` picks which role's variant of the article to show (the help
+  // index adds it in the "all roles" view so variants resolve correctly).
+  // It persists through the same cookie as the index toggle, and skips
+  // the profile lookup entirely when present.
+  const paramRole = searchParams.get("role");
+  const paramView = isHelpView(paramRole) ? paramRole : null;
+  const { view, ready } = useHelpView(paramView);
+
+  useEffect(() => {
+    if (paramView !== null && paramView !== getHelpViewCookie()) {
+      setHelpViewCookie(paramView);
+    }
+  }, [paramView]);
+
+  const effectiveView: HelpView = paramView ?? view;
+  const article = ready && slug ? resolveHelpArticle(slug, effectiveView) : undefined;
   usePageTitle(article?.title ?? "Help");
+
+  if (!ready) {
+    return <p className="mx-auto max-w-3xl text-sm text-slate-500">Loading…</p>;
+  }
 
   if (!article) {
     return (
@@ -26,11 +69,21 @@ export function HelpArticlePage() {
     );
   }
 
-  // Same-category links are a "related articles" footer; help content is
-  // public, so no audience filtering is applied here.
-  const related = groupHelpArticles(helpArticlesFor(null))
+  // Same-category links are a "related articles" footer, scoped to the
+  // current view's article set. Help content is public, so no access
+  // filtering is applied — only which variant is shown.
+  const related = groupHelpArticles(helpArticlesForView(effectiveView))
     .find(([category]) => category === article.category)?.[1]
     .filter((a) => a.slug !== article.slug) ?? [];
+
+  // The resolved variant may come from a different role's set than the
+  // current view (direct link, or the `all` view's fallback pick).
+  const variantNote =
+    effectiveView !== "all" && article.origin !== "all" && article.origin !== effectiveView
+      ? `This article is written for ${ORIGIN_LABELS[article.origin]} — you're seeing that version.`
+      : effectiveView === "all" && article.origin !== "all"
+        ? `Showing the ${ORIGIN_LABELS[article.origin]} version of this article.`
+        : null;
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -45,6 +98,9 @@ export function HelpArticlePage() {
       {article.description ? (
         <p className="mt-2 text-slate-600">{article.description}</p>
       ) : null}
+      {variantNote ? (
+        <p className="mt-2 text-sm text-slate-500">{variantNote}</p>
+      ) : null}
       <article className="mt-6 rounded-lg border border-slate-200 bg-white p-6">
         <HelpMarkdown text={article.body} />
       </article>
@@ -57,7 +113,11 @@ export function HelpArticlePage() {
             {related.map((a) => (
               <li key={a.slug}>
                 <Link
-                  to={`/help/${a.slug}`}
+                  to={
+                    effectiveView === "all"
+                      ? `/help/${a.slug}?role=${a.origin}`
+                      : `/help/${a.slug}`
+                  }
                   className="text-sm text-sky-700 hover:underline"
                 >
                   {a.title}

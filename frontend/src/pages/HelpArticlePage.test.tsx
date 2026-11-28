@@ -1,8 +1,20 @@
 import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HelpArticlePage } from "./HelpArticlePage";
+
+function stubMe(body: unknown, status = 200) {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json" },
+      }),
+    ),
+  );
+}
 
 function renderAt(path: string) {
   return render(
@@ -14,39 +26,58 @@ function renderAt(path: string) {
   );
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+  document.cookie = "cornmark_help_role=; path=/; max-age=0";
+});
+
 describe("HelpArticlePage", () => {
-  it("renders an article with its Markdown body", () => {
+  it("renders an article with its Markdown body", async () => {
+    stubMe({ code: "unauthenticated", detail: "no", request_id: "" }, 401);
     renderAt("/help/welcome");
     expect(
-      screen.getByRole("heading", { name: "Welcome to CornMark" }),
+      await screen.findByRole("heading", { name: "Welcome to CornMark" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/grading workspace for courses/),
     ).toBeInTheDocument();
   });
 
-  it("resolves .md cross-links to SPA routes", () => {
+  it("resolves .md cross-links to SPA routes", async () => {
+    stubMe({ code: "unauthenticated", detail: "no", request_id: "" }, 401);
     renderAt("/help/welcome");
-    const article = screen.getByRole("article");
+    const article = await screen.findByRole("article");
     const link = within(article).getByRole("link", {
       name: "Courses, roles, and joining",
     });
     expect(link).toHaveAttribute("href", "/help/courses-and-roles");
   });
 
-  it("shows related articles from the same category", () => {
+  it("shows related articles from the same category", async () => {
+    stubMe({ code: "unauthenticated", detail: "no", request_id: "" }, 401);
     renderAt("/help/exam-grading-workflow");
-    const nav = screen.getByRole("navigation", { name: "Related articles" });
-    expect(nav).toBeInTheDocument();
+    const nav = await screen.findByRole("navigation", {
+      name: "Related articles",
+    });
     expect(
       within(nav).getByRole("link", { name: "Exam templates and outlines" }),
-    ).toHaveAttribute("href", "/help/exam-template-outline");
+    ).toHaveAttribute("href", "/help/exam-template-outline?role=instructor");
   });
 
-  it("shows a not-found state for unknown slugs", () => {
+  it("shows the role variant requested via ?role=", async () => {
+    stubMe({ code: "unauthenticated", detail: "no", request_id: "" }, 401);
+    renderAt("/help/exam-grading-workflow?role=ta");
+    expect(
+      await screen.findByRole("heading", { name: "Grading exams as a TA" }),
+    ).toBeInTheDocument();
+    expect(document.cookie).toContain("cornmark_help_role=ta");
+  });
+
+  it("shows a not-found state for unknown slugs", async () => {
+    stubMe({ code: "unauthenticated", detail: "no", request_id: "" }, 401);
     renderAt("/help/no-such-article");
     expect(
-      screen.getByRole("heading", { name: "Help article not found" }),
+      await screen.findByRole("heading", { name: "Help article not found" }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Browse all help articles" }),

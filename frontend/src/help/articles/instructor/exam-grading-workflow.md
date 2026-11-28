@@ -1,7 +1,6 @@
 ---
 title: The exam grading workflow
 description: End-to-end pipeline from outline and template to learner release and Canvas export.
-audience: staff
 category: Exam grading
 order: 10
 ---

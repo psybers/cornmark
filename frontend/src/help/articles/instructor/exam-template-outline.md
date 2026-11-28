@@ -1,7 +1,6 @@
 ---
 title: Exam templates and outlines
 description: Blank template PDFs, versioned layouts, name/ID regions, and question structure.
-audience: staff
 category: Exam grading
 order: 11
 ---

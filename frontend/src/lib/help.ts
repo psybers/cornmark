@@ -1,37 +1,65 @@
 /**
  * Help-center content loader.
  *
- * Articles are plain Markdown files under `src/help/articles/` with a small
- * frontmatter block (no YAML dependency):
+ * Articles are plain Markdown files under `src/help/articles/<set>/` where
+ * `<set>` is one of `all`, `instructor`, `ta`, or `student`. The directory
+ * is the article's audience — there is no `audience` frontmatter field.
+ * Frontmatter is a small block (no YAML dependency):
  *
  *   ---
  *   title: Verifying scanned packets
  *   description: One-line summary shown on the help index.
- *   audience: staff        # everyone | staff | learner
  *   category: Exam grading
  *   order: 20
  *   ---
  *
  * Scalar values may carry a trailing `# comment`. Content ships in the
- * frontend bundle, so it is public by construction — `audience` only
- * controls what the help index surfaces to learner accounts; article
- * pages themselves are reachable by anyone (deep links/bookmarks).
+ * frontend bundle, so it is public by construction — the role directories
+ * only control what the help index surfaces; article pages themselves are
+ * reachable by anyone (deep links/bookmarks).
+ *
+ * The same slug may exist in several role directories (e.g.
+ * `instructor/exam-grading-workflow.md` and `ta/exam-grading-workflow.md`)
+ * as role-specific variants of the same article — different wording and
+ * screenshots per role. `all/` holds articles shared by every role; a
+ * role variant wins over the shared article with the same slug.
  */
 
-export type HelpAudience = "everyone" | "staff" | "learner";
+export type HelpRole = "instructor" | "ta" | "student";
+
+/** Which set of articles the help UI is showing. `all` browses every set. */
+export type HelpView = HelpRole | "all";
+
+export const HELP_ROLES: readonly HelpRole[] = ["instructor", "ta", "student"];
+
+export const HELP_VIEWS: readonly HelpView[] = ["all", ...HELP_ROLES];
+
+export const HELP_ROLE_LABELS: Record<HelpView, string> = {
+  all: "All roles",
+  instructor: "Instructor",
+  ta: "TA",
+  student: "Student",
+};
+
+const ROLE_DIRS = new Set<string>(["all", ...HELP_ROLES]);
 
 export interface HelpArticle {
   slug: string;
+  /** Directory the article was loaded from: `all` or a specific role. */
+  origin: "all" | HelpRole;
   title: string;
   description: string;
-  audience: HelpAudience;
   category: string;
   order: number;
   body: string;
 }
 
+interface HelpArticleEntry {
+  slug: string;
+  variants: Map<"all" | HelpRole, HelpArticle>;
+}
+
 const FRONTMATTER_RE = /^---\s*\r?\n([\s\S]*?)\r?\n---\s*\r?\n?/;
-const AUDIENCES: readonly HelpAudience[] = ["everyone", "staff", "learner"];
 
 export function parseHelpArticle(path: string, raw: string): HelpArticle {
   const match = FRONTMATTER_RE.exec(raw);
@@ -50,44 +78,61 @@ export function parseHelpArticle(path: string, raw: string): HelpArticle {
       .trim();
   }
 
-  const file = path.split("/").pop() ?? path;
+  const segments = path.split("/");
+  const file = segments.pop() ?? path;
+  const dir = segments.pop() ?? "";
+  const origin = (ROLE_DIRS.has(dir) ? dir : "all") as "all" | HelpRole;
   const slug = file.replace(/\.md$/, "");
-  const audience = AUDIENCES.find((a) => a === meta.audience) ?? "everyone";
   const order = Number.parseInt(meta.order ?? "", 10);
 
   return {
     slug,
+    origin,
     title: meta.title || slug,
     description: meta.description ?? "",
-    audience,
     category: meta.category || "General",
     order: Number.isNaN(order) ? 0 : order,
     body: body.trim(),
   };
 }
 
-const rawModules = import.meta.glob("../help/articles/*.md", {
+const rawModules = import.meta.glob("../help/articles/*/*.md", {
   query: "?raw",
   import: "default",
   eager: true,
 }) as Record<string, string>;
 
-export const HELP_ARTICLES: HelpArticle[] = Object.entries(rawModules)
-  .map(([path, raw]) => parseHelpArticle(path, raw))
-  .sort(
-    (a, b) =>
-      a.category.localeCompare(b.category) ||
-      a.order - b.order ||
-      a.title.localeCompare(b.title),
+/** Articles grouped by slug; each slug may have `all` + role variants. */
+const HELP_ENTRIES = new Map<string, HelpArticleEntry>();
+for (const [path, raw] of Object.entries(rawModules)) {
+  const article = parseHelpArticle(path, raw);
+  let entry = HELP_ENTRIES.get(article.slug);
+  if (!entry) {
+    entry = { slug: article.slug, variants: new Map() };
+    HELP_ENTRIES.set(article.slug, entry);
+  }
+  entry.variants.set(article.origin, article);
+}
+
+function byCategoryOrderTitle(a: HelpArticle, b: HelpArticle): number {
+  return (
+    a.category.localeCompare(b.category) ||
+    a.order - b.order ||
+    a.title.localeCompare(b.title)
   );
+}
+
+/** Every article variant, flat — used for search and existence checks. */
+export const HELP_ARTICLES: HelpArticle[] = [...HELP_ENTRIES.values()]
+  .flatMap((e) => [...e.variants.values()])
+  .sort(byCategoryOrderTitle);
 
 /**
- * Bundled UI screenshots, referenced by articles as
+ * Bundled screenshots referenced by articles as
  * `![alt](images/<file>.png)`. `import.meta.glob` keys are full paths;
  * the map is keyed by basename so articles can use either
  * `images/foo.png` or just `foo.png`. Images are regenerated by
- * `pnpm screenshots` (see `src/help/screenshot-manifest.json`) and are
- * also reused by the signed-out landing page showcase in `HomePage`.
+ * `pnpm screenshots` (see `src/help/screenshot-manifest.json`).
  */
 const imageModules = import.meta.glob("../help/images/*", {
   query: "?url",
@@ -102,21 +147,89 @@ export const HELP_IMAGES: ReadonlyMap<string, string> = new Map(
   ]),
 );
 
+/**
+ * Resolve the article to show for `slug` under `view`. A specific role
+ * prefers its own variant, then the shared `all` article, then any role
+ * variant (fixed order). The `all` view prefers the shared article, then
+ * role variants in the same order — content is public, so cross-role
+ * fallbacks are a courtesy, not access control.
+ */
+export function resolveHelpArticle(
+  slug: string,
+  view: HelpView,
+): HelpArticle | undefined {
+  const entry = HELP_ENTRIES.get(slug);
+  if (!entry) return undefined;
+  if (view !== "all") {
+    return (
+      entry.variants.get(view) ??
+      entry.variants.get("all") ??
+      HELP_ROLES.map((r) => entry.variants.get(r)).find(Boolean)
+    );
+  }
+  return (
+    entry.variants.get("all") ??
+    HELP_ROLES.map((r) => entry.variants.get(r)).find(Boolean)
+  );
+}
+
+/** Back-compat lookup: the `all`-view resolution of a slug. */
 export function getHelpArticle(slug: string): HelpArticle | undefined {
-  return HELP_ARTICLES.find((a) => a.slug === slug);
+  return resolveHelpArticle(slug, "all");
+}
+
+export interface HelpSection {
+  /** `all` = shared articles; a role id = that role's own articles. */
+  id: "all" | HelpRole;
+  articles: HelpArticle[];
 }
 
 /**
- * Articles shown on the help index. Learner accounts don't see staff-only
- * articles there; anonymous visitors and staff see everything. This is a
- * UX curation filter, not access control — article pages are public and
- * reachable by direct link regardless of audience.
+ * One resolved article per slug for `view` — the same set the index
+ * shows for a role view, or the preferred variant per slug for `all`.
+ * Used for related-article lists on article pages.
  */
-export function helpArticlesFor(user: { is_learner: boolean } | null): HelpArticle[] {
-  if (user?.is_learner) {
-    return HELP_ARTICLES.filter((a) => a.audience !== "staff");
+export function helpArticlesForView(view: HelpView): HelpArticle[] {
+  if (view === "all") {
+    return [...HELP_ENTRIES.values()]
+      .map(
+        (e) =>
+          e.variants.get("all") ??
+          HELP_ROLES.map((r) => e.variants.get(r)).find(Boolean),
+      )
+      .filter((a): a is HelpArticle => Boolean(a))
+      .sort(byCategoryOrderTitle);
   }
-  return HELP_ARTICLES;
+  // Index shows only articles applicable to this role: shared `all`
+  // articles plus this role's own variants. Role-only articles from
+  // other roles are excluded (they remain reachable by direct link).
+  return [...HELP_ENTRIES.values()]
+    .map((e) => e.variants.get(view) ?? e.variants.get("all"))
+    .filter((a): a is HelpArticle => Boolean(a))
+    .sort(byCategoryOrderTitle);
+}
+
+/**
+ * The article sets shown on the help index for `view`.
+ *
+ * - A specific role returns one set: shared `all` articles plus that
+ *   role's variants (a role variant replaces a shared article with the
+ *   same slug).
+ * - `all` returns four browsable sets — shared articles, then each
+ *   role's own articles — so logged-out visitors see every role's docs.
+ */
+export function helpSectionsForView(view: HelpView): HelpSection[] {
+  if (view !== "all") {
+    return [{ id: view, articles: helpArticlesForView(view) }];
+  }
+  const section = (id: "all" | HelpRole): HelpSection => ({
+    id,
+    articles: [...HELP_ENTRIES.values()]
+      .map((e) => e.variants.get(id))
+      .filter((a): a is HelpArticle => Boolean(a))
+      .sort(byCategoryOrderTitle),
+  });
+  return [section("all"), ...HELP_ROLES.map(section)];
 }
 
 /** Case-insensitive match: every whitespace-separated term must appear. */

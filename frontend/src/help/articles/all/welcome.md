@@ -1,7 +1,6 @@
 ---
 title: Welcome to CornMark
 description: What CornMark does and who it's for.
-audience: everyone
 category: Getting started
 order: 1
 ---

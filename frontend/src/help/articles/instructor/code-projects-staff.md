@@ -1,7 +1,6 @@
 ---
 title: Code projects for staff
 description: Creating projects, authoring tests, grading attempts, and releasing results.
-audience: staff
 category: Code projects
 order: 20
 ---

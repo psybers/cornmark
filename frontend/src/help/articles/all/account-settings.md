@@ -1,7 +1,6 @@
 ---
 title: Account and settings
 description: Profile, display name, and session basics.
-audience: everyone
 category: Getting started
 order: 3
 ---

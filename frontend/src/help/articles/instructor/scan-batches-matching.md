@@ -1,7 +1,6 @@
 ---
 title: Scan batches and verifying matches
 description: Uploading scanned exams and confirming which student each packet belongs to.
-audience: staff
 category: Exam grading
 order: 12
 ---
