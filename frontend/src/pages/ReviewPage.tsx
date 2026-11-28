@@ -100,6 +100,7 @@ export function ReviewPage() {
   const [approval, setApproval] = useState<ReviewApprovalState | null>(null);
   const [preview, setPreview] = useState<ExportPreview | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
+  const [isStaff, setIsStaff] = useState(false);
   const [approveBusy, setApproveBusy] = useState(false);
   const [approveError, setApproveError] = useState<string | null>(null);
   const [exports, setExports] = useState<GradeExportBatch[]>([]);
@@ -181,6 +182,7 @@ export function ReviewPage() {
         setApproval(a);
         setPreview(p);
         setIsInstructor(c.role === "instructor");
+        setIsStaff(c.role === "instructor" || c.role === "ta");
         setRelease(r);
       })
       .catch((e) => {
@@ -752,7 +754,7 @@ export function ReviewPage() {
                   view. This does not send anything to the LMS and cannot be
                   undone.
                 </p>
-                {isInstructor && (
+                {isStaff && (
                   <button
                     type="button"
                     onClick={() => void onReleaseGrades()}

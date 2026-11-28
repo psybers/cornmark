@@ -8,22 +8,30 @@ order: 20
 
 ## Projects
 
-Instructors create code projects linked to an existing Canvas assignment: availability/due dates, retry limits and cooldowns, common package requirements, and a Markdown description students see at the top of the project page. Projects move through a draft/publish lifecycle. The projects list shows submission progress — how many enrolled students have submitted at least once — with a progress bar per project.
+Instructors and TAs create code projects linked to an existing Canvas assignment — CornMark never creates the LMS assignment. Choose an enabled language (fixed at creation), set open/due dates, attempt limit, cooldown, required packages where the language supports dependencies, a Markdown description, and optional group submissions with a maximum size. The projects list shows draft/published state, configured-vs-Canvas points, attempt settings, and submission progress.
+
+Publishing creates an immutable project-version snapshot and automatically regrades retained attempts; manual scores carry forward for unchanged criteria. Unpublishing keeps version history, and deletion is only available while the project has no retained submission history.
 
 ## Tests and criteria
 
-Versioned tests combine unit-test source with structured input/output cases — literal arguments and expected results, matcher expressions, per-test timeouts, and per-test visibility. Hidden tests and their details are never exposed to students before release; the server enforces this on every endpoint.
+Tests support three kinds: unit-test source, CLI cases (argv/stdin → stdout/exit), and function cases (typed arguments → result). Each test has points, visibility, a timeout, and controls for which input/output details students can see. Hidden tests and their details are never exposed to students — before or after release; the server enforces this on every endpoint.
 
-Manual rubric criteria are configured separately for instructor-graded aspects.
+Manual rubric criteria are configured separately for instructor-graded aspects. The combined test + criteria total must match the Canvas assignment maximum before publishing; zero-point Canvas assignments require all tests at 0 points and no manual criteria.
+
+## Groups and extensions
+
+When **Group submissions** is enabled, students can form groups up to the configured size. Group members share submissions, attempt limits, cooldowns, and the exported grade; staff can also create or edit groups from the project's **Submissions & review** page. Membership changes invalidate review approval and exports.
+
+The course **Extensions** tab lets instructors grant a student extra attempts and/or a later absolute due date on one project. Extra attempts add to the project limit, and the due override can only move the deadline later. If that student is in a project group, the extension applies to the whole group; otherwise it applies to that student's individual scope. TAs can view extensions but cannot create, edit, or delete them.
 
 ## Attempts and grading
 
-- Submissions run through a sandboxed harness; per-test automated results honor visibility rules.
+- Submissions run through a sandboxed harness; per-test automated results honor visibility rules. Some infrastructure or dependency failures do not count against attempt limits.
 - Instructors and TAs grade attempts with manual criterion scores and comments, and annotate source ranges in a read-only viewer.
 - Publishing a new test/rubric version can trigger regrading of existing attempts with progress tracking.
-- **Release** publishes results course-wide (per-student or all at once) so students see outcomes, automated totals, and released feedback.
-- **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are resolved by re-saving the manual score (with a revision check); test disputes can trigger a forced re-execution of the attempt's tests, then resolve automatically once the new run lands.
+- **Release results to students** publishes results course-wide so students see outcomes, automated totals, and released feedback. Release is permanent and idempotent.
+- **Regrade requests** on the submissions page lists learner disputes. Criterion disputes are upheld or denied directly, or adjusted by re-saving the manual score with a revision check; test disputes can be denied directly or trigger a forced whole-attempt re-execution under the current version, resolving automatically once the new run lands.
 - If approved totals change after an export, the review offers a targeted **Re-export** that writes only the students whose totals differ from Canvas.
-- Review approval and Canvas export remain instructor-only.
+- Review approval, Canvas export, and extension management remain instructor-only. TAs can grade and release results; for regrade requests, instructors can resolve any item, while TAs resolve criterion items they last graded and automated-test disputes by re-running or denying them as ineligible.
 
 See [Code projects for students](code-projects-learner.md) for the student side.

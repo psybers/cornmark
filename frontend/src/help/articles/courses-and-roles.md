@@ -8,7 +8,11 @@ order: 2
 
 ## Courses
 
-Everything in CornMark happens inside a **course**. Staff see a list of their courses on the home page; each course has its own roster, assignments, exam templates, code projects, and grading data.
+Everything in CornMark happens inside a **course**. Staff see a list of their courses on the home page; each course has tabs for Overview, Exams, Code projects, Extensions, Roster, and Settings, with its own assignments, exam templates, projects, and grading data.
+
+Instructors edit course settings such as name/description/term/year, **anonymous grading**, and default rubric scoring. Anonymous grading shows staff each student's random identifier instead of their name (students still see real names) and redacts identity evidence in staff exam views; TAs can view settings but not change them.
+
+![Course overview page](images/course-overview.png)
 
 ## Staff roles
 
@@ -19,16 +23,20 @@ Only a superadmin creates staff accounts. Instructors add existing users to a co
 
 ## Students and the roster
 
-The course **roster** is the list of students synced from the institution's LMS (or managed for the course). Roster entries are not login accounts — they are the identities that scanned exam packets are matched against.
+The course **roster** is the list of students synced from the institution's LMS. Roster entries are not login accounts — they are the identities that scanned exam packets are matched against.
+
+![Course roster page](images/course-roster.png)
 
 ## Joining a course (students)
 
-Students self-register for **code projects** only:
+Students self-register for course access with one reusable account per email:
 
-1. Register with an email address (one account per email, reusable across courses).
+1. Register with an email address, or sign in if you already have an account.
 2. Open the course's **invite code** link or enter the code on the join page.
-3. A join request goes to the instructor, who approves or denies it. Approval links the account to a roster enrollment.
+3. The invite controls approval:
+   - **Manual approval** sends the request to the instructor, who links it to an active roster enrollment or rejects it.
+   - **Auto-approve on roster match** approves the request immediately only when the claimed email matches exactly one active roster student's login ID or SIS ID; anything else stays in the manual queue.
 
-Instructors decide every join request; access is never inferred from a claimed email or name alone.
+An instructor may revoke approved access later. Access is never inferred from a claimed email or name alone except under the exact auto-approve rule above.
 
 See [Account and settings](account-settings.md) for profile details.

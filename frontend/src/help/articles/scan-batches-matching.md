@@ -8,18 +8,25 @@ order: 12
 
 ## Uploading scans
 
-Upload scanned exam PDFs under **Manage Submissions**. Complete packets are split by the template's page count; incomplete batches are rejected. Each packet keeps its source batch and page provenance.
+Upload scanned exam PDFs from the assignment's **Batches** page. Complete packets are split by the template's page count; incomplete batches are rejected. Each packet keeps its source batch and page provenance.
+
+When the exam has multiple template versions, choose the version before upload or use **Detect version** to read the marker. The batch version locks once packets exist, but batch and packet page order can still be corrected before matching.
 
 Batches that are still queued/processing — or failed mid-split — block review and export until they resolve. Unconfirmed packets do **not** block those steps: they're simply ignored for grading.
 
+![Scan batches page](images/scan-batches.png)
+
 ## Verifying matches
 
-On **Verify Matches**, each candidate card shows the name/ID crop images, OCR text, and a suggested roster student. OCR only *suggests* — a human always confirms:
+On **Verify Matches**, each candidate card shows the name/ID crop images, OCR text, and a suggested roster student. Under anonymous grading, the identity crops/text are redacted and packet labels use random identifiers, while the roster picker remains the real-name identity reference. OCR only *suggests* — a human always confirms:
 
 - **Confirm** a correct suggestion, **override** a wrong one, or manually assign an unmatched packet.
+- **Unconfirm** returns a confirmed packet to unmatched; its prior submission work is preserved but no longer gradable under that match.
 - Search the roster to resolve collisions; unresolved duplicate-student conflicts block grading until fixed.
 - Bulk confirmation applies to an explicitly identified set of reviewed candidates and skips conflicts.
 
 Scores follow the packet: if an instructor later corrects an identity, results move with it through an audited correction — history is preserved and review/export are invalidated.
 
 Only confirmed packets become gradable submissions.
+
+![Verify Matches page](images/verify-matches.png)
