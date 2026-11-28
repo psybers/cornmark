@@ -148,7 +148,7 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
 
     assert Student.objects.filter(connection=connection).count() == len(fixtures.ROSTER)
     # Course 1 enrolls the whole roster; course 2 only the student its
-    # submission references.
+    # submissions reference (Midterm + dedicated Exam 2 for the learner).
     assert Enrollment.objects.filter(course__in=courses).count() == len(fixtures.ROSTER) + 1
 
     assignments = Assignment.objects.filter(course__in=courses)
@@ -164,9 +164,9 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
         )
 
     # Six logical submissions in course 1 (five provider records plus the
-    # fully-missing student) and one in course 2.
+    # fully-missing student) and two in course 2 (Midterm + Exam 2).
     submissions = Submission.objects.filter(assignment__course__in=courses)
-    assert submissions.count() == len(fixtures.ROSTER) + 1
+    assert submissions.count() == len(fixtures.ROSTER) + 2
     missing = Submission.objects.get(
         assignment__course__external_course_id=fixtures.COURSE_ID,
         enrollment__student__provider_user_id="fake-student-003",
@@ -195,9 +195,11 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
         assert (demo_env / submission_file.object_key).read_bytes() == content
 
     # Phase 19 fixtures: released exam grade + published project attempt.
+    # The released exam lives on Biology 202's dedicated Exam 2 so Biology
+    # 101's Exam 1 remains the clean workflow-spec target.
     exam_assignment = Assignment.objects.get(
-        course__external_course_id=fixtures.COURSE_ID,
-        external_assignment_id=fixtures.ASSIGNMENT_ID,
+        course__external_course_id=fixtures.COURSE2_ID,
+        external_assignment_id=fixtures.EXAM2_ASSIGNMENT_ID,
     )
     assert Question.objects.filter(assignment=exam_assignment).count() == 2
     assert (
@@ -269,7 +271,7 @@ def test_reset_restores_fixture_state_and_preserves_other_data(db: None, demo_en
     assert Student.objects.filter(provider_user_id="fake-student-003").exists()
     assert LmsConnection.objects.filter(provider="fake").count() == 1
     # Demo rows were rebuilt, not duplicated.
-    assert Submission.objects.count() == len(fixtures.ROSTER) + 1
+    assert Submission.objects.count() == len(fixtures.ROSTER) + 2
 
 
 def test_reset_revokes_sessions(db: None, demo_env: Path) -> None:

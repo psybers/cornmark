@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
  * Phase 19 regrade-request walkthrough against a live seeded demo backend.
  * Requires CORNMARK_E2E_LIVE=1 plus `reset_demo`/`seed_demo` data: the demo
  * learner (blake.student@demo.cornmark.com) has an approved roster link in
- * Biology 101, a released two-question exam grade, and the staff queue on
+ * Biology 202, a released two-question exam grade, and the staff queue on
  * the assignment review page resolves it.
  *
  * Run:
@@ -58,16 +58,16 @@ test.describe("exam regrade request workflow", () => {
 
     // --- Learner files the dispute on the seeded released exam. ---
     await login(page, LEARNER);
-    await page.getByRole("link", { name: "Biology 101" }).click();
+    await page.getByRole("link", { name: "Biology 202" }).click();
     await expect(page).toHaveURL(/\/learner\/courses\/\d+\/code-projects/);
 
     const examCard = page
       .locator("li")
-      .filter({ hasText: "Exam 1 - Written" });
+      .filter({ hasText: "Exam 2 - Written" });
     await examCard.getByRole("link", { name: "View exam" }).click();
     await expect(page).toHaveURL(/\/learner\/courses\/\d+\/exams\/\d+/);
     await expect(
-      page.getByRole("heading", { name: "Exam 1 - Written" }),
+      page.getByRole("heading", { name: "Exam 2 - Written" }),
     ).toBeVisible();
 
     // The first applicable seeded question has a persisted grade to dispute.
@@ -89,8 +89,8 @@ test.describe("exam regrade request workflow", () => {
       id: number;
       name: string;
     }[];
-    const course = courses.find((c) => c.name.includes("Biology 101"));
-    expect(course, "seeded Biology 101 course").toBeTruthy();
+    const course = courses.find((c) => c.name.includes("Biology 202"));
+    expect(course, "seeded Biology 202 course").toBeTruthy();
 
     const assignmentsRes = await page.request.get(
       `/api/v1/courses/${course!.id}/assignments/`,
@@ -100,7 +100,7 @@ test.describe("exam regrade request workflow", () => {
       id: number;
       name: string;
     }[];
-    const assignment = assignments.find((a) => a.name === "Exam 1 - Written");
+    const assignment = assignments.find((a) => a.name === "Exam 2 - Written");
     expect(assignment, "seeded exam assignment").toBeTruthy();
 
     await page.goto(
@@ -110,7 +110,7 @@ test.describe("exam regrade request workflow", () => {
       has: page.getByRole("heading", { name: "Regrade requests" }),
     });
     await expect(
-      requestsSection.getByText("Regrade requests"),
+      requestsSection.getByRole("heading", { name: "Regrade requests" }),
     ).toBeVisible();
 
     const requestRow = requestsSection
@@ -148,7 +148,7 @@ test.describe("exam regrade request workflow", () => {
       `/learner/courses/${course!.id}/exams/${assignment!.id}`,
     );
     await expect(
-      page.getByRole("heading", { name: "Exam 1 - Written" }),
+      page.getByRole("heading", { name: "Exam 2 - Written" }),
     ).toBeVisible();
     await expect(page.getByText("Grade adjusted")).toBeVisible();
     await expect(

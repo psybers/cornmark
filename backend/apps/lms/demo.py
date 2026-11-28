@@ -369,8 +369,8 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
     learner_identity = fixtures.LEARNER_LOGIN_IDENTITIES[0]
     learner_email = normalize_email_address(learner_identity.email)
     grading_summary = grading_demo_seed.seed_exam_grading_demo(
-        assignment=assignments[(fixtures.COURSE_ID, fixtures.ASSIGNMENT_ID)],
-        enrollment=enrollments[(fixtures.COURSE_ID, learner_identity.provider_user_id)],
+        assignment=assignments[(fixtures.COURSE2_ID, fixtures.EXAM2_ASSIGNMENT_ID)],
+        enrollment=enrollments[(fixtures.COURSE2_ID, learner_identity.provider_user_id)],
         actor=instructor,
     )
     project_summary: dict[str, int] = {}
