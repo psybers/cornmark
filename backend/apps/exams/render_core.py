@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 import pypdfium2 as pdfium
-from PIL import Image
+from PIL import Image, ImageDraw
 from pypdf import PdfReader, PdfWriter
 
 from apps.exams import align_core, ink_core
@@ -19,6 +19,32 @@ from apps.exams import align_core, ink_core
 MAX_RENDER_PIXELS = 4_000_000
 MIN_DPI = 36.0
 MAX_DPI = 300.0
+
+# Normalized bleed margin added around each redacted identity region so
+# scan skew and anti-aliased stroke edges cannot leave name/ID pixels
+# visible outside the black box.
+REDACT_PAD = 0.02
+
+
+def _redact(img: Image.Image, rects: list[Any] | None) -> Image.Image:
+    """Draw opaque black boxes over normalized ``[x, y, w, h]`` rects."""
+    if not rects:
+        return img
+    draw = ImageDraw.Draw(img)
+    px_w, px_h = img.size
+    for rect in rects:
+        try:
+            x, y, w, h = (float(v) for v in rect)
+        except (TypeError, ValueError):
+            continue
+        x0 = max(0.0, x - REDACT_PAD)
+        y0 = max(0.0, y - REDACT_PAD)
+        x1 = min(1.0, x + w + REDACT_PAD)
+        y1 = min(1.0, y + h + REDACT_PAD)
+        if x1 <= x0 or y1 <= y0:
+            continue
+        draw.rectangle([x0 * px_w, y0 * px_h, x1 * px_w, y1 * px_h], fill=(0, 0, 0))
+    return img
 
 
 class RenderCoreError(ValueError):
@@ -168,13 +194,16 @@ def render_page_png(
     align_pdf_b64: str | None = None,
     align_page: int = 0,
     ink: str | None = None,
+    redact: list[Any] | None = None,
 ) -> str:
     """Return base64 PNG for one rendered page.
 
     ``ink="enhance"`` returns the student-ink enhanced variant (dark-red
     tint on handwriting) instead of the plain render; the original is
     never replaced — callers that want both render twice or use the
-    crops op which returns both variants.
+    crops op which returns both variants. ``redact`` is a list of
+    normalized ``[x, y, w, h]`` rects (template space, post-alignment)
+    painted opaque black — anonymous-grading identity redaction.
     """
     pdf = pdfium.PdfDocument(pdf_bytes)
     try:
@@ -189,6 +218,7 @@ def render_page_png(
         enhanced = _enhance_ink(img, template_img, estimate)
         if enhanced is not None:
             img = enhanced
+    img = _redact(img, redact)
     return _png_b64(img)
 
 
@@ -230,6 +260,7 @@ def extract_crops(
     align_page: int = 0,
     with_ink: bool = False,
     with_mask: bool = False,
+    blackout: bool = False,
 ) -> list[dict[str, Any]]:
     """Cut normalized regions from one rendered page.
 
@@ -240,7 +271,9 @@ def extract_crops(
     ``with_mask`` each entry also carries ``mask_png_b64`` — the
     student-ink-only variant (scan pixels on the ink mask, white
     elsewhere, trimmed to the ink bounding box) for recognizer input
-    that must exclude printed content.
+    that must exclude printed content. ``blackout`` replaces every
+    crop with a solid black image of the same size — anonymous-grading
+    identity redaction; ink/mask variants are omitted.
     """
     targets = [r for r in regions if int(r.get("page", -1)) == page_index]
     if not targets:
@@ -266,8 +299,8 @@ def extract_crops(
     estimate = None
     if align_pdf_b64:
         img, template_img, estimate = _align_to_template(img, align_pdf_b64, align_page, dpi)
-    enhanced = _enhance_ink(img, template_img, estimate) if with_ink else None
-    masked = _masked_ink(img, template_img, estimate) if with_mask else None
+    enhanced = _enhance_ink(img, template_img, estimate) if with_ink and not blackout else None
+    masked = _masked_ink(img, template_img, estimate) if with_mask and not blackout else None
     px_w, px_h = img.size
     crops: list[dict[str, Any]] = []
     for region in targets:
@@ -280,13 +313,16 @@ def extract_crops(
         )
         if box[2] <= box[0] or box[3] <= box[1]:
             raise RenderCoreError("Region resolves to an empty crop.")
+        crop_img = img.crop(box)
         entry: dict[str, Any] = {
             "kind": str(region.get("kind", "region")),
-            "png_b64": _png_b64(img.crop(box)),
+            "png_b64": _png_b64(
+                Image.new("RGB", crop_img.size, (0, 0, 0)) if blackout else crop_img
+            ),
         }
-        if with_ink:
+        if with_ink and not blackout:
             entry["ink_png_b64"] = _png_b64(enhanced.crop(box)) if enhanced is not None else None
-        if with_mask:
+        if with_mask and not blackout:
             entry["mask_png_b64"] = (
                 _png_b64(_trim_to_ink(masked.crop(box))) if masked is not None else None
             )
@@ -299,20 +335,37 @@ def enhanced_pdf(
     dpi: float,
     align_pdf_b64: str | None,
     page_count: int,
+    enhance: bool = True,
+    redact: list[dict[str, Any]] | None = None,
 ) -> str:
-    """Rasterize every page with student-ink enhancement; returns b64 PDF.
+    """Rasterize every page into an image-only PDF.
 
-    Each page is rendered, aligned to the same-index template page and
-    enhanced where trustworthy, then re-encoded as an image-only PDF so
+    Each page is rendered, aligned to the same-index template page and —
+    when ``enhance`` — ink-enhanced where trustworthy, then re-encoded so
     PDF viewers (e.g. the grading workspace) consume it like the
     original scan. Pages the enhancer refuses stay as the aligned plain
-    render.
+    render. ``redact`` carries ``{"page": int, "rect": [x, y, w, h]}``
+    entries (normalized template space); matching page images get
+    opaque black boxes — anonymous-grading identity redaction. With
+    ``enhance=False`` every page is the aligned plain render (the
+    anonymous-grading non-ink packet variant).
 
     Pages are encoded and merged one at a time: holding every full-res
     RGB page (plus template renders and numpy masks) at once exceeds
     the sandbox memory cap on multi-page scans, so peak memory stays
     bounded to a single page regardless of document length.
     """
+    redact_by_page: dict[int, list[Any]] = {}
+    for entry in redact or []:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            page_no = int(entry.get("page", -1))
+        except (TypeError, ValueError):
+            continue
+        rect = entry.get("rect")
+        if isinstance(rect, list) and len(rect) == 4:
+            redact_by_page.setdefault(page_no, []).append(rect)
     pdf = pdfium.PdfDocument(pdf_bytes)
     writer = PdfWriter()
     produced = 0
@@ -321,8 +374,9 @@ def enhanced_pdf(
         for i in range(n):
             img = _render_page(pdf, i, dpi)
             aligned, template_img, estimate = _align_to_template(img, align_pdf_b64, i, dpi)
-            enhanced = _enhance_ink(aligned, template_img, estimate)
+            enhanced = _enhance_ink(aligned, template_img, estimate) if enhance else None
             page = enhanced if enhanced is not None else aligned
+            page = _redact(page, redact_by_page.get(i))
             buf = io.BytesIO()
             page.save(buf, format="PDF", resolution=dpi)
             reader = PdfReader(io.BytesIO(buf.getvalue()))
@@ -375,6 +429,8 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
     align_pdf_b64 = request.get("align_pdf_b64")
     align_page = int(request.get("align_page", 0))
     ink = request.get("ink")
+    redact = request.get("redact")
+    redact_arg = redact if isinstance(redact, list) else None
     if op == "render":
         return {
             "png_b64": render_page_png(
@@ -384,6 +440,7 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
                 align_pdf_b64=align_pdf_b64 if isinstance(align_pdf_b64, str) else None,
                 align_page=align_page,
                 ink=ink if isinstance(ink, str) else None,
+                redact=redact_arg,
             )
         }
     if op == "crops":
@@ -398,6 +455,7 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
                 align_page=align_page,
                 with_ink=bool(request.get("with_ink")),
                 with_mask=bool(request.get("with_mask")),
+                blackout=bool(request.get("blackout")),
             )
         }
     if op == "enhanced_pdf":
@@ -407,6 +465,8 @@ def run_request(request: dict[str, Any]) -> dict[str, Any]:
                 float(request.get("dpi", 150.0)),
                 align_pdf_b64=align_pdf_b64 if isinstance(align_pdf_b64, str) else None,
                 page_count=int(request.get("page_count", 0)),
+                enhance=bool(request.get("enhance", True)),
+                redact=redact_arg,
             )
         }
     if op == "extract_packets":
