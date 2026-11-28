@@ -30,6 +30,8 @@ OCR suggests which roster student each packet belongs to — it never confirms i
 
 Open submissions from the grading matrix and grade leaf-by-leaf in the workspace. For written answers, the answer-groups page can group similar responses so one grade applies to a finalized group while preserving per-member overrides. Every saved result is graded on save; graded zero, missing, and excluded are distinct states. See [Grading, review, and export](grading-review-export.md).
 
+![Grading workspace](images/grading-workspace.png)
+
 ## 6. Review
 
 **Review totals** summarizes the current results revision. An instructor approves that exact revision before Canvas export; any later score or identity change invalidates the approval, and unresolved match issues block it.
@@ -39,7 +41,5 @@ Separately, an instructor can **release grades to learners**, which permanently 
 ## 7. Export
 
 On explicit instructor action, approved totals are written to the selected existing Canvas assignment. Partial or uncertain outcomes are recorded, never silently retried. If approved totals change after an export (for example, a resolved regrade request), the review page offers a targeted **Re-export changed scores only** that writes just the diverged students.
-
-![Grading workspace](images/grading-workspace.png)
 
 Deeper dives: [Exam templates and outlines](exam-template-outline.md), [Scan batches and matching](scan-batches-matching.md).

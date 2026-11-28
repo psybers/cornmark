@@ -154,7 +154,7 @@
       "description": "Learner home page: the 'Your courses' cards shown to a signed-in student with approved course access.",
       "login": "learner",
       "url": "/",
-      "waitFor": { "text": "Your courses" },
+      "waitFor": { "selector": "ul[aria-label='Your course list']" },
       "file": "learner-home.png"
     },
     {
