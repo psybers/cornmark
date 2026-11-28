@@ -589,11 +589,19 @@ describe("LearnerCodeProjectPage", () => {
     expect(screen.getByLabelText("Add a classmate")).toBeDisabled();
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
     expect(screen.getByText(/group is full/i)).toBeInTheDocument();
-    // The caller has no remove control; the teammate does.
+    // The caller has no remove control; the teammate does. Removal asks
+    // for confirmation first and "Keep" cancels without a request.
     expect(
       screen.queryByRole("button", { name: /Remove Learner/ }),
     ).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Remove Ben/ }));
+    expect(screen.getByText("Remove Ben?")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Keep" }));
+    expect(
+      requests.some((r) => r.method === "DELETE"),
+    ).toBe(false);
+    await userEvent.click(screen.getByRole("button", { name: /Remove Ben/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => {
       expect(
         requests.some(
