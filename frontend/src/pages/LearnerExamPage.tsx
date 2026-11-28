@@ -695,6 +695,7 @@ export function LearnerExamPage() {
               <div className="min-h-0 flex-1 overflow-y-auto p-3">
                 {selectedQuestion ? (
                   <QuestionResult
+                    key={selectedQuestion.id}
                     question={selectedQuestion}
                     courseId={courseId ?? ""}
                     assignmentId={aid}

@@ -283,10 +283,34 @@ export function CodeProjectSubmissionsPage() {
     return () => window.clearInterval(timer);
   }, [regradeActive, courseId, pid]);
 
+  // Poll export batches while one is queued/running; when the last one
+  // settles, reload so needs_reexport marks and batch badges refresh.
+  const hasActiveExport = (exports ?? []).some(
+    (b) => b.status === "pending" || b.status === "running",
+  );
+  useEffect(() => {
+    if (!hasActiveExport || !courseId || !Number.isInteger(pid)) return;
+    const timer = window.setInterval(() => {
+      void listProjectExports(courseId, pid)
+        .then((batches) => {
+          setExports(batches);
+          if (
+            !batches.some(
+              (b) => b.status === "pending" || b.status === "running",
+            )
+          ) {
+            void load();
+          }
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveExport, courseId, pid, load]);
+
   // P19-04 (ADR 0072): targeted re-export writes only learners whose
   // approved total differs from their latest accepted export.
   async function onReexport() {
-    if (!courseId || !Number.isInteger(pid) || reexportBusy) return;
+    if (!courseId || !Number.isInteger(pid) || reexportBusy || hasActiveExport) return;
     setReexportBusy(true);
     setActionError(null);
     try {
@@ -414,13 +438,15 @@ export function CodeProjectSubmissionsPage() {
             (review.needs_reexport ?? 0) > 0 ? (
               <button
                 type="button"
-                disabled={reexportBusy || busy !== null}
+                disabled={reexportBusy || busy !== null || hasActiveExport}
                 onClick={() => void onReexport()}
                 className="rounded border border-amber-600 bg-amber-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50"
               >
                 {reexportBusy
                   ? "Starting re-export…"
-                  : `Re-export ${review.needs_reexport} changed score${review.needs_reexport === 1 ? "" : "s"}`}
+                  : hasActiveExport
+                    ? "Export in progress…"
+                    : `Re-export ${review.needs_reexport} changed score${review.needs_reexport === 1 ? "" : "s"}`}
               </button>
             ) : null}
           </div>

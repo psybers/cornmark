@@ -143,6 +143,13 @@ function ResolveForm({
           </select>
         </label>
       </div>
+      {outcome === "reexecute" ? (
+        <p className="rounded border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-900">
+          This re-runs <strong>all</strong> of the attempt's tests under the
+          current published version — other tests' outcomes may change too.
+          The request settles automatically once the new run lands.
+        </p>
+      ) : null}
       {outcome === "adjusted" ? (
         <div className="flex flex-wrap gap-3">
           <label className="text-xs font-medium text-slate-700">
@@ -303,7 +310,9 @@ function RequestDetail({
               : "No test run on the current results version."}
             {detail.rerun_item_status
               ? ` · forced re-run ${detail.rerun_item_status}`
-              : ""}
+              : detail.events.some((e) => e.kind === "rerun")
+                ? " · forced re-run queued (waiting for the test environment build)"
+                : ""}
           </p>
         ) : (
           <p className="mt-1 text-slate-700">

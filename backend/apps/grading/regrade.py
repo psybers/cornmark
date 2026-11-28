@@ -17,7 +17,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
-from apps.assignments.models import Question
+from apps.assignments.models import Question, RubricEntry
 from apps.courses.models import CourseMember
 from apps.grading import services as grading_services
 from apps.grading.models import (
@@ -230,6 +230,11 @@ def resolve_exam_regrade_request(
                 {"expected_revision": "An adjusted resolution requires expected_revision."}
             )
 
+        if outcome == ExamRegradeRequest.Status.ADJUSTED and not has_grading_input:
+            raise exceptions.ValidationError(
+                {"detail": "An adjusted resolution requires at least one grading input."}
+            )
+
         if membership.role != CourseMember.Role.INSTRUCTOR and not _ta_may_resolve(locked, actor):
             raise exceptions.PermissionDenied(
                 "Only the staff member who last saved this item may resolve it."
@@ -353,6 +358,33 @@ def _event_dict(event: ExamRegradeRequestEvent) -> dict[str, Any]:
     }
 
 
+def _rubric_items_doc(question: Question, result: GradingResult | None) -> list[dict[str, Any]]:
+    """Selectable rubric items for the staff resolution form.
+
+    Only ``item``-kind entries score (groups organize but never do), so
+    the document lists items flat with their parent group title for
+    context and the currently-selected flag from the live result.
+    Manual-mode leaves carry no rubric entries at all.
+    """
+    if question.scoring_mode == "manual":
+        return []
+    selected = (
+        set(result.selected_items.values_list("pk", flat=True)) if result is not None else set()
+    )
+    return [
+        {
+            "id": entry.pk,
+            "title": entry.title,
+            "points": str(entry.points) if entry.points is not None else None,
+            "group": entry.parent.title if entry.parent is not None else None,
+            "selected": entry.pk in selected,
+        }
+        for entry in question.rubric_entries.filter(kind=RubricEntry.Kind.ITEM)
+        .select_related("parent")
+        .order_by("position", "id")
+    ]
+
+
 def regrade_request_document(
     request: ExamRegradeRequest, *, include_events: bool = False
 ) -> dict[str, Any]:
@@ -369,6 +401,7 @@ def regrade_request_document(
         "last_grader_email": (
             result.last_grader.email if result is not None and result.last_grader else None
         ),
+        "rubric_items": _rubric_items_doc(request.question, result),
     }
     if include_events:
         doc["events"] = [_event_dict(e) for e in request.events.order_by("id")]

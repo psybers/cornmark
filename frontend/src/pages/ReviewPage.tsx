@@ -7,7 +7,7 @@
  * dataset backs the JSON document and the formula-escaped CSV export.
  */
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 
 import {
@@ -121,7 +121,7 @@ export function ReviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshApproval = () => {
+  const refreshApproval = useCallback(() => {
     if (!courseId || !aid) return;
     getReviewApprovalState(courseId, aid)
       .then(setApproval)
@@ -132,7 +132,7 @@ export function ReviewPage() {
     getGradeRelease(courseId, aid)
       .then(setRelease)
       .catch(() => setRelease(null));
-  };
+  }, [courseId, aid]);
 
   const refreshExports = () => {
     if (!courseId || !aid) return Promise.resolve();
@@ -222,6 +222,15 @@ export function ReviewPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hasActiveExport, courseId, aid, expandedExport]);
 
+  // When the last active batch reaches a terminal state its accepted
+  // items may have cleared needs_reexport marks — refetch the preview
+  // so the re-export notice doesn't stay stale until a manual reload.
+  const wasActiveExport = useRef(false);
+  useEffect(() => {
+    if (wasActiveExport.current && !hasActiveExport) refreshApproval();
+    wasActiveExport.current = hasActiveExport;
+  }, [hasActiveExport, refreshApproval]);
+
   const onApprove = async () => {
     if (!courseId || !aid || approveBusy) return;
     setApproveBusy(true);
@@ -269,7 +278,7 @@ export function ReviewPage() {
   // approved total differs from their latest accepted export — the fix
   // for post-export resolutions and other score mutations.
   const onReexport = async () => {
-    if (!courseId || !aid || reexportBusy) return;
+    if (!courseId || !aid || reexportBusy || hasActiveExport) return;
     setReexportBusy(true);
     setExportError(null);
     try {
@@ -535,12 +544,14 @@ export function ReviewPage() {
                   <button
                     type="button"
                     onClick={() => void onReexport()}
-                    disabled={reexportBusy}
+                    disabled={reexportBusy || hasActiveExport}
                     className="mt-1 rounded border border-amber-600 bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-sky-600"
                   >
                     {reexportBusy
                       ? "Starting re-export…"
-                      : "Re-export changed scores only"}
+                      : hasActiveExport
+                        ? "Export in progress…"
+                        : "Re-export changed scores only"}
                   </button>
                 </div>
               )}

@@ -2886,6 +2886,14 @@ export interface ExamRegradeRequestEvent {
   created_at: string;
 }
 
+export interface ExamRegradeRubricItem {
+  id: number;
+  title: string;
+  points: string | null;
+  group: string | null;
+  selected: boolean;
+}
+
 export interface ExamRegradeRequestTarget {
   version_id: number | null;
   version_attempt: number | null;
@@ -2893,6 +2901,7 @@ export interface ExamRegradeRequestTarget {
   score: string | null;
   revision: number | null;
   last_grader_email: string | null;
+  rubric_items?: ExamRegradeRubricItem[];
 }
 
 export interface ExamRegradeRequestDetail extends ExamRegradeRequestSummary {
@@ -2901,10 +2910,13 @@ export interface ExamRegradeRequestDetail extends ExamRegradeRequestSummary {
   events: ExamRegradeRequestEvent[];
 }
 
+export type ExamRegradeResolutionOutcome = "upheld" | "adjusted" | "denied";
+
 export interface ExamRegradeRequestResolveBody {
-  outcome: ExamRegradeRequestStatus;
+  outcome: ExamRegradeResolutionOutcome;
   note: string;
   expected_revision?: number;
+  selected_item_ids?: number[];
   adjustment?: string;
   comment?: string;
   manual_score?: string | null;

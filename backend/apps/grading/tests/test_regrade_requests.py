@@ -624,6 +624,17 @@ def test_detail_shows_events_and_current_target(
     assert doc["target"]["result_id"] == result.pk
     assert doc["target"]["score"] == "4.00"
     assert doc["target"]["revision"] == result.revision
+    # Rubric items feed the staff resolution form's item picker.
+    item = leaf.rubric_entries.get()
+    assert doc["target"]["rubric_items"] == [
+        {
+            "id": item.pk,
+            "title": item.title,
+            "points": "4.00",
+            "group": None,
+            "selected": True,
+        }
+    ]
     assert [e["kind"] for e in doc["events"]] == ["filed"]
 
     _resolve(client, course, assignment, request_id, outcome="denied", note="No change.")
@@ -734,6 +745,39 @@ def test_adjusted_requires_expected_revision_and_rejects_stale(
         adjustment="1.00",
     )
     assert stale.status_code == 409
+    assert ExamRegradeRequest.objects.get(pk=request_id).status == "pending"
+
+
+@pytest.mark.django_db
+def test_adjusted_requires_a_grading_input(
+    client: Client,
+    course: Course,
+    instructor: User,
+    learner: User,
+    members: None,
+    assignment: Assignment,
+    leaf: Question,
+    version: SubmissionVersion,
+    result: GradingResult,
+    released: None,
+) -> None:
+    """``adjusted`` with only the CAS token would re-save identical state
+    and bump the revision for nothing — at least one grading field is
+    required."""
+    client.force_login(learner)
+    request_id = _file(client, course, assignment, leaf.pk).json()["id"]
+
+    client.force_login(instructor)
+    response = _resolve(
+        client,
+        course,
+        assignment,
+        request_id,
+        outcome="adjusted",
+        note="x",
+        expected_revision=result.revision,
+    )
+    assert response.status_code == 400
     assert ExamRegradeRequest.objects.get(pk=request_id).status == "pending"
 
 

@@ -111,6 +111,7 @@ function AttemptResults({
   attemptId: number;
   isGroupAttempt: boolean;
   onRequestFiled: (
+    attemptId: number,
     kind: "test" | "criterion",
     ref: string,
     summary: LearnerProjectRegradeRequestSummary,
@@ -141,7 +142,7 @@ function AttemptResults({
         attemptId,
         { target_kind: kind, target_ref: ref, reason },
       );
-      onRequestFiled(kind, ref, created);
+      onRequestFiled(attemptId, kind, ref, created);
       setDisputing(null);
     } catch (e) {
       setDisputeError(
@@ -237,6 +238,7 @@ function AttemptResults({
             const topLevelFields = Object.entries(testRecord).filter(
               ([key]) =>
                 ![
+                  "id",
                   "name",
                   "kind",
                   "points",
@@ -244,6 +246,7 @@ function AttemptResults({
                   "score",
                   "passed",
                   "cases",
+                  "regrade_request",
                 ].includes(key),
             );
             const cases = (t.cases ?? []) as Record<string, unknown>[];
@@ -529,12 +532,16 @@ export function LearnerCodeProjectPage() {
   // shows its pending status without a refetch (ADR 0071).
   const onRequestFiled = useCallback(
     (
+      filedAttemptId: number,
       kind: "test" | "criterion",
       ref: string,
       summary: LearnerProjectRegradeRequestSummary,
     ) => {
       setResults((prev) => {
-        if (prev === null) return prev;
+        // A dispute POST can resolve after the learner switched attempts;
+        // test refs repeat across attempts, so only patch the attempt the
+        // request was actually filed on.
+        if (prev === null || prev.attemptId !== filedAttemptId) return prev;
         const data = prev.data;
         return {
           ...prev,

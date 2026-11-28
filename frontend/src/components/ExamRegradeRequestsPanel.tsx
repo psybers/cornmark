@@ -18,8 +18,9 @@ import {
   listExamRegradeRequests,
   resolveExamRegradeRequest,
   type ExamRegradeRequestDetail,
-  type ExamRegradeRequestStatus,
+  type ExamRegradeRequestResolveBody,
   type ExamRegradeRequestSummary,
+  type ExamRegradeResolutionOutcome,
 } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "./states";
 
@@ -64,35 +65,48 @@ function ResolveForm({
   detail: ExamRegradeRequestDetail;
   busy: boolean;
   error: string | null;
-  onSubmit: (body: {
-    outcome: ExamRegradeRequestStatus;
-    note: string;
-    expected_revision?: number;
-    adjustment?: string;
-    comment?: string;
-    manual_score?: string | null;
-  }) => void;
+  onSubmit: (body: ExamRegradeRequestResolveBody) => void;
   onCancel: () => void;
 }) {
-  const [outcome, setOutcome] = useState<ExamRegradeRequestStatus>("upheld");
+  const [outcome, setOutcome] = useState<ExamRegradeResolutionOutcome>("upheld");
   const [note, setNote] = useState("");
   const [adjustment, setAdjustment] = useState("");
   const [comment, setComment] = useState("");
   const [manualScore, setManualScore] = useState("");
+  const rubricItems = detail.target.rubric_items ?? [];
+  const initialItemIds = rubricItems.filter((i) => i.selected).map((i) => i.id);
+  const [selectedItemIds, setSelectedItemIds] = useState<number[]>(initialItemIds);
 
   const isManual = detail.question.scoring_mode === "manual";
   const expectedRevision =
     detail.target.result_id !== null ? (detail.target.revision ?? 0) : 0;
 
+  const itemsChanged =
+    selectedItemIds.length !== initialItemIds.length ||
+    selectedItemIds.some((id) => !initialItemIds.includes(id));
+  const hasGradingInput =
+    adjustment.trim() !== "" ||
+    comment.trim() !== "" ||
+    (isManual && manualScore.trim() !== "") ||
+    itemsChanged;
+
+  function toggleItem(id: number) {
+    setSelectedItemIds((prev) =>
+      prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id],
+    );
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !note.trim()) return;
-    const body: Parameters<typeof onSubmit>[0] = {
+    if (outcome === "adjusted" && !hasGradingInput) return;
+    const body: ExamRegradeRequestResolveBody = {
       outcome,
       note: note.trim(),
       ...(outcome === "adjusted"
         ? {
             expected_revision: expectedRevision,
+            ...(rubricItems.length > 0 ? { selected_item_ids: selectedItemIds } : {}),
             ...(adjustment.trim() ? { adjustment: adjustment.trim() } : {}),
             ...(comment.trim() ? { comment: comment.trim() } : {}),
             ...(isManual && manualScore.trim()
@@ -103,6 +117,9 @@ function ResolveForm({
     };
     onSubmit(body);
   }
+
+  const adjustedMissingInput =
+    outcome === "adjusted" && !hasGradingInput ? "Add at least one grading change." : null;
 
   return (
     <form
@@ -115,7 +132,9 @@ function ResolveForm({
           Outcome{" "}
           <select
             value={outcome}
-            onChange={(e) => setOutcome(e.target.value as ExamRegradeRequestStatus)}
+            onChange={(e) =>
+              setOutcome(e.target.value as ExamRegradeResolutionOutcome)
+            }
             className="rounded border border-slate-300 px-2 py-1 text-sm focus-visible:outline-2 focus-visible:outline-sky-600"
           >
             <option value="upheld">Upheld — original grade stands</option>
@@ -124,6 +143,34 @@ function ResolveForm({
           </select>
         </label>
       </div>
+      {outcome === "adjusted" && rubricItems.length > 0 ? (
+        <fieldset className="text-xs font-medium text-slate-700">
+          <legend className="mb-1">Rubric items applied</legend>
+          <ul className="grid max-h-40 gap-1 overflow-y-auto rounded border border-slate-200 bg-white p-2 sm:grid-cols-2">
+            {rubricItems.map((item) => (
+              <li key={item.id}>
+                <label className="flex items-start gap-2 font-normal">
+                  <input
+                    type="checkbox"
+                    checked={selectedItemIds.includes(item.id)}
+                    onChange={() => toggleItem(item.id)}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    {item.group ? (
+                      <span className="text-slate-500">{item.group} · </span>
+                    ) : null}
+                    {item.title}
+                    {item.points !== null ? (
+                      <span className="text-slate-500"> ({item.points})</span>
+                    ) : null}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </fieldset>
+      ) : null}
       {outcome === "adjusted" ? (
         <div className="flex flex-wrap gap-3">
           <label className="text-xs font-medium text-slate-700">
@@ -177,10 +224,13 @@ function ResolveForm({
           {error}
         </p>
       ) : null}
+      {adjustedMissingInput ? (
+        <p className="text-xs text-amber-700">{adjustedMissingInput}</p>
+      ) : null}
       <div className="flex gap-2">
         <button
           type="submit"
-          disabled={busy || !note.trim()}
+          disabled={busy || !note.trim() || Boolean(adjustedMissingInput)}
           className="rounded bg-sky-700 px-3 py-1 text-xs font-medium text-white hover:bg-sky-800 disabled:opacity-50"
         >
           {busy ? "Resolving…" : "Resolve request"}

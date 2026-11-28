@@ -52,6 +52,10 @@ const DETAIL = {
     score: "8.00",
     revision: 3,
     last_grader_email: "ta@example.com",
+    rubric_items: [
+      { id: 101, title: "Setup", points: "4.00", group: null, selected: true },
+      { id: 102, title: "Method", points: "4.00", group: null, selected: false },
+    ],
   },
   events: [
     {
@@ -168,6 +172,7 @@ describe("ExamRegradeRequestsPanel", () => {
         outcome: "adjusted",
         note: "Applied the missing rubric item.",
         expected_revision: 3,
+        selected_item_ids: [101],
         adjustment: "1.00",
       });
     });
@@ -178,6 +183,48 @@ describe("ExamRegradeRequestsPanel", () => {
     expect(
       screen.queryByRole("button", { name: "Resolve request" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("blocks adjusted with no grading input and toggles rubric items", async () => {
+    const requests = stubFetch();
+    render(<ExamRegradeRequestsPanel courseId="c1" assignmentId={7} />);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Amy First/ }),
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Resolve" }),
+    );
+    await userEvent.selectOptions(screen.getByLabelText(/Outcome/), "adjusted");
+    await userEvent.type(
+      screen.getByLabelText(/Resolution note/),
+      "Trying to adjust",
+    );
+
+    // Note alone is not a grading change — submit stays disabled.
+    expect(
+      screen.getByRole("button", { name: "Resolve request" }),
+    ).toBeDisabled();
+    expect(screen.getByText(/Add at least one grading change/)).toBeInTheDocument();
+
+    // Toggling a rubric item is a grading change and is submitted.
+    await userEvent.click(screen.getByRole("checkbox", { name: /Method/ }));
+    const submit = screen.getByRole("button", { name: "Resolve request" });
+    expect(submit).toBeEnabled();
+    await userEvent.click(submit);
+
+    await waitFor(() => {
+      const call = requests.find(
+        (r) => r.method === "POST" && r.url.endsWith("/resolve/"),
+      );
+      expect(call).toBeTruthy();
+      expect(JSON.parse(String(call!.body))).toEqual({
+        outcome: "adjusted",
+        note: "Trying to adjust",
+        expected_revision: 3,
+        selected_item_ids: [101, 102],
+      });
+    });
   });
 
   it("resolves upheld/denied with note only", async () => {
