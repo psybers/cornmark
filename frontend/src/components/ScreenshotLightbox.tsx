@@ -67,7 +67,34 @@ function ScreenshotLightbox({ src, alt, closing, onClose }: LightboxProps) {
     const previousFocus = document.activeElement as HTMLElement | null;
     const raf = requestAnimationFrame(() => setEntered(true));
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const items = Array.from(root.querySelectorAll<HTMLElement>("button"));
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!first || !last) {
+        event.preventDefault();
+        return;
+      }
+      if (active === root) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      } else if (!root.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     const previousOverflow = document.body.style.overflow;
@@ -92,7 +119,7 @@ function ScreenshotLightbox({ src, alt, closing, onClose }: LightboxProps) {
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm transition-opacity duration-200 focus:outline-none sm:p-8 ${
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm transition-opacity duration-200 focus:outline-none motion-reduce:transition-none sm:p-8 ${
         visible ? "opacity-100" : "opacity-0"
       }`}
     >
@@ -106,8 +133,8 @@ function ScreenshotLightbox({ src, alt, closing, onClose }: LightboxProps) {
       </button>
       <img
         src={src}
-        alt={alt}
-        className={`max-h-full max-w-full rounded-lg object-contain shadow-2xl transition-all duration-200 ease-out ${
+        alt=""
+        className={`max-h-full max-w-full rounded-lg object-contain shadow-2xl transition-all duration-200 ease-out motion-reduce:transition-none ${
           visible ? "scale-100 opacity-100" : "scale-95 opacity-0"
         }`}
       />
@@ -131,7 +158,7 @@ export function ZoomableImage({
 
   useEffect(() => {
     if (state !== "closing") return;
-    const timer = window.setTimeout(() => setState("closed"), CLOSE_MS + 20);
+    const timer = window.setTimeout(() => setState("closed"), CLOSE_MS + 80);
     return () => window.clearTimeout(timer);
   }, [state]);
 
@@ -149,13 +176,13 @@ export function ZoomableImage({
         type="button"
         onClick={() => setState("open")}
         aria-label={alt ? `Enlarge image: ${alt}` : "Enlarge image"}
-        className={`group relative block w-full cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${buttonClassName ?? ""}`}
+        className={`group relative inline-block max-w-full cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 ${buttonClassName ?? ""}`}
       >
         <img
           src={src}
           alt={alt}
           loading="lazy"
-          className={`transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none ${className ?? ""}`}
+          className={`block max-w-full transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transition-none ${className ?? ""}`}
           {...imgProps}
         />
         <span

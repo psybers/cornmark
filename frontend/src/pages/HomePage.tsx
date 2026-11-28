@@ -165,6 +165,7 @@ function LandingShowcase() {
             <ZoomableImage
               src={shot.src}
               alt={`${shot.title} — CornMark screenshot`}
+              buttonClassName="w-full"
               className="aspect-[16/10] w-full bg-slate-100 object-cover object-top"
             />
             <div className="p-4">
