@@ -354,3 +354,101 @@ class ExamGradeRelease(models.Model):
 
     def __str__(self) -> str:
         return f"grade release for assignment {self.assignment_id}"
+
+
+class ExamRegradeRequest(models.Model):
+    """Learner dispute of one released exam item (Phase 19, ADR 0071).
+
+    Targets one leaf ``Question`` on the learner's submission; the
+    ``version`` FK pins the active acknowledged submission version at
+    filing. The request stays open if that target is later superseded —
+    staff resolve against current state or deny it as moot. At most one
+    ``pending`` request exists per (submission, question), enforced by
+    a partial unique constraint; a ``denied`` item may be re-disputed
+    as a new request linked through ``previous``.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = "pending", _("Pending")
+        UPHELD = "upheld", _("Upheld")
+        ADJUSTED = "adjusted", _("Adjusted")
+        DENIED = "denied", _("Denied")
+
+    assignment = models.ForeignKey(
+        "lms.Assignment", on_delete=models.CASCADE, related_name="exam_regrade_requests"
+    )
+    submission = models.ForeignKey(
+        "lms.Submission", on_delete=models.CASCADE, related_name="exam_regrade_requests"
+    )
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.CASCADE, related_name="exam_regrade_requests"
+    )
+    version = models.ForeignKey(
+        "lms.SubmissionVersion", on_delete=models.CASCADE, related_name="exam_regrade_requests"
+    )
+    question = models.ForeignKey(
+        "assignments.Question",
+        on_delete=models.CASCADE,
+        related_name="exam_regrade_requests",
+    )
+    previous = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="redisputes",
+    )
+    reason = models.TextField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    resolution_note = models.TextField(blank=True, default="")
+    resolved_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    resolved_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("submission", "question"),
+                condition=models.Q(status="pending"),
+                name="unique_open_exam_regrade_request",
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"regrade request {self.pk} ({self.status})"
+
+
+class ExamRegradeRequestEvent(models.Model):
+    """Append-only history entry for one exam regrade request.
+
+    ``filed`` records the learner's dispute (reason snapshot); ``resolved``
+    records the staff outcome, note, and — for ``adjusted`` resolutions —
+    the score before/after produced by the transactional save path.
+    Rows are never updated or deleted by application code.
+    """
+
+    class Kind(models.TextChoices):
+        FILED = "filed", _("Filed")
+        RESOLVED = "resolved", _("Resolved")
+
+    request = models.ForeignKey(ExamRegradeRequest, on_delete=models.CASCADE, related_name="events")
+    actor = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, related_name="+"
+    )
+    kind = models.CharField(max_length=10, choices=Kind.choices)
+    payload = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+
+    def __str__(self) -> str:
+        return f"{self.kind} on request {self.request_id}"

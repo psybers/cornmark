@@ -29,6 +29,11 @@ from apps.grading.api import (
     SubmissionExclusionView,
     ViewerStateView,
 )
+from apps.grading.regrade_api import (
+    RegradeRequestDetailView,
+    RegradeRequestListView,
+    RegradeRequestResolveView,
+)
 
 urlpatterns = [
     path(
@@ -125,6 +130,21 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/release/",
         GradeReleaseView.as_view(),
         name="grading-release",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/regrade-requests/",
+        RegradeRequestListView.as_view(),
+        name="grading-regrade-request-list",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/regrade-requests/<int:request_id>/",
+        RegradeRequestDetailView.as_view(),
+        name="grading-regrade-request-detail",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/regrade-requests/<int:request_id>/resolve/",
+        RegradeRequestResolveView.as_view(),
+        name="grading-regrade-request-resolve",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/review/export-preview/",

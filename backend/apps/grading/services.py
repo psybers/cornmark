@@ -2593,6 +2593,15 @@ def learner_exam_document(*, assignment: Assignment, enrollment: Enrollment) -> 
                 version=version, question__in=leaves
             ).prefetch_related("selected_items__parent")
         }
+    # Phase 19 (ADR 0071): latest regrade request per question on the
+    # learner's own submission — status + resolution note only.
+    from apps.grading import regrade as regrade_services
+
+    request_summaries = (
+        regrade_services.learner_request_summaries(submission=submission)
+        if submission is not None
+        else {}
+    )
 
     def _question_doc(question: Question) -> dict[str, Any]:
         result = results.get(question.pk)
@@ -2605,6 +2614,7 @@ def learner_exam_document(*, assignment: Assignment, enrollment: Enrollment) -> 
                 else None
             ),
             "scoring_mode": question.scoring_mode,
+            "regrade_request": request_summaries.get(question.pk),
             "result": (
                 None
                 if result is None
