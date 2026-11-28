@@ -1449,6 +1449,7 @@ def test_deferred_retrigger_after_terminal_item_is_funneled(
     row.refresh_from_db()
     assert row.rerun_item is not None and row.rerun_item.status == "pending"
     latest_event = row.events.filter(kind="rerun").order_by("-id").first()
+    assert latest_event is not None
     assert row.rerun_item.key == f"testrerun:{request_id}:{latest_event.pk}"
 
 
