@@ -1,36 +1,40 @@
 ---
 title: The exam grading workflow
-description: End-to-end pipeline from template to Canvas export.
+description: End-to-end pipeline from outline and template to learner release and Canvas export.
 audience: staff
 category: Exam grading
 order: 10
 ---
 
-Grading an uploaded exam in CornMark follows a fixed pipeline. The Exams tab lists assignments with exam grading setup or results, including Canvas-imported submissions; instructors use **New exam** to choose an unmapped Canvas assignment and continue to template setup. The assignment navigation shows each pipeline step and whether it's complete.
+Grading an uploaded exam in CornMark follows the assignment's pipeline links: **Outline**, **Template**, **Batches**, **Matches**, **Grading**, and **Review**. The Exams tab lists assignments with exam grading setup or results, including Canvas-imported submissions; instructors use **New exam** to choose an unmapped Canvas assignment and continue to setup. Later steps unlock as earlier requirements are met.
 
-## 1. Edit Outline
+## 1. Outline
 
-Define the exam's question structure — nested groups down to **leaf questions**, each with a point value. Only leaf questions score. The outline must be valid and its points must total correctly before setup can be published.
+Build the exam's nested question structure down to **leaf questions**, each with a point value. Only leaf questions score. Each leaf has a rubric panel for additive, deductive, or manual scoring, rubric items/groups, point values, descriptions, and ordering.
 
-## 2. Create Rubric
+The leaf total must match the LMS assignment maximum before **Publish grading setup** is allowed. Once published, the outline is locked; after grading begins, instructors can still add rubric items and edit titles, descriptions, and ordering, but points, grouping, deletion, and outline changes stay locked.
 
-Configure scoring for every leaf: additive or deductive rubric items, manual scores, or adjustments. Once grading begins, published configuration is locked so results stay comparable — with one exception: rubric items can still be added and titles/descriptions/order edited, while points, grouping, and deletion stay locked.
+## 2. Template
 
-## 3. Manage Submissions
+Upload the blank exam PDF and configure the physical layout used to split scans and frame answer regions: page versions, name/ID regions, version markers, applicable questions, and crop alignment. See [Exam templates and outlines](exam-template-outline.md).
 
-Upload scanned exam PDFs in batches. CornMark splits each packet using the exam template's page count, preserves page provenance, and tracks batch progress. Canvas-imported submissions skip the scan pipeline entirely.
+## 3. Batches
 
-## 4. Verify Matches (uploaded exams only)
+Upload scanned exam PDFs and split them into packets using the template's page count. CornMark preserves batch/page provenance, supports multiple template versions, and tracks queued/processing/failed batches. Canvas-imported submissions skip this scan pipeline entirely.
 
-OCR suggests which roster student each packet belongs to — it never confirms identity. The instructor verifies every match, can override suggestions, and resolves unmatched packets. Only **confirmed** packets are gradable; unconfirmed candidates are ignored and don't block review or export.
+## 4. Matches
 
-## 5. Grade Submissions
+OCR suggests which roster student each packet belongs to — it never confirms identity. Instructors verify every match, can override suggestions, resolve unmatched packets, and correct packet page order or batch version before packets exist. Only **confirmed** packets are gradable; unconfirmed candidates are ignored and don't block review or export.
 
-Grade in the workspace question-by-question. Every saved result is graded on save; graded zero, missing, and excluded are distinct states. See [Grading, review, and export](grading-review-export.md).
+## 5. Grading
 
-## 6. Review Grades
+Open submissions from the grading matrix and grade leaf-by-leaf in the workspace. For written answers, the answer-groups page can group similar responses so one grade applies to a finalized group while preserving per-member overrides. Every saved result is graded on save; graded zero, missing, and excluded are distinct states. See [Grading, review, and export](grading-review-export.md).
 
-An instructor reviews the current results revision before export. Any later score or identity change invalidates the review. Learners can dispute a released grade per question; disputes appear under **Regrade requests** on the review page for staff to resolve — upheld, denied, or adjusted.
+## 6. Review
+
+**Review totals** summarizes the current results revision. An instructor approves that exact revision before Canvas export; any later score or identity change invalidates the approval, and unresolved match issues block it.
+
+Separately, an instructor can **release grades to learners**, which permanently exposes each learner's own per-question scores, rubric selections, and comments. Learners can then dispute a released grade per question; disputes appear under **Regrade requests** for staff to resolve — upheld, denied, or adjusted.
 
 ## 7. Export
 
