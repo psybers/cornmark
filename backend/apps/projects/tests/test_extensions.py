@@ -326,6 +326,51 @@ def test_group_extension_targets_existing_project_group(
     assert extension.target_kind == "group"
 
 
+def test_group_extension_requires_group_submissions(
+    course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    project = _project(course, assignment)
+    enrollment = _enrollment(course, connection, "ada", "Ada")
+    group = ProjectGroup.objects.create(project=project)
+    ProjectGroupMember.objects.create(project=project, group=group, enrollment=enrollment)
+    with pytest.raises(exceptions.ValidationError):
+        extensions.create_extension(
+            project=project, target_type="group", target_id=group.pk, extra_attempts=1
+        )
+
+
+def test_update_tolerates_elapsed_extended_due(
+    course: Course, assignment: Assignment, connection: LmsConnection
+) -> None:
+    project = _project(course, assignment)
+    enrollment = _enrollment(course, connection, "ada", "Ada")
+    assert project.due_at is not None
+    extension = extensions.create_extension(
+        project=project,
+        target_type="student",
+        target_id=enrollment.pk,
+        extra_attempts=1,
+        extended_due_at=project.due_at + timedelta(days=1),
+    )
+    # Simulate the deadline elapsing: the stored value is now stale but
+    # unchanged, so editing the attempts grant must still succeed.
+    ProjectExtension.objects.filter(pk=extension.pk).update(
+        extended_due_at=timezone.now() - timedelta(hours=1)
+    )
+    extension.refresh_from_db()
+    updated = extensions.update_extension(
+        extension=extension, extra_attempts=2, extra_attempts_set=True
+    )
+    assert updated.extra_attempts == 2
+    # Supplying a *new* invalid due value is still rejected.
+    with pytest.raises(exceptions.ValidationError):
+        extensions.update_extension(
+            extension=updated,
+            extended_due_at=timezone.now() - timedelta(hours=1),
+            extended_due_at_set=True,
+        )
+
+
 # --- Submission-scope enforcement ---
 
 
