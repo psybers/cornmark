@@ -3806,9 +3806,10 @@ export interface components {
             /**
              * @description * `student` - Student
              *     * `group` - Group
+             *     * `learner` - Learner
              * @enum {string}
              */
-            target_type: "student" | "group";
+            target_type: "student" | "group" | "learner";
             target_id: number;
             extra_attempts?: number | null;
             /** Format: date-time */

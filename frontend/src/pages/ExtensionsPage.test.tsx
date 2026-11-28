@@ -86,11 +86,6 @@ const ROSTER = {
   ],
 };
 
-const GROUPS = {
-  groups: [{ id: 4, members: [{ enrollment_id: 11, name: "Ada" }] }],
-  students: [{ enrollment_id: 11, name: "Ada", group_id: 4 }],
-};
-
 function stubFetch({
   role = "instructor",
   extensions = [EXTENSION],
@@ -124,9 +119,6 @@ function stubFetch({
     }
     if (url === "/api/v1/courses/1/roster/" && method === "GET") {
       return Promise.resolve(jsonResponse(ROSTER));
-    }
-    if (url === "/api/v1/courses/1/code-projects/2/groups/" && method === "GET") {
-      return Promise.resolve(jsonResponse(GROUPS));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -168,13 +160,13 @@ describe("ExtensionsPage", () => {
     );
   });
 
-  it("creates a student extension with extra attempts", async () => {
+  it("creates a learner extension with extra attempts", async () => {
     const requests = stubFetch();
     renderPage();
     await screen.findByText("Project 1");
     fireEvent.click(screen.getByRole("button", { name: "New extension" }));
     fireEvent.change(screen.getByLabelText("Code project"), { target: { value: "2" } });
-    fireEvent.change(screen.getByLabelText("Student"), { target: { value: "student:11" } });
+    fireEvent.change(screen.getByLabelText("Student"), { target: { value: "11" } });
     fireEvent.change(screen.getByLabelText("Extra attempts (optional)"), {
       target: { value: "2" },
     });
@@ -189,46 +181,17 @@ describe("ExtensionsPage", () => {
     const post = requests.find((r) => r.method === "POST");
     expect(post?.body).toMatchObject({
       project_id: 2,
-      target_type: "student",
+      target_type: "learner",
       target_id: 11,
       extra_attempts: 2,
       extended_due_at: null,
     });
-  });
-
-  it("creates a group extension after loading project groups", async () => {
-    const requests = stubFetch({ extensions: [] });
-    renderPage();
-    await screen.findByText("No extensions yet");
-    fireEvent.click(screen.getByRole("button", { name: "New extension" }));
-    fireEvent.change(screen.getByLabelText("Code project"), { target: { value: "2" } });
-    fireEvent.change(screen.getByLabelText("Target type"), { target: { value: "group" } });
-    await waitFor(() =>
-      expect(
-        requests.some(
-          (r) => r.url === "/api/v1/courses/1/code-projects/2/groups/" && r.method === "GET",
-        ),
-      ).toBe(true),
-    );
-    fireEvent.change(screen.getByLabelText("Project group"), { target: { value: "group:4" } });
-    fireEvent.change(screen.getByLabelText("Extra attempts (optional)"), {
-      target: { value: "1" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create extension" }));
-    await waitFor(() =>
-      expect(
-        requests.some(
-          (r) => r.url === "/api/v1/courses/1/code-project-extensions/" && r.method === "POST",
-        ),
-      ).toBe(true),
-    );
-    const post = requests.find((r) => r.method === "POST");
-    expect(post?.body).toMatchObject({
-      project_id: 2,
-      target_type: "group",
-      target_id: 4,
-      extra_attempts: 1,
-    });
+    // The form resolves student-vs-group scope server-side; it must not
+    // fetch project groups or offer a target-type picker.
+    expect(
+      requests.some((r) => r.url.includes("/code-projects/2/groups/")),
+    ).toBe(false);
+    expect(screen.queryByLabelText("Target type")).not.toBeInTheDocument();
   });
 
   it("hides mutation controls from TAs", async () => {

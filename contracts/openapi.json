@@ -26605,11 +26605,12 @@
                     "target_type": {
                         "enum": [
                             "student",
-                            "group"
+                            "group",
+                            "learner"
                         ],
                         "type": "string",
-                        "description": "* `student` - Student\n* `group` - Group",
-                        "x-spec-enum-id": "1461a4b10741989d"
+                        "description": "* `student` - Student\n* `group` - Group\n* `learner` - Learner",
+                        "x-spec-enum-id": "1dc3fc6bfb6063f1"
                     },
                     "target_id": {
                         "type": "integer",

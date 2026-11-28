@@ -83,7 +83,14 @@ class ExtensionDocumentSerializer(serializers.Serializer[dict[str, Any]]):
 
 class ExtensionCreateSerializer(serializers.Serializer[dict[str, Any]]):
     project_id = serializers.IntegerField(min_value=1)
-    target_type = serializers.ChoiceField(choices=ProjectExtension.TargetKind.choices)
+    # ``learner`` resolves to the student's current submission scope —
+    # their group when grouped, otherwise the enrollment itself.
+    target_type = serializers.ChoiceField(
+        choices=[
+            *ProjectExtension.TargetKind.choices,
+            (extensions.LEARNER_TARGET_TYPE, "Learner"),
+        ]
+    )
     target_id = serializers.IntegerField(min_value=1)
     extra_attempts = serializers.IntegerField(min_value=1, allow_null=True, required=False)
     extended_due_at = serializers.DateTimeField(allow_null=True, required=False)
