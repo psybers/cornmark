@@ -6,7 +6,7 @@ category: Exam grading
 order: 10
 ---
 
-Grading an uploaded exam in CornMark follows a fixed pipeline. The assignment navigation shows each step and whether it's complete.
+Grading an uploaded exam in CornMark follows a fixed pipeline. The Exams tab lists assignments with exam grading setup or results, including Canvas-imported submissions; instructors use **New exam** to choose an unmapped Canvas assignment and continue to template setup. The assignment navigation shows each pipeline step and whether it's complete.
 
 ## 1. Edit Outline
 
