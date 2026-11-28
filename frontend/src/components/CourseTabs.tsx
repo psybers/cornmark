@@ -42,7 +42,7 @@ export function CourseTabs({
         {helpSlug ? <HelpLink slug={helpSlug} /> : null}
       </div>
       <nav aria-label="Course sections" className="mt-4 border-b border-slate-200">
-        <div className="flex gap-4">
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
           {TABS.map((tab) => {
             const selected = active === tab.key;
             return (
