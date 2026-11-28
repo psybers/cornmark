@@ -350,7 +350,7 @@ describe("CourseExamsPage", () => {
   it("lists only exam-mapped assignments", async () => {
     stubApi({
       "/api/v1/courses/c1/assignments/": {
-        count: 3,
+        count: 5,
         next: null,
         previous: null,
         results: [
@@ -363,30 +363,59 @@ describe("CourseExamsPage", () => {
             has_template: true,
             has_batches: true,
             has_confirmed_matches: true,
+            has_outline: true,
             has_grades: false,
             has_code_project: false,
           },
           {
             id: "12",
-            name: "Build a parser",
-            points_possible: "20.00",
+            name: "Canvas outline exam",
+            points_possible: "40.00",
             published: true,
             external_assignment_id: "ext-2",
             has_template: false,
             has_batches: false,
             has_confirmed_matches: false,
+            has_outline: true,
             has_grades: false,
-            has_code_project: true,
+            has_code_project: false,
           },
           {
             id: "13",
-            name: "Weekly quiz",
+            name: "Canvas graded quiz",
             points_possible: "10.00",
             published: true,
             external_assignment_id: "ext-3",
             has_template: false,
             has_batches: false,
             has_confirmed_matches: false,
+            has_outline: false,
+            has_grades: true,
+            has_code_project: false,
+          },
+          {
+            id: "14",
+            name: "Build a parser",
+            points_possible: "20.00",
+            published: true,
+            external_assignment_id: "ext-4",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_outline: false,
+            has_grades: false,
+            has_code_project: true,
+          },
+          {
+            id: "15",
+            name: "Weekly quiz",
+            points_possible: "10.00",
+            published: true,
+            external_assignment_id: "ext-5",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_outline: false,
             has_grades: false,
             has_code_project: false,
           },
@@ -396,6 +425,8 @@ describe("CourseExamsPage", () => {
     renderApp("/courses/c1/exams");
 
     expect(await screen.findByRole("cell", { name: "Midterm Exam" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Canvas outline exam" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Canvas graded quiz" })).toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Build a parser" })).not.toBeInTheDocument();
     expect(screen.queryByRole("cell", { name: "Weekly quiz" })).not.toBeInTheDocument();
   });
@@ -453,6 +484,7 @@ describe("CourseExamsPage", () => {
             has_template: false,
             has_batches: false,
             has_confirmed_matches: false,
+            has_outline: false,
             has_grades: false,
             has_code_project: false,
           },
@@ -472,7 +504,7 @@ describe("CourseExamsPage", () => {
     const user = userEvent.setup();
     stubApi({
       "/api/v1/courses/c1/assignments/": {
-        count: 3,
+        count: 5,
         next: null,
         previous: null,
         results: [
@@ -485,6 +517,7 @@ describe("CourseExamsPage", () => {
             has_template: true,
             has_batches: false,
             has_confirmed_matches: false,
+            has_outline: true,
             has_grades: false,
             has_code_project: false,
           },
@@ -497,6 +530,7 @@ describe("CourseExamsPage", () => {
             has_template: false,
             has_batches: false,
             has_confirmed_matches: false,
+            has_outline: false,
             has_grades: false,
             has_code_project: true,
           },
@@ -509,7 +543,34 @@ describe("CourseExamsPage", () => {
             has_template: false,
             has_batches: false,
             has_confirmed_matches: false,
+            has_outline: false,
             has_grades: false,
+            has_code_project: false,
+          },
+          {
+            id: "14",
+            name: "Canvas outline exam",
+            points_possible: "40.00",
+            published: true,
+            external_assignment_id: "ext-4",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_outline: true,
+            has_grades: false,
+            has_code_project: false,
+          },
+          {
+            id: "15",
+            name: "Canvas graded quiz",
+            points_possible: "10.00",
+            published: true,
+            external_assignment_id: "ext-5",
+            has_template: false,
+            has_batches: false,
+            has_confirmed_matches: false,
+            has_outline: false,
+            has_grades: true,
             has_code_project: false,
           },
         ],
