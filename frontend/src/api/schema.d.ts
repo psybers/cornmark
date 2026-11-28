@@ -2631,8 +2631,9 @@ export interface paths {
          *     Under course anonymous grading, files backed by an uploaded exam
          *     packet serve the redacted raster variant instead of the raw scan —
          *     the scan's pixels contain the student's handwritten name/ID
-         *     (ADR 0066). Canvas-imported files carry no marked regions and are
-         *     served unchanged.
+         *     (ADR 0066). If the packet link was lost (``exam_packet`` is
+         *     SET_NULL), no safe variant exists and the request 404s. Canvas-
+         *     imported files carry no marked regions and are served unchanged.
          */
         get: operations["courses_submission_files_retrieve"];
         put?: never;

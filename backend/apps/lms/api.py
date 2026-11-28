@@ -30,7 +30,7 @@ from apps.jobs import services as job_services
 from apps.jobs.api import JobDetailSerializer, JobSerializer
 from apps.jobs.models import Job
 from apps.lms import services
-from apps.lms.models import LmsConnection, SubmissionFile
+from apps.lms.models import LmsConnection, SubmissionFile, SubmissionVersion
 from apps.storage import UnsafeObjectKeyError, default_store
 
 
@@ -156,8 +156,9 @@ class SubmissionFileDownloadView(APIView):
     Under course anonymous grading, files backed by an uploaded exam
     packet serve the redacted raster variant instead of the raw scan —
     the scan's pixels contain the student's handwritten name/ID
-    (ADR 0066). Canvas-imported files carry no marked regions and are
-    served unchanged.
+    (ADR 0066). If the packet link was lost (``exam_packet`` is
+    SET_NULL), no safe variant exists and the request 404s. Canvas-
+    imported files carry no marked regions and are served unchanged.
     """
 
     @extend_schema(responses={200: OpenApiTypes.BINARY})
@@ -185,25 +186,34 @@ class SubmissionFileDownloadView(APIView):
         ):
             raise Http404
         packet = submission_file.version.exam_packet
-        try:
-            stream: BinaryIO
-            if course.anonymous_grading and packet is not None:
-                # Exam-packet submissions store the raw scan PDF, whose
-                # pixels contain the student's handwritten name/ID. Serve
-                # the same aligned raster the packet-file endpoint does,
-                # with the marked regions blacked out (ADR 0066).
-                try:
-                    data = exams_services.packet_redacted_pdf(
-                        packet=packet,
-                        pdf_bytes=default_store.open(packet.object_key).read(),
-                    )
-                except RenderError as exc:
-                    raise exceptions.ValidationError({"detail": str(exc)}) from exc
-                stream = io.BytesIO(data)
-            else:
+        uploaded_exam = (
+            submission_file.version.source_type == SubmissionVersion.SourceType.UPLOADED_EXAM
+        )
+        stream: BinaryIO
+        if course.anonymous_grading and uploaded_exam:
+            # Uploaded-exam files store the raw scan PDF, whose pixels
+            # contain the student's handwritten name/ID. Serve the same
+            # aligned raster the packet-file endpoint does, with the
+            # marked regions blacked out (ADR 0066). exam_packet is
+            # SET_NULL: a reordered-then-deleted packet leaves this file
+            # pointing at orphaned raw scan bytes that no longer align
+            # to any template — no safe variant exists, so fail closed.
+            if packet is None:
+                raise Http404
+            try:
+                raw = default_store.open(packet.object_key).read()
+            except (FileNotFoundError, UnsafeObjectKeyError) as exc:
+                raise Http404 from exc
+            try:
+                data = exams_services.packet_redacted_pdf(packet=packet, pdf_bytes=raw)
+            except RenderError as exc:
+                raise exceptions.ValidationError({"detail": str(exc)}) from exc
+            stream = io.BytesIO(data)
+        else:
+            try:
                 stream = default_store.open(submission_file.object_key)
-        except (FileNotFoundError, UnsafeObjectKeyError) as exc:
-            raise Http404 from exc
+            except (FileNotFoundError, UnsafeObjectKeyError) as exc:
+                raise Http404 from exc
         response = FileResponse(stream, content_type="application/pdf")
         # Server-generated filename — provider filenames are untrusted and
         # never echoed into headers.

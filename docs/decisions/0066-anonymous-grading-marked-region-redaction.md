@@ -71,7 +71,10 @@ margin for scan skew:
   the same raw scan. Under anonymous grading the view serves
   `packet_redacted_pdf` for packet-backed files instead of streaming
   the stored object; Canvas-imported files (no marked regions) are
-  unchanged.
+  unchanged. The decision keys on `source_type == uploaded_exam`, not
+  the `exam_packet` FK: that FK is `SET_NULL`, so a reordered-then-
+  deleted packet orphans raw scan bytes that can no longer be aligned
+  — those files 404 rather than risk serving readable identity.
 - **Identity crops** (`…/exam-packets/{id}/crops/`): each crop is
   replaced by a solid black image of the same size, cached under
   `anon`-marked keys.

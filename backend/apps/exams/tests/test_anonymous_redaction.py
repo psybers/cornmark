@@ -554,3 +554,54 @@ def test_submission_file_download_raw_when_not_anonymous(
     assert resp.status_code == 200, resp.content
     data = b"".join(cast("Any", resp).streaming_content)
     assert data == default_store.open(packet.object_key).read()
+
+
+@pytest.mark.django_db
+def test_submission_file_download_404_when_packet_link_lost(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    student_a: Student,
+) -> None:
+    """SET_NULL exam_packet + anonymous grading → no safe variant → 404.
+
+    A reordered-then-deleted packet orphans the SubmissionFile's raw
+    scan bytes; serving them would leak identity, so the endpoint must
+    fail closed rather than fall back to the stored object.
+    """
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    enrollment = Enrollment.objects.get(course=course, student=student_a)
+    submission = Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    version = SubmissionVersion.objects.create(
+        submission=submission,
+        attempt=1,
+        source_type=SubmissionVersion.SourceType.UPLOADED_EXAM,
+        exam_packet=None,
+        provider_submission_id="orphaned-packet-file",
+    )
+    object_key = "orphaned-scan.pdf"
+    default_store.put(object_key, EXAM_PDF_3PAGE)
+    submission_file = SubmissionFile.objects.create(
+        version=version,
+        position=0,
+        provider_file_id="orphaned-packet-file",
+        filename="orphaned.pdf",
+        content_type="application/pdf",
+        size_bytes=len(EXAM_PDF_3PAGE),
+        object_key=object_key,
+        sha256="0" * 64,
+        page_count=3,
+        status=SubmissionFile.Status.IMPORTED,
+    )
+    _set_anonymous(course, True)
+    assert client.get(_file_url(course, submission_file)).status_code == 404
+    # With the toggle off the stored bytes are served as before.
+    _set_anonymous(course, False)
+    resp = client.get(_file_url(course, submission_file))
+    assert resp.status_code == 200
+    assert b"".join(cast("Any", resp).streaming_content) == EXAM_PDF_3PAGE
