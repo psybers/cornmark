@@ -199,7 +199,7 @@ jobs:
       matrix:
         include:
           - group: a
-            specs: e2e/conflict-resolution.spec.ts e2e/exam-workflow.spec.ts e2e/demo-login.spec.ts
+            specs: e2e/conflict-resolution.spec.ts e2e/exam-workflow.spec.ts e2e/demo-login.spec.ts e2e/regrade-requests.spec.ts
           - group: b
             specs: e2e/grading-workflow.spec.ts e2e/lms-import-workflow.spec.ts e2e/narrow-viewport.spec.ts e2e/answer-groups.spec.ts
           - group: c
