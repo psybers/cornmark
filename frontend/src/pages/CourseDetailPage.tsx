@@ -1,31 +1,41 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 
 import {
   getCourse,
-  listAssignments,
+  listAllAssignments,
   type Assignment,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
+function isExamMapped(assignment: Assignment): boolean {
+  return (
+    assignment.has_template ||
+    assignment.has_batches ||
+    assignment.has_confirmed_matches
+  );
+}
+
 export function CourseDetailPage() {
   usePageTitle("Course exams");
   const { courseId } = useParams<{ courseId: string }>();
+  const navigate = useNavigate();
   const [assignments, setAssignments] = useState<Assignment[] | null>(null);
   const [isInstructor, setIsInstructor] = useState(false);
   const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [showNewExam, setShowNewExam] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
       const [course, a] = await Promise.all([
         getCourse(courseId),
-        listAssignments(courseId),
+        listAllAssignments(courseId),
       ]);
-      setAssignments(a.results);
+      setAssignments(a);
       setIsInstructor(course.role === "instructor");
       setCourseName(course.name);
       setError(null);
@@ -45,19 +55,57 @@ export function CourseDetailPage() {
     return <LoadingState label="Loading assignments…" />;
   }
 
-  const visibleAssignments = assignments.filter((a) => !a.has_code_project);
+  const examAssignments = assignments.filter(isExamMapped);
 
   return (
     <div className="space-y-6">
       <CourseTabs courseName={courseName} active="exams" helpSlug="exam-grading-workflow" />
 
-      {visibleAssignments.length === 0 ? (
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm text-slate-600">
+          Exams linked to existing Canvas assignments. Instructors can configure
+          templates, match scans, grade, review, and export.
+        </p>
+        {isInstructor && !showNewExam ? (
+          <button
+            type="button"
+            onClick={() => setShowNewExam(true)}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            New exam
+          </button>
+        ) : null}
+      </div>
+
+      {error ? (
+        <p role="alert" className="text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
+
+      {showNewExam ? (
+        <NewExamForm
+          assignments={assignments}
+          onCancel={() => setShowNewExam(false)}
+          onContinue={(assignmentId) => {
+            if (courseId) {
+              void navigate(
+                `/courses/${courseId}/assignments/${assignmentId}/exam-template`,
+              );
+            }
+          }}
+        />
+      ) : null}
+
+      {examAssignments.length === 0 ? (
         <EmptyState
-          title={assignments.length === 0 ? "No assignments yet" : "No unmapped assignments"}
+          title={assignments.length === 0 ? "No assignments yet" : "No exams yet"}
           description={
             assignments.length === 0
               ? "Assignments appear here after a sync imports them from the LMS."
-              : "Assignments linked to code projects are managed under Code projects."
+              : isInstructor
+                ? "Use New exam to map a Canvas assignment to CornMark exam grading."
+                : "An instructor can map a Canvas assignment to CornMark exam grading."
           }
         />
       ) : (
@@ -80,7 +128,7 @@ export function CourseDetailPage() {
               </tr>
             </thead>
             <tbody>
-              {visibleAssignments.map((a) => (
+              {examAssignments.map((a) => (
                 <tr key={a.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-4 py-3">{a.name}</td>
                   <td className="px-4 py-3">{a.points_possible}</td>
@@ -146,6 +194,85 @@ export function CourseDetailPage() {
         </div>
       )}
     </div>
+  );
+}
+
+function NewExamForm({
+  assignments,
+  onCancel,
+  onContinue,
+}: {
+  assignments: Assignment[];
+  onCancel: () => void;
+  onContinue: (assignmentId: string) => void;
+}) {
+  const [assignmentId, setAssignmentId] = useState("");
+  const eligibleAssignments = assignments.filter(
+    (a) => !isExamMapped(a) && !a.has_code_project,
+  );
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (assignmentId) onContinue(assignmentId);
+      }}
+      className="max-w-xl space-y-4 rounded-lg border border-slate-200 bg-white p-6"
+      aria-label="New exam"
+    >
+      <div>
+        <h2 className="text-lg font-semibold">New exam</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Choose the existing Canvas assignment to map, then upload its blank
+          exam template.
+        </p>
+      </div>
+      <div>
+        <label htmlFor="new-exam-assignment" className="block text-sm font-medium">
+          Canvas assignment
+        </label>
+        <select
+          id="new-exam-assignment"
+          required
+          value={assignmentId}
+          onChange={(event) => setAssignmentId(event.target.value)}
+          className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+        >
+          <option value="">Select an assignment…</option>
+          {eligibleAssignments.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name} ({a.points_possible} pts)
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-slate-500">
+          Only Canvas assignments that are not already exams or code projects
+          are listed. Exams link to an existing LMS assignment; CornMark never
+          creates assignments.
+        </p>
+        {eligibleAssignments.length === 0 ? (
+          <p className="mt-1 text-xs text-amber-700">
+            No unmapped Canvas assignments are available.
+          </p>
+        ) : null}
+      </div>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={!assignmentId}
+          className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800 disabled:opacity-50"
+        >
+          Continue to template
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 }
 
