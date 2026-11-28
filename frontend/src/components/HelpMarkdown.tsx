@@ -22,8 +22,13 @@ function HelpImage(props: ComponentProps<"img"> & { node?: unknown }) {
   const rest = { ...props };
   delete rest.node;
   const { src, alt, ...imgProps } = rest;
+  // Only relative sources resolve through the bundle — an absolute URL
+  // whose basename happens to match a help image must stay external.
+  const isRelative = typeof src === "string" && !/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(src);
   const bundled =
-    typeof src === "string" ? HELP_IMAGES.get(src.split("/").pop() ?? src) : undefined;
+    isRelative && typeof src === "string"
+      ? HELP_IMAGES.get(src.split("/").pop() ?? src)
+      : undefined;
   return <img src={bundled ?? src} alt={alt ?? ""} loading="lazy" {...imgProps} />;
 }
 

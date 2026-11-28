@@ -121,7 +121,7 @@
     {
       "id": "grading-workspace",
       "article": "exam-grading-workflow",
-      "description": "Grading workspace: scanned packet beside per-question rubric scoring for one student's submission. Captured as instructor so the shot does not depend on TA course membership in the seeded data. Optional: requires at least one gradable submission in the grading queue (present after `reset_demo`; absent from datasets with only unconfirmed packets).",
+      "description": "Grading workspace: scanned packet beside per-question rubric scoring for one student's submission. Captured as instructor so the shot does not depend on TA course membership in the seeded data. Optional: requires at least one gradable submission in the grading queue (present after `reset_demo`; absent from datasets with only unconfirmed packets). Once captured, embed it in exam-grading-workflow.md as ![Grading workspace](images/grading-workspace.png) — the images glob bundles every file in images/, so don't commit a PNG no article references.",
       "login": "instructor",
       "optional": true,
       "resolve": {

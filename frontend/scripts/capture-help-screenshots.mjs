@@ -33,7 +33,12 @@ const FRONTEND_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST_PATH = join(FRONTEND_ROOT, "src/help/screenshot-manifest.json");
 
 const args = process.argv.slice(2);
-const filterArg = args.includes("--filter") ? args[args.indexOf("--filter") + 1] : null;
+const filterIndex = args.indexOf("--filter");
+if (filterIndex !== -1 && !args[filterIndex + 1]) {
+  console.error("--filter requires a value (a substring of the shot id).");
+  process.exit(1);
+}
+const filterArg = filterIndex === -1 ? null : args[filterIndex + 1];
 const listOnly = args.includes("--list");
 
 const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));
@@ -68,17 +73,34 @@ async function serverUp(url) {
 }
 
 let devServer = null;
+function killDevServer() {
+  if (!devServer) return;
+  // detached: true puts pnpm (and its vite child) in their own process
+  // group so the whole tree dies together on every exit path.
+  try {
+    process.kill(-devServer.pid, "SIGTERM");
+  } catch {
+    devServer.kill("SIGTERM");
+  }
+  devServer = null;
+}
+process.on("exit", killDevServer);
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => process.exit(130));
+}
+
 if (!(await serverUp(baseURL))) {
   console.log(`Dev server not reachable at ${baseURL}; starting \`pnpm dev\`...`);
-  devServer = spawn("pnpm", ["dev", "--port", new URL(baseURL).port || "5173", "--strictPort"], {
-    cwd: FRONTEND_ROOT,
-    stdio: "ignore",
-    detached: false,
-  });
+  devServer = spawn(
+    "pnpm",
+    ["dev", "--port", new URL(baseURL).port || "5173", "--strictPort"],
+    { cwd: FRONTEND_ROOT, stdio: "ignore", detached: true },
+  );
   const deadline = Date.now() + 60_000;
   while (!(await serverUp(baseURL))) {
     if (Date.now() > deadline) {
       console.error("Timed out waiting for the Vite dev server.");
+      killDevServer();
       process.exit(1);
     }
     await new Promise((r) => setTimeout(r, 500));
@@ -134,6 +156,11 @@ async function resolveShot(page, shot) {
       vars.assignment = pickByName(assignments, spec.assignment.nameContains, "assignment");
     }
     if (spec.version || spec.question) {
+      if (!vars.assignment) {
+        throw new Error(
+          `Shot "${shot.id}" resolves version/question but has no assignment`,
+        );
+      }
       const base = `/api/v1/courses/${course.id}/assignments/${vars.assignment.id}`;
       if (spec.version) {
         const res = await page.request.get(`${base}/grading/queue/`);
@@ -332,7 +359,7 @@ for (const shot of shots) {
 
 for (const { context } of contexts.values()) await context.close();
 await browser.close();
-if (devServer) devServer.kill();
+killDevServer();
 
 if (failures.length) {
   console.error(`\n${failures.length} shot(s) failed: ${failures.join(", ")}`);
