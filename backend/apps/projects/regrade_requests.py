@@ -30,6 +30,7 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.courses.models import CourseMember
 from apps.lms.models import Enrollment
+from apps.projects import export as project_export
 from apps.projects import results as project_results
 from apps.projects import test_rerun
 from apps.projects.models import (
@@ -382,6 +383,12 @@ def resolve_project_regrade_request(
                 "score_after": score_after,
             },
         )
+        if is_adjusted and score_after != score_before:
+            # ADR 0072: flag stale accepted export items for every
+            # enrollment in the attempt's scope (group fan-out) when the
+            # resolution changed an exported total. Net-same totals
+            # mark nothing.
+            project_export.mark_reexport_if_changed(project=locked.project, attempt=locked.attempt)
     return locked
 
 

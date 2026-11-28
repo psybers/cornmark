@@ -1096,6 +1096,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/export/reexport/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST start a targeted re-export of diverged students (ADR 0072).
+         *
+         *     Instructor-only, same current-approval requirement as a full export.
+         *     Writes only the students whose latest accepted export total differs
+         *     from the approved snapshot total — never the full roster. Students
+         *     absent from the approved complete set stay marked: the divergence
+         *     remains explicit, never silent.
+         */
+        post: operations["courses_assignments_grading_export_reexport_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/files/{file_id}/rotation/": {
         parameters: {
             query?: never;
@@ -2252,6 +2277,31 @@ export interface paths {
          *     approval, revision, destination, or active job returns 409.
          */
         post: operations["courses_code_projects_exports_retry_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/code-projects/{project_id}/exports/reexport/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description POST start a targeted re-export of diverged learners (ADR 0072).
+         *
+         *     Instructor-only, same current-approval requirement as a full export.
+         *     Writes only the learners whose latest accepted export total differs
+         *     from the approved snapshot total — never the full roster. Marked
+         *     learners absent from the approved complete set stay flagged: the
+         *     divergence remains explicit, never silent.
+         */
+        post: operations["courses_code_projects_exports_reexport_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4009,6 +4059,7 @@ export interface components {
             readonly outcome_counts: {
                 [key: string]: unknown;
             };
+            readonly reexport: boolean;
         };
         /** @description Export batch summary with derived status and outcome counts. */
         ExportBatchDetail: {
@@ -4023,6 +4074,7 @@ export interface components {
             readonly outcome_counts: {
                 [key: string]: unknown;
             };
+            readonly reexport: boolean;
             readonly job_status: string | null;
             readonly approval_id: number | null;
             readonly items: components["schemas"]["ExportItem"][];
@@ -4042,6 +4094,7 @@ export interface components {
             readonly status: string;
             readonly attempts: number;
             readonly error: string | null;
+            readonly needs_reexport: boolean;
         };
         /** @description Bound export preview: destination, snapshot, approval, blockers. */
         ExportPreview: {
@@ -4054,6 +4107,7 @@ export interface components {
             readonly counts: components["schemas"]["ReviewCounts"];
             readonly complete_count: number;
             readonly students: components["schemas"]["ExportPreviewStudent"][];
+            readonly needs_reexport: number;
         };
         ExportPreviewStudent: {
             readonly submission_id: number;
@@ -5170,6 +5224,7 @@ export interface components {
             readonly outcome_counts: {
                 [key: string]: unknown;
             };
+            readonly reexport: boolean;
         };
         ProjectExportBatchDetail: {
             readonly id: number;
@@ -5186,6 +5241,7 @@ export interface components {
             readonly outcome_counts: {
                 [key: string]: unknown;
             };
+            readonly reexport: boolean;
             readonly job_status: string | null;
             readonly approval_id: number | null;
             readonly items: components["schemas"]["ProjectExportItem"][];
@@ -5200,6 +5256,7 @@ export interface components {
             readonly status: string;
             readonly attempts: number;
             readonly error: string | null;
+            readonly needs_reexport: boolean;
         };
         /** @description Compact list-row shape returned by the collection endpoint. */
         ProjectListItem: {
@@ -5610,6 +5667,7 @@ export interface components {
             };
             readonly approval: components["schemas"]["Approval"] | null;
             readonly approval_current: boolean;
+            readonly needs_reexport: number;
         };
         ReviewHistogramBucket: {
             readonly lower: string;
@@ -11659,6 +11717,99 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_export_reexport_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExportBatch"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -18190,6 +18341,101 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_code_projects_exports_reexport_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectExportBatch"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
             409: {

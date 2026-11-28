@@ -53,6 +53,7 @@ from apps.projects.review_api import (
     ProjectExportDetailView,
     ProjectExportListCreateView,
     ProjectExportReconcileView,
+    ProjectExportReexportView,
     ProjectExportRetryView,
     ProjectRegradeView,
     ProjectReviewApproveView,
@@ -270,6 +271,11 @@ urlpatterns = [
         "courses/<str:course_id>/code-projects/<int:project_id>/exports/",
         ProjectExportListCreateView.as_view(),
         name="code-project-export-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-projects/<int:project_id>/exports/reexport/",
+        ProjectExportReexportView.as_view(),
+        name="code-project-export-reexport",
     ),
     path(
         "courses/<str:course_id>/code-projects/<int:project_id>/exports/<int:batch_id>/",

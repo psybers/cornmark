@@ -42,6 +42,7 @@ from apps.jobs.models import Job, JobItem
 from apps.jobs.registry import register_job_kind
 from apps.jobs.services import sanitize_error
 from apps.projects import envbuild, submissions
+from apps.projects import export as project_export
 from apps.projects import results as project_results
 from apps.projects.models import (
     CodeAttempt,
@@ -420,6 +421,11 @@ def run_test_rerun_item(item: JobItem, job: Job) -> None:
 
     submissions._persist_version_runs(attempt, version, response, finish_attempt=False, force=True)
     _resolve_after_rerun(request, version=version, item=item)
+    # ADR 0072: the re-run may have changed any of the attempt's test
+    # scores (not just the disputed one), so flag stale accepted export
+    # items whenever the persisted totals diverge from what Canvas got.
+    # Net-same totals mark nothing.
+    project_export.mark_reexport_if_changed(project=project, attempt=attempt)
 
 
 def _no_item_keys(_course: Any, _lms_connection: Any) -> list[str]:
