@@ -2628,6 +2628,11 @@ export interface paths {
          *     (instructor or TA) may download; non-members and files outside the
          *     course get the same 404. Only IMPORTED files with stored bytes are
          *     served; pending/failed/unsupported records are not downloadable.
+         *     Under course anonymous grading, files backed by an uploaded exam
+         *     packet serve the redacted raster variant instead of the raw scan —
+         *     the scan's pixels contain the student's handwritten name/ID
+         *     (ADR 0066). Canvas-imported files carry no marked regions and are
+         *     served unchanged.
          */
         get: operations["courses_submission_files_retrieve"];
         put?: never;

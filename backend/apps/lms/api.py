@@ -7,14 +7,15 @@ the reconnect signal: ``revoked``/``error`` mean the owner must update
 the token before sync can proceed.
 """
 
-from typing import Any, ClassVar, cast
+import io
+from typing import Any, BinaryIO, ClassVar, cast
 
 from django.db.models import QuerySet
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
-from rest_framework import serializers, status
+from rest_framework import exceptions, serializers, status
 from rest_framework.generics import ListAPIView, ListCreateAPIView
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -23,6 +24,8 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course
+from apps.exams import services as exams_services
+from apps.exams.render import RenderError
 from apps.jobs import services as job_services
 from apps.jobs.api import JobDetailSerializer, JobSerializer
 from apps.jobs.models import Job
@@ -150,6 +153,11 @@ class SubmissionFileDownloadView(APIView):
     (instructor or TA) may download; non-members and files outside the
     course get the same 404. Only IMPORTED files with stored bytes are
     served; pending/failed/unsupported records are not downloadable.
+    Under course anonymous grading, files backed by an uploaded exam
+    packet serve the redacted raster variant instead of the raw scan —
+    the scan's pixels contain the student's handwritten name/ID
+    (ADR 0066). Canvas-imported files carry no marked regions and are
+    served unchanged.
     """
 
     @extend_schema(responses={200: OpenApiTypes.BINARY})
@@ -162,7 +170,12 @@ class SubmissionFileDownloadView(APIView):
         if course_services.membership_for(cast(User, request.user), course) is None:
             raise Http404
         submission_file = get_object_or_404(
-            SubmissionFile.objects.all(),
+            SubmissionFile.objects.select_related(
+                "version__exam_packet__version__current_revision",
+                "version__exam_packet__batch__version__current_revision",
+                "version__exam_packet__template__current_revision",
+                "version__exam_packet__assignment__course",
+            ),
             pk=file_id,
             version__submission__assignment__course=course,
         )
@@ -171,10 +184,26 @@ class SubmissionFileDownloadView(APIView):
             or not submission_file.object_key
         ):
             raise Http404
+        packet = submission_file.version.exam_packet
         try:
-            stream = default_store.open(submission_file.object_key)
-        except (FileNotFoundError, UnsafeObjectKeyError):
-            raise Http404 from None
+            stream: BinaryIO
+            if course.anonymous_grading and packet is not None:
+                # Exam-packet submissions store the raw scan PDF, whose
+                # pixels contain the student's handwritten name/ID. Serve
+                # the same aligned raster the packet-file endpoint does,
+                # with the marked regions blacked out (ADR 0066).
+                try:
+                    data = exams_services.packet_redacted_pdf(
+                        packet=packet,
+                        pdf_bytes=default_store.open(packet.object_key).read(),
+                    )
+                except RenderError as exc:
+                    raise exceptions.ValidationError({"detail": str(exc)}) from exc
+                stream = io.BytesIO(data)
+            else:
+                stream = default_store.open(submission_file.object_key)
+        except (FileNotFoundError, UnsafeObjectKeyError) as exc:
+            raise Http404 from exc
         response = FileResponse(stream, content_type="application/pdf")
         # Server-generated filename — provider filenames are untrusted and
         # never echoed into headers.

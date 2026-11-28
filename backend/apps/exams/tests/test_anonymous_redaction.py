@@ -22,7 +22,7 @@ from PIL import Image
 from apps.accounts.models import User
 from apps.courses.models import Course, CourseMember
 from apps.exams import ocr, services
-from apps.exams.models import ExamPacket
+from apps.exams.models import ExamPacket, ExamTemplate, ScanBatch, TemplateVersion
 from apps.jobs.models import JobItem
 from apps.jobs.services import create_job
 from apps.lms.fixtures import EXAM_PDF_3PAGE
@@ -31,8 +31,12 @@ from apps.lms.models import (
     Enrollment,
     LmsConnection,
     Student,
+    Submission,
+    SubmissionFile,
+    SubmissionVersion,
 )
 from apps.lms.pdf_fixtures import PdfPage, build_pdf
+from apps.storage import default_store
 
 SCAN_6PAGE = build_pdf([PdfPage(f"Scan p{i}", (f"packet page {i}",)) for i in range(6)])
 
@@ -381,3 +385,172 @@ def test_suggestion_endpoint_keeps_read_text_when_not_anonymous(
     texts = {r["kind"]: r["raw_text"] for r in body["reads"]}
     assert texts.get("name") == "Alice A"
     assert texts.get("id") == "00123"
+
+
+# --- fail-closed when no current revision ------------------------------------
+
+
+def _clear_revisions(template: Any) -> None:
+    ExamTemplate.objects.filter(pk=template.pk).update(current_revision=None)
+    TemplateVersion.objects.filter(template=template).update(current_revision=None)
+
+
+@pytest.mark.django_db
+def test_packet_page_png_fail_closed_without_revision(
+    packets: list[ExamPacket], course: Course, template: Any
+) -> None:
+    packet = packets[0]
+    _set_anonymous(course, True)
+    _clear_revisions(template)
+    packet = ExamPacket.objects.select_related(
+        "version__current_revision",
+        "batch__version__current_revision",
+        "template__current_revision",
+        "assignment__course",
+    ).get(pk=packet.pk)
+    png = services.cached_packet_page_png(packet=packet, page=0, ink="")
+    img = _png_image(png)
+    # No trustworthy marked regions → the whole page is blacked out.
+    assert bool(np.all(np.asarray(img) < 16))
+
+
+@pytest.mark.django_db
+def test_batch_page_png_fail_closed_without_revision(
+    batch: Any, course: Course, template: Any
+) -> None:
+    _set_anonymous(course, True)
+    _clear_revisions(template)
+    batch = ScanBatch.objects.select_related(
+        "template__current_revision", "version__current_revision", "template__assignment__course"
+    ).get(pk=batch.pk)
+    png = services.cached_batch_page_png(batch=batch, page=0, ink="")
+    img = _png_image(png)
+    assert bool(np.all(np.asarray(img) < 16))
+
+
+@pytest.mark.django_db
+def test_redacted_packet_pdf_fail_closed_without_revision(
+    packets: list[ExamPacket], course: Course, template: Any
+) -> None:
+    packet = packets[0]
+    _set_anonymous(course, True)
+    _clear_revisions(template)
+    packet = ExamPacket.objects.select_related(
+        "version__current_revision",
+        "batch__version__current_revision",
+        "template__current_revision",
+        "assignment__course",
+    ).get(pk=packet.pk)
+    data = services.packet_redacted_pdf(packet=packet)
+    pdf = pdfium.PdfDocument(data)
+    try:
+        img = pdf[0].render(scale=1.0).to_pil().convert("RGB")
+    finally:
+        pdf.close()
+    w, h = img.size
+    px = cast("tuple[int, int, int]", img.getpixel((int(0.5 * w), int(0.5 * h))))
+    assert _is_black(px)
+
+
+# --- batch page-order remap ----------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_batch_page_align_uses_page_order_under_anonymous(batch: Any, course: Course) -> None:
+    """A permuted page_order must move redaction to the right template page."""
+    _set_anonymous(course, True)
+    # Swap batch pages 0 and 1: batch page 1 now sits at order position 0,
+    # which maps onto template page 0 — the page carrying the regions.
+    batch.page_order = [1, 0, 2, 4, 3, 5]
+    batch.save(update_fields=["page_order"])
+    _revision_pk, align_page, needed = services._batch_page_align(batch, 1, "", anon=True)
+    assert needed and align_page == 0
+    _revision_pk, align_page, needed = services._batch_page_align(batch, 0, "", anon=True)
+    assert needed and align_page == 1
+    # Without anonymous grading a plain render never aligns.
+    _revision_pk, _align_page, needed = services._batch_page_align(batch, 1, "", anon=False)
+    assert not needed
+
+
+# --- submission-file download (grading workspace default PDF) ------------------
+
+
+def _exam_submission_file(
+    packet: ExamPacket, assignment: Assignment, student: Student
+) -> SubmissionFile:
+    """Mirror matching._create_version_and_file's SubmissionFile row."""
+    enrollment = Enrollment.objects.get(course=assignment.course, student=student)
+    submission = Submission.objects.create(
+        assignment=assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    version = SubmissionVersion.objects.create(
+        submission=submission,
+        attempt=1,
+        source_type=SubmissionVersion.SourceType.UPLOADED_EXAM,
+        exam_packet=packet,
+        provider_submission_id=f"exam-packet-{packet.pk}-v1",
+    )
+    return SubmissionFile.objects.create(
+        version=version,
+        position=0,
+        provider_file_id=f"exam-packet-{packet.pk}",
+        filename=f"packet-{packet.batch_id}-{packet.packet_index}.pdf",
+        content_type="application/pdf",
+        size_bytes=1024,
+        object_key=packet.object_key,
+        sha256=packet.sha256,
+        page_count=len(packet.page_map),
+        status=SubmissionFile.Status.IMPORTED,
+    )
+
+
+def _file_url(course: Course, submission_file: SubmissionFile) -> str:
+    return f"/api/v1/courses/{course.pk}/submission-files/{submission_file.pk}/"
+
+
+@pytest.mark.django_db
+def test_submission_file_download_redacts_exam_packet_when_anonymous(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    packets: list[ExamPacket],
+    student_a: Student,
+) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    submission_file = _exam_submission_file(packets[0], assignment, student_a)
+    _set_anonymous(course, True)
+    resp = client.get(_file_url(course, submission_file))
+    assert resp.status_code == 200, resp.content
+    data = b"".join(cast("Any", resp).streaming_content)
+    assert data.startswith(b"%PDF")
+    pdf = pdfium.PdfDocument(data)
+    try:
+        img = pdf[0].render(scale=1.0).to_pil().convert("RGB")
+    finally:
+        pdf.close()
+    w, h = img.size
+    px = cast("tuple[int, int, int]", img.getpixel((int(0.35 * w), int(0.14 * h))))
+    assert _is_black(px)
+
+
+@pytest.mark.django_db
+def test_submission_file_download_raw_when_not_anonymous(
+    client: Client,
+    private_root: Any,
+    instructor: User,
+    course: Course,
+    assignment: Assignment,
+    packets: list[ExamPacket],
+    student_a: Student,
+) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    client.force_login(instructor)
+    packet = packets[0]
+    submission_file = _exam_submission_file(packet, assignment, student_a)
+    resp = client.get(_file_url(course, submission_file))
+    assert resp.status_code == 200, resp.content
+    data = b"".join(cast("Any", resp).streaming_content)
+    assert data == default_store.open(packet.object_key).read()

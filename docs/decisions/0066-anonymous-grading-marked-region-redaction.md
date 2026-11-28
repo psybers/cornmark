@@ -56,13 +56,22 @@ margin for scan skew:
   anonymous renders always align to the template (plain renders
   normally skip alignment) so template-space rects land correctly;
   pages that cannot be mapped to a template page fail closed with a
-  full-page blackout.
+  full-page blackout — as do all packet/batch renders and PDF variants
+  when the packet has no current template revision (no trustworthy
+  marked regions exist to redact against).
 - **Packet PDF file** (`…/exam-packets/{id}/file/`): the raw scan PDF
   is never served. `?ink=enhance` returns the ink-enhanced raster with
   black boxes; the plain variant returns an aligned non-ink raster
   with black boxes — both cached content-addressed under keys that
   carry the anon marker. `exams.ink_warm` warms both variants for
   anonymous courses.
+- **Submission file download** (`…/courses/{id}/submission-files/{fid}/`):
+  this is the grading workspace's *default* PDF URL — `SubmissionFile`
+  rows created from a confirmed packet store `object_key` pointing at
+  the same raw scan. Under anonymous grading the view serves
+  `packet_redacted_pdf` for packet-backed files instead of streaming
+  the stored object; Canvas-imported files (no marked regions) are
+  unchanged.
 - **Identity crops** (`…/exam-packets/{id}/crops/`): each crop is
   replaced by a solid black image of the same size, cached under
   `anon`-marked keys.
@@ -81,10 +90,11 @@ evidence, never served raw under anonymous grading).
 - Redaction at render time reuses the alignment warp that already makes
   region overlays accurate, so boxes track printed content rather than
   raw scan drift — the same guarantee the grading overlays rely on.
-- Content-addressed cache keys include the anon marker, so toggling the
-  setting never serves a stale readable render and non-anon caches are
-  preserved (the `packet-enhanced/` prefix and non-anon key material
-  are unchanged).
+- Content-addressed cache keys include the anon marker plus a
+  `_REDACT_PIPELINE_VERSION` pin, so toggling the setting never serves
+  a stale readable render, redaction-geometry changes bust anon caches,
+  and non-anon caches are preserved (the `packet-enhanced/` prefix and
+  non-anon key material are unchanged).
 - Failing closed (full-page blackout on unmappable batch pages)
   prefers a useless page over a possible identity leak.
 - Padding boxes by `REDACT_PAD` (2% normalized) covers bleed-through
@@ -116,5 +126,8 @@ evidence, never served raw under anonymous grading).
 - Verification: `apps/exams/tests/test_anonymous_redaction.py` — pixel-
   level assertions that region interiors are uniformly black (page PNGs
   plain+enhance, batch pages, both PDF variants re-rasterized), crops
-  are solid black, OCR read text is blanked, and cache keys vary with
-  the flag; full `apps/exams` suite green.
+  are solid black, OCR read text is blanked, the submission-file
+  download endpoint serves the redacted raster for packet-backed files,
+  unmappable/revision-less renders fail closed to full-page black, the
+  batch page-order remap is honored, and cache keys vary with the flag;
+  full `apps/exams` + `apps/lms` suites green.

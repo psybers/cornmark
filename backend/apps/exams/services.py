@@ -121,6 +121,20 @@ def _redact_entries_for_revision(revision: TemplateRevision | None) -> list[dict
     return entries
 
 
+def _packet_redact_entries(
+    packet: ExamPacket, revision: TemplateRevision | None
+) -> list[dict[str, Any]]:
+    """Redact entries for a packet's PDF variant — fail closed without a revision.
+
+    With no current revision there are no trustworthy marked regions,
+    so under anonymous grading every page blacked out is the only safe
+    answer (the scan pixels still contain the handwriting).
+    """
+    if revision is None:
+        return [{"page": i, "rect": [0.0, 0.0, 1.0, 1.0]} for i in range(len(packet.page_map))]
+    return _redact_entries_for_revision(revision)
+
+
 def _validate_regions(
     regions: Any, page_count: int, assignment: Assignment
 ) -> list[dict[str, Any]]:
@@ -1705,6 +1719,9 @@ _ALIGN_PIPELINE_VERSION = "scan-align-v1"
 # Student-ink enhancement pipeline version, mixed into enhanced-variant
 # cache keys only (bump when ink_core changes; plain keys are unaffected).
 _INK_PIPELINE_VERSION = ink_core.INK_PIPELINE_VERSION
+# Identity-redaction pipeline version, mixed into anon-marked cache
+# keys only (bump when the redact geometry/pad semantics change).
+_REDACT_PIPELINE_VERSION = "region-redact-v1"
 # A packet word is dropped when its normalized form equals a noise
 # token exactly (any length — printed single letters like the "C" in
 # "Version C" are noise too), or — for words this long or longer —
@@ -1875,7 +1892,7 @@ def _preview_crop_object_key(
             # template's processing_version.
             _ALIGN_PIPELINE_VERSION,
         ]
-        + (["anon"] if anon else [])
+        + (["anon", _REDACT_PIPELINE_VERSION] if anon else [])
         + ([ink, _INK_PIPELINE_VERSION] if ink else [])
     )
     digest = hashlib.sha256(material.encode()).hexdigest()
@@ -2047,8 +2064,12 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
         digest = hashlib.sha256(crop["png"]).hexdigest()
         object_key = _crop_object_key(course_id, assignment_id, packet.pk, digest)
         default_store.put(object_key, crop["png"])
-        # Warm the verify-UI crop cache with the same rendered bytes.
-        _warm_preview_crop(packet=packet, revision=revision, crop=crop, rotation=rotation)
+        # Warm the verify-UI crop cache with the same rendered bytes —
+        # except under anonymous grading, where served crops are blacked
+        # out under their own keys and this readable entry would never
+        # be read.
+        if not anonymous_grading(packet.assignment.course):
+            _warm_preview_crop(packet=packet, revision=revision, crop=crop, rotation=rotation)
         stored.append((crop, object_key, crop["png"]))
     # Printed form text (version labels, field labels) is not student
     # evidence: probe the blank template once per revision and subtract
@@ -2183,7 +2204,7 @@ def _packet_pdf_cache_key(*, packet: ExamPacket, revision_pk: int, variant: str)
             _ALIGN_PIPELINE_VERSION,
             _INK_PIPELINE_VERSION,
         ]
-        + (["anon"] if anon else [])
+        + (["anon", _REDACT_PIPELINE_VERSION] if anon else [])
     )
     digest = hashlib.sha256(material.encode()).hexdigest()
     # ``packet-enhanced/`` is the historical prefix — keeping it for the
@@ -2257,7 +2278,7 @@ def packet_enhanced_pdf(*, packet: ExamPacket, pdf_bytes: bytes | None = None) -
         variant="enhance",
         pdf_bytes=pdf_bytes,
         enhance=True,
-        redact=_redact_entries_for_revision(revision) if anon else [],
+        redact=_packet_redact_entries(packet, revision) if anon else [],
     )
 
 
@@ -2276,7 +2297,7 @@ def packet_redacted_pdf(*, packet: ExamPacket, pdf_bytes: bytes | None = None) -
         variant="plain",
         pdf_bytes=pdf_bytes,
         enhance=False,
-        redact=_redact_entries_for_revision(revision),
+        redact=_packet_redact_entries(packet, revision),
     )
 
 
@@ -2462,7 +2483,7 @@ def _packet_page_key(*, packet: ExamPacket, page: int, ink: str) -> str:
             _ALIGN_PIPELINE_VERSION,
             _INK_PIPELINE_VERSION if ink else "-",
         ]
-        + (["anon"] if anon else []),
+        + (["anon", _REDACT_PIPELINE_VERSION] if anon else []),
     )
 
 
@@ -2514,7 +2535,7 @@ def _batch_page_key(*, batch: ScanBatch, page: int, ink: str) -> str:
             _ALIGN_PIPELINE_VERSION,
             _INK_PIPELINE_VERSION if ink else "-",
         ]
-        + (["anon"] if anon else []),
+        + (["anon", _REDACT_PIPELINE_VERSION] if anon else []),
     )
 
 
@@ -2542,11 +2563,16 @@ def cached_packet_page_png(
         _revision_pdf_bytes(revision) if isinstance(align_pdf, _Unset) else align_pdf
     )
     anon = anonymous_grading(packet.assignment.course)
-    redact = (
-        _redact_rects_for_page(revision.regions if revision is not None else None, page)
-        if anon
-        else None
-    )
+    redact = None
+    if anon:
+        if revision is None:
+            # Anonymous but no current revision — no trustworthy marked
+            # regions, so the page cannot be proven safe. Fail closed
+            # with a full-page blackout rather than risk readable
+            # identity pixels.
+            redact = [[0.0, 0.0, 1.0, 1.0]]
+        else:
+            redact = _redact_rects_for_page(revision.regions, page)
     key = _packet_page_key(packet=packet, page=page, ink=ink)
     return _cached_bytes(
         key,
@@ -2588,9 +2614,15 @@ def cached_batch_page_png(
         )
     redact = None
     if anon:
-        if align_needed and revision is not None:
+        if revision is None:
+            # No current revision → no trustworthy marked regions;
+            # fail closed with a full-page blackout.
+            redact = [[0.0, 0.0, 1.0, 1.0]]
+        elif align_needed:
+            # Mapped template page: redact its identity regions (``None``
+            # when it has none — nothing marked to hide).
             redact = _redact_rects_for_page(revision.regions, align_page)
-        elif revision is not None:
+        else:
             # Anonymous but the page cannot be mapped onto a template
             # page (defensive: bad page order / missing packet size) —
             # fail closed with a full-page blackout rather than risk
@@ -2721,7 +2753,12 @@ def warm_scan_pages(item: JobItem, job: Job) -> None:
         align_pdf = _revision_pdf_bytes(revision)
         for page in range(batch.page_count):
             _ensure_not_cancelled(job)
-            cached_batch_page_png(batch=batch, page=page, ink="", pdf_bytes=pdf_bytes)
+            # align_pdf is passed even for the plain variant: anonymous
+            # renders align too, and _UNSET would re-read the template
+            # PDF from storage once per page.
+            cached_batch_page_png(
+                batch=batch, page=page, ink="", pdf_bytes=pdf_bytes, align_pdf=align_pdf
+            )
             if revision is not None:
                 cached_batch_page_png(
                     batch=batch,
