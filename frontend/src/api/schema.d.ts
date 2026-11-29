@@ -6519,6 +6519,13 @@ export interface components {
             readonly responses: {
                 [key: string]: unknown;
             };
+            readonly released: boolean;
+            readonly grades: {
+                [key: string]: unknown;
+            };
+            readonly grade_totals: {
+                [key: string]: unknown;
+            } | null;
         };
         QuizLearnerAttemptEnvelope: {
             readonly attempt: components["schemas"]["QuizLearnerAttempt"] | null;
@@ -6670,6 +6677,12 @@ export interface components {
             readonly student_name: string;
             readonly anon_id: string;
             readonly responses: unknown[];
+            readonly grades: {
+                [key: string]: unknown;
+            };
+            readonly grade_totals: {
+                [key: string]: unknown;
+            };
         };
         QuizStaffAttemptList: {
             readonly attempts: components["schemas"]["QuizStaffAttempt"][];
