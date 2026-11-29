@@ -528,7 +528,7 @@ export function createReorderedTemplateVersion(
     sourceVersionId: number;
     pageOrder: number[];
     label?: string;
-    markerText?: string;
+    markerTexts?: string[];
   },
 ): Promise<TemplateVersionCreateResult> {
   return apiFetch<TemplateVersionCreateResult>(
@@ -540,7 +540,7 @@ export function createReorderedTemplateVersion(
         source_version_id: input.sourceVersionId,
         page_order: input.pageOrder,
         label: input.label || undefined,
-        marker_text: input.markerText ?? "",
+        marker_texts: input.markerTexts ?? [],
       }),
     },
   );
@@ -558,7 +558,7 @@ export function createUploadedTemplateVersion(
     sourceVersionId?: number;
     pageOrder?: number[];
     label?: string;
-    markerText?: string;
+    markerTexts?: string[];
     applicableQuestionIds?: number[];
   },
 ): Promise<TemplateVersionCreateResult> {
@@ -570,7 +570,7 @@ export function createUploadedTemplateVersion(
   }
   if (input.pageOrder) form.append("page_order", JSON.stringify(input.pageOrder));
   if (input.label) form.append("label", input.label);
-  form.append("marker_text", input.markerText ?? "");
+  form.append("marker_texts", JSON.stringify(input.markerTexts ?? []));
   if (input.applicableQuestionIds) {
     form.append(
       "applicable_questions",
@@ -589,7 +589,7 @@ export function updateTemplateVersion(
   versionId: number,
   body: {
     label?: string;
-    markerText?: string;
+    markerTexts?: string[];
     expectedRevision?: number;
   },
 ): Promise<TemplateVersion> {
@@ -599,7 +599,7 @@ export function updateTemplateVersion(
       method: "PATCH",
       body: JSON.stringify({
         label: body.label,
-        marker_text: body.markerText,
+        marker_texts: body.markerTexts,
         expected_revision: body.expectedRevision,
       }),
     },

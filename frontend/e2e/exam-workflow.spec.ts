@@ -295,6 +295,16 @@ test.describe("uploaded-exam verify-matches workflow", () => {
             });
           }),
     );
+    // The page is taller than the viewport and the image's lower half can
+    // sit below the fold: a mouse.up landing off-viewport never completes
+    // the draw gesture. Pin the kind select to the top of the viewport so
+    // it stays visible for both selectOption calls while the upper part
+    // of the image remains on-screen for the drags.
+    await page
+      .getByLabel(/New region kind/)
+      .evaluate((el) =>
+        el.scrollIntoView({ block: "start", behavior: "instant" }),
+      );
     const box = (await pageImg.boundingBox())!;
     const drag = async (fx0: number, fy0: number, fx1: number, fy1: number) => {
       await page.mouse.move(box.x + fx0 * box.width, box.y + fy0 * box.height);
@@ -308,7 +318,9 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     await page.getByLabel(/New region kind/).selectOption("name");
     await drag(0.05, 0.07, 0.65, 0.16);
     await page.getByLabel(/New region kind/).selectOption("id");
-    await drag(0.05, 0.14, 0.65, 0.24);
+    // Draw below the name region but still in the upper part of the
+    // page image, clear of its edge/corner resize handles.
+    await drag(0.05, 0.22, 0.60, 0.32);
     await expect(page.getByText("NAME · page 1")).toBeVisible();
     await expect(page.getByText("ID · page 1")).toBeVisible();
 
