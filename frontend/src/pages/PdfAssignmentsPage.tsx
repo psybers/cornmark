@@ -143,13 +143,13 @@ export function PdfAssignmentsPage() {
                   Status
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Submissions
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
                   Open / Due
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Sections
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Submissions
                 </th>
               </tr>
             </thead>
@@ -173,12 +173,6 @@ export function PdfAssignmentsPage() {
                       ) : (
                         <span className="text-slate-500">Unpublished</span>
                       )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <SubmissionProgress
-                        submitted={p.submitted_count}
-                        enrolled={p.enrolled_count}
-                      />
                     </td>
                     <td className="px-4 py-3 text-slate-600">
                       {(() => {
@@ -214,6 +208,12 @@ export function PdfAssignmentsPage() {
                           Review
                         </PhaseLink>
                       </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <SubmissionProgress
+                        submitted={p.submitted_count}
+                        enrolled={p.enrolled_count}
+                      />
                     </td>
                   </tr>
                 );
