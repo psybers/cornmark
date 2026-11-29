@@ -24,8 +24,9 @@ The primary workflow is **connect → sync course roster → import LMS PDFs or 
 | M5: Code projects | 14–18 | Students self-register (instructor-approved) and submit Python projects; instructors/TAs author tests and criteria, grade attempts in an isolated runner, and release feedback course-wide. |
 | M6: Regrade requests | 19 | Learners dispute released grades per item; instructors and eligible TAs resolve with audited history, and post-export changes trigger targeted Canvas re-export. |
 | M7: Direct-upload PDF assignments | 20–24 | Approved learners upload PDF submissions directly in CornMark (individual or group); instructors/TAs grade them with the exam outline/rubric pipeline, and instructors export reviewed totals to Canvas. |
+| M8: Quizzes | 25–29 | Approved learners take instructor-authored online quizzes (typed questions, auto-grading where configured, staff review, publish, Canvas export) linked to ordinary Canvas assignments. |
 
-M2 is a usable internal grading pilot. M3 is required before production use. M4, M5, M6, and M7 are post-release enhancements on parallel tracks; none gates the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
+M2 is a usable internal grading pilot. M3 is required before production use. M4, M5, M6, M7, and M8 are post-release enhancements on parallel tracks; none gates the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
 
 ### Included in the first release
 
@@ -41,7 +42,7 @@ M2 is a usable internal grading pilot. M3 is required before production use. M4,
 ### Explicitly deferred
 
 - Scanner hardware integration and non-PDF image uploads. Scanners produce PDFs uploaded by instructors.
-- Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals — except the authorized M5 code-project student workflows (self-registration, submission, and post-release feedback), the M7 direct-upload PDF-assignment student workflows (self-service upload/resubmission and group management; grade visibility deferred), learner exam grade visibility (ADR 0070), the Phase 19 regrade-request surfaces, and source annotations on code attempts. Answer-content recognition is in scope only for the Phases 11–13 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
+- Automatic/AI grading, plagiarism detection, annotations drawn on PDFs, and student-facing portals — except the authorized M5 code-project student workflows (self-registration, submission, and post-release feedback), the M7 direct-upload PDF-assignment student workflows (self-service upload/resubmission and group management; grade visibility deferred), the M8 quiz student workflows (self-service quiz taking and post-release grade visibility), learner exam grade visibility (ADR 0070), the Phase 19 regrade-request surfaces, and source annotations on code attempts. Answer-content recognition is in scope only for the Phases 11–13 similar-answer grouping aid — review and grade-propagation support, never automatic scoring. OCR/recognition otherwise remains limited to identity assistance; handwriting recognition quality is not guaranteed.
 - Non-PDF submissions — except M5 Python source-file/ZIP code-project submissions — multiple independent assessments of the same answer, and grader-score aggregation.
 - Live collaborative text editing, automatic work claiming, WebSockets, and automatic export.
 - Multi-institution tenancy, institutional SSO, additional LMS implementations, LMS rubric passback, and localized interfaces.
@@ -162,6 +163,11 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 | ManualScore / SourceAnnotation / ProjectRelease | Phases 17–18: per-attempt criterion scores/comments with revision checks; text-range annotations tied to file + immutable attempt; course-wide per-project release events with permanent-open feedback |
 | PdfAssignment / PdfAssignmentGroup / PdfAssignmentGroupMember | Phases 20–21: OneToOne profile on the linked Canvas assignment (open/due overrides, group settings, description); optional learner-formed groups over the course roster sharing one submission scope (ADR 0073) |
 | QuestionPageSelection / PageSelectionEntry | Phases 22–23: per-attempt leaf-question page selections with audited staff overrides (ADR 0074) |
+| Quiz / QuizSyncPrompt | Phases 25–29: quiz profile on a linked ordinary Canvas assignment (open/due overrides, Markdown description, revision counters); Canvas metadata-change prompts for quiz-linked assignments (ADR 0075 pattern) |
+| QuizQuestion / QuizQuestionOption / QuizQuestionMatchItem | Phases 26–28: self-referencing question tree (parents group only, leaves carry points/type), per-type option/match-item children, expected-answer and normalization config, Markdown body |
+| QuizAttempt / QuizResponse | Phases 27–28: one attempt per roster-linked approved learner per quiz; per-leaf-question typed response payloads (text/numeric/options/ordering/matching/file), draft autosave, deadline freeze, submission state |
+| QuizAnswerGrade / QuizGradeEntry | Phases 28–29: per-response score, auto/manual provenance, comment, revision-checked audited saves |
+| QuizRelease / QuizImage | Phases 26, 28: course-wide permanent-open grade-release event; private quiz body images referenced by Markdown |
 
 ### Exam ingestion and identity matching
 
@@ -245,6 +251,22 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 - After each upload, the submitting learner selects which pages of their PDF are relevant to each leaf question. The selection is per-attempt metadata — not grading input and never score-affecting. An empty selection means the whole document. Instructors and TAs may override any selection at any time; every change is audited with actor, time, and previous value. Selection frames the grader's default view only; all pages of the PDF always remain reachable.
 - Outline, rubric, publication locking, transactional grading saves with revision checks, review statistics, and instructor-triggered Canvas export reuse the existing assignment-scoped machinery. Eligibility rules carry over: only the active acknowledged attempt is gradable, exclusions require recorded reasons, and review approval/export bind to the current results revision exactly as for exams.
 - Learner grade visibility is deferred: M7 surfaces are staff-only for grades. Learners see assignment availability, their submission status/history, and can resubmit; no grade release, regrade requests, or feedback surface is added for PDF assignments.
+
+### Quizzes
+
+**Confirmed scope (M8 / Phases 25–29):** a course-scoped workflow in which instructors and TAs author online quizzes of typed questions — with optional sub-question nesting — linked to an ordinary existing Canvas assignment for points and grade passback. Approved learners (M5 student accounts) answer in an online form, may revise answers until the effective due time, and see grades only after the instructor finalizes and publishes them. The Canvas side is always a normal assignment: quizzes never import or create Canvas quiz/question content — only assignment metadata (name, description, availability window, points) syncs. Decisions recorded in the Phase 25–29 ADRs.
+
+- Each quiz links to one existing Canvas assignment via a `Quiz` profile (same one-per-assignment pattern as `CodeProject`/`PdfAssignment`; an `lms.Assignment` used by an exam, code project, PDF assignment, or quiz cannot carry a second profile). The profile carries optional `open_at`/`due_at` overrides resolved against the Canvas cached `unlock_at`/`due_at`, a staff-authored Markdown description shown to learners, and `revision`/`results_revision` counters for compare-and-swap config edits and grading-currency checks.
+- Course metadata sync refreshes quiz display fields from provider values; provider changes to fields that map to quiz settings surface staff review through sync prompts following the ADR 0075 pattern (generalized or quiz-scoped — decided in the Phase 25 ADR). Title/dates/points shown to staff and learners use the effective synced/override values.
+- Questions form a tree: a question may nest child questions (sub-questions); only leaf questions carry points and a response type — parents group and display only, mirroring the outline leaf-only scoring invariant. Leaf points use `Decimal` (≤2 decimal places); the quiz cannot be published while the leaf total differs from the Canvas assignment's `points_possible`.
+- Leaf question types: `short_answer`, `essay`, `numeric`, `file_upload`, `multiple_choice` (select-one or select-many modes), `ordering`, `matching`, and `true_false`. Multiple-choice/ordering/matching carry ordered option/match-item children; ordering and matching record the correct sequence/pairing for grading.
+- Every question has a Markdown body that supports instructor-inserted images; images are stored privately and served through authenticated endpoints (never public unauthenticated URLs), with upload validation (type/size) and safe serving.
+- Where a type permits it, instructors configure an expected answer for automatic grading: short answer accepts a set of accepted strings plus normalization options — strip surrounding/inner whitespace, case folding, and regular-expression matching (regexes are validated for syntax and bounded complexity at authoring time and executed with resource limits); numeric accepts a value with an optional tolerance; multiple choice records correct options; ordering/matching record the correct arrangement; true/false records the key. Essay and file-upload questions are always manually graded. Partial-credit and per-type exact-match policies are fixed in the Phase 28 grading ADR; ambiguous responses (e.g. ordering partially correct) follow that policy, never silent zero.
+- Each approved learner has at most one `QuizAttempt` per quiz. While the attempt is open (published quiz, within the effective window, not yet finalized), the learner autosaves typed responses per leaf question; all edits are permitted until the effective due time, after which the attempt freezes server-side. Responses are drafts until the learner submits or the window closes; submission state is visible to the learner.
+- Grading is server-authoritative with `Decimal`: auto-gradable responses score on save/submit via the quiz grading service; essay/file-upload responses and any staff override receive manual scores with comments. Every persisted grade is computed on save (no draft state), saves carry revision checks and write append-only audit entries atomically, and stale same-question edits return conflicts.
+- Students never see any score, grade, or correctness signal before release — response APIs, job statuses, and error paths must not leak grading state. The instructor (or TA per the grading-permission rule) reviews responses, adjusts manual/auto scores, then finalizes the quiz and publishes grades course-wide through a permanent-open `QuizRelease` event (parity with `ProjectRelease`); after release learners see per-question scores and feedback on their own attempt.
+- Canvas export is instructor-triggered only: after release and eligibility recheck (all roster learners accounted — submitted, missing, or excluded — and all gradable responses scored), totals per enrollment go through the LMS adapter's grade-update path with the same partial/uncertain-outcome recording and reconciliation discipline as code-project/PDF-assignment export. Missing work is never silently zeroed; excluded responses require recorded reasons.
+- Quizzes reuse the course authorization model: instructors and TAs author, grade, and release (TAs cannot export); the Django superadmin and ordinary course members without quiz-relevant roles get nothing. Every list/detail/mutation, file, and export endpoint is course-authorized server-side.
 
 ### Outline, rubric, and scoring invariants
 
@@ -361,6 +383,12 @@ Groups are not numbered toggle targets. Show shortcuts next to the first nine se
 - **Staff (instructors and TAs):** an Assignments course tab after Exams listing PDF assignments; create/configure a PDF assignment against an existing Canvas assignment (open/due overrides, group settings, description); reuse the outline/rubric authoring and publication flow; a submissions view showing every roster learner's or group's state, attempt history, and private PDF; grading workspace reuse with page-selection display and audited staff override; review/statistics and instructor-only Canvas export identical in behavior to exams.
 - **Learners (approved students):** assignment discovery with availability windows, group management when enabled (create/join/leave-equivalent via teammate removal, per ADR 0064 parity), single-PDF upload and unlimited resubmission until the effective due time, per-attempt page selection for each leaf question, and submission/attempt history. Upload errors preserve the selected file and any entered selections; deadline rejection is explicit, not silent.
 - Page selection UI is keyboard-operable with per-question page pickers; the grader's view always offers every page regardless of the selection. Group membership and submission state are visible to members only within their course scope.
+
+### Quizzes (M8)
+
+- **Staff (instructors and TAs):** a Quizzes course tab after Assignments listing quizzes; create/link a quiz against an existing Canvas assignment (open/due overrides, Markdown description); a question-tree editor with per-type config panels, expected-answer settings (including short-answer normalization/regex), Markdown body editing with image insertion, points-total validation, and publish; a responses/attempts view with per-question answer review, manual scoring and overrides; finalize-and-publish release control; instructor-only Canvas export.
+- **Learners (approved students):** quiz discovery with availability windows on the learner coursework surface; a quiz-taking form rendering every question type (text/numeric inputs, MC select-one/many, ordering and matching controls, T/F, file upload) with autosave and explicit save states; answer editing until the effective due time with server-enforced freeze; submission confirmation; post-release per-question scores and feedback on their own attempt only.
+- All quiz surfaces are keyboard-operable; autosave failures preserve entered input and surface actionable errors; no score or correctness signal appears anywhere before release.
 
 ## 6. Phases and acceptance gates
 
@@ -660,6 +688,62 @@ Define the product contract and choose the recognizer before building the pipeli
 
 **Gate:** CI passes all lint, typecheck, pytest (PostgreSQL concurrency + real RabbitMQ/Celery), Vitest, OpenAPI/type drift, Playwright, and build for the whole product. Live Canvas export verification remains an instructor-action-only release blocker exactly as for exams; record remaining risks and evidence in `docs/PROGRESS.md`.
 
+### Phase 25 — Quiz domain, Canvas linking, and metadata sync
+
+**Depends on:** none beyond the existing course/assignment/LMS machinery (independent of the M7 track).
+
+- `backend/apps/quizzes/` domain: `Quiz` profile on `lms.Assignment` (one per assignment across exam/code-project/PDF-assignment/quiz profiles), open/due overrides, Markdown description, `revision`/`results_revision`, publish state; migrations, admin, services.
+- API contract + generated types: quiz list/detail/create/link, settings update with `expected_revision`, sync-prompt list/resolve; OpenAPI regeneration and drift check.
+- Canvas metadata sync: quiz-linked assignment changes (`unlock_at`/`due_at`/`points_possible`) produce staff-review sync prompts per the ADR 0075 pattern (generalize or quiz-scope per the Phase 25 ADR).
+- Frontend: Quizzes course tab after Assignments; quizzes list page (link existing synced assignment, display effective window/points, prompt surface).
+- Domain ADR(s) for the quiz model and sync-prompt approach recorded before implementation lands.
+
+**Gate:** Permission tests (instructor/TA/student/non-member) on every endpoint; sync-prompt upsert/re-open/resolve tests; one-profile-per-assignment constraint tests; contract drift clean; frontend tab/list tests.
+
+### Phase 26 — Question authoring
+
+**Depends on:** Phase 25.
+
+- `QuizQuestion` tree (self-FK nesting, leaf-only points/type), ordered children, all ten response types with per-type option/match-item models, Markdown body field.
+- Expected-answer configuration: short-answer accepted strings + strip-spaces/lowercase/regex flags (regex validated and resource-bounded), numeric value+tolerance, MC correct options, ordering sequence, matching pairs, T/F key.
+- Private quiz images: upload endpoint with type/size validation, authenticated inline serving, Markdown references (ADR for storage/visibility).
+- Publish validation: leaf-point total equals Canvas `points_possible`; config lock rules once attempts exist (ADR).
+- Frontend question-tree editor: add/reorder/nest, per-type config panels, image insertion, live points total.
+
+**Gate:** Tree/cycle/points validation tests; per-type config validation tests incl. regex rejection; image upload/access tests; publish-block tests; editor component tests.
+
+### Phase 27 — Learner quiz-taking
+
+**Depends on:** Phase 26 (published quizzes exist).
+
+- `QuizAttempt` (one per roster-linked approved learner) and `QuizResponse` per leaf question with typed payloads; draft autosave APIs; effective-window and publish-state enforcement; server-side deadline freeze; file-upload answers via private storage with validation.
+- Learner UI: quiz discovery on the coursework surface, quiz-taking form for every question type, autosave status, submit/finalize, attempt history; no score data in any payload.
+- Staff read view of attempts/responses (scores still hidden pre-release).
+
+**Gate:** Window/publish/freeze enforcement tests; autosave conflict and preservation tests; file-upload validation and private-access tests; student-vs-staff-vs-outsider authorization tests; frontend form tests for all types.
+
+### Phase 28 — Auto-grading, staff grading, and release
+
+**Depends on:** Phase 27.
+
+- `apps/quizzes/grading.py`: pure-Python `Decimal` auto-grading for short answer (normalization + regex + alternates), numeric tolerance, MC single/multi, ordering, matching, T/F; manual-only essay/file upload; per-type partial-credit policy fixed by ADR.
+- `QuizAnswerGrade`/audit entries: computed-on-save scores, revision-checked staff manual scores/comments/overrides, append-only grade history.
+- Staff grading UI: per-attempt response review (Markdown + images, file download, ordering/matching display), score entry/override.
+- `QuizRelease` finalize-and-publish (parity with `ProjectRelease`): permanent-open course-wide grade visibility; pre-release leak audit across every student path.
+- Grading ADR(s) for matching semantics and release rules.
+
+**Gate:** Independently computed expected-score tests per type incl. edge cases; stale-revision 409 tests; release-state filtering tests on every student endpoint; missing-vs-zero and excluded semantics; audit completeness.
+
+### Phase 29 — Canvas export and operational gate
+
+**Depends on:** Phase 28.
+
+- Instructor-triggered Canvas export of quiz totals per enrollment through the LMS adapter grade-update path; eligibility recheck (release current, every roster learner accounted, all gradable responses scored); partial/uncertain outcome recording and reconciliation.
+- CSV export of responses/scores; e2e Playwright workflow (register → join → take quiz → auto-grade → staff grade → release → export) on the fake LMS; demo seed coverage.
+- Full authorization/adversarial pass; docs updates (DEVELOPMENT.md/TESTING.md/PROGRESS.md); ADR implementation status recorded.
+
+**Gate:** CI passes all lint, typecheck, pytest (PostgreSQL concurrency + real RabbitMQ/Celery where applicable), Vitest, OpenAPI/type drift, Playwright, and build. Live Canvas export verification remains an instructor-action-only release blocker exactly as for exams.
+
 ## 7. Verification and agent execution protocol
 
 ### Required working procedure
@@ -690,6 +774,7 @@ Define the product contract and choose the recognizer before building the pipeli
 | M4 | Held-out grouping evaluation report (precision, false merges, coverage, per-type breakdowns), propagation audit/override tests, stale-run preservation evidence, real broker/worker recovery |
 | M5 | Genuine sandbox-isolation evidence (adversarial submissions, resource limits, evaluator separation), hidden-data leakage tests, release-policy enforcement across all student surfaces, package-reproducibility record, concurrency/recovery tests, approval/export reconciliation evidence |
 | M7 | Group/individual submission-scope integrity tests, upload validation/deadline/resubmission evidence, page-selection audit tests, grading/review/export parity with exams incl. group fan-out, full authorization pass on learner and staff surfaces |
+| M8 | Question-tree/points/publish validation tests, per-type auto-grading edge cases with independently computed scores, deadline-frozen autosave tests, release-state leak audit on every student path, export reconciliation evidence, full authorization pass on learner and staff surfaces |
 
 **M5 evidence status (recorded at P18-02, Phase 18):** verified — genuine gVisor-boundary tests (runsc registration, sandbox image, end-to-end evaluate, network denial, wall-clock kill; CI run 45486577047 via `.github/workflows/runner-live.yml`, not runnable on macOS), adversarial submission/archive/requirements rejection, hidden-data leakage and release-policy tests, package-reproducibility assertions in the e2e suite, real RabbitMQ/PostgreSQL concurrency/recovery tests incl. the dedicated `runner` queue, approval/export reconciliation tests, full-pipeline e2e (P18-01). Explicitly unmet/deferred — live Canvas export verification remains instructor-action-only and unexecuted (release blocker per `docs/live-lms-verification.md`); `RUNNER_LIVE` evidence is CI-verified on a Linux runsc runner, not reproduced on a local macOS host; backup restoration and interrupted-job recovery for code-project data are covered by the shared `pgdata`/`private-files` procedures in `docs/operations.md` §6 but a code-project restore drill is still a §10 checklist item. Per-issue commands/results: `docs/PROGRESS.md` P14-GATE through P18-02.
 
@@ -730,3 +815,6 @@ The defaults below permit implementation to begin. Record any user overrides and
 | PDF-assignment resubmission | Confirmed: unlimited resubmits until effective due time; newest attempt is graded automatically; full history retained | Phase 20 |
 | PDF-assignment page selection | Confirmed: learner selects relevant pages per leaf question per attempt; staff/TA may override with audit; selection frames grading view only and never affects scores | Phase 22 |
 | PDF-assignment Canvas export | Confirmed: same review-approval → instructor-triggered totals export as exams | Phase 23 |
+| Quiz Canvas linkage | Confirmed: quiz links to an ordinary existing Canvas assignment; assignment metadata (name/dates/points) syncs only — never Canvas quiz/question content | Phase 25 |
+| Quiz student access | Confirmed: approved M5 self-registered student accounts linked to a course roster enrollment | Phase 25 |
+| Quiz grading/release | Confirmed: auto-grade where expected answers are configured; staff manual grading for essay/file upload and overrides; instructor/TA finalize and publish grades course-wide; instructor-only Canvas totals export | Phase 28 |
