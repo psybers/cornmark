@@ -1,23 +1,29 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Phase 21/22 gate browser evidence for PDF assignments (P21-GATE,
- * P22-GATE): the staff create → configure → outline/publish →
+ * Phase 21–24 gate browser evidence for PDF assignments (P21-GATE,
+ * P22-GATE, P24-01): the staff create → configure → outline/publish →
  * view-submissions path; the learner discover → group → upload →
- * resubmit → page-selection path; and the staff review with a page-
- * selection override. Requires the demo dataset seeded with
- * CORNMARK_DEMO_MODE=1 — it contains "Problem Set 1 - PDF", an unclaimed
- * Canvas assignment in Biology 101 (full roster, so learners have
- * classmates to group with).
+ * resubmit → page-selection path; the staff review with a page-
+ * selection override; and the Phase 24 lifecycle — invite-approval join,
+ * grading every attempt, review approval, a past-due override, and
+ * post-deadline grading + re-approval + export. Requires the demo
+ * dataset seeded with CORNMARK_DEMO_MODE=1 — it contains "Problem Set 1
+ * - PDF", an unclaimed Canvas assignment in Biology 101 (full roster,
+ * so learners have classmates to group with), and the demo-seeded
+ * "Problem Set 2 - PDF" with pre-existing group/individual work.
  *
  * Tests run in order against one seeded database: the staff test creates
  * and publishes the assignment, the learner test uploads through it, and
- * the final staff test reviews the resulting group submission.
+ * later tests grade, close the deadline, and export the results. The
+ * export test needs a running Celery worker + RabbitMQ (the demo stack
+ * provides both), not just runserver.
  *
  * Run:
  *   cd backend && DJANGO_DEBUG=1 CORNMARK_DEMO_MODE=1 uv run python manage.py reset_demo
  *   cd backend && DJANGO_DEBUG=1 uv run python manage.py runserver
  *   cd frontend && CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/pdf-assignment-workflow.spec.ts
+ * Note: live specs share the 10/min login throttle — keep --workers=1.
  */
 
 const LIVE = Boolean(process.env.CORNMARK_E2E_LIVE);
@@ -514,7 +520,7 @@ test.describe("PDF assignment workflow", () => {
     const regRes = await page.request.get("/api/v1/learner/registration/");
     expect(regRes.status()).toBe(200);
     const reg = (await regRes.json()) as {
-      course_links: { course_id: number; course_name: string }[];
+      course_links: { course_id: string; course_name: string }[];
     };
     const link = reg.course_links.find((l) =>
       l.course_name.includes("Biology 101"),
