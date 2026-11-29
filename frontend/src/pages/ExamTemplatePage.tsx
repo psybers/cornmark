@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { Link, useParams } from "react-router";
 
@@ -275,42 +276,21 @@ function TemplateEditor({
   onChanged: () => void;
 }) {
   const versions = template.versions ?? [];
-  const [versionId, setVersionId] = useState<number | null>(
-    versions[0]?.id ?? null,
-  );
+  const [openIds, setOpenIds] = useState<Set<number>>(new Set());
   const [wizardOpen, setWizardOpen] = useState(false);
-  const version =
-    versions.find((v) => v.id === versionId) ?? versions[0] ?? null;
+
+  function toggleVersion(id: number) {
+    setOpenIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="text-sm text-slate-600">
-          Exam version{" "}
-          <select
-            value={version?.id ?? ""}
-            onChange={(e) => setVersionId(Number(e.target.value))}
-            className="rounded border border-slate-300 px-2 py-1"
-            aria-label="Exam version"
-          >
-            {versions.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label}
-                {v.has_marker ? "" : " (no marker)"}
-              </option>
-            ))}
-          </select>
-        </label>
-        {version ? (
-          <span className="text-xs text-slate-500">
-            {version.applicable_questions
-              ? `${(version.applicable_questions as number[]).length} applicable questions`
-              : ""}
-            {(version.marker_texts as string[] | undefined)?.length
-              ? ` · marker “${(version.marker_texts as string[]).join("”, “")}”`
-              : ""}
-          </span>
-        ) : null}
         {canEdit && versions.length > 0 ? (
           <button
             type="button"
@@ -322,27 +302,34 @@ function TemplateEditor({
         ) : null}
       </div>
 
-      {version ? (
-        <>
-          {canEdit ? (
-            <VersionMetaPanel
-              key={version.id}
+      <div className="grid gap-4 md:grid-cols-2">
+        {versions.map((v) => (
+          <VersionCard
+            key={v.id}
+            version={v}
+            open={openIds.has(v.id)}
+            onToggle={() => toggleVersion(v.id)}
+          >
+            {canEdit ? (
+              <VersionMetaPanel
+                key={v.id}
+                courseId={courseId}
+                aid={aid}
+                version={v}
+                onChanged={onChanged}
+              />
+            ) : null}
+            <VersionEditor
+              key={v.id}
               courseId={courseId}
               aid={aid}
-              version={version}
+              version={v}
+              canEdit={canEdit}
               onChanged={onChanged}
             />
-          ) : null}
-          <VersionEditor
-            key={version.id}
-            courseId={courseId}
-            aid={aid}
-            version={version}
-            canEdit={canEdit}
-            onChanged={onChanged}
-          />
-        </>
-      ) : null}
+          </VersionCard>
+        ))}
+      </div>
 
       {wizardOpen ? (
         <NewVersionDialog
@@ -352,7 +339,7 @@ function TemplateEditor({
           onClose={() => setWizardOpen(false)}
           onCreated={(v) => {
             setWizardOpen(false);
-            setVersionId(v.id);
+            setOpenIds((prev) => new Set(prev).add(v.id));
             onChanged();
           }}
         />
@@ -361,8 +348,54 @@ function TemplateEditor({
   );
 }
 
-/** Label / expected marker text / applicable-question set for the
- * selected version (ADR 0058). */
+/** Collapsible per-version panel (ADR 0058): the header summarizes the
+ * version; the body holds its settings and region editor. Boxes are
+ * collapsed by default and lay out two per row on wider screens. */
+function VersionCard({
+  version,
+  open,
+  onToggle,
+  children,
+}: {
+  version: TemplateVersion;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rounded-lg border border-slate-200 bg-white">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-2 px-4 py-3 text-left"
+      >
+        <span className="min-w-0">
+          <span className="font-semibold">Version {version.label}</span>
+          <span className="ml-2 text-xs font-normal text-slate-500">
+            {version.applicable_questions
+              ? `${(version.applicable_questions as number[]).length} applicable questions`
+              : ""}
+            {(version.marker_texts as string[] | undefined)?.length
+              ? ` · marker “${(version.marker_texts as string[]).join("”, “")}”`
+              : ""}
+          </span>
+        </span>
+        <span aria-hidden="true" className="text-3xl leading-none text-slate-500">
+          {open ? "▾" : "▸"}
+        </span>
+      </button>
+      {open ? (
+        <div className="space-y-4 border-t border-slate-200 p-4">
+          {children}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Label / expected marker text / applicable-question set for one
+ * exam version (ADR 0058). Rendered inside its VersionCard. */
 function VersionMetaPanel({
   courseId,
   aid,
@@ -446,8 +479,7 @@ function VersionMetaPanel({
   }
 
   return (
-    <section className="max-w-2xl space-y-3 rounded-lg border border-slate-200 bg-white p-4">
-      <h2 className="font-semibold">Version {version.label} settings</h2>
+    <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-3 text-sm">
         <label>
           Label{" "}
@@ -531,7 +563,7 @@ function VersionMetaPanel({
           {error}
         </p>
       ) : null}
-    </section>
+    </div>
   );
 }
 
