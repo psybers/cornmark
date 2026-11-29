@@ -70,6 +70,10 @@ from apps.projects.submissions_api import (
     StaffAttemptRetryView,
     StaffAttemptSourceView,
 )
+from apps.projects.sync_prompts_api import (
+    SyncPromptListView,
+    SyncPromptResolveView,
+)
 
 urlpatterns = [
     # ADR 0069: instructor-managed code-project extensions.
@@ -92,6 +96,17 @@ urlpatterns = [
         "courses/<str:course_id>/code-projects/duplicate/",
         ProjectDuplicateView.as_view(),
         name="code-project-duplicate",
+    ),
+    # ADR 0075: Canvas-metadata change prompts for linked projects.
+    path(
+        "courses/<str:course_id>/code-project-sync-prompts/",
+        SyncPromptListView.as_view(),
+        name="code-project-sync-prompt-list",
+    ),
+    path(
+        "courses/<str:course_id>/code-project-sync-prompts/<int:prompt_id>/resolve/",
+        SyncPromptResolveView.as_view(),
+        name="code-project-sync-prompt-resolve",
     ),
     path(
         "courses/<str:course_id>/code-languages/",

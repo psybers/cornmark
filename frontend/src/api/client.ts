@@ -1859,6 +1859,25 @@ export function listCodeLanguages(courseId: string): Promise<CodeLanguage[]> {
   return apiFetch<CodeLanguage[]>(`/api/v1/courses/${courseId}/code-languages/`);
 }
 
+// Canvas-metadata change prompts surfaced by course sync (ADR 0075).
+export type SyncPrompt = components["schemas"]["SyncPrompt"];
+export type SyncPromptResolveBody = components["schemas"]["SyncPromptResolve"];
+
+export function listCodeProjectSyncPrompts(courseId: string): Promise<SyncPrompt[]> {
+  return apiFetch<SyncPrompt[]>(`/api/v1/courses/${courseId}/code-project-sync-prompts/`);
+}
+
+export function resolveCodeProjectSyncPrompt(
+  courseId: string,
+  promptId: number,
+  action: SyncPromptResolveBody["action"],
+): Promise<SyncPrompt> {
+  return apiFetch<SyncPrompt>(
+    `/api/v1/courses/${courseId}/code-project-sync-prompts/${promptId}/resolve/`,
+    { method: "POST", body: JSON.stringify({ action }) },
+  );
+}
+
 export function createCodeProject(
   courseId: string,
   body: ProjectCreateBody,

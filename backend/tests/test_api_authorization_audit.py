@@ -58,6 +58,7 @@ from apps.projects.models import (
     ManualScore,
     ProjectExportBatch,
     ProjectExtension,
+    ProjectSyncPrompt,
     ProjectTest,
     ProjectVersion,
     SourceAnnotation,
@@ -312,6 +313,11 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
             assignment=lms_assignment, question=question, status="succeeded"
         )
         answer_group = AnswerGroup.objects.create(run=answer_run, label="Audit group")
+        # ADR 0075 row so the code-project sync-prompt resolve route
+        # resolves a real prompt (``prompt_id``).
+        sync_prompt = ProjectSyncPrompt.objects.create(
+            project=project, field=ProjectSyncPrompt.Field.DUE_AT
+        )
         # P19-01 row so the exam regrade-request detail/resolve routes
         # resolve a real record (``request_id``).
         regrade_request = ExamRegradeRequest.objects.create(
@@ -364,6 +370,7 @@ def seeded(tmp_path: Path) -> Iterator[SeededParams]:
                 "run_id": str(test_run.pk),
                 "request_id": str(regrade_request.pk),
                 "group_id": str(answer_group.pk),
+                "prompt_id": str(sync_prompt.pk),
                 "enrollment_id": str(enrollment.pk),
                 "extension_id": str(extension.pk),
                 "pdf_id": str(pdf_row.pk),

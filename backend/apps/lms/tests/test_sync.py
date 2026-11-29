@@ -190,6 +190,43 @@ def test_course_metadata_caches_assignment_availability_window(
 
 
 @pytest.mark.django_db
+def test_course_metadata_prompts_linked_project_changes(
+    linked_course: Course, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0075: provider changes on a project-linked assignment surface
+    pending prompts; the first sync (row creation) prompts nothing."""
+    from apps.projects import services as project_services
+    from apps.projects.models import ProjectSyncPrompt
+
+    old_due = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
+    new_due = datetime(2026, 3, 8, 12, 0, tzinfo=UTC)
+    adapter = _FakeSyncAdapter(assignments=[[_assignment("a1", due_at=old_due)]])
+    _install_adapter(monkeypatch, adapter)
+    job = Job.objects.create(course=linked_course, kind=sync.KIND_COURSE)
+    item = JobItem.objects.create(job=job, key="metadata", position=0)
+    sync.sync_course_metadata(item, job)
+    row = Assignment.objects.get(course=linked_course, external_assignment_id="a1")
+    project_services.create_project(course=linked_course, assignment=row)
+    assert ProjectSyncPrompt.objects.count() == 0
+
+    adapter._assignments = [[_assignment("a1", points="20", due_at=new_due)]]
+    sync.sync_course_metadata(item, job)
+    prompts = ProjectSyncPrompt.objects.filter(project__course=linked_course)
+    assert prompts.count() == 2
+    due = prompts.get(field=ProjectSyncPrompt.Field.DUE_AT)
+    assert due.status == ProjectSyncPrompt.Status.PENDING
+    assert due.provider_value == new_due.isoformat()
+    assert due.previous_provider_value == old_due.isoformat()
+    points = prompts.get(field=ProjectSyncPrompt.Field.POINTS_POSSIBLE)
+    assert points.provider_value == "20.00"
+    assert points.previous_provider_value == "10.00"
+
+    # Re-syncing the same provider values does not duplicate or reopen.
+    sync.sync_course_metadata(item, job)
+    assert prompts.count() == 2
+
+
+@pytest.mark.django_db
 def test_course_metadata_partial_failure_preserves_records(
     linked_course: Course, monkeypatch: pytest.MonkeyPatch
 ) -> None:
