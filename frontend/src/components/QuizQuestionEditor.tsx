@@ -56,6 +56,7 @@ function errorMessage(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
     const fieldErrors = e.fieldErrors
       ? Object.entries(e.fieldErrors)
+          .filter(([k]) => k !== "detail")
           .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
           .join("; ")
       : "";
@@ -327,7 +328,39 @@ function OptionsEditor({
       {options.map((opt, i) => (
         <div key={i} className="flex items-center gap-2">
           {ordering ? (
-            <span className="w-6 text-center text-xs text-slate-400">{i + 1}</span>
+            <>
+              <span className="w-6 text-center text-xs text-slate-400">{i + 1}</span>
+              <button
+                type="button"
+                aria-label={`Move option ${i + 1} up`}
+                disabled={i === 0}
+                onClick={() =>
+                  onChange(
+                    options.map((o, j) =>
+                      j === i - 1 ? opt : j === i ? options[i - 1] : o,
+                    ),
+                  )
+                }
+                className="rounded border border-slate-300 px-1 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                aria-label={`Move option ${i + 1} down`}
+                disabled={i === options.length - 1}
+                onClick={() =>
+                  onChange(
+                    options.map((o, j) =>
+                      j === i + 1 ? opt : j === i ? options[i + 1] : o,
+                    ),
+                  )
+                }
+                className="rounded border border-slate-300 px-1 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+              >
+                ↓
+              </button>
+            </>
           ) : multi ? (
             <input
               type="checkbox"
@@ -476,8 +509,10 @@ function QuestionEditForm({
     if (!file) return;
     const url = await onInsertImage(file);
     if (url) {
-      const sep = body.trim() === "" ? "" : body.endsWith("\n") ? "\n" : "\n\n";
-      setBody(`${body}${sep}![${file.name}](${url})\n`);
+      setBody((prev) => {
+        const sep = prev.trim() === "" ? "" : prev.endsWith("\n") ? "\n" : "\n\n";
+        return `${prev}${sep}![${file.name}](${url})\n`;
+      });
     }
   }
 
@@ -499,7 +534,14 @@ function QuestionEditForm({
       if (kind === "group" || MANUAL_TYPES.has(kind) || KEY_ON_ITEMS.has(kind)) {
         patch.expected = null;
         patch.options = needsOptions
-          ? options.filter((o) => o.text.trim() !== "")
+          ? options
+              .filter((o) => o.text.trim() !== "")
+              .map((o) => ({
+                text: o.text,
+                // Ordering correctness is the authored order; the backend
+                // rejects is_correct flags on ordering options.
+                is_correct: kind === "ordering" ? false : o.is_correct,
+              }))
           : [];
         patch.match_items = needsMatch
           ? matchItems.filter((m) => m.left.trim() !== "" || m.right.trim() !== "")
@@ -531,7 +573,12 @@ function QuestionEditForm({
           <select
             aria-label="Question kind"
             value={kind}
-            onChange={(e) => setKind(e.target.value)}
+            onChange={(e) => {
+              setKind(e.target.value);
+              // Expected-answer shapes differ per type; reset so a stale
+              // document from the previous type is never submitted.
+              setExpected(null);
+            }}
             className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
           >
             <option value="group">Group (no question)</option>
@@ -572,32 +619,38 @@ function QuestionEditForm({
         ) : null}
       </div>
 
-      {kind !== "group" ? (
-        <div>
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-600">Question (Markdown)</span>
-            <button
-              type="button"
-              disabled={busy || uploadingImage}
-              onClick={() => fileRef.current?.click()}
-              className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 disabled:opacity-40"
-            >
-              {uploadingImage ? "Uploading…" : "Insert image"}
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/png,image/jpeg,image/gif,image/webp"
-              className="hidden"
-              onChange={(e) => {
-                void handleImage(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-          </div>
-          <MarkdownField id={`q-body-${q.id}`} value={body} onChange={setBody} rows={4} preview={false} />
+      <div>
+        <div className="mb-1 flex items-center justify-between">
+          <label htmlFor={`q-body-${q.id}`} className="text-xs font-medium text-slate-600">
+            {kind === "group" ? "Group notes (Markdown)" : "Question (Markdown)"}
+          </label>
+          <button
+            type="button"
+            disabled={busy || uploadingImage}
+            onClick={() => fileRef.current?.click()}
+            className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+          >
+            {uploadingImage ? "Uploading…" : "Insert image"}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              void handleImage(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
         </div>
-      ) : null}
+        <MarkdownField
+          id={`q-body-${q.id}`}
+          value={body}
+          onChange={setBody}
+          rows={kind === "group" ? 2 : 4}
+          preview={false}
+        />
+      </div>
 
       {kind === "short_answer" ? (
         <ShortAnswerExpected value={expected} onChange={setExpected} />
@@ -725,7 +778,7 @@ function QuestionNodeView({
             <button
               type="button"
               aria-label={`Indent ${q.title} under previous sibling`}
-              disabled={busy || !prevSibling}
+              disabled={busy || !prevSibling || prevSibling.q.kind !== "group"}
               onClick={() => handlers.onIndent(q)}
               className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
             >
@@ -740,24 +793,31 @@ function QuestionNodeView({
             >
               Outdent
             </button>
+            {q.kind === "group" ? (
+              <>
+                <button
+                  type="button"
+                  aria-label={`Add question under ${q.title}`}
+                  onClick={() => handlers.onAddChild(q, "leaf")}
+                  disabled={busy}
+                  className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+                >
+                  + Question
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Add group under ${q.title}`}
+                  onClick={() => handlers.onAddChild(q, "group")}
+                  disabled={busy}
+                  className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+                >
+                  + Group
+                </button>
+              </>
+            ) : null}
             <button
               type="button"
-              onClick={() => handlers.onAddChild(q, "leaf")}
-              disabled={busy}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
-            >
-              + Question
-            </button>
-            <button
-              type="button"
-              onClick={() => handlers.onAddChild(q, "group")}
-              disabled={busy}
-              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
-            >
-              + Group
-            </button>
-            <button
-              type="button"
+              aria-label={`${editing ? "Close" : "Edit"} ${q.title}`}
               onClick={() => handlers.onToggleEdit(q.id)}
               className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600"
             >
@@ -768,13 +828,19 @@ function QuestionNodeView({
                 {hasChildren ? "Delete the whole subtree?" : "Delete?"}
                 <button
                   type="button"
+                  aria-label={`Confirm delete ${q.title}`}
                   onClick={() => handlers.onConfirmDelete(node)}
                   disabled={busy}
                   className="font-semibold underline"
                 >
                   Confirm
                 </button>
-                <button type="button" onClick={handlers.onCancelDelete} className="underline">
+                <button
+                  type="button"
+                  aria-label={`Cancel delete ${q.title}`}
+                  onClick={handlers.onCancelDelete}
+                  className="underline"
+                >
                   Cancel
                 </button>
               </span>
@@ -864,6 +930,9 @@ export function QuizQuestionEditor({
     void Promise.resolve().then(load);
   }, [load]);
 
+  // Question mutations and quiz-level mutations share Quiz.revision as the
+  // CAS counter, so every result is mirrored back to the parent quiz to keep
+  // settings saves/deletes from going stale.
   const run = useCallback(
     async (fn: () => Promise<QuestionsDocument | Quiz>): Promise<boolean> => {
       setBusy(true);
@@ -871,9 +940,13 @@ export function QuizQuestionEditor({
       try {
         const result = await fn();
         if ("questions" in result) {
-          setDoc(result as QuestionsDocument);
+          const docResult = result as QuestionsDocument;
+          setDoc(docResult);
+          onQuizChange?.({ ...quiz, revision: docResult.revision });
         } else {
-          onQuizChange?.(result as Quiz);
+          const quizResult = result as Quiz;
+          setDoc((d) => (d ? { ...d, revision: quizResult.revision } : d));
+          onQuizChange?.(quizResult);
         }
         return true;
       } catch (e) {
@@ -883,7 +956,7 @@ export function QuizQuestionEditor({
         setBusy(false);
       }
     },
-    [onQuizChange],
+    [onQuizChange, quiz],
   );
 
   const tree = useMemo(() => buildTree(doc?.questions ?? []), [doc]);
@@ -899,7 +972,11 @@ export function QuizQuestionEditor({
   const maxPoints = Number(quiz.points_possible);
   const pointsMatch = Number.isFinite(maxPoints) && Math.abs(leafTotal - maxPoints) < 0.005;
 
-  const revision = doc?.revision;
+  // Question mutations and quiz-level mutations share Quiz.revision as the
+  // CAS counter; the freshest known value is the maximum of the document and
+  // prop revisions (question edits mirror upward via onQuizChange, and
+  // settings saves bump the prop independently).
+  const revision = doc === null ? undefined : Math.max(doc.revision, quiz.revision);
 
   const handlers: NodeHandlers = {
     onMove: (q, dir) => {
@@ -917,7 +994,7 @@ export function QuizQuestionEditor({
       const p = idx.parentOf.get(q.id) ?? null;
       const sibs = idx.siblingsOf(p);
       const prev = sibs[(idx.indexOf.get(q.id) ?? 0) - 1];
-      if (!prev) return;
+      if (!prev || prev.q.kind !== "group") return;
       void run(() =>
         updateQuizQuestion(courseId, quizId, q.id, {
           parent_id: prev.q.id,
@@ -940,12 +1017,14 @@ export function QuizQuestionEditor({
       );
     },
     onAddChild: (q, kind) => {
-      if (revision === undefined) return;
+      if (revision === undefined || q.kind !== "group") return;
       void run(() =>
         createQuizQuestion(courseId, quizId, {
           title: kind === "group" ? "New group" : "New question",
           parent_id: q.id,
-          ...(kind === "leaf" ? { question_type: "short_answer" as const } : {}),
+          ...(kind === "leaf"
+            ? { question_type: "short_answer" as const, points: "1.00" }
+            : {}),
           expected_revision: revision,
         }),
       );
@@ -962,8 +1041,8 @@ export function QuizQuestionEditor({
       try {
         const image = await uploadQuizImage(courseId, quizId, file);
         return image.url;
-      } catch {
-        setActionError("Image upload failed.");
+      } catch (e) {
+        setActionError(errorMessage(e, "Image upload failed."));
         return null;
       } finally {
         setUploadingImage(false);
@@ -1024,6 +1103,7 @@ export function QuizQuestionEditor({
                       createQuizQuestion(courseId, quizId, {
                         title: "New question",
                         question_type: "short_answer",
+                        points: "1.00",
                         expected_revision: revision,
                       }),
                     )
@@ -1060,7 +1140,11 @@ export function QuizQuestionEditor({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => void run(() => unpublishQuiz(courseId, quizId, revision))}
+                onClick={() => {
+                  if (revision !== undefined) {
+                    void run(() => unpublishQuiz(courseId, quizId, revision));
+                  }
+                }}
                 className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
               >
                 Unpublish
