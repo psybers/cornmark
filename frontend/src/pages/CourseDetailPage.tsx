@@ -7,6 +7,7 @@ import {
   type Assignment,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
+import { DuplicateExamDialog } from "../components/DuplicateExamDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -29,6 +30,7 @@ export function CourseDetailPage() {
   const [courseName, setCourseName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [showNewExam, setShowNewExam] = useState(false);
+  const [showDuplicate, setShowDuplicate] = useState(false);
 
   const load = useCallback(async () => {
     if (!courseId) return;
@@ -68,14 +70,25 @@ export function CourseDetailPage() {
           Exams linked to existing Canvas assignments. Instructors can configure
           templates, match scans, grade, review, and export.
         </p>
-        {isInstructor && !showNewExam ? (
-          <button
-            type="button"
-            onClick={() => setShowNewExam(true)}
-            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
-          >
-            New exam
-          </button>
+        {isInstructor ? (
+          <span className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDuplicate(true)}
+              className="rounded border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
+            >
+              Duplicate
+            </button>
+            {!showNewExam ? (
+              <button
+                type="button"
+                onClick={() => setShowNewExam(true)}
+                className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+              >
+                New exam
+              </button>
+            ) : null}
+          </span>
         ) : null}
       </div>
 
@@ -83,6 +96,20 @@ export function CourseDetailPage() {
         <p role="alert" className="text-sm text-red-700">
           {error}
         </p>
+      ) : null}
+
+      {showDuplicate && courseId ? (
+        <DuplicateExamDialog
+          currentCourseId={courseId}
+          onCancel={() => setShowDuplicate(false)}
+          onDuplicated={(result, targetCourseId) => {
+            void navigate(
+              result.template_copied
+                ? `/courses/${targetCourseId}/assignments/${result.assignment_id}/exam-template`
+                : `/courses/${targetCourseId}/assignments/${result.assignment_id}/outline`,
+            );
+          }}
+        />
       ) : null}
 
       {showNewExam ? (

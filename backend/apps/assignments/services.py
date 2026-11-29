@@ -1316,3 +1316,94 @@ def copy_rubric(*, target: Question, source: Question) -> Question:
             ]
         )
     return target
+
+
+def duplicate_outline(
+    *, source_assignment: Assignment, target_assignment: Assignment
+) -> dict[int, int]:
+    """Deep-copy an assignment's outline onto a fresh target assignment.
+
+    Copies every ``Question`` node — title, points, scoring
+    configuration, and position — plus each leaf's ``RubricEntry``
+    tree, preserving hierarchy and sibling order. Returns a mapping of
+    source question IDs to the newly created question IDs so callers
+    (exam templates) can remap stored references.
+
+    Only the outline tree is copied: no outline publication,
+    configuration revisions, grading state, or history. The target
+    must not already have questions. Runs inside the caller's
+    transaction or its own.
+    """
+    with transaction.atomic():
+        locked = {
+            a.pk: a
+            for a in Assignment.objects.select_for_update()
+            .filter(pk__in={source_assignment.pk, target_assignment.pk})
+            .order_by("pk")
+        }
+        source = locked[source_assignment.pk]
+        target = locked[target_assignment.pk]
+        if Question.objects.filter(assignment=target).exists():
+            raise ConflictError("Target assignment already has an outline.")
+
+        source_questions = list(Question.objects.filter(assignment=source))
+        id_map: dict[int, Question] = {}
+        remaining = {q.id: q for q in source_questions}
+        while remaining:
+            ready = [
+                qid for qid, q in remaining.items() if q.parent_id is None or q.parent_id in id_map
+            ]
+            if not ready:
+                raise ConflictError("Source outline contains a cycle.")
+            for qid in ready:
+                src = remaining.pop(qid)
+                id_map[qid] = Question.objects.create(
+                    assignment=target,
+                    parent=id_map[src.parent_id] if src.parent_id is not None else None,
+                    title=src.title,
+                    points=src.points,
+                    scoring_mode=src.scoring_mode,
+                    manual_base=src.manual_base,
+                    allow_negative=src.allow_negative,
+                    allow_over_max=src.allow_over_max,
+                    # The flag means the fields still hold *the course's*
+                    # defaults; across courses the copied values are the
+                    # source course's defaults, so the copy counts as
+                    # explicit configuration on the target.
+                    rubric_defaults_inherited=(
+                        src.rubric_defaults_inherited and source.course_id == target.course_id
+                    ),
+                    position=src.position,
+                )
+
+        for src in source_questions:
+            entries = list(RubricEntry.objects.filter(question=src))
+            if not entries:
+                continue
+            entry_map: dict[int, RubricEntry] = {}
+            remaining_entries = {e.id: e for e in entries}
+            while remaining_entries:
+                ready = [
+                    eid
+                    for eid, e in remaining_entries.items()
+                    if e.parent_id is None or e.parent_id in entry_map
+                ]
+                if not ready:
+                    raise ConflictError("Source rubric contains a cycle.")
+                for eid in ready:
+                    src_entry = remaining_entries.pop(eid)
+                    entry_map[eid] = RubricEntry.objects.create(
+                        question=id_map[src.id],
+                        parent=(
+                            entry_map[src_entry.parent_id]
+                            if src_entry.parent_id is not None
+                            else None
+                        ),
+                        kind=src_entry.kind,
+                        title=src_entry.title,
+                        description=src_entry.description,
+                        points=src_entry.points,
+                        position=src_entry.position,
+                    )
+
+    return {src_id: node.id for src_id, node in id_map.items()}
