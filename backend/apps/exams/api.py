@@ -8,6 +8,7 @@ get 403.
 
 import base64
 import json
+import logging
 from typing import Any, ClassVar, cast
 
 from django.conf import settings
@@ -50,6 +51,8 @@ from apps.jobs.api import JobSerializer
 from apps.lms.models import Assignment, Enrollment
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.storage import default_store
+
+logger = logging.getLogger(__name__)
 
 # Multipart framing (boundaries, field headers, the JSON fields on PUT)
 # adds bytes around the file payload; the file-byte cap stays enforced
@@ -724,6 +727,9 @@ class ScanBatchVersionView(APIView):
         version = services.get_version(template, version_id)
         try:
             batch = services.set_batch_version(batch=batch, version=version, actor=request.user)
+            if batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED):
+                services.enqueue_batch_split(batch, actor=request.user)
+                batch.refresh_from_db()
         except services.TemplateError as exc:
             raise exceptions.ValidationError({"detail": exc.detail}) from exc
         return Response(ScanBatchSerializer(batch).data)
@@ -735,7 +741,10 @@ class ScanBatchVersionView(APIView):
 class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
     packet_count = serializers.SerializerMethodField()
     job_id = serializers.IntegerField(read_only=True, allow_null=True)
-    version_label = serializers.CharField(source="version.label", read_only=True, default=None)
+    version_label = serializers.CharField(
+        source="version.label", read_only=True, default=None, allow_null=True
+    )
+    version_detection = serializers.JSONField(read_only=True)
 
     class Meta:
         model = ScanBatch
@@ -745,6 +754,8 @@ class ScanBatchSerializer(serializers.ModelSerializer[ScanBatch]):
             "job_id",
             "version",
             "version_label",
+            "version_hold",
+            "version_detection",
             "original_filename",
             "page_count",
             "status",
@@ -789,6 +800,8 @@ class ScanBatchDetailSerializer(ScanBatchSerializer):
             "job_id",
             "version",
             "version_label",
+            "version_hold",
+            "version_detection",
             "original_filename",
             "page_count",
             "packet_size",
@@ -834,7 +847,10 @@ class ScanBatchListCreateView(APIView):
         request={
             "multipart/form-data": {
                 "type": "object",
-                "properties": {"file": {"type": "string", "format": "binary"}},
+                "properties": {
+                    "file": {"type": "string", "format": "binary"},
+                    "version_id": {"type": "integer"},
+                },
                 "required": ["file"],
             }
         },
@@ -850,6 +866,8 @@ class ScanBatchListCreateView(APIView):
             raise exceptions.ValidationError({"file": "A PDF file is required."})
         data = _read_pdf_upload_bounded(upload)
         version = None
+        version_detection: dict[str, Any] | None = None
+        hold_for_version = False
         raw_version = cast(dict[str, Any], request.data).get("version_id")
         if raw_version not in (None, ""):
             try:
@@ -858,6 +876,27 @@ class ScanBatchListCreateView(APIView):
                 raise exceptions.ValidationError(
                     {"version_id": "Unknown template version."}
                 ) from None
+        elif template.versions.count() > 1:
+            detected_version = None
+            try:
+                detected_version, version_detection = services.detect_batch_version(
+                    template=template, pdf_bytes=data
+                )
+            except services.TemplateError as exc:
+                raise exceptions.ValidationError({"file": exc.detail}) from exc
+            except Exception:
+                logger.exception("Scan-batch version detection failed")
+                version_detection = {
+                    "status": "error",
+                    "version_id": None,
+                    "label": "",
+                    "read": "",
+                    "detail": "Version detection failed.",
+                }
+            if detected_version is not None:
+                version = detected_version
+            else:
+                hold_for_version = True
         try:
             batch, created = services.create_scan_batch(
                 template=template,
@@ -865,13 +904,16 @@ class ScanBatchListCreateView(APIView):
                 pdf_bytes=data,
                 filename=getattr(upload, "name", "") or "",
                 version=version,
+                hold_for_version=hold_for_version,
+                version_detection=version_detection,
             )
         except services.TemplateError as exc:
             raise exceptions.ValidationError({"file": exc.detail}) from exc
         # Enqueue whenever the batch still needs processing: new uploads,
         # plus dedup hits on QUEUED batches stranded by cancellation and
-        # FAILED batches an instructor retries by re-uploading.
-        if batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED):
+        # FAILED batches an instructor retries by re-uploading. Held
+        # batches wait for ``set_batch_version`` (ADR 0081).
+        if not batch.version_hold and batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED):
             services.enqueue_batch_split(batch, actor=request.user)
             batch.refresh_from_db()
         if created:

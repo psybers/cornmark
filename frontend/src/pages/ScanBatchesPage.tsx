@@ -14,7 +14,6 @@ import {
   reorderBatchPages,
   reorderPacketPages,
   setScanBatchVersion,
-  suggestScanBatchVersion,
   uploadScanBatch,
   type ExamPacket,
   type InkVariant,
@@ -109,9 +108,6 @@ function ScanBatchesPanel({
   const [detail, setDetail] = useState<ScanBatchDetail | null>(null);
   const [versions, setVersions] = useState<TemplateVersion[]>([]);
   const [file, setFile] = useState<File | null>(null);
-  const [versionId, setVersionId] = useState<number | null>(null);
-  const [suggestion, setSuggestion] = useState<string | null>(null);
-  const [suggestBusy, setSuggestBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,7 +120,6 @@ function ScanBatchesPanel({
       setBatches(res.results);
       const vs = tpl?.versions ?? [];
       setVersions(vs);
-      setVersionId((cur) => cur ?? vs[0]?.id ?? null);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load batches.");
@@ -150,9 +145,12 @@ function ScanBatchesPanel({
   // splitter discovers them and the list counts stay current.
   const detailId = detail?.id ?? null;
   const unresolved =
-    batches.some((b) => b.status === "queued" || b.status === "processing") ||
-    detail?.status === "queued" ||
-    detail?.status === "processing";
+    batches.some(
+      (b) =>
+        !b.version_hold && (b.status === "queued" || b.status === "processing"),
+    ) ||
+    (!detail?.version_hold &&
+      (detail?.status === "queued" || detail?.status === "processing"));
   useEffect(() => {
     if (!unresolved) return;
     const timer = setInterval(() => {
@@ -162,38 +160,13 @@ function ScanBatchesPanel({
     return () => clearInterval(timer);
   }, [unresolved, detailId, refresh, openBatch]);
 
-  const suggest = async () => {
-    if (!file) return;
-    setSuggestBusy(true);
-    setError(null);
-    setSuggestion(null);
-    try {
-      const res = await suggestScanBatchVersion(courseId, aid, file);
-      if (res.suggestion) {
-        setVersionId(res.suggestion.version_id);
-        setSuggestion(
-          `Marker read “${res.suggestion.read || "?"}” → version ${res.suggestion.label}`,
-        );
-      } else if (res.ambiguous) {
-        setSuggestion("Marker matched multiple versions — pick one manually.");
-      } else {
-        setSuggestion("No version marker matched — pick one manually.");
-      }
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Version detection failed.");
-    } finally {
-      setSuggestBusy(false);
-    }
-  };
-
   const upload = async () => {
     if (!file) return;
     setBusy(true);
     setError(null);
     try {
-      const batch = await uploadScanBatch(courseId, aid, file, versionId ?? undefined);
+      const batch = await uploadScanBatch(courseId, aid, file);
       setFile(null);
-      setSuggestion(null);
       await refresh();
       await openBatch(batch.id);
     } catch (err) {
@@ -218,38 +191,8 @@ function ScanBatchesPanel({
               ariaLabel="Scanned exam batch PDF"
               label="Choose scan PDF"
               fileName={file?.name}
-              onChange={(files) => {
-                setFile(files[0] ?? null);
-                setSuggestion(null);
-              }}
+              onChange={(files) => setFile(files[0] ?? null)}
             />
-            {versions.length > 1 ? (
-              <label className="text-sm text-slate-600">
-                Version{" "}
-                <select
-                  value={versionId ?? ""}
-                  onChange={(e) => setVersionId(Number(e.target.value))}
-                  className="rounded border border-slate-300 px-2 py-1"
-                  aria-label="Exam version"
-                >
-                  {versions.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            {file && versions.length > 1 ? (
-              <button
-                type="button"
-                disabled={suggestBusy}
-                onClick={() => void suggest()}
-                className="rounded border border-slate-300 px-3 py-1 text-sm hover:bg-slate-50 disabled:opacity-50"
-              >
-                {suggestBusy ? "Detecting…" : "Detect version"}
-              </button>
-            ) : null}
             <button
               type="button"
               disabled={!file || busy}
@@ -259,11 +202,6 @@ function ScanBatchesPanel({
               {busy ? "Uploading…" : "Upload batch"}
             </button>
           </div>
-          {suggestion ? (
-            <p className="text-xs text-slate-600" role="status">
-              {suggestion}
-            </p>
-          ) : null}
         </div>
       ) : null}
       <ul className="mt-3 space-y-1 text-sm">
@@ -280,7 +218,11 @@ function ScanBatchesPanel({
               {b.original_filename || `Batch ${b.id}`}
             </button>{" "}
             — {b.page_count} pages, {b.packet_count} packets,{" "}
-            {b.version_label ? `version ${b.version_label}, ` : ""}
+            {b.version_hold
+              ? "version needed, "
+              : b.version_label
+                ? `version ${b.version_label}, `
+                : ""}
             {b.status}
             {b.error ? ` (${b.error})` : ""}
           </li>
@@ -312,6 +254,18 @@ function ScanBatchesPanel({
   );
 }
 
+function versionDetectionText(detail: ScanBatchDetail): string | null {
+  const detection = detail.version_detection;
+  if (detail.version_hold) {
+    const reason = detection?.detail || "Version detection did not identify a version.";
+    return `${reason} Choose a version below to start splitting.`;
+  }
+  if (detection?.status === "detected") {
+    return detection.detail || null;
+  }
+  return null;
+}
+
 function BatchDetail({
   courseId,
   aid,
@@ -341,6 +295,7 @@ function BatchDetail({
 
   // Version may change only while the batch has produced no packets.
   const versionLocked = detail.packets.length > 0;
+  const detectionText = versionDetectionText(detail);
 
   const changeVersion = async () => {
     if (versionPick === null) return;
@@ -393,7 +348,11 @@ function BatchDetail({
         <h3 className="font-medium">
           Batch {detail.id}
           {detail.original_filename ? ` — ${detail.original_filename}` : ""}
-          {detail.version_label ? (
+          {detail.version_hold ? (
+            <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-normal text-amber-900">
+              version needed
+            </span>
+          ) : detail.version_label ? (
             <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-xs font-normal text-sky-900">
               version {detail.version_label}
             </span>
@@ -446,6 +405,14 @@ function BatchDetail({
           {error}
         </p>
       ) : null}
+      {detectionText ? (
+        <p
+          role="status"
+          className={`mt-1 text-xs ${detail.version_hold ? "text-amber-700" : "text-slate-600"}`}
+        >
+          {detectionText}
+        </p>
+      ) : null}
       {canEdit && versions.length > 1 && !versionLocked ? (
         <div className="mt-2 flex items-center gap-2 text-sm">
           <label className="text-slate-600">
@@ -456,6 +423,11 @@ function BatchDetail({
               className="rounded border border-slate-300 px-2 py-1"
               aria-label="Batch version"
             >
+              {detail.version === null ? (
+                <option value="" disabled>
+                  Choose a version
+                </option>
+              ) : null}
               {versions.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.label}
@@ -469,10 +441,12 @@ function BatchDetail({
             onClick={() => void changeVersion()}
             className="rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 disabled:opacity-50"
           >
-            {versionBusy ? "Saving…" : "Change version"}
+            {versionBusy ? "Saving…" : detail.version_hold ? "Confirm version" : "Change version"}
           </button>
           <span className="text-xs text-slate-500">
-            Locked once packets exist.
+            {detail.version_hold
+              ? "Splitting starts after confirmation."
+              : "Locked once packets exist."}
           </span>
         </div>
       ) : null}

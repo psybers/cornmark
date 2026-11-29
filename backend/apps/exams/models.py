@@ -230,6 +230,11 @@ class ScanBatch(models.Model):
         blank=True,
         related_name="+",
     )
+    # Marker detection can leave a batch without a confirmed version
+    # (ADR 0081). Held batches keep ``version``/``packet_size`` null and
+    # are excluded from split jobs until ``set_batch_version`` pins one.
+    version_hold = models.BooleanField(default=False)
+    version_detection = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -237,6 +242,11 @@ class ScanBatch(models.Model):
         constraints = (
             models.UniqueConstraint(
                 fields=("version", "sha256"), name="unique_batch_sha_per_version"
+            ),
+            models.UniqueConstraint(
+                fields=("template", "sha256"),
+                condition=models.Q(version_hold=True),
+                name="unique_held_batch_sha_per_template",
             ),
         )
 

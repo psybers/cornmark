@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.utils import timezone
 from rest_framework import exceptions
@@ -20,11 +21,14 @@ from apps.assignments import services as outline_services
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
 from apps.exams import ocr, services
-from apps.exams.models import ExamTemplate, TemplateVersion
+from apps.exams.models import BatchStatus, ExamTemplate, ScanBatch, TemplateVersion
+from apps.jobs.models import JobItem
 from apps.lms.fixtures import EXAM_PDF_3PAGE
 from apps.lms.models import Assignment, LmsConnection
+from apps.lms.pdf_fixtures import PdfPage, build_pdf
 
 PDF_BYTES = EXAM_PDF_3PAGE
+SCAN_5PAGE = build_pdf([PdfPage(f"Scan p{i}") for i in range(5)])
 VERSIONS_URL = "/api/v1/courses/{course}/assignments/{assignment}/exam-template/versions/"
 TEMPLATE_URL = "/api/v1/courses/{course}/assignments/{assignment}/exam-template/"
 BATCHES_URL = "/api/v1/courses/{course}/assignments/{assignment}/exam-batches/"
@@ -364,6 +368,117 @@ def test_marker_texts_normalize_dedupe_and_match_any(
     assert by_id[version_b.pk]["matched"] is False
 
 
+def test_detect_batch_version_maps_suggestion_states(
+    template: ExamTemplate, instructor: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        copy_mode="index",
+        source_version_id=version_a.pk,
+        marker_texts=["Version B"],
+    )
+
+    monkeypatch.setattr(
+        services,
+        "suggest_batch_version",
+        lambda **kwargs: {
+            "suggestion": {
+                "version_id": version_b.pk,
+                "label": "B",
+                "matched": True,
+                "read": "Version B",
+            },
+            "ambiguous": False,
+            "candidates": [],
+        },
+    )
+    version, detection = services.detect_batch_version(template=template, pdf_bytes=PDF_BYTES)
+    assert version is not None and version.pk == version_b.pk
+    assert detection["status"] == "detected"
+    assert detection["label"] == "B"
+
+    monkeypatch.setattr(
+        services,
+        "suggest_batch_version",
+        lambda **kwargs: {"suggestion": None, "ambiguous": True, "candidates": []},
+    )
+    version, detection = services.detect_batch_version(template=template, pdf_bytes=PDF_BYTES)
+    assert version is None
+    assert detection["status"] == "ambiguous"
+
+    monkeypatch.setattr(
+        services,
+        "suggest_batch_version",
+        lambda **kwargs: {"suggestion": None, "ambiguous": False, "candidates": []},
+    )
+    version, detection = services.detect_batch_version(template=template, pdf_bytes=PDF_BYTES)
+    assert version is None
+    assert detection["status"] == "not_detected"
+
+
+def test_held_scan_batch_waits_for_version_choice(template: ExamTemplate, instructor: User) -> None:
+    batch, created = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        hold_for_version=True,
+        version_detection={"status": "not_detected", "detail": "No version marker matched."},
+    )
+    assert created
+    assert batch.version_id is None
+    assert batch.packet_size is None
+    assert batch.split_revision_id is None
+    assert batch.version_hold is True
+    assert batch.version_detection["status"] == "not_detected"
+    with pytest.raises(services.TemplateError, match="version selection"):
+        services.enqueue_batch_split(batch, actor=instructor)
+
+    version = _version(template)
+    batch = services.set_batch_version(batch=batch, version=version, actor=instructor)
+    assert batch.version_id == version.pk
+    assert batch.version_hold is False
+    assert batch.packet_size == version.current_revision.page_count  # type: ignore[union-attr]
+    assert batch.version_detection["status"] == "manual"
+
+
+def test_held_scan_batch_dedupes_per_template(template: ExamTemplate, instructor: User) -> None:
+    first, created_first = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        hold_for_version=True,
+        version_detection={"status": "ambiguous"},
+    )
+    second, created_second = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        hold_for_version=True,
+        version_detection={"status": "not_detected"},
+    )
+    assert created_first and not created_second
+    assert first.pk == second.pk
+    assert second.version_detection == {"status": "ambiguous"}
+
+
+def test_held_scan_batch_validates_version_fit_on_choice(
+    template: ExamTemplate, instructor: User
+) -> None:
+    batch, _created = services.create_scan_batch(
+        template=template,
+        actor=instructor,
+        pdf_bytes=SCAN_5PAGE,
+        hold_for_version=True,
+        version_detection={"status": "ambiguous"},
+    )
+    with pytest.raises(services.TemplateError, match="not a multiple"):
+        services.set_batch_version(batch=batch, version=_version(template), actor=instructor)
+
+
 def test_update_version_meta_replaces_marker_texts(
     template: ExamTemplate, instructor: User
 ) -> None:
@@ -526,10 +641,14 @@ def test_api_batch_upload_accepts_version_id(
     members: None,
     template: ExamTemplate,
     private_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from django.core.files.uploadedfile import SimpleUploadedFile
-
     client.force_login(instructor)
+
+    def _unexpected_detect(**kwargs: Any) -> Any:
+        raise AssertionError("Explicit version_id must skip marker detection.")
+
+    monkeypatch.setattr(services, "detect_batch_version", _unexpected_detect)
     version_a = _version(template)
     _give_marker(version_a, instructor)
     version_b, _ = services.create_version_from_pdf(
@@ -548,6 +667,139 @@ def test_api_batch_upload_accepts_version_id(
     assert resp.status_code == 201, resp.json()
     assert resp.json()["version"] == version_b.pk
     assert resp.json()["version_label"] == "B"
+
+
+def _two_marked_versions(
+    template: ExamTemplate, instructor: User
+) -> tuple[TemplateVersion, TemplateVersion]:
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        copy_mode="index",
+        source_version_id=version_a.pk,
+        marker_texts=["Version B"],
+    )
+    return version_a, version_b
+
+
+def test_api_batch_upload_auto_detects_version(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    template: ExamTemplate,
+    private_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.force_login(instructor)
+    _version_a, version_b = _two_marked_versions(template, instructor)
+    monkeypatch.setattr(
+        services,
+        "detect_batch_version",
+        lambda **kwargs: (
+            version_b,
+            {
+                "status": "detected",
+                "version_id": version_b.pk,
+                "label": "B",
+                "read": "Version B",
+                "detail": "Detected version B.",
+            },
+        ),
+    )
+    upload = SimpleUploadedFile("scan.pdf", PDF_BYTES, content_type="application/pdf")
+    resp = client.post(_batches_url(course, assignment), data={"file": upload})
+    assert resp.status_code == 201, resp.json()
+    body = resp.json()
+    assert body["version"] == version_b.pk
+    assert body["version_hold"] is False
+    assert body["version_detection"]["status"] == "detected"
+    batch = ScanBatch.objects.get()
+    assert batch.version_id == version_b.pk
+    assert JobItem.objects.filter(key=str(batch.pk)).exists()
+
+
+def test_api_batch_upload_holds_ambiguous_detection_until_version_choice(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    template: ExamTemplate,
+    private_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.force_login(instructor)
+    version_a, _version_b = _two_marked_versions(template, instructor)
+    monkeypatch.setattr(
+        services,
+        "detect_batch_version",
+        lambda **kwargs: (
+            None,
+            {
+                "status": "ambiguous",
+                "version_id": None,
+                "label": "",
+                "read": "",
+                "detail": "Version detection was ambiguous.",
+            },
+        ),
+    )
+    upload = SimpleUploadedFile("scan.pdf", PDF_BYTES, content_type="application/pdf")
+    resp = client.post(_batches_url(course, assignment), data={"file": upload})
+    assert resp.status_code == 201, resp.json()
+    body = resp.json()
+    assert body["version"] is None
+    assert body["version_hold"] is True
+    assert body["version_detection"]["status"] == "ambiguous"
+    assert body["job_id"] is None
+    batch = ScanBatch.objects.get()
+    assert batch.status == BatchStatus.QUEUED
+    assert not JobItem.objects.filter(key=str(batch.pk)).exists()
+
+    put = client.put(
+        f"{_batches_url(course, assignment)}{batch.pk}/version/",
+        data={"version_id": str(version_a.pk)},
+        content_type="application/json",
+    )
+    assert put.status_code == 200, put.json()
+    body = put.json()
+    assert body["version"] == version_a.pk
+    assert body["version_hold"] is False
+    batch.refresh_from_db()
+    assert batch.packet_size == version_a.current_revision.page_count  # type: ignore[union-attr]
+    assert batch.version_detection["status"] == "manual"
+    assert JobItem.objects.filter(key=str(batch.pk)).exists()
+
+
+def test_api_batch_upload_detection_error_holds_batch(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    template: ExamTemplate,
+    private_root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client.force_login(instructor)
+    _two_marked_versions(template, instructor)
+
+    def _boom(**kwargs: Any) -> Any:
+        raise RuntimeError("OCR backend unavailable")
+
+    monkeypatch.setattr(services, "detect_batch_version", _boom)
+    upload = SimpleUploadedFile("scan.pdf", PDF_BYTES, content_type="application/pdf")
+    resp = client.post(_batches_url(course, assignment), data={"file": upload})
+    assert resp.status_code == 201, resp.json()
+    body = resp.json()
+    assert body["version_hold"] is True
+    assert body["version_detection"]["status"] == "error"
+    assert body["version_detection"]["detail"] == "Version detection failed."
 
 
 def test_api_versions_require_instructor(
