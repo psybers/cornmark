@@ -2663,9 +2663,14 @@ def is_exam_mapped_assignment(*, assignment: Assignment) -> bool:
         PacketStatus,
         ScanBatch,
     )
+    from apps.pdfassignments.models import PdfAssignment
     from apps.projects.models import CodeProject
 
     if CodeProject.objects.filter(assignment=assignment).exists():
+        return False
+    # PDF assignments (M7) reuse the grading pipeline but have no
+    # learner grade-release surface — they are not exam-mapped.
+    if PdfAssignment.objects.filter(assignment=assignment).exists():
         return False
     return (
         ExamTemplate.objects.filter(assignment=assignment).exists()

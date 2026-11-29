@@ -20,6 +20,7 @@ from apps.grading.api_urls import urlpatterns as grading_urlpatterns
 from apps.grouping.api_urls import urlpatterns as grouping_urlpatterns
 from apps.jobs.api_urls import urlpatterns as job_urlpatterns
 from apps.lms.api_urls import urlpatterns as lms_urlpatterns
+from apps.pdfassignments.api_urls import urlpatterns as pdfassignment_urlpatterns
 from apps.projects.api_urls import urlpatterns as project_urlpatterns
 from config.views import HealthView
 
@@ -52,6 +53,7 @@ urlpatterns = [
     *grouping_urlpatterns,
     *job_urlpatterns,
     *project_urlpatterns,
+    *pdfassignment_urlpatterns,
     path(
         "schema/",
         SpectacularAPIView.as_view(permission_classes=[IsAuthenticated]),
