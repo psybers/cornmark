@@ -5,6 +5,7 @@
 - Affected phases: Post-release enhancement on the exam-ingestion/grading track (no PLAN.md phase assigned yet); touches Phases 3–9, 11–13 subsystems.
 - Supersedes: None.
 - Superseded by: None.
+- Amended by: [ADR 0079](0079-multiple-marker-texts-per-exam-version.md) — a version's single expected marker text becomes a list of accepted texts so identical forms differing only in printed version letter can share one version.
 
 ## Context and problem
 

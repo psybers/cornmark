@@ -19,7 +19,7 @@ from apps.accounts.models import User
 from apps.assignments import services as outline_services
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
-from apps.exams import services
+from apps.exams import ocr, services
 from apps.exams.models import ExamTemplate, TemplateVersion
 from apps.lms.fixtures import EXAM_PDF_3PAGE
 from apps.lms.models import Assignment, LmsConnection
@@ -112,7 +112,7 @@ def _version(template: ExamTemplate) -> TemplateVersion:
 def _give_marker(version: TemplateVersion, actor: User, text: str = "Version A") -> None:
     """Mark the version's marker region + expected text (required for
     multi-version exams)."""
-    services.update_version_meta(version=version, actor=actor, marker_text=text)
+    services.update_version_meta(version=version, actor=actor, marker_texts=[text])
     version.refresh_from_db()
     rev = version.current_revision
     assert rev is not None
@@ -144,7 +144,7 @@ def test_blank_version_requires_markers_on_all_versions(
             template=template,
             actor=instructor,
             pdf_bytes=PDF_BYTES,
-            marker_text="Version B",
+            marker_texts=["Version B"],
         )
     _give_marker(_version(template), instructor)
     version, warnings = services.create_version_from_pdf(
@@ -153,7 +153,7 @@ def test_blank_version_requires_markers_on_all_versions(
         pdf_bytes=PDF_BYTES,
         copy_mode="index",
         source_version_id=_version(template).pk,
-        marker_text="Version B",
+        marker_texts=["Version B"],
     )
     assert version.label != "A"
     assert warnings == []
@@ -171,7 +171,7 @@ def test_blank_version_without_marker_fails_when_multiple(
             pdf_bytes=PDF_BYTES,
             copy_mode="index",
             source_version_id=_version(template).pk,
-            marker_text="",
+            marker_texts=[],
         )
 
 
@@ -196,7 +196,7 @@ def test_create_version_reorder_remaps_regions(
         actor=instructor,
         source_version_id=version_a.pk,
         page_order=[2, 0, 1],
-        marker_text="Version B",
+        marker_texts=["Version B"],
     )
     rev_b = version_b.current_revision
     assert rev_b is not None
@@ -223,7 +223,7 @@ def test_create_version_reorder_rejects_bad_permutation(
             actor=instructor,
             source_version_id=_version(template).pk,
             page_order=[0, 1],  # wrong length
-            marker_text="Version B",
+            marker_texts=["Version B"],
         )
 
 
@@ -267,7 +267,7 @@ def test_set_batch_version_before_split_only(template: ExamTemplate, instructor:
         pdf_bytes=PDF_BYTES,
         copy_mode="index",
         source_version_id=version_a.pk,
-        marker_text="Version B",
+        marker_texts=["Version B"],
     )
     batch, created = services.create_scan_batch(
         template=template, actor=instructor, pdf_bytes=PDF_BYTES
@@ -302,7 +302,7 @@ def test_batch_dedup_is_per_version(template: ExamTemplate, instructor: User) ->
         pdf_bytes=PDF_BYTES,
         copy_mode="index",
         source_version_id=version_a.pk,
-        marker_text="Version B",
+        marker_texts=["Version B"],
     )
     batch_a, created_a = services.create_scan_batch(
         template=template, actor=instructor, pdf_bytes=PDF_BYTES
@@ -313,6 +313,70 @@ def test_batch_dedup_is_per_version(template: ExamTemplate, instructor: User) ->
     assert created_a and created_b
     assert batch_a.pk != batch_b.pk
     assert batch_b.version_id == version_b.pk
+
+
+def test_marker_texts_normalize_dedupe_and_match_any(
+    template: ExamTemplate, instructor: User, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR 0079: one version accepts several marker texts so identical
+    forms differing only in printed letter share a single version."""
+    version_a = _version(template)
+    services.update_version_meta(
+        version=version_a,
+        actor=instructor,
+        marker_texts=["Version A", "version a", "Version C", "  ", "Ver-D"],
+    )
+    version_a.refresh_from_db()
+    assert version_a.marker_texts == ["versiona", "versionc", "verd"]
+    rev = version_a.current_revision
+    assert rev is not None
+    services.create_revision(
+        version=version_a,
+        actor=instructor,
+        expected_revision_id=rev.pk,
+        regions=[NAME_REGION, MARKER_REGION],
+    )
+    version_a.refresh_from_db()
+    assert services.version_has_marker(version_a)
+
+    version_b, _ = services.create_version_from_pdf(
+        template=template,
+        actor=instructor,
+        pdf_bytes=PDF_BYTES,
+        copy_mode="index",
+        source_version_id=version_a.pk,
+        marker_texts=["Version B"],
+    )
+
+    monkeypatch.setattr(services, "extract_crops", lambda *a, **k: [{"png": b"png"}])
+    monkeypatch.setattr(
+        ocr,
+        "recognize_crops",
+        lambda crops, tag="": [{"text": "Version C"}],
+    )
+    result = services.suggest_batch_version(template=template, pdf_bytes=PDF_BYTES)
+    # "Version C" is one of version A's accepted texts; B does not match.
+    assert result["suggestion"] is not None
+    assert result["suggestion"]["version_id"] == version_a.pk
+    assert result["ambiguous"] is False
+    by_id = {c["version_id"]: c for c in result["candidates"]}
+    assert by_id[version_a.pk]["matched"] is True
+    assert by_id[version_b.pk]["matched"] is False
+
+
+def test_update_version_meta_replaces_marker_texts(
+    template: ExamTemplate, instructor: User
+) -> None:
+    version = _version(template)
+    services.update_version_meta(version=version, actor=instructor, marker_texts=["One", "Two"])
+    version.refresh_from_db()
+    assert version.marker_texts == ["one", "two"]
+    # Clearing the list is allowed pre-multi-version and disables
+    # suggestion for this version.
+    services.update_version_meta(version=version, actor=instructor, marker_texts=[])
+    version.refresh_from_db()
+    assert version.marker_texts == []
+    assert services.version_has_marker(version) is False
 
 
 # --- API -----------------------------------------------------------------
@@ -365,7 +429,7 @@ def test_api_create_version_reorder_and_patch(
             "mode": "reorder",
             "source_version_id": version_a.pk,
             "page_order": [2, 0, 1],
-            "marker_text": "Version B",
+            "marker_texts": ["Version B"],
             "label": "B",
         },
         content_type="application/json",
@@ -377,11 +441,16 @@ def test_api_create_version_reorder_and_patch(
 
     resp = client.patch(
         f"{_versions_url(course, assignment)}{version_b['id']}/",
-        data={"label": "Beta", "expected_revision": version_b["revision"]},
+        data={
+            "label": "Beta",
+            "marker_texts": ["Version B", "Version Beta"],
+            "expected_revision": version_b["revision"],
+        },
         content_type="application/json",
     )
     assert resp.status_code == 200
     assert resp.json()["label"] == "Beta"
+    assert resp.json()["marker_texts"] == ["versionb", "versionbeta"]
 
 
 def test_api_version_questions_put(
@@ -427,7 +496,7 @@ def test_api_batch_upload_accepts_version_id(
         pdf_bytes=PDF_BYTES,
         copy_mode="index",
         source_version_id=version_a.pk,
-        marker_text="Version B",
+        marker_texts=["Version B"],
     )
     upload = SimpleUploadedFile("scan.pdf", PDF_BYTES, content_type="application/pdf")
     resp = client.post(

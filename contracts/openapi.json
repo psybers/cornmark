@@ -41674,9 +41674,11 @@
                         "readOnly": true
                     },
                     "applicable_questions": {},
-                    "marker_text": {
-                        "type": "string",
-                        "maxLength": 200
+                    "marker_texts": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     },
                     "has_marker": {
                         "type": "boolean",
