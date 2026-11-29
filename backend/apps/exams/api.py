@@ -569,10 +569,8 @@ class TemplateVersionListCreateView(APIView):
                 source_version_id=source_version_id,
                 page_order=payload.get("page_order"),
                 label=payload.get("label") or None,
-                marker_texts=(
-                    payload["marker_texts"]
-                    if "marker_texts" in payload
-                    else payload.get("marker_text")
+                marker_texts=_parse_marker_texts(
+                    payload.get("marker_texts", payload.get("marker_text"))
                 ),
             )
         except services.TemplateError as exc:
@@ -610,7 +608,7 @@ def _parse_optional_int(raw: Any) -> int | None:
 
 
 class TemplateVersionDetailView(APIView):
-    """PATCH a version's label / expected marker text."""
+    """PATCH a version's label / expected marker texts."""
 
     @extend_schema(
         request=OpenApiTypes.OBJECT,
@@ -632,10 +630,8 @@ class TemplateVersionDetailView(APIView):
                 version=version,
                 actor=request.user,
                 label=payload.get("label"),
-                marker_texts=(
-                    payload["marker_texts"]
-                    if "marker_texts" in payload
-                    else payload.get("marker_text")
+                marker_texts=_parse_marker_texts(
+                    payload.get("marker_texts", payload.get("marker_text"))
                 ),
                 expected_revision=_parse_optional_int(payload.get("expected_revision")),
             )

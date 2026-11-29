@@ -453,6 +453,48 @@ def test_api_create_version_reorder_and_patch(
     assert resp.json()["marker_texts"] == ["versionb", "versionbeta"]
 
 
+def test_api_legacy_marker_text_fallback(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    instructor: User,
+    members: None,
+    template: ExamTemplate,
+) -> None:
+    """A singular ``marker_text`` still maps to a one-item list (ADR 0078)."""
+    client.force_login(instructor)
+    version_a = _version(template)
+    _give_marker(version_a, instructor)
+
+    resp = client.post(
+        _versions_url(course, assignment),
+        data={
+            "mode": "reorder",
+            "source_version_id": version_a.pk,
+            "page_order": [2, 0, 1],
+            "marker_text": "Version B",
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.json()
+    assert resp.json()["version"]["marker_texts"] == ["versionb"]
+
+    version_id = resp.json()["version"]["id"]
+    resp = client.patch(
+        f"{_versions_url(course, assignment)}{version_id}/",
+        data={"marker_text": "Version Beta"},
+        content_type="application/json",
+    )
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["marker_texts"] == ["versionbeta"]
+
+
+def test_marker_texts_rejects_non_string_entries(template: ExamTemplate, instructor: User) -> None:
+    version = _version(template)
+    with pytest.raises(services.TemplateError, match="strings"):
+        services.update_version_meta(version=version, actor=instructor, marker_texts=["ok", None])
+
+
 def test_api_version_questions_put(
     client: Client,
     course: Course,

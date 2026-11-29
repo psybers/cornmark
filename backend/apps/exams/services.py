@@ -413,7 +413,9 @@ def normalize_marker_texts(value: Any) -> list[str]:
         raise TemplateError("marker_texts must be a string or list of strings.")
     out: list[str] = []
     for item in raw:
-        normalized = normalize_marker_text(str(item))
+        if not isinstance(item, str):
+            raise TemplateError("marker_texts entries must be strings.")
+        normalized = normalize_marker_text(item)
         if normalized and normalized not in out:
             out.append(normalized)
     return out

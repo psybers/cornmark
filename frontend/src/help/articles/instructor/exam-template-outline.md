@@ -11,9 +11,9 @@ An **exam template** describes the physical layout of your blank exam so CornMar
 
 - Upload the blank template PDF first, then add a template version. Version creation can reuse the same pages reordered (regions auto-map), copy regions onto a new PDF by page, copy regions onto a new PDF via a declared page permutation, or mark a new PDF from scratch.
 - Mark the **name/ID regions** used for student matching, the **version-marker** region, and which questions are applicable to that version.
-- Set a version label and expected marker text when an exam has multiple versions; preview alignment/crops before saving.
+- Set a version label and expected marker texts when an exam has multiple versions; preview alignment/crops before saving.
 
-Each layout save creates an immutable template revision; corrections produce a new revision rather than editing history. Version labels, expected marker text, and applicable-question sets can be updated separately, and inapplicable questions appear as N/A in grading totals.
+Each layout save creates an immutable template revision; corrections produce a new revision rather than editing history. Version labels, expected marker texts, and applicable-question sets can be updated separately, and inapplicable questions appear as N/A in grading totals.
 
 ![Exam template page](images/exam-template.png)
 
