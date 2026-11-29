@@ -3428,3 +3428,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `LearnerCodeProjectsPage.test.tsx` updated: open items asserted inside "Currently open", not-yet-open items inside "Upcoming", exams under "Grades pending".
 - **Verification** — `pnpm typecheck`/`eslint` clean on touched files; `pnpm exec vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 9 passed; full `pnpm test` → 69 files / 595 tests passed.
 - **Not done / next** — land per worktree workflow, then `docker compose up -d --build`.
+
+### Learner coursework "Opened" label (branch `learner-opened-label`)
+
+- **Change** — `LearnerCodeProjectsPage` card details now read "Opened <date>" once an item's open time has passed, instead of repeating "Currently open"; future open times still read "Opens <date>". Applies to projects, PDF assignments, and quizzes wherever the card appears.
+- **Tests** — `LearnerCodeProjectsPage.test.tsx` past-open spec updated to expect "Opened …"; help article `code-projects-learner` updated.
+- **Verification** — `pnpm typecheck`/`eslint` clean on touched files; `pnpm exec vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 9 passed.
+- **Not done / next** — land per worktree workflow, then `docker compose up -d --build`.

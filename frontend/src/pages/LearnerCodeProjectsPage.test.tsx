@@ -305,7 +305,7 @@ describe("LearnerCodeProjectsPage", () => {
     }
   });
 
-  it("labels past open dates as currently open and keeps the action", async () => {
+  it("labels past open dates as opened and keeps the action", async () => {
     const past = "2020-01-01T00:00:00Z";
     stubFetch({
       projects: [{ ...PROJECT, open_at: past }],
@@ -337,7 +337,7 @@ describe("LearnerCodeProjectsPage", () => {
       const card = within(openSection)
         .getByRole("heading", { name: title })
         .closest("li") as HTMLElement;
-      expect(within(card).getByText(/Currently open/)).toBeInTheDocument();
+      expect(within(card).getByText(/Opened /)).toBeInTheDocument();
       expect(
         within(card).getByRole("link", { name: action }),
       ).toBeInTheDocument();
