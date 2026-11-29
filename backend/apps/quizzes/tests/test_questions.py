@@ -425,6 +425,158 @@ def test_delete_leaf_and_subtree_guard(quiz: Quiz) -> None:
     assert services.questions_document(quiz) == []
 
 
+def test_group_with_children_cannot_become_leaf(quiz: Quiz) -> None:
+    group = services.create_question(quiz=quiz, title="G")
+    _leaf(quiz, title="Kid", parent_id=group.id, points="4")
+    with pytest.raises(exceptions.ValidationError):
+        services.update_question(
+            quiz=quiz,
+            question=group,
+            question_type=QuizQuestion.Type.ESSAY,
+            question_type_set=True,
+            points="4",
+            points_set=True,
+        )
+    # Title-only edits on the group still work.
+    services.update_question(quiz=quiz, question=group, title="G2", title_set=True)
+
+
+def test_type_conversion_clears_or_requires_items(quiz: Quiz) -> None:
+    # MC -> essay clears option rows without a group detour.
+    mc = services.create_question(
+        quiz=quiz,
+        title="MC",
+        points="5",
+        question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+        selection_mode=QuizQuestion.SelectionMode.SINGLE,
+        options=[{"text": "A", "is_correct": True}, {"text": "B"}],
+    )
+    services.update_question(
+        quiz=quiz,
+        question=mc,
+        question_type=QuizQuestion.Type.ESSAY,
+        question_type_set=True,
+    )
+    mc.refresh_from_db()
+    assert mc.question_type == QuizQuestion.Type.ESSAY
+    assert mc.selection_mode is None and mc.expected is None
+    assert mc.options.count() == 0
+
+    # Matching -> MC needs a fresh option list (match items clear).
+    matching = services.create_question(
+        quiz=quiz,
+        title="M",
+        points="5",
+        question_type=QuizQuestion.Type.MATCHING,
+        match_items=[
+            {"left": "A", "right": "X"},
+            {"left": "B", "right": "Y"},
+        ],
+    )
+    with pytest.raises(exceptions.ValidationError):
+        services.update_question(
+            quiz=quiz,
+            question=matching,
+            question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+            question_type_set=True,
+            selection_mode=QuizQuestion.SelectionMode.SINGLE,
+            selection_mode_set=True,
+        )
+    services.update_question(
+        quiz=quiz,
+        question=matching,
+        question_type=QuizQuestion.Type.MULTIPLE_CHOICE,
+        question_type_set=True,
+        selection_mode=QuizQuestion.SelectionMode.SINGLE,
+        selection_mode_set=True,
+        options=[{"text": "A", "is_correct": True}, {"text": "B"}],
+        options_set=True,
+    )
+    matching.refresh_from_db()
+    assert matching.match_items.count() == 0
+    assert matching.options.count() == 2
+
+
+def test_publish_rejects_unreachable_cycle(quiz: Quiz) -> None:
+    _publishable_quiz(quiz)
+    # Craft corrupt state directly: two nodes parented into a cycle.
+    a = QuizQuestion.objects.create(
+        quiz=quiz,
+        title="A",
+        position=50,
+        parent=None,
+        question_type=QuizQuestion.Type.ESSAY,
+        points=Decimal("1"),
+    )
+    b = QuizQuestion.objects.create(
+        quiz=quiz,
+        title="B",
+        position=0,
+        parent=a,
+        question_type=None,
+    )
+    a.parent = b
+    a.save(update_fields=["parent"])
+    with pytest.raises(exceptions.ValidationError) as exc:
+        services.publish_quiz(quiz=quiz)
+    assert "not reachable" in str(exc.value)
+
+
+def test_publish_rejects_leaf_fields_on_group(quiz: Quiz) -> None:
+    group = services.create_question(quiz=quiz, title="G")
+    _leaf(quiz, title="Kid", parent_id=group.id, points="10")
+    # Craft the corrupt state directly (the API now refuses this edit).
+    group.question_type = QuizQuestion.Type.ESSAY
+    group.points = Decimal("10")
+    group.save(update_fields=["question_type", "points"])
+    with pytest.raises(exceptions.ValidationError) as exc:
+        services.publish_quiz(quiz=quiz)
+    assert "cannot carry leaf fields" in str(exc.value)
+
+
+def test_publish_rechecks_persisted_leaf_state(quiz: Quiz) -> None:
+    # A TF leaf whose stored key is not a boolean must block publish.
+    QuizQuestion.objects.create(
+        quiz=quiz,
+        title="TF",
+        points=Decimal("10"),
+        question_type=QuizQuestion.Type.TRUE_FALSE,
+        expected={"answer": "yes"},
+    )
+    with pytest.raises(exceptions.ValidationError) as exc:
+        services.publish_quiz(quiz=quiz)
+    assert "true or false" in str(exc.value)
+
+
+def test_points_extreme_value_is_validation_error(quiz: Quiz) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        _leaf(quiz, points="1e26")
+
+
+def test_short_answer_flags_must_be_booleans(quiz: Quiz) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        services.create_question(
+            quiz=quiz,
+            title="SA",
+            points="5",
+            question_type=QuizQuestion.Type.SHORT_ANSWER,
+            expected={"accepted": ["a"], "lowercase": "false"},
+        )
+
+
+def test_delete_renumbers_siblings(quiz: Quiz) -> None:
+    a = _leaf(quiz, title="A", points="3")
+    b = _leaf(quiz, title="B", points="3")
+    c = _leaf(quiz, title="C", points="4")
+    services.delete_question(quiz=quiz, question=b)
+    doc = services.questions_document(quiz)
+    assert [d["title"] for d in doc] == ["A", "C"]
+    assert [d["position"] for d in doc] == [0, 1]
+    a.refresh_from_db()
+    c.refresh_from_db()
+    assert a.position == 0 and c.position == 1
+
+
 # --- publish lifecycle ---
 
 
@@ -462,7 +614,7 @@ def test_publish_requires_true_false_key(quiz: Quiz) -> None:
     )
     with pytest.raises(exceptions.ValidationError) as exc:
         services.publish_quiz(quiz=quiz)
-    assert "true/false key" in str(exc.value)
+    assert "expected answer" in str(exc.value)
 
 
 def test_publish_and_unpublish_lock_tree(quiz: Quiz) -> None:
@@ -586,10 +738,10 @@ def test_questions_api_delete(course: Course, members: None, instructor: User, q
     )
     assert resp.status_code == 201
     node = QuizQuestion.objects.get(quiz=quiz)
+    rev = resp.json()["revision"]
     resp = client.delete(
-        _question_url(course, quiz, node),
-        {"expected_revision": resp.json()["revision"]},
-        content_type="application/json",
+        f"{_question_url(course, quiz, node)}?expected_revision={rev}",
     )
-    assert resp.status_code == 204
+    assert resp.status_code == 200
+    assert resp.json()["questions"] == []
     assert not QuizQuestion.objects.filter(pk=node.pk).exists()

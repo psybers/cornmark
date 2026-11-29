@@ -32,10 +32,10 @@ class Quiz(models.Model):
     edits (same split as ``CodeProject.results_revision``).
 
     ``state`` gates learner visibility: only ``published`` quizzes are
-    takeable. Publishing validates the question tree (leaf-point total
-    equals the Canvas assignment's ``points_possible``) — that lands
-    with question authoring in Phase 26; the field exists now so later
-    phases do not reshape the profile.
+    takeable. ``publish_quiz`` validates the whole question tree
+    (structure, per-type keys, and leaf-point total equal to the Canvas
+    assignment's ``points_possible``) before flipping to ``published``;
+    the tree stays locked until the quiz is unpublished again.
     """
 
     class State(models.TextChoices):

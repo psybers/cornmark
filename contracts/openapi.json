@@ -24784,8 +24784,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "$ref": "#/components/schemas/Quiz"
                                 }
                             }
                         },
@@ -24995,17 +24994,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/QuestionCreate"
+                                "$ref": "#/components/schemas/QuizQuestionCreate"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/QuestionCreate"
+                                "$ref": "#/components/schemas/QuizQuestionCreate"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/QuestionCreate"
+                                "$ref": "#/components/schemas/QuizQuestionCreate"
                             }
                         }
                     },
@@ -25147,17 +25146,17 @@
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedQuestionUpdate"
+                                "$ref": "#/components/schemas/PatchedQuizQuestionUpdate"
                             }
                         },
                         "application/x-www-form-urlencoded": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedQuestionUpdate"
+                                "$ref": "#/components/schemas/PatchedQuizQuestionUpdate"
                             }
                         },
                         "multipart/form-data": {
                             "schema": {
-                                "$ref": "#/components/schemas/PatchedQuestionUpdate"
+                                "$ref": "#/components/schemas/PatchedQuizQuestionUpdate"
                             }
                         }
                     }
@@ -25265,12 +25264,28 @@
                 "description": "PATCH/DELETE one question node (staff).",
                 "parameters": [
                     {
+                        "in": "query",
+                        "name": "confirm_subtree",
+                        "schema": {
+                            "type": "boolean"
+                        },
+                        "description": "Set true to confirm deleting the node's whole subtree; required when the node has descendants."
+                    },
+                    {
                         "in": "path",
                         "name": "course_id",
                         "schema": {
                             "type": "string"
                         },
                         "required": true
+                    },
+                    {
+                        "in": "query",
+                        "name": "expected_revision",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "Compare-and-swap revision guard; 409 on mismatch."
                     },
                     {
                         "in": "path",
@@ -25298,8 +25313,15 @@
                     }
                 ],
                 "responses": {
-                    "204": {
-                        "description": "No response body"
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/QuestionsDocument"
+                                }
+                            }
+                        },
+                        "description": ""
                     },
                     "401": {
                         "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
@@ -25438,8 +25460,7 @@
                         "content": {
                             "application/json": {
                                 "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {}
+                                    "$ref": "#/components/schemas/Quiz"
                                 }
                             }
                         },
@@ -37025,6 +37046,80 @@
                     }
                 }
             },
+            "PatchedQuizQuestionUpdate": {
+                "type": "object",
+                "description": "Shared question-node input fields (service layer re-validates).",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "parent_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "position": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "points": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "question_type": {
+                        "enum": [
+                            "short_answer",
+                            "essay",
+                            "numeric",
+                            "file_upload",
+                            "multiple_choice",
+                            "ordering",
+                            "matching",
+                            "true_false",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `short_answer` - Short answer\n* `essay` - Essay\n* `numeric` - Numeric\n* `file_upload` - File upload\n* `multiple_choice` - Multiple choice\n* `ordering` - Ordering\n* `matching` - Matching\n* `true_false` - True/False",
+                        "x-spec-enum-id": "9daa9554c55ff2b4",
+                        "nullable": true
+                    },
+                    "selection_mode": {
+                        "enum": [
+                            "single",
+                            "multi",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `single` - Select one\n* `multi` - Select many",
+                        "x-spec-enum-id": "0a9182b505e819e9",
+                        "nullable": true
+                    },
+                    "expected": {
+                        "nullable": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuizQuestionOptionIn"
+                        }
+                    },
+                    "match_items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuizQuestionMatchItemIn"
+                        }
+                    },
+                    "expected_revision": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                }
+            },
             "PatchedQuizUpdate": {
                 "type": "object",
                 "description": "Shared profile-config input fields.",
@@ -38750,6 +38845,98 @@
                     "state"
                 ]
             },
+            "QuizQuestionCreate": {
+                "type": "object",
+                "description": "Shared question-node input fields (service layer re-validates).",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "body": {
+                        "type": "string"
+                    },
+                    "parent_id": {
+                        "type": "integer",
+                        "nullable": true
+                    },
+                    "position": {
+                        "type": "integer",
+                        "minimum": 0
+                    },
+                    "points": {
+                        "type": "string",
+                        "format": "decimal",
+                        "pattern": "^-?\\d{0,6}(?:\\.\\d{0,2})?$",
+                        "nullable": true
+                    },
+                    "question_type": {
+                        "enum": [
+                            "short_answer",
+                            "essay",
+                            "numeric",
+                            "file_upload",
+                            "multiple_choice",
+                            "ordering",
+                            "matching",
+                            "true_false",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `short_answer` - Short answer\n* `essay` - Essay\n* `numeric` - Numeric\n* `file_upload` - File upload\n* `multiple_choice` - Multiple choice\n* `ordering` - Ordering\n* `matching` - Matching\n* `true_false` - True/False",
+                        "x-spec-enum-id": "9daa9554c55ff2b4",
+                        "nullable": true
+                    },
+                    "selection_mode": {
+                        "enum": [
+                            "single",
+                            "multi",
+                            null
+                        ],
+                        "type": "string",
+                        "description": "* `single` - Select one\n* `multi` - Select many",
+                        "x-spec-enum-id": "0a9182b505e819e9",
+                        "nullable": true
+                    },
+                    "expected": {
+                        "nullable": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuizQuestionOptionIn"
+                        }
+                    },
+                    "match_items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/QuizQuestionMatchItemIn"
+                        }
+                    },
+                    "expected_revision": {
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                },
+                "required": [
+                    "title"
+                ]
+            },
+            "QuizQuestionMatchItemIn": {
+                "type": "object",
+                "properties": {
+                    "left": {
+                        "type": "string"
+                    },
+                    "right": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "left",
+                    "right"
+                ]
+            },
             "QuizQuestionMatchItemOut": {
                 "type": "object",
                 "properties": {
@@ -38884,6 +39071,21 @@
                     "question_type",
                     "selection_mode",
                     "title"
+                ]
+            },
+            "QuizQuestionOptionIn": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string"
+                    },
+                    "is_correct": {
+                        "type": "boolean",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "text"
                 ]
             },
             "QuizQuestionOptionOut": {
