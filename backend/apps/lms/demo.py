@@ -385,6 +385,22 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
             actor=instructor,
         )
 
+    # Phase 24 demo data: a populated PDF assignment (group + individual
+    # uploads, page selections, graded results) on the dedicated spare
+    # Canvas assignment so "Problem Set 1 - PDF" stays unclaimed for the
+    # staff-create e2e flow. Model/service-layer and idempotent.
+    from apps.pdfassignments import demo_seed as pdf_demo_seed
+
+    pdf_assignment = assignments.get((fixtures.COURSE_ID, fixtures.PDF2_ASSIGNMENT_ID))
+    pdf_summary: dict[str, int] = {}
+    if pdf_assignment is not None:
+        pdf_summary = pdf_demo_seed.seed_pdf_assignment_demo(
+            course=courses[fixtures.COURSE_ID],
+            assignment=pdf_assignment,
+            actor=instructor,
+            enrollments=enrollments,
+        )
+
     return {
         "users": len(users) + len(learner_users),
         "connections": 1,
@@ -400,6 +416,7 @@ def seed_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         **exam_summary,
         **grading_summary,
         **project_summary,
+        **pdf_summary,
     }
 
 
@@ -415,6 +432,16 @@ def reset_demo(*, password: str = DEMO_PASSWORD) -> dict[str, int]:
         Course.objects.filter(lms_connection__in=connections).values_list("pk", flat=True)
     )
 
+    # Student-upload files (PDF assignments) live under ``uploads/`` rather
+    # than the ``demo/`` fixture tree; delete each referenced object before
+    # the rows cascade so reset leaves no orphaned private files.
+    from apps.storage import default_store
+
+    for object_key in SubmissionFile.objects.filter(
+        version__submission__assignment__course_id__in=demo_course_ids
+    ).values_list("object_key", flat=True):
+        if object_key:
+            default_store.delete(object_key)
     SubmissionFile.objects.filter(
         version__submission__assignment__course_id__in=demo_course_ids
     ).delete()
