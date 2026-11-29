@@ -33,6 +33,7 @@ import {
   rotateRegionRect,
 } from "../components/PdfPane";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { learnerCourseworkPath } from "../lib/coursePaths";
 import { usePageTitle } from "../lib/usePageTitle";
 
 function errorMessage(e: unknown, fallback: string): string {
@@ -472,7 +473,7 @@ export function LearnerExamPage() {
         </div>
         <span className="ml-auto">
           <Link
-            to={`/learner/courses/${courseId}/code-projects`}
+            to={learnerCourseworkPath(courseId ?? "")}
             className="text-sm text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-sky-600"
           >
             Back to coursework

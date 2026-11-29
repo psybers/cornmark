@@ -14,6 +14,7 @@ a stale value returns 409 with the current ``revision``.
 
 from typing import Any, cast
 
+from django.db.models import Count
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
@@ -25,9 +26,9 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course, CourseMember
-from apps.lms.models import Assignment
+from apps.lms.models import Assignment, Enrollment
 from apps.quizzes import services
-from apps.quizzes.models import Quiz
+from apps.quizzes.models import Quiz, QuizAttempt
 
 
 def _course_and_member(request: Request, course_id: str) -> tuple[Course, CourseMember]:
@@ -84,6 +85,8 @@ class QuizListItemSerializer(serializers.Serializer[dict[str, Any]]):
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     state = serializers.ChoiceField(choices=Quiz.State.choices, read_only=True)
     revision = serializers.IntegerField(read_only=True)
+    submitted_count = serializers.IntegerField(read_only=True)
+    enrolled_count = serializers.IntegerField(read_only=True)
 
 
 class _QuizFieldsMixin(serializers.Serializer[dict[str, Any]]):
@@ -136,7 +139,7 @@ def quiz_document(quiz: Quiz) -> dict[str, Any]:
     }
 
 
-def _list_item(quiz: Quiz) -> dict[str, Any]:
+def _list_item(quiz: Quiz, submitted_count: int, enrolled_count: int) -> dict[str, Any]:
     effective_open, effective_due = _effective(quiz)
     return {
         "id": quiz.id,
@@ -149,6 +152,8 @@ def _list_item(quiz: Quiz) -> dict[str, Any]:
         "effective_due_at": effective_due,
         "state": quiz.state,
         "revision": quiz.revision,
+        "submitted_count": submitted_count,
+        "enrolled_count": enrolled_count,
     }
 
 
@@ -166,7 +171,23 @@ class QuizListCreateView(APIView):
         quizzes = list(
             Quiz.objects.filter(course=course).select_related("assignment").order_by("id")
         )
-        return Response([_list_item(q) for q in quizzes])
+        # Distinct active learners with a submitted attempt over the
+        # course's active roster enrollments — in-progress autosaves are
+        # work in progress, not submissions.
+        submitted = {
+            row["quiz_id"]: row["n"]
+            for row in QuizAttempt.objects.filter(
+                quiz__in=quizzes,
+                state=QuizAttempt.State.SUBMITTED,
+                enrollment__state=Enrollment.State.ACTIVE,
+            )
+            .values("quiz_id")
+            .annotate(n=Count("enrollment", distinct=True))
+        }
+        enrolled_count = Enrollment.objects.filter(
+            course=course, state=Enrollment.State.ACTIVE
+        ).count()
+        return Response([_list_item(q, submitted.get(q.id, 0), enrolled_count) for q in quizzes])
 
     @extend_schema(request=QuizCreateSerializer, responses={201: QuizSerializer})
     def post(self, request: Request, course_id: str) -> Response:

@@ -16,8 +16,11 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { DuplicateProjectDialog } from "../components/DuplicateProjectDialog";
+import { StatusBadge } from "../components/StatusBadge";
+import { SubmissionProgress } from "../components/SubmissionProgress";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -34,72 +37,21 @@ function errorDetail(e: unknown, fallback: string): string {
   return e instanceof Error ? e.message : fallback;
 }
 
-function SubmissionProgress({
-  submitted,
-  enrolled,
-}: {
-  submitted: number;
-  enrolled: number;
-}) {
-  const pct =
-    enrolled > 0 ? Math.min(100, Math.round((submitted / enrolled) * 100)) : null;
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span
-        role="progressbar"
-        aria-label="Submissions progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={pct ?? undefined}
-        className="inline-block h-1.5 w-20 overflow-hidden rounded bg-slate-200"
-      >
-        <span
-          className="block h-full rounded bg-sky-600"
-          style={{ width: `${pct ?? 0}%` }}
-        />
-      </span>
-      <span className="tabular-nums text-slate-600">
-        {submitted} / {enrolled}
-      </span>
-    </span>
-  );
-}
-
 function toDateTimeLocal(iso: string | null): string {
   return iso ? formatInTimeZone(iso) : "";
 }
 
-// Staff-facing project state: drafts stay "draft"; a published project is
-// "published" until its open date, "open" inside the window, and "closed"
-// once the due date passes. A published project with no open date is open
-// immediately (matching learner submission rules).
-function displayState(
-  project: CodeProjectListItem,
-  now: Date,
-): "draft" | "published" | "open" | "closed" {
-  if (project.state !== "published") return "draft";
-  const t = now.getTime();
-  if (project.open_at && new Date(project.open_at).getTime() > t) return "published";
-  if (project.due_at && new Date(project.due_at).getTime() < t) return "closed";
-  return "open";
-}
-
 function ProjectStateCell({ project }: { project: CodeProjectListItem }) {
-  const ds = displayState(project, new Date());
-  if (ds === "published") {
-    return (
-      <span className="text-emerald-700">
-        Published{project.active_version ? ` (v${project.active_version.version})` : ""}
-      </span>
-    );
-  }
-  if (ds === "open") {
-    return <span className="text-sky-700">Open</span>;
-  }
-  if (ds === "closed") {
-    return <span className="text-slate-500">Closed</span>;
-  }
-  return <span className="text-slate-500">Draft</span>;
+  const ds = deriveDisplayState(
+    project.state === "published",
+    project.open_at,
+    project.due_at,
+  );
+  const label =
+    ds === "published"
+      ? `Published${project.active_version ? ` (v${project.active_version.version})` : ""}`
+      : displayStateLabel(ds);
+  return <StatusBadge state={ds} className="ml-2">{label}</StatusBadge>;
 }
 
 export function CodeProjectsPage() {
@@ -254,12 +206,6 @@ export function CodeProjectsPage() {
                   Points
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  State
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
-                  Configured / Canvas max
-                </th>
-                <th scope="col" className="px-4 py-3 font-semibold">
                   Open / Due
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
@@ -280,17 +226,9 @@ export function CodeProjectsPage() {
                     >
                       {p.assignment_name}
                     </Link>
-                  </td>
-                  <td className="px-4 py-3">{p.points_possible}</td>
-                  <td className="px-4 py-3">
                     <ProjectStateCell project={p} />
                   </td>
-                  <td className="px-4 py-3">
-                    {p.combined_total} / {p.points_possible}
-                    {p.points_match ? null : (
-                      <span className="ml-2 text-amber-700">(mismatch)</span>
-                    )}
-                  </td>
+                  <td className="px-4 py-3">{p.points_possible}</td>
                   <td className="px-4 py-3 text-slate-600">
                     {p.open_at ? formatDateTimeInTimeZone(p.open_at, lmsTimeZone) : "—"}
                     {" / "}
@@ -299,7 +237,7 @@ export function CodeProjectsPage() {
                   <td className="px-4 py-3">
                     {p.attempt_limit === null ? "Unlimited" : p.attempt_limit}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="whitespace-nowrap px-4 py-3">
                     <SubmissionProgress
                       submitted={p.submitted_count}
                       enrolled={p.enrolled_count}

@@ -11,7 +11,11 @@ import {
   type PdfAssignmentListItem,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
+import { PhaseLink } from "../components/PhaseLink";
+import { StatusBadge } from "../components/StatusBadge";
+import { SubmissionProgress } from "../components/SubmissionProgress";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -68,6 +72,7 @@ export function PdfAssignmentsPage() {
 
   const isStaff = role === "instructor" || role === "ta";
   const linkedAssignmentIds = new Set(assignments?.map((p) => p.assignment_id) ?? []);
+  const assignmentById = new Map(canvasAssignments.map((a) => [Number(a.id), a]));
 
   if (error && !assignments) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
@@ -137,39 +142,79 @@ export function PdfAssignmentsPage() {
                   Points
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Groups
+                  Open / Due
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Open / Due
+                  Sections
+                </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Submissions
                 </th>
               </tr>
             </thead>
             <tbody>
-              {assignments.map((p) => (
-                <tr key={p.id} className="border-b border-slate-100 last:border-0">
-                  <td className="px-4 py-3">
-                    <Link
-                      to={`/courses/${courseId}/pdf-assignments/${p.id}`}
-                      className="text-sky-700 hover:underline"
-                    >
-                      {p.assignment_name}
-                    </Link>
-                  </td>
-                  <td className="px-4 py-3">{p.points_possible}</td>
-                  <td className="px-4 py-3">
-                    {p.group_submissions
-                      ? `Yes (max ${p.group_max_size ?? "?"})`
-                      : "No"}
-                  </td>
-                  <td className="px-4 py-3 text-slate-600">
-                    {(() => {
-                      const open = p.open_at ?? p.effective_open_at;
-                      const due = p.due_at ?? p.effective_due_at;
-                      return `${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`;
-                    })()}
-                  </td>
-                </tr>
-              ))}
+              {assignments.map((p) => {
+                const canvasAssignment = assignmentById.get(p.assignment_id);
+                const open = p.open_at ?? p.effective_open_at;
+                const due = p.due_at ?? p.effective_due_at;
+                const ds = deriveDisplayState(p.published, open, due);
+                return (
+                  <tr key={p.id} className="border-b border-slate-100 last:border-0">
+                    <td className="px-4 py-3">
+                      <Link
+                        to={`/courses/${courseId}/pdf-assignments/${p.id}`}
+                        className="text-sky-700 hover:underline"
+                      >
+                        {p.assignment_name}
+                      </Link>
+                      <StatusBadge
+                        state={ds === "draft" ? "unpublished" : ds}
+                        className="ml-2"
+                      >
+                        {ds === "draft" ? "Unpublished" : displayStateLabel(ds)}
+                      </StatusBadge>
+                    </td>
+                    <td className="px-4 py-3">{p.points_possible}</td>
+                    <td className="px-4 py-3 text-slate-600">
+                      {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="flex gap-3">
+                        <PhaseLink
+                          to={`/courses/${courseId}/pdf-assignments/${p.id}/outline`}
+                        >
+                          Outline
+                        </PhaseLink>
+                        <PhaseLink
+                          to={`/courses/${courseId}/pdf-assignments/${p.id}/submissions`}
+                        >
+                          Submissions
+                        </PhaseLink>
+                        <PhaseLink
+                          to={`/courses/${courseId}/assignments/${p.assignment_id}/grading-matrix`}
+                          enabled={canvasAssignment?.has_outline === true}
+                          hint="Set up the outline first"
+                        >
+                          Grading
+                        </PhaseLink>
+                        <PhaseLink
+                          to={`/courses/${courseId}/assignments/${p.assignment_id}/review`}
+                          enabled={canvasAssignment?.has_grades === true}
+                          hint="Save at least one grade first"
+                        >
+                          Review
+                        </PhaseLink>
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <SubmissionProgress
+                        submitted={p.submitted_count}
+                        enrolled={p.enrolled_count}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

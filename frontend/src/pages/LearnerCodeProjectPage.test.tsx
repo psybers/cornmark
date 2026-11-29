@@ -234,7 +234,7 @@ describe("LearnerCodeProjectPage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Back to coursework" }),
-    ).toHaveAttribute("href", "/learner/courses/1/code-projects");
+    ).toHaveAttribute("href", "/?course=1");
   });
 
   it("renders project, attempts, and loads released results on selection", async () => {
