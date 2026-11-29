@@ -10,8 +10,10 @@ assignment (enforced by ``PdfAssignmentGroupMember``'s
 
 Every mutation runs under the ``PdfAssignment`` row lock — the same
 lock submission intake will take (P20-04) — so membership changes
-serialize with uploads, and each mutation bumps ``revision`` because
-group-aware submission/review fan-out depends on current membership.
+serialize with uploads, and each mutation bumps ``results_revision``
+because group-aware submission/review fan-out depends on current
+membership (kept separate from the config ``revision`` CAS, matching
+``CodeProject.results_revision``).
 Groups are never deleted once submissions reference them; emptying the
 last member leaves the row so pinned ``Submission.submission_group``
 references stay valid.
@@ -21,6 +23,7 @@ from typing import Any
 
 from django.db import transaction
 from django.db.models import F
+from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
@@ -59,8 +62,10 @@ def _lock_pdf(pdf: PdfAssignment) -> PdfAssignment:
 
 
 def _bump(pdf: PdfAssignment) -> None:
-    """Membership changes alter submission grouping → bump the CAS revision."""
-    PdfAssignment.objects.filter(pk=pdf.pk).update(revision=F("revision") + 1)
+    """Membership changes alter submission grouping → bump results revision."""
+    PdfAssignment.objects.filter(pk=pdf.pk).update(
+        results_revision=F("results_revision") + 1, updated_at=timezone.now()
+    )
 
 
 def _member_enrollments(group: PdfAssignmentGroup) -> list[Enrollment]:

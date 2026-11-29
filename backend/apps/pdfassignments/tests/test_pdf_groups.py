@@ -87,19 +87,20 @@ def _learner_group_url(course: Course, pdf: PdfAssignment) -> str:
 # --- service: membership rules ---
 
 
-def test_learner_add_creates_group_and_bumps_revision(
+def test_learner_add_creates_group_and_bumps_results_revision(
     course: Course, pdf: PdfAssignment, connection: LmsConnection
 ) -> None:
     user_a, enroll_a = _learner(course, connection, "a", "Alice")
     _user_b, enroll_b = _learner(course, connection, "b", "Bob")
-    revision = pdf.revision
+    results_revision = pdf.results_revision
     doc = groups.learner_add_member(
         pdf=pdf, enrollment=enroll_a, actor=user_a, target_enrollment_id=enroll_b.pk
     )
     assert doc["group"] is not None
     assert {m["enrollment_id"] for m in doc["group"]["members"]} == {enroll_a.pk, enroll_b.pk}
     pdf.refresh_from_db()
-    assert pdf.revision == revision + 1
+    assert pdf.results_revision == results_revision + 1
+    assert pdf.revision == 0
     assert groups.group_for(pdf, enroll_a) is not None
     assert groups.group_for(pdf, enroll_b) is not None
 
