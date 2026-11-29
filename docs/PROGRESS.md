@@ -3400,3 +3400,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification run** — `DJANGO_DEBUG=1 uv run pytest apps/quizzes tests/test_api_authorization_audit.py -q` → 107 passed; `pnpm exec vitest run` on the four quiz specs → 20 passed; contract artifacts current on every constituent PR.
 - **Gate status** — Phase 27 gate PASS pending CI green on this PR.
 - **Next task** — Phase 28 (#357+) auto-grading, manual grading, and grade release; ADR 0081 records attempt/autosave/file semantics.
+
+### Code-projects table state column (direct push to `main`)
+
+- **Change** — `CodeProjectsPage` state column now shows four states: `Draft` for unpublished projects; for published projects the display derives from `open_at`/`due_at` against now — `Published (vN)` while before the open date, `Open` inside the window (or with no dates), `Closed` after the due date. Mirrors learner submission-window rules in `apps/projects/submissions.py`.
+- **Tests** — `CodeProjectsPage.test.tsx` gained a schedule-state spec (published→published/open/closed across four fixtures); `stubFetch` accepts a custom projects list.
+- **Verification** — `pnpm vitest run src/pages/CodeProjectsPage.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy** — `docker compose up -d --build` after merge to `main`.
