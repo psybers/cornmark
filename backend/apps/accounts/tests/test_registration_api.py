@@ -171,6 +171,21 @@ def test_registration_rejects_email_outside_allowed_domain(csrf_client: Client) 
 
 
 @pytest.mark.django_db
+def test_registration_reports_email_and_password_errors_together(
+    csrf_client: Client,
+) -> None:
+    """A disallowed domain and a weak password surface in the same 400 so
+    the client can show every field error on one submission."""
+    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAINS=["example.edu"]):
+        response = _register(csrf_client, email="student@other.edu", password="password")
+    assert response.status_code == 400
+    field_errors = response.json()["field_errors"]
+    assert "email" in field_errors
+    assert "password" in field_errors
+    assert not StudentRegistration.objects.exists()
+
+
+@pytest.mark.django_db
 def test_registration_allows_allowed_domain_case_insensitive(csrf_client: Client) -> None:
     with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAINS=["Example.EDU"]):
         response = _register(csrf_client, email="  STUDENT@example.edu ")

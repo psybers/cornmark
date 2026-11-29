@@ -137,7 +137,9 @@ export function RegisterPage() {
         Student accounts are approved by a course instructor before they can be
         used. Registering does not grant access by itself.
       </p>
-      <form onSubmit={onSubmit} className="mt-6 space-y-4">
+      {/* noValidate: let the API return every field error at once instead of
+          the browser blocking submit on the first invalid field. */}
+      <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-slate-700">
             Email address
