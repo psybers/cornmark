@@ -69,6 +69,39 @@ function toDateTimeLocal(iso: string | null): string {
   return iso ? formatInTimeZone(iso) : "";
 }
 
+// Staff-facing project state: drafts stay "draft"; a published project is
+// "published" until its open date, "open" inside the window, and "closed"
+// once the due date passes. A published project with no open date is open
+// immediately (matching learner submission rules).
+function displayState(
+  project: CodeProjectListItem,
+  now: Date,
+): "draft" | "published" | "open" | "closed" {
+  if (project.state !== "published") return "draft";
+  const t = now.getTime();
+  if (project.open_at && new Date(project.open_at).getTime() > t) return "published";
+  if (project.due_at && new Date(project.due_at).getTime() < t) return "closed";
+  return "open";
+}
+
+function ProjectStateCell({ project }: { project: CodeProjectListItem }) {
+  const ds = displayState(project, new Date());
+  if (ds === "published") {
+    return (
+      <span className="text-emerald-700">
+        Published{project.active_version ? ` (v${project.active_version.version})` : ""}
+      </span>
+    );
+  }
+  if (ds === "open") {
+    return <span className="text-sky-700">Open</span>;
+  }
+  if (ds === "closed") {
+    return <span className="text-slate-500">Closed</span>;
+  }
+  return <span className="text-slate-500">Draft</span>;
+}
+
 export function CodeProjectsPage() {
   usePageTitle("Code projects");
   const { courseId } = useParams<{ courseId: string }>();
@@ -250,13 +283,7 @@ export function CodeProjectsPage() {
                   </td>
                   <td className="px-4 py-3">{p.points_possible}</td>
                   <td className="px-4 py-3">
-                    {p.state === "published" ? (
-                      <span className="text-emerald-700">
-                        Published{p.active_version ? ` (v${p.active_version.version})` : ""}
-                      </span>
-                    ) : (
-                      <span className="text-slate-500">Draft</span>
-                    )}
+                    <ProjectStateCell project={p} />
                   </td>
                   <td className="px-4 py-3">
                     {p.combined_total} / {p.points_possible}

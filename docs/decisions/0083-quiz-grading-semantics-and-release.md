@@ -1,4 +1,4 @@
-# ADR 0082: Quiz auto-grading semantics, manual overrides, and grade release
+# ADR 0083: Quiz auto-grading semantics, manual overrides, and grade release
 
 - Status: Accepted.
 - Source: PLAN.md Phase 28 / M8 quiz requirements; issue #357 (P28-01).
