@@ -3139,3 +3139,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `test_courses_api.py` +1 (list + detail flag; finished and non-sync-kind jobs excluded). `CoursesPage.test.tsx` +1 (idle poll refetches `/api/v1/courses/` after 30s under fake timers).
 - **Verification** — `pytest apps/courses/tests/test_courses_api.py` → 17 passed; `pnpm vitest run CoursesPage.test.tsx` → 24 passed; `pnpm typecheck`/`lint` clean; `ruff check`/`format --check`/`mypy` clean; `manage.py check` clean; drift artifacts regenerated.
 - **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets + API change).
+
+### Inline field errors on the register page (branch `feat/register-field-errors`)
+
+- **Change** — `RegisterPage` now renders `field_errors` entries next to their inputs instead of flattening everything into the bottom banner. Each errored input gets `aria-invalid` + `aria-describedby` pointing at a per-field `role="alert"` list; the client-side password-mismatch check now targets the confirm-password field. Non-field envelope keys and non-field errors still surface in the bottom alert.
+- **Tests** — `RegisterPage.test.tsx` updated: field-error spec asserts the message, `aria-invalid`, and accessible description on the password input; mismatch spec asserts the same on confirm-password.
+- **Verification** — `pnpm vitest run src/pages/RegisterPage.test.tsx` → 7 passed (added clear-on-edit and unknown-key banner fallback specs); `pnpm typecheck`/`pnpm lint` clean.
+- **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets changed).
