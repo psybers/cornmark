@@ -2,7 +2,7 @@
 
 ## Purpose and authority
 
-This document explains system boundaries, data flows, integrity controls, and unresolved design choices. [PLAN.md](PLAN.md) is authoritative for functionality, phases, milestones, and acceptance gates. Phases 0–10 are implemented and verified through their acceptance gates — see [docs/PROGRESS.md](docs/PROGRESS.md) for recorded evidence; live Canvas read/passback verification remains an open release blocker. M4 grouped grading (Phases 11–13) and M5 code projects (Phases 14–18) are confirmed post-release milestones in PLAN.md; they are planned scope, not implemented — the M5-specific boundary notes below describe the confirmed direction, not current code. [DEVELOPMENT.md](DEVELOPMENT.md) covers setup/change procedures; [TESTING.md](TESTING.md) covers verification; [AGENTS.md](AGENTS.md) defines agent working instructions.
+This document explains system boundaries, data flows, integrity controls, and unresolved design choices. [PLAN.md](PLAN.md) is authoritative for functionality, phases, milestones, and acceptance gates. Phases 0–19 are implemented and verified through their acceptance gates — see [docs/PROGRESS.md](docs/PROGRESS.md) for recorded evidence; live Canvas read/passback verification remains an open release blocker. M7 direct-upload PDF assignments (Phases 20–24) is confirmed post-release scope in PLAN.md; it is planned, not implemented — the M5/M7-specific boundary notes below describe the confirmed direction, not current code. [DEVELOPMENT.md](DEVELOPMENT.md) covers setup/change procedures; [TESTING.md](TESTING.md) covers verification; [AGENTS.md](AGENTS.md) defines agent working instructions.
 
 ## System shape
 
