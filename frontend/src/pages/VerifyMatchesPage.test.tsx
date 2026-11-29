@@ -127,6 +127,18 @@ function renderApp() {
   return render(<RouterProvider router={router} />);
 }
 
+describe("VerifyMatchesPage grading link", () => {
+  it("hides the Grading link when no packets are confirmed", async () => {
+    stubApi();
+    renderApp();
+
+    await screen.findByRole("button", { name: "Show packet pages" });
+    expect(
+      screen.queryByRole("link", { name: /grading/i }),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe("VerifyMatchesPage PDF viewer", () => {
   it("opens the full-window viewer at the clicked packet page", async () => {
     stubApi();
