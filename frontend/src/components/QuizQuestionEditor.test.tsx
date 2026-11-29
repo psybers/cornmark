@@ -1,0 +1,268 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { QuizQuestionEditor } from "./QuizQuestionEditor";
+import type { Quiz } from "../api/client";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const QUIZ: Quiz = {
+  id: 7,
+  assignment_id: 5,
+  assignment_name: "Chapter 3 quiz",
+  external_assignment_id: "ext-5",
+  points_possible: "10.00",
+  canvas_open_at: null,
+  canvas_due_at: null,
+  open_at: null,
+  due_at: null,
+  effective_open_at: null,
+  effective_due_at: null,
+  description: "",
+  state: "draft",
+  revision: 3,
+  can_delete: true,
+};
+
+const LEAF = {
+  id: 11,
+  parent_id: null,
+  position: 0,
+  depth: 0,
+  title: "Define osmosis",
+  body: "In your own words.",
+  kind: "leaf",
+  question_type: "short_answer",
+  selection_mode: null,
+  points: "10.00",
+  expected: { accepted: ["diffusion of water"], strip_spaces: true, lowercase: true, regex: null },
+  options: [],
+  match_items: [],
+};
+
+const GROUP = {
+  id: 12,
+  parent_id: null,
+  position: 1,
+  depth: 0,
+  title: "Section B",
+  body: "",
+  kind: "group",
+  question_type: null,
+  selection_mode: null,
+  points: null,
+  expected: null,
+  options: [],
+  match_items: [],
+};
+
+const CHILD = {
+  ...LEAF,
+  id: 13,
+  parent_id: 12,
+  position: 0,
+  depth: 1,
+  title: "Child question",
+  points: "5.00",
+};
+
+function doc(questions: unknown[] = [LEAF, GROUP, CHILD], revision = 3) {
+  return { questions, revision };
+}
+
+function stubFetch(handlers: Record<string, (init?: RequestInit) => Response> = {}) {
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const parsed =
+      init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    requests.push({ url, method, body: parsed });
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "test-token" }));
+    }
+    for (const [pattern, fn] of Object.entries(handlers)) {
+      if (url === pattern || url.startsWith(pattern)) {
+        return Promise.resolve(fn(init));
+      }
+    }
+    if (url === "/api/v1/courses/1/quizzes/7/questions/" && method === "GET") {
+      return Promise.resolve(jsonResponse(doc()));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderEditor(quiz: Quiz = QUIZ) {
+  return render(<QuizQuestionEditor courseId="1" quiz={quiz} />);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("QuizQuestionEditor", () => {
+  it("renders the question tree with points total", async () => {
+    stubFetch();
+    renderEditor();
+    expect(await screen.findByText("Define osmosis")).toBeInTheDocument();
+    expect(screen.getByText("Section B")).toBeInTheDocument();
+    expect(screen.getByText("Child question")).toBeInTheDocument();
+    expect(screen.getByText(/Leaf total/)).toHaveTextContent("15");
+    expect(screen.getByText(/totals differ/)).toBeInTheDocument();
+  });
+
+  it("adds a leaf question with the current revision", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/": (init) =>
+        init?.method === "POST"
+          ? jsonResponse(
+              doc([LEAF, GROUP, CHILD, { ...LEAF, id: 20, title: "New question" }], 4),
+              201,
+            )
+          : jsonResponse(doc()),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getAllByRole("button", { name: "+ Question" })[0]);
+    await waitFor(() => {
+      const post = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quizzes/7/questions/" && r.method === "POST",
+      );
+      expect(post?.body).toMatchObject({
+        title: "New question",
+        question_type: "short_answer",
+        expected_revision: 3,
+      });
+    });
+  });
+
+  it("edits a leaf's expected-answer config and PATCHes the full payload", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc(), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    const accepted = await screen.findByLabelText("Accepted answers");
+    expect(accepted).toHaveValue("diffusion of water");
+    fireEvent.change(accepted, { target: { value: "diffusion of water\nosmosis" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        expected_revision: 3,
+        expected: {
+          accepted: ["diffusion of water", "osmosis"],
+          strip_spaces: true,
+          lowercase: true,
+          regex: null,
+        },
+      });
+    });
+  });
+
+  it("switches a leaf to multiple choice and sends options", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc(), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    fireEvent.change(await screen.findByLabelText("Question kind"), {
+      target: { value: "multiple_choice" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "+ Option" }));
+    fireEvent.click(screen.getByRole("button", { name: "+ Option" }));
+    fireEvent.change(screen.getByLabelText("Option 1 text"), { target: { value: "A" } });
+    fireEvent.change(screen.getByLabelText("Option 2 text"), { target: { value: "B" } });
+    fireEvent.click(screen.getByLabelText("Option 1 correct"));
+    fireEvent.click(screen.getByRole("button", { name: "Save question" }));
+    await waitFor(() => {
+      const patch = requests.find(
+        (r) =>
+          r.url === "/api/v1/courses/1/quizzes/7/questions/11/" && r.method === "PATCH",
+      );
+      expect(patch?.body).toMatchObject({
+        question_type: "multiple_choice",
+        selection_mode: "single",
+        expected: null,
+        options: [
+          { text: "A", is_correct: true },
+          { text: "B", is_correct: false },
+        ],
+      });
+    });
+  });
+
+  it("publishes the quiz and reports validation errors", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/publish/": () =>
+        jsonResponse({ ...QUIZ, state: "published", revision: 4 }, 200),
+    });
+    const onQuizChange = vi.fn();
+    render(<QuizQuestionEditor courseId="1" quiz={QUIZ} onQuizChange={onQuizChange} />);
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Publish quiz" }));
+    await waitFor(() => {
+      const post = requests.find((r) => r.url.endsWith("/publish/"));
+      expect(post?.body).toMatchObject({ expected_revision: 3 });
+    });
+    await waitFor(() => expect(onQuizChange).toHaveBeenCalledWith(
+      expect.objectContaining({ state: "published" }),
+    ));
+  });
+
+  it("shows publish validation errors from the API", async () => {
+    stubFetch({
+      "/api/v1/courses/1/quizzes/7/publish/": () =>
+        jsonResponse(
+          {
+            code: "validation_error",
+            detail: "Publish blocked.",
+            field_errors: { points: ["Leaf total 15.00 does not match 10.00."] },
+            request_id: "",
+          },
+          400,
+        ),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Publish quiz" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Leaf total 15.00");
+  });
+
+  it("deletes a leaf after inline confirm", async () => {
+    const requests = stubFetch({
+      "/api/v1/courses/1/quizzes/7/questions/11/": () => jsonResponse(doc([GROUP, CHILD], 4), 200),
+    });
+    renderEditor();
+    await screen.findByText("Define osmosis");
+    fireEvent.click(screen.getByRole("button", { name: "Delete Define osmosis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => {
+      const del = requests.find(
+        (r) => r.url.startsWith("/api/v1/courses/1/quizzes/7/questions/11/") && r.method === "DELETE",
+      );
+      expect(del?.url).toContain("expected_revision=3");
+    });
+  });
+
+  it("locks editing when the quiz is published", async () => {
+    stubFetch();
+    renderEditor({ ...QUIZ, state: "published" });
+    await screen.findByText("Define osmosis");
+    expect(screen.queryByRole("button", { name: "Publish quiz" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unpublish" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+  });
+});

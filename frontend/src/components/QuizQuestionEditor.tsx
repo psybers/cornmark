@@ -1,0 +1,1110 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import {
+  ApiError,
+  createQuizQuestion,
+  deleteQuizQuestion,
+  getQuizQuestions,
+  publishQuiz,
+  unpublishQuiz,
+  updateQuizQuestion,
+  uploadQuizImage,
+  type QuestionsDocument,
+  type Quiz,
+  type QuizQuestionNode,
+  type QuizQuestionUpdateBody,
+} from "../api/client";
+import { MarkdownField } from "./MarkdownField";
+import { EmptyState } from "./states";
+
+interface TreeNode {
+  q: QuizQuestionNode;
+  children: TreeNode[];
+}
+
+const QUESTION_TYPES: { value: string; label: string }[] = [
+  { value: "short_answer", label: "Short answer" },
+  { value: "essay", label: "Essay" },
+  { value: "numeric", label: "Numeric" },
+  { value: "file_upload", label: "File upload" },
+  { value: "multiple_choice", label: "Multiple choice" },
+  { value: "ordering", label: "Ordering" },
+  { value: "matching", label: "Matching" },
+  { value: "true_false", label: "True/False" },
+];
+
+const TYPE_LABELS = new Map(QUESTION_TYPES.map((t) => [t.value, t.label]));
+
+/** Types that never take expected answers. */
+const MANUAL_TYPES = new Set(["essay", "file_upload"]);
+/** Types whose correctness key lives on options/match items, not `expected`. */
+const KEY_ON_ITEMS = new Set(["multiple_choice", "ordering", "matching"]);
+
+function buildTree(questions: QuizQuestionNode[]): TreeNode[] {
+  const byId = new Map<number, TreeNode>();
+  const roots: TreeNode[] = [];
+  for (const q of questions) byId.set(q.id, { q, children: [] });
+  for (const q of questions) {
+    const node = byId.get(q.id)!;
+    if (q.parent_id === null) roots.push(node);
+    else byId.get(q.parent_id)?.children.push(node);
+  }
+  return roots;
+}
+
+function errorMessage(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(", ") : v}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
+  return e instanceof Error ? e.message : fallback;
+}
+
+function useTreeIndex(tree: TreeNode[]) {
+  return useMemo(() => {
+    const parentOf = new Map<number, number | null>();
+    const indexOf = new Map<number, number>();
+    const sibs = new Map<string, TreeNode[]>();
+    const walk = (nodes: TreeNode[], key: string, pid: number | null) => {
+      sibs.set(key, nodes);
+      nodes.forEach((n, i) => {
+        parentOf.set(n.q.id, pid);
+        indexOf.set(n.q.id, i);
+        walk(n.children, `c-${n.q.id}`, n.q.id);
+      });
+    };
+    walk(tree, "root", null);
+    const siblingsOf = (pid: number | null) => sibs.get(pid === null ? "root" : `c-${pid}`) ?? [];
+    return { parentOf, indexOf, siblingsOf };
+  }, [tree]);
+}
+
+type ExpectedState = Record<string, unknown>;
+
+// --- per-type expected-answer editors ---------------------------------------
+
+function ShortAnswerExpected({
+  value,
+  onChange,
+}: {
+  value: ExpectedState | null;
+  onChange: (v: ExpectedState | null) => void;
+}) {
+  const [auto, setAuto] = useState(value !== null);
+  const accepted = Array.isArray(value?.accepted) ? (value.accepted as string[]) : [];
+  const [answers, setAnswers] = useState(accepted.join("\n"));
+  const [regex, setRegex] = useState(typeof value?.regex === "string" ? value.regex : "");
+  const [stripSpaces, setStripSpaces] = useState(value?.strip_spaces === true);
+  const [lowercase, setLowercase] = useState(value?.lowercase === true);
+
+  function emit(next: {
+    answers?: string;
+    regex?: string;
+    strip_spaces?: boolean;
+    lowercase?: boolean;
+    auto?: boolean;
+  }) {
+    const a = next.auto ?? auto;
+    if (!a) {
+      onChange(null);
+      return;
+    }
+    onChange({
+      accepted: (next.answers ?? answers)
+        .split("\n")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      strip_spaces: next.strip_spaces ?? stripSpaces,
+      lowercase: next.lowercase ?? lowercase,
+      regex: (next.regex ?? regex).trim() || null,
+    });
+  }
+
+  return (
+    <div className="space-y-2 rounded border border-slate-200 bg-slate-50 p-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={auto}
+          onChange={(e) => {
+            setAuto(e.target.checked);
+            emit({ auto: e.target.checked });
+          }}
+        />
+        Auto-grade with accepted answers
+      </label>
+      {auto ? (
+        <>
+          <div>
+            <label className="block text-xs font-medium text-slate-600">
+              Accepted answers (one per line)
+            </label>
+            <textarea
+              aria-label="Accepted answers"
+              rows={3}
+              value={answers}
+              onChange={(e) => {
+                setAnswers(e.target.value);
+                emit({ answers: e.target.value });
+              }}
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-4 text-sm">
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={stripSpaces}
+                onChange={(e) => {
+                  setStripSpaces(e.target.checked);
+                  emit({ strip_spaces: e.target.checked });
+                }}
+              />
+              Strip spaces
+            </label>
+            <label className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={lowercase}
+                onChange={(e) => {
+                  setLowercase(e.target.checked);
+                  emit({ lowercase: e.target.checked });
+                }}
+              />
+              Lowercase
+            </label>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-600">
+              Regular expression (optional)
+            </label>
+            <input
+              aria-label="Answer regex"
+              value={regex}
+              onChange={(e) => {
+                setRegex(e.target.value);
+                emit({ regex: e.target.value });
+              }}
+              placeholder="^mito(chondria)?$"
+              className="mt-1 w-full rounded border border-slate-300 px-2 py-1 font-mono text-sm"
+            />
+          </div>
+        </>
+      ) : (
+        <p className="text-xs text-slate-500">Manually graded.</p>
+      )}
+    </div>
+  );
+}
+
+function NumericExpected({
+  value,
+  onChange,
+}: {
+  value: ExpectedState | null;
+  onChange: (v: ExpectedState | null) => void;
+}) {
+  const [auto, setAuto] = useState(value !== null);
+  const [num, setNum] = useState(typeof value?.value === "string" ? value.value : "");
+  const [tol, setTol] = useState(typeof value?.tolerance === "string" ? value.tolerance : "");
+
+  function emit(nextNum: string, nextTol: string) {
+    onChange({ value: nextNum, tolerance: nextTol || null });
+  }
+
+  return (
+    <div className="space-y-2 rounded border border-slate-200 bg-slate-50 p-3">
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={auto}
+          onChange={(e) => {
+            setAuto(e.target.checked);
+            onChange(
+              e.target.checked ? { value: num, tolerance: tol || null } : null,
+            );
+          }}
+        />
+        Auto-grade with a numeric answer
+      </label>
+      {auto ? (
+        <div className="flex flex-wrap gap-3">
+          <label className="text-xs font-medium text-slate-600">
+            Value
+            <input
+              aria-label="Expected value"
+              value={num}
+              onChange={(e) => {
+                setNum(e.target.value);
+                emit(e.target.value, tol);
+              }}
+              className="mt-1 block w-28 rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+          </label>
+          <label className="text-xs font-medium text-slate-600">
+            Tolerance (±, optional)
+            <input
+              aria-label="Tolerance"
+              value={tol}
+              onChange={(e) => {
+                setTol(e.target.value);
+                emit(num, e.target.value);
+              }}
+              className="mt-1 block w-28 rounded border border-slate-300 px-2 py-1 text-sm"
+            />
+          </label>
+        </div>
+      ) : (
+        <p className="text-xs text-slate-500">Manually graded.</p>
+      )}
+    </div>
+  );
+}
+
+function TrueFalseExpected({
+  value,
+  onChange,
+}: {
+  value: ExpectedState | null;
+  onChange: (v: ExpectedState | null) => void;
+}) {
+  return (
+    <div className="rounded border border-slate-200 bg-slate-50 p-3">
+      <label className="block text-xs font-medium text-slate-600">
+        Correct answer
+        <select
+          aria-label="Correct answer"
+          value={value?.answer === true ? "true" : value?.answer === false ? "false" : ""}
+          onChange={(e) =>
+            onChange(e.target.value === "" ? null : { answer: e.target.value === "true" })
+          }
+          className="mt-1 block rounded border border-slate-300 px-2 py-1 text-sm"
+        >
+          <option value="">—</option>
+          <option value="true">True</option>
+          <option value="false">False</option>
+        </select>
+      </label>
+    </div>
+  );
+}
+
+// --- options / match items editors ------------------------------------------
+
+interface OptionDraft {
+  text: string;
+  is_correct: boolean;
+}
+interface MatchDraft {
+  left: string;
+  right: string;
+}
+
+function OptionsEditor({
+  options,
+  selectionMode,
+  onChange,
+}: {
+  options: OptionDraft[];
+  selectionMode: string | null;
+  onChange: (opts: OptionDraft[]) => void;
+}) {
+  const multi = selectionMode === "multi";
+  const ordering = selectionMode === null;
+  return (
+    <div className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-3">
+      <p className="text-xs font-medium text-slate-600">
+        {ordering
+          ? "Items in order — the listed order is the correct sequence."
+          : multi
+            ? "Check every correct option."
+            : "Pick the one correct option."}
+      </p>
+      {options.map((opt, i) => (
+        <div key={i} className="flex items-center gap-2">
+          {ordering ? (
+            <span className="w-6 text-center text-xs text-slate-400">{i + 1}</span>
+          ) : multi ? (
+            <input
+              type="checkbox"
+              aria-label={`Option ${i + 1} correct`}
+              checked={opt.is_correct}
+              onChange={(e) =>
+                onChange(
+                  options.map((o, j) => (j === i ? { ...o, is_correct: e.target.checked } : o)),
+                )
+              }
+            />
+          ) : (
+            <input
+              type="radio"
+              name="correct-option"
+              aria-label={`Option ${i + 1} correct`}
+              checked={opt.is_correct}
+              onChange={() =>
+                onChange(options.map((o, j) => ({ ...o, is_correct: j === i })))
+              }
+            />
+          )}
+          <input
+            aria-label={`Option ${i + 1} text`}
+            value={opt.text}
+            onChange={(e) =>
+              onChange(options.map((o, j) => (j === i ? { ...o, text: e.target.value } : o)))
+            }
+            className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+          />
+          <button
+            type="button"
+            aria-label={`Remove option ${i + 1}`}
+            onClick={() => onChange(options.filter((_, j) => j !== i))}
+            className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-red-700"
+          >
+            ×
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...options, { text: "", is_correct: false }])}
+        className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
+      >
+        + Option
+      </button>
+    </div>
+  );
+}
+
+function MatchItemsEditor({
+  items,
+  onChange,
+}: {
+  items: MatchDraft[];
+  onChange: (items: MatchDraft[]) => void;
+}) {
+  return (
+    <div className="space-y-1.5 rounded border border-slate-200 bg-slate-50 p-3">
+      <p className="text-xs font-medium text-slate-600">
+        Matching pairs — each left value pairs with the right value on the same row.
+      </p>
+      {items.map((item, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <input
+            aria-label={`Pair ${i + 1} left`}
+            value={item.left}
+            onChange={(e) =>
+              onChange(items.map((m, j) => (j === i ? { ...m, left: e.target.value } : m)))
+            }
+            placeholder="Left"
+            className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+          />
+          <span className="text-slate-400">↔</span>
+          <input
+            aria-label={`Pair ${i + 1} right`}
+            value={item.right}
+            onChange={(e) =>
+              onChange(items.map((m, j) => (j === i ? { ...m, right: e.target.value } : m)))
+            }
+            placeholder="Right"
+            className="flex-1 rounded border border-slate-300 px-2 py-1 text-sm"
+          />
+          <button
+            type="button"
+            aria-label={`Remove pair ${i + 1}`}
+            onClick={() => onChange(items.filter((_, j) => j !== i))}
+            className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-red-700"
+          >
+            ×
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => onChange([...items, { left: "", right: "" }])}
+        className="rounded border border-slate-300 px-2 py-1 text-xs text-slate-600"
+      >
+        + Pair
+      </button>
+    </div>
+  );
+}
+
+// --- leaf edit form -----------------------------------------------------------
+
+function QuestionEditForm({
+  node,
+  busy,
+  uploadingImage,
+  onSave,
+  onCancel,
+  onInsertImage,
+}: {
+  node: TreeNode;
+  busy: boolean;
+  uploadingImage: boolean;
+  onSave: (patch: QuizQuestionUpdateBody) => Promise<boolean>;
+  onCancel: () => void;
+  onInsertImage: (file: File) => Promise<string | null>;
+}) {
+  const q = node.q;
+  const isGroup = q.kind === "group";
+  const [kind, setKind] = useState<string>(isGroup ? "group" : (q.question_type ?? "essay"));
+  const [title, setTitle] = useState(q.title);
+  const [body, setBody] = useState(q.body);
+  const [points, setPoints] = useState(q.points ?? "");
+  const [selectionMode, setSelectionMode] = useState<string>(q.selection_mode ?? "single");
+  const [expected, setExpected] = useState<ExpectedState | null>(
+    (q.expected as ExpectedState | null) ?? null,
+  );
+  const [options, setOptions] = useState<OptionDraft[]>(
+    q.options.map((o) => ({ text: o.text, is_correct: o.is_correct })),
+  );
+  const [matchItems, setMatchItems] = useState<MatchDraft[]>(
+    q.match_items.map((m) => ({ left: m.left, right: m.right })),
+  );
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [savedError, setSavedError] = useState(false);
+
+  const needsOptions = kind === "multiple_choice" || kind === "ordering";
+  const needsMatch = kind === "matching";
+
+  async function handleImage(file: File | undefined) {
+    if (!file) return;
+    const url = await onInsertImage(file);
+    if (url) {
+      const sep = body.trim() === "" ? "" : body.endsWith("\n") ? "\n" : "\n\n";
+      setBody(`${body}${sep}![${file.name}](${url})\n`);
+    }
+  }
+
+  async function save() {
+    setSavedError(false);
+    const patch: QuizQuestionUpdateBody = {};
+    if (title.trim() !== q.title) patch.title = title.trim();
+    if (body !== q.body) patch.body = body;
+    const becomingLeaf = !isGroup || kind !== "group";
+    if (becomingLeaf) {
+      // Always send the full type-specific set so a type change clears
+      // stale items/expected server-side.
+      patch.question_type = kind === "group" ? null : (kind as QuizQuestionUpdateBody["question_type"]);
+      patch.selection_mode =
+        kind === "multiple_choice"
+          ? (selectionMode as QuizQuestionUpdateBody["selection_mode"])
+          : null;
+      patch.points = points.trim() === "" ? null : points.trim();
+      if (kind === "group" || MANUAL_TYPES.has(kind) || KEY_ON_ITEMS.has(kind)) {
+        patch.expected = null;
+        patch.options = needsOptions
+          ? options.filter((o) => o.text.trim() !== "")
+          : [];
+        patch.match_items = needsMatch
+          ? matchItems.filter((m) => m.left.trim() !== "" || m.right.trim() !== "")
+          : [];
+      } else {
+        patch.expected = expected;
+        patch.options = [];
+        patch.match_items = [];
+      }
+    }
+    const ok = await onSave(patch);
+    if (!ok) setSavedError(true);
+  }
+
+  return (
+    <div className="mt-2 space-y-3 rounded border border-sky-200 bg-sky-50/40 p-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-xs font-medium text-slate-600">
+          Title
+          <input
+            aria-label="Question title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
+          />
+        </label>
+        <label className="block text-xs font-medium text-slate-600">
+          Kind
+          <select
+            aria-label="Question kind"
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+            className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
+          >
+            <option value="group">Group (no question)</option>
+            {QUESTION_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {kind !== "group" ? (
+          <>
+            <label className="block text-xs font-medium text-slate-600">
+              Points
+              <input
+                aria-label="Points"
+                value={points}
+                onChange={(e) => setPoints(e.target.value)}
+                placeholder="e.g. 2.50"
+                className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
+              />
+            </label>
+            {kind === "multiple_choice" ? (
+              <label className="block text-xs font-medium text-slate-600">
+                Selection
+                <select
+                  aria-label="Selection mode"
+                  value={selectionMode}
+                  onChange={(e) => setSelectionMode(e.target.value)}
+                  className="mt-1 block w-full rounded border border-slate-300 px-2 py-1 text-sm"
+                >
+                  <option value="single">Select one</option>
+                  <option value="multi">Select many</option>
+                </select>
+              </label>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      {kind !== "group" ? (
+        <div>
+          <div className="mb-1 flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-600">Question (Markdown)</span>
+            <button
+              type="button"
+              disabled={busy || uploadingImage}
+              onClick={() => fileRef.current?.click()}
+              className="rounded border border-slate-300 px-2 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              {uploadingImage ? "Uploading…" : "Insert image"}
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/gif,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                void handleImage(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          <MarkdownField id={`q-body-${q.id}`} value={body} onChange={setBody} rows={4} preview={false} />
+        </div>
+      ) : null}
+
+      {kind === "short_answer" ? (
+        <ShortAnswerExpected value={expected} onChange={setExpected} />
+      ) : null}
+      {kind === "numeric" ? <NumericExpected value={expected} onChange={setExpected} /> : null}
+      {kind === "true_false" ? <TrueFalseExpected value={expected} onChange={setExpected} /> : null}
+      {needsOptions ? (
+        <OptionsEditor
+          options={options}
+          selectionMode={kind === "ordering" ? null : selectionMode}
+          onChange={setOptions}
+        />
+      ) : null}
+      {needsMatch ? <MatchItemsEditor items={matchItems} onChange={setMatchItems} /> : null}
+      {MANUAL_TYPES.has(kind) ? (
+        <p className="text-xs text-slate-500">This question type is always manually graded.</p>
+      ) : null}
+
+      {savedError ? (
+        <p role="alert" className="text-sm text-red-700">
+          Save rejected — check the fields and try again.
+        </p>
+      ) : null}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={busy || !title.trim()}
+          onClick={() => void save()}
+          className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+        >
+          {busy ? "Saving…" : "Save question"}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-600"
+        >
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// --- tree ---------------------------------------------------------------------
+
+interface NodeHandlers {
+  onMove: (q: QuizQuestionNode, dir: -1 | 1) => void;
+  onIndent: (q: QuizQuestionNode) => void;
+  onOutdent: (q: QuizQuestionNode) => void;
+  onAddChild: (q: QuizQuestionNode, kind: "leaf" | "group") => void;
+  onToggleEdit: (id: number) => void;
+  onSave: (q: QuizQuestionNode, patch: QuizQuestionUpdateBody) => Promise<boolean>;
+  onInsertImage: (file: File) => Promise<string | null>;
+  onRequestDelete: (id: number) => void;
+  onConfirmDelete: (node: TreeNode) => void;
+  onCancelDelete: () => void;
+}
+
+function QuestionNodeView({
+  node,
+  depth,
+  siblings,
+  index,
+  canEdit,
+  busy,
+  confirmingDelete,
+  editingId,
+  uploadingImage,
+  handlers,
+}: {
+  node: TreeNode;
+  depth: number;
+  siblings: TreeNode[];
+  index: number;
+  canEdit: boolean;
+  busy: boolean;
+  confirmingDelete: number | null;
+  editingId: number | null;
+  uploadingImage: boolean;
+  handlers: NodeHandlers;
+}) {
+  const { q } = node;
+  const isLeaf = q.kind === "leaf";
+  const prevSibling = index > 0 ? siblings[index - 1] : null;
+  const hasChildren = node.children.length > 0;
+  const editing = editingId === q.id;
+
+  return (
+    <li className="rounded border border-slate-200 bg-white px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2" style={{ paddingLeft: depth * 20 }}>
+        <span className="text-sm font-medium text-slate-800">{q.title}</span>
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">
+          {isLeaf ? (TYPE_LABELS.get(q.question_type ?? "") ?? q.question_type) : "Group"}
+        </span>
+        <span className="text-xs text-slate-500">
+          {isLeaf
+            ? q.points
+              ? `${q.points} pts`
+              : "no points"
+            : hasChildren
+              ? "group"
+              : "empty group"}
+        </span>
+        {canEdit ? (
+          <span className="ml-auto flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              aria-label={`Move ${q.title} up`}
+              disabled={busy || index === 0}
+              onClick={() => handlers.onMove(q, -1)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              aria-label={`Move ${q.title} down`}
+              disabled={busy || index === siblings.length - 1}
+              onClick={() => handlers.onMove(q, 1)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              aria-label={`Indent ${q.title} under previous sibling`}
+              disabled={busy || !prevSibling}
+              onClick={() => handlers.onIndent(q)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              Indent
+            </button>
+            <button
+              type="button"
+              aria-label={`Outdent ${q.title}`}
+              disabled={busy || q.parent_id === null}
+              onClick={() => handlers.onOutdent(q)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              Outdent
+            </button>
+            <button
+              type="button"
+              onClick={() => handlers.onAddChild(q, "leaf")}
+              disabled={busy}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              + Question
+            </button>
+            <button
+              type="button"
+              onClick={() => handlers.onAddChild(q, "group")}
+              disabled={busy}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600 disabled:opacity-40"
+            >
+              + Group
+            </button>
+            <button
+              type="button"
+              onClick={() => handlers.onToggleEdit(q.id)}
+              className="rounded border border-slate-300 px-1.5 py-0.5 text-xs text-slate-600"
+            >
+              {editing ? "Close" : "Edit"}
+            </button>
+            {confirmingDelete === q.id ? (
+              <span className="flex items-center gap-1 rounded border border-red-200 bg-red-50 px-2 py-0.5 text-xs text-red-800">
+                {hasChildren ? "Delete the whole subtree?" : "Delete?"}
+                <button
+                  type="button"
+                  onClick={() => handlers.onConfirmDelete(node)}
+                  disabled={busy}
+                  className="font-semibold underline"
+                >
+                  Confirm
+                </button>
+                <button type="button" onClick={handlers.onCancelDelete} className="underline">
+                  Cancel
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                aria-label={`Delete ${q.title}`}
+                onClick={() => handlers.onRequestDelete(q.id)}
+                disabled={busy}
+                className="rounded border border-red-200 px-1.5 py-0.5 text-xs text-red-700 disabled:opacity-40"
+              >
+                Delete
+              </button>
+            )}
+          </span>
+        ) : null}
+      </div>
+      {editing ? (
+        <QuestionEditForm
+          node={node}
+          busy={busy}
+          uploadingImage={uploadingImage}
+          onInsertImage={handlers.onInsertImage}
+          onSave={(patch) => handlers.onSave(q, patch)}
+          onCancel={() => handlers.onToggleEdit(q.id)}
+        />
+      ) : null}
+      {node.children.length > 0 ? (
+        <ul className="mt-2 space-y-1">
+          {node.children.map((child, i) => (
+            <QuestionNodeView
+              key={child.q.id}
+              node={child}
+              depth={depth + 1}
+              siblings={node.children}
+              index={i}
+              canEdit={canEdit}
+              busy={busy}
+              confirmingDelete={confirmingDelete}
+              editingId={editingId}
+              uploadingImage={uploadingImage}
+              handlers={handlers}
+            />
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+// --- public component ---------------------------------------------------------
+
+export function QuizQuestionEditor({
+  courseId,
+  quiz,
+  onQuizChange,
+}: {
+  courseId: string;
+  quiz: Quiz;
+  onQuizChange?: (quiz: Quiz) => void;
+}) {
+  const [doc, setDoc] = useState<QuestionsDocument | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState<number | null>(null);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+
+  const quizId = quiz.id;
+  const canEdit = quiz.state === "draft";
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setDoc(await getQuizQuestions(courseId, quizId));
+    } catch (e) {
+      setError(errorMessage(e, "Failed to load questions."));
+    } finally {
+      setLoading(false);
+    }
+  }, [courseId, quizId]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  const run = useCallback(
+    async (fn: () => Promise<QuestionsDocument | Quiz>): Promise<boolean> => {
+      setBusy(true);
+      setActionError(null);
+      try {
+        const result = await fn();
+        if ("questions" in result) {
+          setDoc(result as QuestionsDocument);
+        } else {
+          onQuizChange?.(result as Quiz);
+        }
+        return true;
+      } catch (e) {
+        setActionError(errorMessage(e, "The change was rejected."));
+        return false;
+      } finally {
+        setBusy(false);
+      }
+    },
+    [onQuizChange],
+  );
+
+  const tree = useMemo(() => buildTree(doc?.questions ?? []), [doc]);
+  const idx = useTreeIndex(tree);
+
+  const leafTotal = useMemo(
+    () =>
+      (doc?.questions ?? [])
+        .filter((q) => q.kind === "leaf")
+        .reduce((acc, q) => acc + (q.points === null ? 0 : Number(q.points) || 0), 0),
+    [doc],
+  );
+  const maxPoints = Number(quiz.points_possible);
+  const pointsMatch = Number.isFinite(maxPoints) && Math.abs(leafTotal - maxPoints) < 0.005;
+
+  const revision = doc?.revision;
+
+  const handlers: NodeHandlers = {
+    onMove: (q, dir) => {
+      if (revision === undefined) return;
+      const p = idx.parentOf.get(q.id) ?? null;
+      const sibs = idx.siblingsOf(p);
+      const ni = (idx.indexOf.get(q.id) ?? 0) + dir;
+      if (ni < 0 || ni >= sibs.length) return;
+      void run(() =>
+        updateQuizQuestion(courseId, quizId, q.id, { position: ni, expected_revision: revision }),
+      );
+    },
+    onIndent: (q) => {
+      if (revision === undefined) return;
+      const p = idx.parentOf.get(q.id) ?? null;
+      const sibs = idx.siblingsOf(p);
+      const prev = sibs[(idx.indexOf.get(q.id) ?? 0) - 1];
+      if (!prev) return;
+      void run(() =>
+        updateQuizQuestion(courseId, quizId, q.id, {
+          parent_id: prev.q.id,
+          expected_revision: revision,
+        }),
+      );
+    },
+    onOutdent: (q) => {
+      if (revision === undefined) return;
+      const p = idx.parentOf.get(q.id);
+      if (p === null || p === undefined) return;
+      const gp = idx.parentOf.get(p) ?? null;
+      const parentIndex = idx.indexOf.get(p) ?? 0;
+      void run(() =>
+        updateQuizQuestion(courseId, quizId, q.id, {
+          parent_id: gp,
+          position: parentIndex + 1,
+          expected_revision: revision,
+        }),
+      );
+    },
+    onAddChild: (q, kind) => {
+      if (revision === undefined) return;
+      void run(() =>
+        createQuizQuestion(courseId, quizId, {
+          title: kind === "group" ? "New group" : "New question",
+          parent_id: q.id,
+          ...(kind === "leaf" ? { question_type: "short_answer" as const } : {}),
+          expected_revision: revision,
+        }),
+      );
+    },
+    onToggleEdit: (id) => setEditingId((cur) => (cur === id ? null : id)),
+    onSave: (q, patch) => {
+      if (revision === undefined) return Promise.resolve(false);
+      return run(() =>
+        updateQuizQuestion(courseId, quizId, q.id, { ...patch, expected_revision: revision }),
+      );
+    },
+    onInsertImage: async (file) => {
+      setUploadingImage(true);
+      try {
+        const image = await uploadQuizImage(courseId, quizId, file);
+        return image.url;
+      } catch {
+        setActionError("Image upload failed.");
+        return null;
+      } finally {
+        setUploadingImage(false);
+      }
+    },
+    onRequestDelete: (id) => setConfirmingDelete(id),
+    onConfirmDelete: (node) => {
+      if (revision === undefined) return;
+      setConfirmingDelete(null);
+      void run(() =>
+        deleteQuizQuestion(courseId, quizId, node.q.id, {
+          expected_revision: revision,
+          confirm_subtree: node.children.length > 0,
+        }),
+      );
+    },
+    onCancelDelete: () => setConfirmingDelete(null),
+  };
+
+  async function handlePublish() {
+    if (revision === undefined) return;
+    const ok = await run(() => publishQuiz(courseId, quizId, revision));
+    if (ok) setEditingId(null);
+  }
+
+  if (loading) {
+    return <p className="text-sm text-slate-500">Loading questions…</p>;
+  }
+  if (error) {
+    return (
+      <p role="alert" className="text-sm text-red-700">
+        {error}
+      </p>
+    );
+  }
+  if (!doc) return null;
+
+  return (
+    <section className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-slate-800">Questions</h2>
+          <p className="mt-0.5 text-xs text-slate-600">
+            Leaf total <strong>{leafTotal}</strong> / maximum <strong>{quiz.points_possible}</strong>{" "}
+            {pointsMatch ? "— totals match" : "— totals differ"}
+            {canEdit ? "" : " (published — unpublish to edit)"}
+          </p>
+        </div>
+        {quiz.state === "draft" || quiz.state === "published" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      createQuizQuestion(courseId, quizId, {
+                        title: "New question",
+                        question_type: "short_answer",
+                        expected_revision: revision,
+                      }),
+                    )
+                  }
+                  className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  + Question
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(() =>
+                      createQuizQuestion(courseId, quizId, {
+                        title: "New group",
+                        expected_revision: revision,
+                      }),
+                    )
+                  }
+                  className="rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 disabled:opacity-50"
+                >
+                  + Group
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handlePublish()}
+                  className="rounded border border-emerald-600 px-3 py-1.5 text-sm font-medium text-emerald-700 disabled:opacity-50"
+                >
+                  Publish quiz
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(() => unpublishQuiz(courseId, quizId, revision))}
+                className="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 disabled:opacity-50"
+              >
+                Unpublish
+              </button>
+            )}
+          </div>
+        ) : null}
+      </div>
+
+      {actionError ? (
+        <p
+          role="alert"
+          className="rounded border border-red-200 bg-red-50 p-2 text-sm text-red-800"
+        >
+          {actionError}
+        </p>
+      ) : null}
+
+      {doc.questions.length === 0 ? (
+        <EmptyState
+          title="No questions yet"
+          description={
+            canEdit ? "Add questions to build this quiz." : "An instructor has not added questions yet."
+          }
+        />
+      ) : (
+        <ul className="space-y-1">
+          {tree.map((node, i) => (
+            <QuestionNodeView
+              key={node.q.id}
+              node={node}
+              depth={0}
+              siblings={tree}
+              index={i}
+              canEdit={canEdit}
+              busy={busy}
+              confirmingDelete={confirmingDelete}
+              editingId={editingId}
+              uploadingImage={uploadingImage}
+              handlers={handlers}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
