@@ -3084,6 +3084,16 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 59 files / 506 tests pass; `pytest apps/pdfassignments` → 68 passed; `ruff check`/`ruff format --check`/`mypy` clean; API drift check regenerated `contracts/openapi.json` + `schema.d.ts`.
 - **Next task** — P21-GATE (#312) Phase 21 acceptance verification.
 
+### P21-GATE — Phase 21 acceptance verification (branch `feat/p21-gate`, issue #312)
+
+- **Fixture** — `apps/lms/fixtures.py` gained `PDF_ASSIGNMENT_ID` ("Problem Set 1 - PDF", 25.00 pts, published, no window) in course 1 (full roster so learner grouping has classmates); every previously seeded Canvas assignment was already claimed by an exam/project profile.
+- **E2E spec** — new `frontend/e2e/pdf-assignment-workflow.spec.ts` (live-backend pattern, `CORNMARK_E2E_LIVE=1`, `reset_demo` per file in CI). Three ordered tests: (1) staff Assignments tab → create via Canvas picker (exam-claimed option disabled with reason) → group settings + Markdown description → settings save via keyboard (focus+Enter) → outline leaf at LMS max → rubric seeded via API → publish → submissions overview empty state; (2) learner discovers the card on the coursework hub (25.00 pts), opens the assignment, forms a group by adding "Casey Learner" (keyboard-operable), uploads attempt 1 then resubmits attempt 2 with "latest — graded" badge on exactly one attempt; (3) staff reviews the "Group <id>" subject with both attempts and the attempt-2 file.
+- **CI** — spec added to the `e2e-live` matrix group c alongside `outline-workflow.spec.ts`; `test.describe.configure({ mode: "serial" })` because tests 2–3 consume state created by earlier tests.
+- **Keyboard/a11y** — exercised in-spec: settings save, group "Start group", and "Upload PDF" are all driven by focus+Enter; form controls carry labels (`Add a classmate`, `Max group size`, description) and the outline editor's button alternatives are covered by `outline-workflow.spec.ts`. Manual keyboard pass on the new surfaces not separately recorded — flagged as residual gate evidence if reviewers require it.
+- **Verification** — local live run against `cornmark_e2e` (reset_demo + runserver :8001 + vite): `CORNMARK_E2E_LIVE=1 pnpm exec playwright test e2e/pdf-assignment-workflow.spec.ts --workers=1` → 3 passed; `pnpm lint` clean; `pnpm typecheck` clean. `pytest apps/lms/tests/test_fake_adapter.py` updated for the second fixture assignment (asserts both IDs; points check scoped to the exam). Exam/code-project regression coverage remains the existing e2e-live groups a/b and unit suites.
+- **Gate status** — Phase 21 gate PASS pending CI green on this PR.
+- **Next task** — Phase 22 per-attempt page selection (#313–#315).
+
 ### Registration email-domain restriction — multi-domain (branch `feat/registration-email-domains`)
 
 - **Change** — the domain restriction now accepts a comma-separated list: env var renamed to `CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAINS` (`settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS`, parsed like `CORNMARK_LMS_ALLOWED_HOSTS`; empty list = unrestricted). `submit_registration` rejects when the email domain matches none of the configured values; error message generalized since multiple domains may be listed. `.env.example`/`docs/operations.md` updated.
