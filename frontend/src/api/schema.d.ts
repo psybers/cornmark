@@ -6139,6 +6139,9 @@ export interface components {
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
             readonly revision: number;
+            readonly published: boolean;
+            readonly submitted_count: number;
+            readonly enrolled_count: number;
         };
         /** @description Shared project-config input fields. */
         ProjectCreate: {
