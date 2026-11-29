@@ -6,12 +6,14 @@ import {
   getCourse,
   getPdfAssignment,
   getPdfAssignmentSubmission,
+  putPdfVersionSelection,
   submissionFileUrl,
   type PdfAssignment,
   type SubmissionDocument,
   type SubmissionVersionFile,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
+import { PageSelectionsEditor } from "../components/PageSelectionsEditor";
 import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
@@ -149,6 +151,29 @@ export function PdfAssignmentSubmissionPage() {
                   </li>
                 ))}
               </ul>
+              <div className="mt-3">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                  Question page selections
+                </h3>
+                <div className="mt-1">
+                  <PageSelectionsEditor
+                    items={v.selections ?? []}
+                    pageCount={v.page_count ?? 0}
+                    editable
+                    onSave={async (questionId, pages) => {
+                      const doc = await putPdfVersionSelection(
+                        courseId,
+                        pid,
+                        sid,
+                        v.id,
+                        questionId,
+                        pages,
+                      );
+                      return doc.selections;
+                    }}
+                  />
+                </div>
+              </div>
             </li>
           ))}
         </ol>

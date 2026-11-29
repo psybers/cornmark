@@ -3306,3 +3306,59 @@ export function learnerPdfSubmissionFileUrl(
 ): string {
   return `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/submission/files/${fileId}/`;
 }
+
+// --- Question page selections (M7, ADR 0074) -----------------------------------
+
+export type PageSelectionsDocument = components["schemas"]["PageSelectionsDocument"];
+export type SelectionItem = components["schemas"]["SelectionItem"];
+export type PageSelectionWriteBody = components["schemas"]["PageSelectionWrite"];
+
+/** Learner: selections on the caller's active attempt (404 when none). */
+export function getLearnerPdfSelections(
+  courseId: string,
+  pdfId: number,
+): Promise<PageSelectionsDocument> {
+  return apiFetch<PageSelectionsDocument>(
+    `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/selections/`,
+  );
+}
+
+/** Learner: set one leaf question's pages on the active attempt. */
+export function putLearnerPdfSelection(
+  courseId: string,
+  pdfId: number,
+  questionId: number,
+  pages: number[],
+): Promise<PageSelectionsDocument> {
+  return apiFetch<PageSelectionsDocument>(
+    `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/selections/`,
+    { method: "PUT", body: JSON.stringify({ question_id: questionId, pages }) },
+  );
+}
+
+/** Staff: selections for one attempt of one submission subject. */
+export function getPdfVersionSelections(
+  courseId: string,
+  pdfId: number,
+  submissionId: number,
+  versionId: number,
+): Promise<PageSelectionsDocument> {
+  return apiFetch<PageSelectionsDocument>(
+    `${pdfAssignmentsBase(courseId)}/${pdfId}/submissions/${submissionId}/versions/${versionId}/selections/`,
+  );
+}
+
+/** Staff: override one leaf question's pages on one attempt. */
+export function putPdfVersionSelection(
+  courseId: string,
+  pdfId: number,
+  submissionId: number,
+  versionId: number,
+  questionId: number,
+  pages: number[],
+): Promise<PageSelectionsDocument> {
+  return apiFetch<PageSelectionsDocument>(
+    `${pdfAssignmentsBase(courseId)}/${pdfId}/submissions/${submissionId}/versions/${versionId}/selections/`,
+    { method: "PUT", body: JSON.stringify({ question_id: questionId, pages }) },
+  );
+}
