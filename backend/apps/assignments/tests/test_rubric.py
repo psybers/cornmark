@@ -1189,7 +1189,7 @@ def test_copy_api_flow_and_authorization(
     client.force_login(instructor)
     resp = _json(client, "post", url, payload)
     assert resp.status_code == 400
-    assert "scoring mode" in resp.json()["field_errors"]["detail"]
+    assert "scoring mode" in resp.json()["field_errors"]["detail"][0]
     services.update_rubric_config(question=leaf, scoring_mode="deductive", scoring_mode_set=True)
 
     client.force_login(ta)
