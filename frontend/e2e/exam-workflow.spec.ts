@@ -280,6 +280,8 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     await uploadSection
       .getByRole("button", { name: "Upload template" })
       .click();
+    // Version cards are collapsed by default; expand the first one.
+    await page.getByRole("button", { name: /^Version / }).click();
     await expect(page.getByText(/Revision 1 · 1 pages/)).toBeVisible();
 
     // Mark name and ID regions by dragging on the rendered page.

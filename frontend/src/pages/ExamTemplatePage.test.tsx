@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -116,8 +116,29 @@ function renderApp() {
 
 async function renderTemplatePage() {
   renderApp();
+  // Version cards are collapsed by default; expand the first one.
+  fireEvent.click(await screen.findByRole("button", { name: /Version A/ }));
   await screen.findByRole("img", { name: "Template page 1" });
 }
+
+describe("ExamTemplatePage versions", () => {
+  it("shows version cards collapsed by default and expands on click", async () => {
+    stubApi();
+    renderApp();
+
+    const toggle = await screen.findByRole("button", { name: /Version A/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("img", { name: "Template page 1" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(
+      await screen.findByRole("img", { name: "Template page 1" }),
+    ).toBeInTheDocument();
+  });
+});
 
 describe("ExamTemplatePage zoom", () => {
   it("zooms with the toolbar buttons, capped at 100% minimum", async () => {
