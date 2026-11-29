@@ -10869,7 +10869,7 @@
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/versions/{version_id}/selections/": {
             "put": {
                 "operationId": "courses_assignments_grading_versions_selections_update",
-                "description": "PUT a staff page-selection override from the grading workspace.\n\nPDF assignments only (P23-01, ADR 0074): delegates to the shared\n``selections.set_pages`` staff path so validation, page bounds, and\nthe ``PageSelectionEntry`` audit are identical to the submissions\nview. Any course member (instructor or TA) may grade, matching the\nworkspace's authorization.",
+                "description": "PUT a staff page-selection override from the grading workspace.\n\n``student_upload`` versions of PDF assignments only (P23-01,\nADR 0074): delegates to the shared ``selections.set_pages`` staff\npath so validation, page bounds, and the ``PageSelectionEntry``\naudit are identical to the submissions view. Any course member\n(instructor or TA) may grade, matching the workspace's\nauthorization; staff overrides are allowed on any attempt,\nincluding superseded ones (display metadata only).",
                 "parameters": [
                     {
                         "in": "path",
