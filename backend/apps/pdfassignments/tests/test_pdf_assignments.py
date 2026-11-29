@@ -240,6 +240,50 @@ def test_delete_blocked_by_submission(
         services.delete_pdf_assignment(pdf=pdf)
 
 
+def test_exam_template_rejected_on_pdf_assignment(
+    course: Course, pdf: PdfAssignment, assignment: Assignment
+) -> None:
+    """Reverse exclusivity: an exam template cannot claim a pdf assignment."""
+    from apps.exams import services as exam_services
+
+    course.last_roster_sync_at = timezone.now()
+    course.save(update_fields=["last_roster_sync_at"])
+    with pytest.raises(exceptions.ValidationError):
+        exam_services.create_template(
+            assignment=assignment, actor=User.objects.create_user(email="a@x.com"), pdf_bytes=b""
+        )
+
+
+def test_code_project_rejected_on_pdf_assignment(
+    course: Course, pdf: PdfAssignment, assignment: Assignment
+) -> None:
+    from apps.projects import services as project_services
+
+    with pytest.raises(ConflictError):
+        project_services.create_project(course=course, assignment=assignment)
+
+
+def test_exam_duplicate_rejected_on_pdf_assignment(
+    course: Course, pdf: PdfAssignment, assignment: Assignment
+) -> None:
+    """Exam duplication cannot target a pdf assignment."""
+    from apps.exams import services as exam_services
+
+    source = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-src",
+        name="Source exam",
+        points_possible=Decimal("10"),
+    )
+    Question.objects.create(assignment=source, title="Q1", points=Decimal("5.00"))
+    with pytest.raises(ConflictError):
+        exam_services.duplicate_exam(
+            source_assignment=source,
+            target_assignment=assignment,
+            actor=User.objects.create_user(email="a2@x.com"),
+        )
+
+
 def test_delete_reverts_ingestion_mode(
     course: Course, pdf: PdfAssignment, assignment: Assignment
 ) -> None:
@@ -356,6 +400,23 @@ def test_learner_gets_404(db: None, client: Client, course: Course, pdf: PdfAssi
     client.force_login(learner)
     assert client.get(_url(course)).status_code == 404
     assert client.get(_detail(course, pdf)).status_code == 404
+
+
+def test_submission_import_skips_pdf_assignments(
+    course: Course, assignment: Assignment, pdf: PdfAssignment
+) -> None:
+    """Canvas submission import must not create items for student_uploads."""
+    from apps.lms.sync import _submission_import_item_keys
+
+    canvas_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-canvas",
+        name="Canvas work",
+        points_possible=Decimal("10"),
+    )
+    keys = _submission_import_item_keys(course, None)
+    assert f"assignment:{canvas_assignment.pk}" in keys
+    assert all(str(assignment.pk) not in key for key in keys)
 
 
 def test_assignment_list_flags_pdf_assignment(

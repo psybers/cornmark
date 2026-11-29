@@ -187,6 +187,8 @@ def create_project(
         raise exceptions.ValidationError({"assignment_id": "Assignment not found in this course."})
     if CodeProject.objects.filter(assignment=assignment).exists():
         raise ConflictError("This assignment already has a code project.")
+    if hasattr(assignment, "pdf_assignment"):
+        raise ConflictError("This assignment already has a PDF assignment.")
     try:
         return CodeProject.objects.create(
             course=course,
