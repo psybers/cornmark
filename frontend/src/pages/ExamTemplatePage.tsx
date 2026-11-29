@@ -276,8 +276,13 @@ function TemplateEditor({
   onChanged: () => void;
 }) {
   const versions = template.versions ?? [];
+  const [versionId, setVersionId] = useState<number | null>(
+    versions[0]?.id ?? null,
+  );
   const [openIds, setOpenIds] = useState<Set<number>>(new Set());
   const [wizardOpen, setWizardOpen] = useState(false);
+  const version =
+    versions.find((v) => v.id === versionId) ?? versions[0] ?? null;
 
   function toggleVersion(id: number) {
     setOpenIds((prev) => {
@@ -291,6 +296,22 @@ function TemplateEditor({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
+        <label className="text-sm text-slate-600">
+          Exam version{" "}
+          <select
+            value={version?.id ?? ""}
+            onChange={(e) => setVersionId(Number(e.target.value))}
+            className="rounded border border-slate-300 px-2 py-1"
+            aria-label="Exam version"
+          >
+            {versions.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+                {v.has_marker ? "" : " (no marker)"}
+              </option>
+            ))}
+          </select>
+        </label>
         {canEdit && versions.length > 0 ? (
           <button
             type="button"
@@ -302,15 +323,15 @@ function TemplateEditor({
         ) : null}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        {versions.map((v) => (
-          <VersionCard
-            key={v.id}
-            version={v}
-            open={openIds.has(v.id)}
-            onToggle={() => toggleVersion(v.id)}
-          >
-            {canEdit ? (
+      {canEdit && versions.length > 0 ? (
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          {versions.map((v) => (
+            <VersionCard
+              key={v.id}
+              version={v}
+              open={openIds.has(v.id)}
+              onToggle={() => toggleVersion(v.id)}
+            >
               <VersionMetaPanel
                 key={v.id}
                 courseId={courseId}
@@ -318,18 +339,21 @@ function TemplateEditor({
                 version={v}
                 onChanged={onChanged}
               />
-            ) : null}
-            <VersionEditor
-              key={v.id}
-              courseId={courseId}
-              aid={aid}
-              version={v}
-              canEdit={canEdit}
-              onChanged={onChanged}
-            />
-          </VersionCard>
-        ))}
-      </div>
+            </VersionCard>
+          ))}
+        </div>
+      ) : null}
+
+      {version ? (
+        <VersionEditor
+          key={version.id}
+          courseId={courseId}
+          aid={aid}
+          version={version}
+          canEdit={canEdit}
+          onChanged={onChanged}
+        />
+      ) : null}
 
       {wizardOpen ? (
         <NewVersionDialog
@@ -339,6 +363,7 @@ function TemplateEditor({
           onClose={() => setWizardOpen(false)}
           onCreated={(v) => {
             setWizardOpen(false);
+            setVersionId(v.id);
             setOpenIds((prev) => new Set(prev).add(v.id));
             onChanged();
           }}
@@ -348,9 +373,10 @@ function TemplateEditor({
   );
 }
 
-/** Collapsible per-version panel (ADR 0058): the header summarizes the
- * version; the body holds its settings and region editor. Boxes are
- * collapsed by default and lay out two per row on wider screens. */
+/** Collapsible per-version settings box (ADR 0058): the header
+ * summarizes the version; the body holds its label / marker /
+ * applicable-question settings. Boxes are collapsed by default and lay
+ * out two per row on wider screens. */
 function VersionCard({
   version,
   open,

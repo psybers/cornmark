@@ -3325,6 +3325,13 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest run` → 66 files / 560 tests passed. E2E live spec updated but not run locally (requires demo-seeded backend + worker); CI live-workflows legs cover it.
 - **Deploy** — `docker compose up -d --build` after merge to `main`.
 
+### Exam template settings cards rescoped (direct push to `main`, commit `e993e763`)
+
+- **Change** — follow-up to `61515b8f`: the collapsible per-version cards now contain only the version settings (label, marker texts, applicable questions); the PDF region editor is no longer inside the cards and remains below, still selected via the "Exam version" dropdown. Cards stay collapsed by default in the two-per-row grid; creating a version still selects it and opens its settings card.
+- **Tests** — `ExamTemplatePage.test.tsx` collapse spec now asserts the settings panel is hidden until expand (editor visible throughout); e2e spec reverted to its prior flow.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `vitest run ExamTemplatePage.test.tsx` → 6 passed.
+- **Deploy** — `docker compose up -d --build` after merge to `main`.
+
 
 ### P26-03 — Question-tree editor UI (branch `feat/p26-03-question-editor`, issue #351)
 
