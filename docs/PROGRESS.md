@@ -3478,6 +3478,14 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `cd frontend && pnpm exec vitest run src/pages/CodeProjectsPage.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 69 files / 598 tests passed; `pnpm build` clean.
 - **Not done / next** — land per worktree workflow; if merged to `main`, rebuild/redeploy frontend/stack.
 
+### Quizzes table — submissions column (direct to main)
+
+- **Change** — `QuizzesPage` gains a rightmost **Submissions** column using the shared `SubmissionProgress` bar, matching the PDF-assignments and code-projects tables.
+- **API** — `QuizListItem` gained `submitted_count`/`enrolled_count`. `submitted_count` counts distinct active enrollments with a `submitted` `QuizAttempt` (in-progress autosaves are work in progress, not submissions); `enrolled_count` is the course's active enrollments. OpenAPI + `schema.d.ts` regenerated.
+- **Tests** — `test_quizzes.py` gains `test_list_reports_submission_counts` (submitted vs in-progress, inactive-enrollment exclusion); `QuizzesPage.test.tsx` fixture/assertions updated.
+- **Verification** — `uv run pytest apps/quizzes/tests/test_quizzes.py` → 27 passed; `ruff check`/`ruff format`/`mypy apps/quizzes` clean; `pnpm exec vitest run src/pages/QuizzesPage.test.tsx` → 5 passed; `pnpm exec tsc --noEmit` clean.
+- **Not done / next** — none.
+
 ### Learner homepage as the only coursework destination (branch `learner-home-only`)
 
 - **Change** — the learner coursework list now lives only on `/`. `LearnerCourses` derives the selected course from the `course` query param (`/?course=<id>`) and updates it with `replace` when tabs are clicked or arrow-keyed, so a course tab is deep-linkable. `CourseContextChip` and the learner detail-page back links (`LearnerCodeProjectPage`, `LearnerPdfAssignmentPage`, `LearnerExamPage`) now use `learnerCourseworkPath()` → `/?course=<id>`. The retired `/learner/courses/:courseId/code-projects` route redirects to the homepage tab; `LearnerCodeProjectsPage` was removed and its coursework specs moved to `components/LearnerCoursework.test.tsx`.

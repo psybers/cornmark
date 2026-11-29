@@ -41272,6 +41272,14 @@
                     "revision": {
                         "type": "integer",
                         "readOnly": true
+                    },
+                    "submitted_count": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "enrolled_count": {
+                        "type": "integer",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -41280,11 +41288,13 @@
                     "due_at",
                     "effective_due_at",
                     "effective_open_at",
+                    "enrolled_count",
                     "id",
                     "open_at",
                     "points_possible",
                     "revision",
-                    "state"
+                    "state",
+                    "submitted_count"
                 ]
             },
             "QuizQuestionCreate": {

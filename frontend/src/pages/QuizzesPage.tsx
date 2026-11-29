@@ -14,6 +14,7 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
+import { SubmissionProgress } from "../components/SubmissionProgress";
 import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
@@ -170,6 +171,9 @@ export function QuizzesPage() {
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Open / Due
                 </th>
+                <th scope="col" className="px-4 py-3 font-semibold">
+                  Submissions
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -193,6 +197,12 @@ export function QuizzesPage() {
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <SubmissionProgress
+                      submitted={q.submitted_count}
+                      enrolled={q.enrolled_count}
+                    />
                   </td>
                 </tr>
                 );
