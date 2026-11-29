@@ -189,6 +189,8 @@ def create_project(
         raise ConflictError("This assignment already has a code project.")
     if hasattr(assignment, "pdf_assignment"):
         raise ConflictError("This assignment already has a PDF assignment.")
+    if hasattr(assignment, "quiz"):
+        raise ConflictError("This assignment already has a quiz.")
     try:
         return CodeProject.objects.create(
             course=course,

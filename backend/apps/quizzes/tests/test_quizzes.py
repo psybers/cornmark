@@ -1,0 +1,304 @@
+"""P25-01 quiz tests: profile invariants, effective window, API authz."""
+
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.test import Client
+from django.utils import timezone
+from rest_framework import exceptions
+
+from apps.accounts.models import User
+from apps.assignments.models import Question
+from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment
+from apps.pdfassignments.models import PdfAssignment
+from apps.projects.models import CodeProject
+from apps.quizzes import services
+from apps.quizzes.models import Quiz
+from config.exceptions import ConflictError
+
+BASE = "/api/v1/courses/{course}/quizzes"
+
+
+@pytest.fixture
+def owner(db: None) -> User:
+    return User.objects.create_user(email="owner@example.com", password="pw")
+
+
+@pytest.fixture
+def course(db: None) -> Course:
+    return Course.objects.create(name="Bio 101")
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q1",
+        name="Quiz 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="instructor@example.com", password="pw")
+
+
+@pytest.fixture
+def ta(db: None) -> User:
+    return User.objects.create_user(email="ta@example.com", password="pw")
+
+
+@pytest.fixture
+def outsider(db: None) -> User:
+    return User.objects.create_user(email="outsider@example.com", password="pw")
+
+
+@pytest.fixture
+def members(course: Course, instructor: User, ta: User) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+
+
+@pytest.fixture
+def quiz(course: Course, assignment: Assignment) -> Quiz:
+    return services.create_quiz(course=course, assignment=assignment)
+
+
+def _client(user: User) -> Client:
+    client = Client()
+    client.force_login(user)
+    return client
+
+
+def _url(course: Course) -> str:
+    return BASE.format(course=course.pk) + "/"
+
+
+def _detail(course: Course, quiz: Quiz) -> str:
+    return f"{_url(course)}{quiz.pk}/"
+
+
+# --- service: creation and field validation ---
+
+
+def test_create_links_assignment(course: Course, assignment: Assignment) -> None:
+    quiz = services.create_quiz(course=course, assignment=assignment)
+    assert quiz.assignment_id == assignment.pk
+    assert quiz.course_id == course.pk
+    assert quiz.state == Quiz.State.DRAFT
+
+
+def test_create_rejects_foreign_assignment(course: Course, assignment: Assignment) -> None:
+    other_course = Course.objects.create(name="Other")
+    with pytest.raises(exceptions.ValidationError):
+        services.create_quiz(course=other_course, assignment=assignment)
+
+
+def test_create_rejects_in_use_assignment(course: Course, assignment: Assignment) -> None:
+    Question.objects.create(assignment=assignment, title="Q1", points=Decimal("5.00"))
+    with pytest.raises(ConflictError):
+        services.create_quiz(course=course, assignment=assignment)
+
+
+def test_create_rejects_exam_template_assignment(course: Course, assignment: Assignment) -> None:
+    from apps.exams.models import ExamTemplate
+
+    ExamTemplate.objects.create(assignment=assignment)
+    with pytest.raises(ConflictError):
+        services.create_quiz(course=course, assignment=assignment)
+
+
+def test_create_rejects_code_project_assignment(course: Course, assignment: Assignment) -> None:
+    CodeProject.objects.create(course=course, assignment=assignment)
+    with pytest.raises(ConflictError):
+        services.create_quiz(course=course, assignment=assignment)
+
+
+def test_create_rejects_pdf_assignment(course: Course, assignment: Assignment) -> None:
+    PdfAssignment.objects.create(course=course, assignment=assignment)
+    with pytest.raises(ConflictError):
+        services.create_quiz(course=course, assignment=assignment)
+
+
+def test_create_rejects_second_quiz(course: Course, assignment: Assignment) -> None:
+    services.create_quiz(course=course, assignment=assignment)
+    with pytest.raises(ConflictError):
+        services.create_quiz(course=course, assignment=assignment)
+
+
+def test_create_rejects_bad_schedule(course: Course, assignment: Assignment) -> None:
+    now = timezone.now()
+    with pytest.raises(exceptions.ValidationError):
+        services.create_quiz(
+            course=course, assignment=assignment, open_at=now, due_at=now - timedelta(hours=1)
+        )
+
+
+def test_create_rejects_long_description(course: Course, assignment: Assignment) -> None:
+    with pytest.raises(exceptions.ValidationError):
+        services.create_quiz(course=course, assignment=assignment, description="x" * 20001)
+
+
+def test_effective_window_override_and_inherit(course: Course, assignment: Assignment) -> None:
+    open_at = timezone.now() + timedelta(days=1)
+    due_at = open_at + timedelta(days=7)
+    quiz = services.create_quiz(
+        course=course, assignment=assignment, open_at=open_at, due_at=due_at
+    )
+    assert quiz.effective_window() == (open_at, due_at)
+    # Clearing the overrides falls back to the Canvas cached window.
+    assignment.unlock_at = open_at
+    assignment.due_at = due_at
+    assignment.save(update_fields=["unlock_at", "due_at"])
+    quiz.open_at = None
+    quiz.due_at = None
+    quiz.save(update_fields=["open_at", "due_at"])
+    assert quiz.effective_window() == (open_at, due_at)
+
+
+def test_update_bumps_revision_and_checks_expected(course: Course, quiz: Quiz) -> None:
+    updated = services.update_quiz(
+        quiz=quiz, expected_revision=0, description="Hello", description_set=True
+    )
+    assert updated.revision == 1
+    assert updated.description == "Hello"
+    with pytest.raises(ConflictError):
+        services.update_quiz(
+            quiz=quiz, expected_revision=0, description="Stale", description_set=True
+        )
+
+
+def test_update_partial_fields(course: Course, quiz: Quiz) -> None:
+    due_at = timezone.now() + timedelta(days=3)
+    services.update_quiz(quiz=quiz, due_at=due_at, due_at_set=True)
+    quiz.refresh_from_db()
+    assert quiz.due_at == due_at
+    assert quiz.open_at is None
+
+
+def test_delete_requires_revision(course: Course, quiz: Quiz) -> None:
+    with pytest.raises(ConflictError):
+        services.delete_quiz(quiz=quiz, expected_revision=99)
+    services.delete_quiz(quiz=quiz)
+    assert not Quiz.objects.filter(pk=quiz.pk).exists()
+
+
+def test_window_open_boundaries(course: Course, quiz: Quiz) -> None:
+    now = timezone.now()
+    assert services.quiz_window_open(quiz, now=now) is True
+    quiz = services.update_quiz(quiz=quiz, due_at=now - timedelta(seconds=1), due_at_set=True)
+    assert services.quiz_window_open(quiz, now=now) is False
+    quiz = services.update_quiz(
+        quiz=quiz,
+        open_at=now + timedelta(hours=1),
+        open_at_set=True,
+        due_at=now + timedelta(hours=2),
+        due_at_set=True,
+    )
+    assert services.quiz_window_open(quiz, now=now) is False
+
+
+# --- API: authorization and documents ---
+
+
+def test_list_requires_membership(course: Course, outsider: User) -> None:
+    response = _client(outsider).get(_url(course))
+    assert response.status_code == 404
+
+
+def test_list_empty(course: Course, members: None, instructor: User) -> None:
+    response = _client(instructor).get(_url(course))
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_list_and_detail(course: Course, members: None, instructor: User, quiz: Quiz) -> None:
+    client = _client(instructor)
+    listed = client.get(_url(course)).json()
+    assert [item["id"] for item in listed] == [quiz.pk]
+    detail = client.get(_detail(course, quiz)).json()
+    assert detail["assignment_name"] == "Quiz 1"
+    assert detail["points_possible"] == "10.00"
+    assert detail["state"] == "draft"
+
+
+def test_create_via_api(
+    course: Course, members: None, instructor: User, assignment: Assignment
+) -> None:
+    response = _client(instructor).post(
+        _url(course),
+        {"assignment_id": assignment.pk, "description": "Take this"},
+        content_type="application/json",
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["assignment_id"] == assignment.pk
+    assert body["description"] == "Take this"
+    assert body["revision"] == 0
+
+
+def test_create_rejects_used_assignment_via_api(
+    course: Course, members: None, instructor: User, assignment: Assignment
+) -> None:
+    PdfAssignment.objects.create(course=course, assignment=assignment)
+    response = _client(instructor).post(
+        _url(course), {"assignment_id": assignment.pk}, content_type="application/json"
+    )
+    assert response.status_code == 409
+
+
+def test_patch_with_expected_revision(
+    course: Course, members: None, instructor: User, ta: User, quiz: Quiz
+) -> None:
+    client = _client(instructor)
+    response = client.patch(
+        _detail(course, quiz),
+        {"description": "Updated", "expected_revision": 0},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+    quiz.refresh_from_db()
+    assert quiz.revision == 1
+    # A stale expected_revision conflicts with the current revision.
+    response = client.patch(
+        _detail(course, quiz),
+        {"description": "Stale", "expected_revision": 0},
+        content_type="application/json",
+    )
+    assert response.status_code == 409
+    # TAs hold the same configuration rights as instructors (M5 broadening).
+    response = _client(ta).patch(
+        _detail(course, quiz),
+        {"description": "TA edit", "expected_revision": quiz.revision},
+        content_type="application/json",
+    )
+    assert response.status_code == 200
+
+
+def test_delete_via_api(course: Course, members: None, instructor: User, quiz: Quiz) -> None:
+    response = _client(instructor).delete(
+        _detail(course, quiz), {}, content_type="application/json"
+    )
+    assert response.status_code == 204
+    assert not Quiz.objects.filter(pk=quiz.pk).exists()
+
+
+def test_outsider_gets_404_on_detail(course: Course, outsider: User, quiz: Quiz) -> None:
+    assert _client(outsider).get(_detail(course, quiz)).status_code == 404
+    assert (
+        _client(outsider)
+        .patch(_detail(course, quiz), {}, content_type="application/json")
+        .status_code
+        == 404
+    )
+
+
+def test_learner_without_membership_gets_404(course: Course, quiz: Quiz) -> None:
+    # Approved learners hold no CourseMember row (ADR 0038/0045); staff
+    # quiz endpoints must not leak to them.
+    learner = User.objects.create_user(email="learner@example.com", password="pw")
+    assert _client(learner).get(_url(course)).status_code == 404
+    assert _client(learner).get(_detail(course, quiz)).status_code == 404
