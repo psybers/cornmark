@@ -640,14 +640,17 @@ export function CodeProjectPage() {
         )}
       </section>
 
-      <section aria-labelledby="danger-heading" className="space-y-2">
-        <h2 id="danger-heading" className="text-lg font-semibold">
+      <section
+        aria-labelledby="danger-heading"
+        className="rounded-lg border border-red-200 bg-red-50 p-4"
+      >
+        <h2 id="danger-heading" className="text-sm font-semibold text-red-800">
           Danger zone
         </h2>
         {project.can_delete ? (
           confirmingDeleteProject ? (
-            <p className="flex items-center gap-2 text-sm">
-              <span className="text-red-700">
+            <div className="mt-2 flex items-center gap-3">
+              <span className="text-sm text-red-800">
                 Delete this project and its published versions? This cannot be
                 undone.
               </span>
@@ -655,30 +658,30 @@ export function CodeProjectPage() {
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDeleteProject()}
-                className="font-medium text-red-700 hover:underline"
+                className="rounded bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800 disabled:opacity-50"
               >
                 Confirm delete
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmingDeleteProject(false)}
-                className="text-slate-600 hover:underline"
+                className="text-sm text-slate-600 hover:underline"
               >
-                Cancel
+                Keep
               </button>
-            </p>
+            </div>
           ) : (
             <button
               type="button"
               disabled={busy}
               onClick={() => setConfirmingDeleteProject(true)}
-              className="rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+              className="mt-2 rounded border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
             >
               Delete project
             </button>
           )
         ) : (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-3">
             <button
               type="button"
               disabled
@@ -687,7 +690,7 @@ export function CodeProjectPage() {
             >
               Delete project
             </button>
-            <span className="text-sm text-slate-600">
+            <span className="text-sm text-slate-700">
               {project.delete_blocker ?? "This project cannot be deleted."}
             </span>
           </div>
