@@ -14,6 +14,7 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
+import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -188,7 +189,9 @@ export function QuizzesPage() {
                   </td>
                   <td className="px-4 py-3">{q.points_possible}</td>
                   <td className="px-4 py-3">
-                    {STATE_LABELS[q.state] ?? q.state}
+                    <StatusBadge state={q.state}>
+                      {STATE_LABELS[q.state] ?? q.state}
+                    </StatusBadge>
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {(() => {
