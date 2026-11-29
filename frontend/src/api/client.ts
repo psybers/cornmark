@@ -3713,11 +3713,3 @@ export function listQuizAttempts(
 }
 
 /** Same-origin URL for staff review of one learner's file answer. */
-export function quizAttemptFileUrl(
-  courseId: string,
-  quizId: number,
-  attemptId: number,
-  questionId: number,
-): string {
-  return `${quizzesBase(courseId)}/${quizId}/attempts/${attemptId}/responses/${questionId}/file/`;
-}

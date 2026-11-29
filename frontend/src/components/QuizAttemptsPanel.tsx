@@ -27,7 +27,7 @@ function ResponseValue({
   response: QuizStaffResponse;
 }) {
   const payload = response.payload ?? {};
-  const unanswered = Object.keys(payload).length === 0 && response.file === null;
+  const unanswered = Object.keys(payload).length === 0 && !response.file;
 
   if (unanswered) {
     return <p className="text-sm text-slate-500">No answer</p>;
@@ -125,8 +125,11 @@ function AttemptReview({
     () => new Map(attempt.responses.map((r) => [r.question_id, r])),
     [attempt.responses],
   );
+  // The question document is already depth-first in authored order;
+  // `position` is sibling-scoped, so re-sorting would scramble nested
+  // quizzes. Preserve document order and show leaves only.
   const orderedQuestions = useMemo(
-    () => [...questionsById.values()].sort((a, b) => a.position - b.position || a.id - b.id),
+    () => [...questionsById.values()].filter((q) => q.kind === "leaf"),
     [questionsById],
   );
 
@@ -162,7 +165,6 @@ function AttemptReview({
           ) : (
             <ol className="space-y-4">
               {orderedQuestions
-                .filter((q) => q.kind === "leaf")
                 .map((q) => {
                   const response = responseByQuestion.get(q.id);
                   return (
