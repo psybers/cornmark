@@ -1,0 +1,376 @@
+"""Quiz attempt/response API (P27-01, PLAN.md Phase 27).
+
+Learner routes (``learner/courses/<id>/quizzes/...``) resolve the
+caller's roster-linked approved ``Enrollment`` — everyone else gets
+404. Staff routes reuse the quiz membership check. No response payload
+contains expected answers, correctness flags, points, or scores.
+"""
+
+from typing import Any, cast
+
+from django.http import Http404, HttpResponse
+from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.courses import services as course_services
+from apps.courses.models import Course
+from apps.quizzes import attempts
+from apps.quizzes.api import _quiz
+from apps.quizzes.models import Quiz, QuizAttempt, QuizResponse
+
+_UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
+
+_UPLOAD_REQUEST = {
+    "multipart/form-data": {
+        "type": "object",
+        "properties": {"file": {"type": "string", "format": "binary"}},
+        "required": ["file"],
+    }
+}
+
+
+class LearnerQuizSummarySerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    description = serializers.CharField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    attempt_state = serializers.CharField(read_only=True, allow_null=True)
+
+
+class LearnerQuizListSerializer(serializers.Serializer[dict[str, Any]]):
+    quizzes = LearnerQuizSummarySerializer(many=True, read_only=True)
+
+
+class QuizResponseSaveSerializer(serializers.Serializer[dict[str, Any]]):
+    payload = serializers.DictField(required=True)
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+class QuizLearnerAttemptSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    submitted_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    writable = serializers.BooleanField(read_only=True)
+    opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    responses = serializers.DictField(read_only=True)
+
+
+class QuizLearnerAttemptEnvelopeSerializer(serializers.Serializer[dict[str, Any]]):
+    attempt = QuizLearnerAttemptSerializer(read_only=True, allow_null=True)
+
+
+class QuizLearnerDetailSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    description = serializers.CharField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    opens_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    due_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    questions = serializers.ListField(child=serializers.DictField(), read_only=True)
+
+
+class QuizStaffAttemptSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    submitted_at = serializers.DateTimeField(read_only=True, allow_null=True)
+    created_at = serializers.DateTimeField(read_only=True)
+    enrollment_id = serializers.IntegerField(read_only=True)
+    student_name = serializers.CharField(read_only=True)
+    anon_id = serializers.CharField(read_only=True)
+    responses = serializers.ListField(read_only=True)
+
+
+class QuizStaffAttemptListSerializer(serializers.Serializer[dict[str, Any]]):
+    attempts = QuizStaffAttemptSerializer(many=True, read_only=True)
+
+
+# --- scope helpers ---------------------------------------------------------
+
+
+def _learner_scope(request: Request, course_id: str, quiz_id: int) -> tuple[Course, Quiz, Any]:
+    """Course + published quiz + caller's active learner enrollment (404 else)."""
+    try:
+        pk = int(course_id)
+    except ValueError:
+        raise Http404 from None
+    course = get_object_or_404(Course, pk=pk)
+    quiz = get_object_or_404(
+        Quiz.objects.select_related("course", "assignment"), pk=quiz_id, course=course
+    )
+    if quiz.state != Quiz.State.PUBLISHED:
+        raise Http404
+    enrollment = course_services.learner_enrollment_for(cast(User, request.user), course)
+    if enrollment is None:
+        raise Http404
+    return course, quiz, enrollment
+
+
+def _staff_quiz(request: Request, course_id: str, quiz_id: int) -> tuple[Course, Quiz, Any]:
+    course, quiz, membership = _quiz(request, course_id, quiz_id)
+    return course, quiz, membership
+
+
+def _attempt_or_404(quiz: Quiz, enrollment_id: int) -> QuizAttempt:
+    attempt = attempts.attempt_for(quiz, enrollment_id)
+    if attempt is None:
+        raise Http404
+    return attempt
+
+
+def _reject_oversized_upload_request(request: Request) -> None:
+    length = request.META.get("CONTENT_LENGTH")
+    try:
+        total = int(length) if length else None
+    except ValueError:
+        total = None
+    if total is None or total < 0:
+        raise serializers.ValidationError(
+            {"file": "A valid Content-Length header is required for uploads."}
+        )
+    if total > attempts.MAX_FILE_UPLOAD_BYTES + _UPLOAD_FRAMING_ALLOWANCE:
+        raise serializers.ValidationError(
+            {"file": f"Upload exceeds the {attempts.MAX_FILE_UPLOAD_BYTES}-byte limit."}
+        )
+
+
+def _safe_download_filename(name: str | None) -> str:
+    """Basename safe for a quoted Content-Disposition value."""
+    base = (name or "answer").replace("\\", "/").rsplit("/", 1)[-1]
+    cleaned = "".join(c for c in base if c not in '"\r\n\\') or "_"
+    return (cleaned or "answer")[:200]
+
+
+def _file_response(response: QuizResponse, data: bytes) -> HttpResponse:
+    http_response = HttpResponse(
+        data, content_type=response.file_content_type or "application/octet-stream"
+    )
+    http_response["Content-Disposition"] = (
+        f'attachment; filename="{_safe_download_filename(response.file_filename)}"'
+    )
+    http_response["Cache-Control"] = "private, no-store"
+    http_response["X-Content-Type-Options"] = "nosniff"
+    return http_response
+
+
+def _read_upload_bounded(upload: Any) -> bytes:
+    limit = attempts.MAX_FILE_UPLOAD_BYTES
+    size = getattr(upload, "size", None)
+    if size is not None and size > limit:
+        raise serializers.ValidationError({"file": f"File exceeds the {limit}-byte limit."})
+    data: bytes = upload.read(limit + 1)
+    if len(data) > limit:
+        raise serializers.ValidationError({"file": f"File exceeds the {limit}-byte limit."})
+    return data
+
+
+# --- learner views ---------------------------------------------------------
+
+
+class LearnerQuizListView(APIView):
+    """GET published quizzes visible to the learner (window-aware)."""
+
+    @extend_schema(responses={200: LearnerQuizListSerializer})
+    def get(self, request: Request, course_id: str) -> Response:
+        try:
+            pk = int(course_id)
+        except ValueError:
+            raise Http404 from None
+        course = get_object_or_404(Course, pk=pk)
+        enrollment = course_services.learner_enrollment_for(cast(User, request.user), course)
+        if enrollment is None:
+            raise Http404
+        rows = []
+        for quiz in Quiz.objects.filter(course=course, state=Quiz.State.PUBLISHED).select_related(
+            "assignment"
+        ):
+            open_at, due_at = quiz.effective_window()
+            attempt = attempts.attempt_for(quiz, enrollment.id)
+            rows.append(
+                {
+                    "id": quiz.id,
+                    "title": quiz.assignment.name,
+                    "description": quiz.description,
+                    "state": quiz.state,
+                    "points_possible": str(quiz.assignment.points_possible),
+                    "opens_at": open_at,
+                    "due_at": due_at,
+                    "attempt_state": attempt.state if attempt else None,
+                }
+            )
+        return Response({"quizzes": rows})
+
+
+class LearnerQuizDetailView(APIView):
+    """GET learner-safe quiz detail + question tree (no answers/keys)."""
+
+    @extend_schema(responses={200: QuizLearnerDetailSerializer})
+    def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
+        _course, quiz, _enrollment = _learner_scope(request, course_id, quiz_id)
+        open_at, due_at = quiz.effective_window()
+        return Response(
+            {
+                "id": quiz.id,
+                "title": quiz.assignment.name,
+                "description": quiz.description,
+                "state": quiz.state,
+                "points_possible": str(quiz.assignment.points_possible),
+                "opens_at": open_at,
+                "due_at": due_at,
+                "questions": attempts.learner_questions_document(quiz),
+            }
+        )
+
+
+class LearnerAttemptView(APIView):
+    """GET the caller's attempt (or null); POST starts one."""
+
+    @extend_schema(responses={200: QuizLearnerAttemptEnvelopeSerializer})
+    def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
+        _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
+        attempt = attempts.attempt_for(quiz, enrollment.id)
+        return Response(attempts.learner_attempt_document(quiz, attempt))
+
+    @extend_schema(request=None, responses={200: QuizLearnerAttemptEnvelopeSerializer})
+    def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
+        _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
+        attempt, _created = attempts.get_or_create_attempt(quiz=quiz, enrollment_id=enrollment.id)
+        return Response(attempts.learner_attempt_document(quiz, attempt))
+
+
+class LearnerAttemptSubmitView(APIView):
+    """POST finalizes the caller's attempt."""
+
+    @extend_schema(request=None, responses={200: QuizLearnerAttemptEnvelopeSerializer})
+    def post(self, request: Request, course_id: str, quiz_id: int) -> Response:
+        _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
+        attempt = _attempt_or_404(quiz, enrollment.id)
+        attempts.submit_attempt(quiz=quiz, attempt=attempt)
+        attempt.refresh_from_db()
+        return Response(attempts.learner_attempt_document(quiz, attempt))
+
+
+class LearnerResponseView(APIView):
+    """PUT autosaves one leaf response (JSON payload + CAS revision)."""
+
+    @extend_schema(
+        request=QuizResponseSaveSerializer, responses={200: QuizLearnerAttemptEnvelopeSerializer}
+    )
+    def put(self, request: Request, course_id: str, quiz_id: int, question_id: int) -> Response:
+        _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
+        attempt = _attempt_or_404(quiz, enrollment.id)
+        serializer = QuizResponseSaveSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        attempts.save_response(
+            quiz=quiz,
+            attempt=attempt,
+            question_id=question_id,
+            payload=data["payload"],
+            expected_revision=data.get("expected_revision"),
+        )
+        attempt.refresh_from_db()
+        return Response(attempts.learner_attempt_document(quiz, attempt))
+
+
+class LearnerResponseFileView(APIView):
+    """POST uploads a file-upload answer; DELETE clears it."""
+
+    @extend_schema(
+        request={"multipart/form-data": _UPLOAD_REQUEST["multipart/form-data"]},
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def post(self, request: Request, course_id: str, quiz_id: int, question_id: int) -> Response:
+        _reject_oversized_upload_request(request)
+        _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
+        attempt = _attempt_or_404(quiz, enrollment.id)
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise serializers.ValidationError({"file": "A file is required."})
+        response = attempts.save_response_file(
+            quiz=quiz,
+            attempt=attempt,
+            question_id=question_id,
+            data=_read_upload_bounded(upload),
+            filename=getattr(upload, "name", "") or "",
+            content_type=getattr(upload, "content_type", "") or "",
+        )
+        return Response(
+            {
+                "question_id": response.question_id,
+                "revision": response.revision,
+                "has_file": True,
+                "file_filename": response.file_filename,
+            }
+        )
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def delete(self, request: Request, course_id: str, quiz_id: int, question_id: int) -> Response:
+        _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
+        attempt = _attempt_or_404(quiz, enrollment.id)
+        response = attempts.clear_response_file(quiz=quiz, attempt=attempt, question_id=question_id)
+        return Response(
+            {
+                "question_id": response.question_id,
+                "revision": response.revision,
+                "has_file": False,
+                "file_filename": None,
+            }
+        )
+
+
+class LearnerResponseFileDownloadView(APIView):
+    """GET streams the caller's own file answer (private bytes)."""
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    def get(self, request: Request, course_id: str, quiz_id: int, question_id: int) -> HttpResponse:
+        _course, quiz, enrollment = _learner_scope(request, course_id, quiz_id)
+        attempt = _attempt_or_404(quiz, enrollment.id)
+        response, data = attempts.answer_file_for(attempt, question_id)
+        return _file_response(response, data)
+
+
+# --- staff views -----------------------------------------------------------
+
+
+class StaffAttemptListView(APIView):
+    """GET all attempts for a quiz (staff; no scores pre-release)."""
+
+    @extend_schema(responses={200: QuizStaffAttemptListSerializer})
+    def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
+        _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
+        attempts_qs = (
+            QuizAttempt.objects.filter(quiz=quiz)
+            .select_related("enrollment__student")
+            .prefetch_related("responses__question")
+        )
+        return Response({"attempts": [attempts.staff_attempt_document(a) for a in attempts_qs]})
+
+
+class StaffAttemptFileView(APIView):
+    """GET streams one learner's file answer for staff review."""
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    def get(
+        self,
+        request: Request,
+        course_id: str,
+        quiz_id: int,
+        attempt_id: int,
+        question_id: int,
+    ) -> HttpResponse:
+        _course, quiz, _membership = _staff_quiz(request, course_id, quiz_id)
+        attempt = get_object_or_404(QuizAttempt, pk=attempt_id, quiz=quiz)
+        response, data = attempts.answer_file_for(attempt, question_id)
+        return _file_response(response, data)

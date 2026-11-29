@@ -854,7 +854,7 @@ def detect_batch_version(
 
     Returns ``(version, detection)``: ``version`` is set only for a
     unique marker match; otherwise the batch is held for instructor
-    selection (ADR 0081). ``detection`` is the small persisted/API
+    selection (ADR 0082). ``detection`` is the small persisted/API
     summary — candidate OCR details stay in ``suggest_batch_version``.
     """
     result = suggest_batch_version(template=template, pdf_bytes=pdf_bytes)
@@ -1189,7 +1189,7 @@ def create_scan_batch(
     ``version`` is the exam form the batch's packets belong to (ADR
     0058); it defaults to the template's primary version. ``hold_for_version``
     stores an unversioned batch for instructor selection when marker
-    detection cannot pick one version (ADR 0081). Returns
+    detection cannot pick one version (ADR 0082). Returns
     ``(batch, created)``; ``created=False`` means an identical upload
     already exists and is returned unchanged — re-uploads never
     duplicate batches or packets. Non-divisible batches are rejected
@@ -1317,7 +1317,7 @@ def enqueue_batch_split(batch: ScanBatch, *, actor: Any) -> Job:
     FAILED retry. If the job went terminal between calls, a fresh
     ``create_job`` picks up every still-QUEUED batch and we ensure this
     batch's item there too. Batches held for version selection are
-    never enqueued (ADR 0081).
+    never enqueued (ADR 0082).
     """
     if batch.version_hold:
         raise TemplateError("Batch is waiting for a version selection.")

@@ -1,4 +1,4 @@
-# ADR 0081: Upload-time scan version detection with held batches
+# ADR 0082: Upload-time scan version detection with held batches
 
 - Status: Accepted (implemented on branch `feat/auto-detect-batch-version`).
 - Source: User feature request (2026-11-29); amends the upload-time version-selection flow established by [ADR 0058](0058-multi-version-exam-templates.md) and [ADR 0079](0079-multiple-marker-texts-per-exam-version.md).

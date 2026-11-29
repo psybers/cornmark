@@ -349,3 +349,74 @@ class QuizImage(models.Model):
 
     def __str__(self) -> str:
         return f"QuizImage {self.pk} ({self.quiz_id})"
+
+
+class QuizAttempt(models.Model):
+    """One learner's attempt at a quiz (Phase 27, PLAN.md §3).
+
+    At most one attempt per ``(quiz, enrollment)`` — the roster-linked
+    approved learner identity resolved through ``CourseJoinRequest``.
+    ``in_progress`` attempts accept autosaved responses until the
+    effective due time; ``submit_attempt`` freezes them permanently.
+    Unsubmitted attempts stay ``in_progress`` (frozen by the window)
+    so staff can still review partial work in Phase 28.
+    """
+
+    class State(models.TextChoices):
+        IN_PROGRESS = "in_progress", "In progress"
+        SUBMITTED = "submitted", "Submitted"
+
+    quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="attempts")
+    enrollment = models.ForeignKey(
+        "lms.Enrollment", on_delete=models.CASCADE, related_name="quiz_attempts"
+    )
+    state = models.CharField(max_length=20, choices=State.choices, default=State.IN_PROGRESS)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(fields=("quiz", "enrollment"), name="uniq_quiz_attempt"),
+        )
+
+    def __str__(self) -> str:
+        return f"QuizAttempt {self.pk} ({self.quiz_id}, enrollment {self.enrollment_id})"
+
+
+class QuizResponse(models.Model):
+    """One leaf question's saved response inside an attempt (Phase 27).
+
+    ``payload`` is a per-type JSON document validated by the service
+    layer: ``{"text": ...}`` for short answer/essay, ``{"value": ...}``
+    decimal string for numeric, ``{"answer": bool}`` for true/false,
+    ``{"option_ids": [...]}`` for multiple choice/ordering, and
+    ``{"matches": {"<match_item_id>": "<right>"}}`` for matching.
+    ``file_upload`` answers instead populate the ``file_*`` columns —
+    bytes live in the private store and are served through the
+    authenticated file route, never a public URL.
+
+    ``revision`` is the per-response compare-and-swap counter for
+    autosave conflicts; it is independent of ``Quiz.revision``.
+    """
+
+    attempt = models.ForeignKey(QuizAttempt, on_delete=models.CASCADE, related_name="responses")
+    question = models.ForeignKey(QuizQuestion, on_delete=models.CASCADE, related_name="responses")
+    payload = models.JSONField(default=dict, blank=True)
+    file_object_key = models.CharField(max_length=512, null=True, blank=True)
+    file_content_type = models.CharField(max_length=64, null=True, blank=True)
+    file_filename = models.CharField(max_length=255, null=True, blank=True)
+    file_size = models.PositiveIntegerField(null=True, blank=True)
+    revision = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("question__position", "question_id")
+        constraints = (
+            models.UniqueConstraint(fields=("attempt", "question"), name="uniq_quiz_response"),
+        )
+
+    def __str__(self) -> str:
+        return f"QuizResponse {self.pk} (attempt {self.attempt_id}, question {self.question_id})"

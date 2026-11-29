@@ -912,7 +912,7 @@ class ScanBatchListCreateView(APIView):
         # Enqueue whenever the batch still needs processing: new uploads,
         # plus dedup hits on QUEUED batches stranded by cancellation and
         # FAILED batches an instructor retries by re-uploading. Held
-        # batches wait for ``set_batch_version`` (ADR 0081).
+        # batches wait for ``set_batch_version`` (ADR 0082).
         if not batch.version_hold and batch.status in (BatchStatus.QUEUED, BatchStatus.FAILED):
             services.enqueue_batch_split(batch, actor=request.user)
             batch.refresh_from_db()
