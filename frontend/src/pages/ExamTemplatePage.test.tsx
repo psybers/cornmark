@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   createMemoryRouter,
@@ -9,6 +9,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 
 import { appRoutes } from "../App";
+import { parsePagePermutation } from "./ExamTemplatePage";
 
 // react-pdf/pdf.js cannot run in jsdom; other routed pages import it
 // through App, so mock it the same way ScanBatchesPage.test does.
@@ -205,5 +206,76 @@ describe("ExamTemplatePage zoom", () => {
       new WheelEvent("wheel", { deltaX: 10, deltaY: 20, bubbles: true }),
     );
     expect(screen.getByText("100%")).toBeInTheDocument();
+  });
+});
+
+describe("NewVersionDialog page order", () => {
+  async function openDialog() {
+    stubApi();
+    const user = userEvent.setup();
+    await renderTemplatePage();
+    await user.click(screen.getByRole("button", { name: "Add version" }));
+    return {
+      user,
+      dialog: await screen.findByRole("dialog", { name: "Add exam version" }),
+    };
+  }
+
+  it("pre-fills the next label and shows source→new page mapping", async () => {
+    const { dialog } = await openDialog();
+
+    // Version A exists, so the suggested label is B and it is pre-filled.
+    expect(within(dialog).getByLabelText("Label")).toHaveValue("B");
+    // Two source pages → two mapping rows reading "A [src] → B n".
+    expect(
+      within(dialog).getByLabelText("B page 1 source page"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByLabelText("B page 2 source page"),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("→ B 1")).toBeInTheDocument();
+    expect(within(dialog).getByText("→ B 2")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent(
+      /For each page of B, pick the page of A/,
+    );
+  });
+
+  it("requires a label before creating a version", async () => {
+    const { user, dialog } = await openDialog();
+
+    await user.clear(within(dialog).getByLabelText("Label"));
+    await user.click(
+      within(dialog).getByRole("button", { name: "Create version" }),
+    );
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Enter a version label.",
+    );
+  });
+
+  it("describes the permutation input as 1-based source page numbers", async () => {
+    const { user, dialog } = await openDialog();
+
+    await user.selectOptions(
+      within(dialog).getByLabelText(/How does this version differ/),
+      "permutation",
+    );
+    expect(dialog).toHaveTextContent(
+      /comma-separated source page numbers, 1-based/,
+    );
+  });
+});
+
+describe("parsePagePermutation", () => {
+  it("converts 1-based source page numbers to the 0-based API order", () => {
+    expect(parsePagePermutation("3,1,2", 3)).toEqual([2, 0, 1]);
+    expect(parsePagePermutation(" 2 , 1 ", 2)).toEqual([1, 0]);
+  });
+
+  it("rejects empty, non-numeric, out-of-range, and repeated pages", () => {
+    expect(() => parsePagePermutation("", 3)).toThrow(/page permutation/);
+    expect(() => parsePagePermutation("1,x,2", 3)).toThrow(/page permutation/);
+    expect(() => parsePagePermutation("0,1,2", 3)).toThrow(/between 1 and 3/);
+    expect(() => parsePagePermutation("1,2,4", 3)).toThrow(/between 1 and 3/);
+    expect(() => parsePagePermutation("1,2,2", 3)).toThrow(/must not repeat/);
   });
 });
