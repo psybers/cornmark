@@ -352,7 +352,7 @@ test.describe("uploaded-exam verify-matches workflow", () => {
       .filter({ has: page.getByRole("heading", { name: /Packet \d/ }) });
     await expect(cards).toHaveCount(2);
 
-    // Confirm packet 1 to the only course-2 enrollee, exclude packet 2.
+    // Confirm packet 1 to the only course-2 enrollee; packet 2 stays unconfirmed.
     const packet1 = cards.nth(0);
     await packet1.getByLabel("Search roster").fill("Blake");
     await packet1.getByRole("button", { name: "Search", exact: true }).click();
