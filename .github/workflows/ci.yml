@@ -233,6 +233,9 @@ jobs:
       DJANGO_DEBUG: "1"
       DJANGO_SECRET_KEY: ci-only-secret-key
       CORNMARK_DEMO_MODE: "1"
+      # Course join invites encrypt codes at rest; live specs exercise the
+      # invite/join flow, so the e2e backend needs a throwaway Fernet key.
+      CORNMARK_LMS_TOKEN_KEY: "xPnUgMzC62zSYUlpUEBYbycweDntei2ywFmNH1GA4X4="
       # Specs perform many sequential logins from one IP; the throttle is
       # covered by backend tests, not these workflows.
       DJANGO_LOGIN_THROTTLE_RATE: "1000/min"
