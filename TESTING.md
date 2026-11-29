@@ -60,7 +60,7 @@ CI runs the backend suite in parallel with pytest-xdist (`-n auto --dist loadfil
 - Validate normalized identity regions and rotation/alignment previews. Confirm all-candidate visibility, including already verified and unmatched packets.
 - Wrong OCR, duplicate names/IDs, conflicting name/ID evidence, absent identifiers, manual fallback, manual override, and bulk-confirm revision conflicts.
 - Transactional student assignment and duplicate-student collision handling. Unverified packets stay out of grading.
-- A later batch reopens verification. Confirmed packets remain gradable, while assignment-wide review approval/export is blocked until every candidate is confirmed or explicitly excluded.
+- A later batch reopens verification. Confirmed packets remain gradable; unconfirmed candidates are ignored for grading and do not block review approval/export — only scan batches still queued/processing or failed mid-split block (ADR 0077).
 - Post-grading correction keeps scores/history with the packet, rejects unresolved target collisions, audits identity changes, and invalidates review/export. Test this integration once grading exists, not solely with an earlier-phase placeholder.
 
 ### Scoring and configuration

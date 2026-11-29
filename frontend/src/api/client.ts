@@ -812,7 +812,7 @@ export type ExamPacketMatch = {
   packet_index: number;
   page_map: number[];
   page_order_version: number;
-  status: "candidate" | "confirmed" | "excluded" | string;
+  status: "candidate" | "confirmed" | string;
   enrollment_id: number | null;
   student_name: string | null;
   suggested_enrollment_id: number | null;
@@ -821,7 +821,6 @@ export type ExamPacketMatch = {
   suggestion_stale: boolean;
   match_history: MatchHistoryEntry[];
   confirmed_at: string | null;
-  excluded_reason: string;
   match_version: number;
   created_at: string;
 };
@@ -858,9 +857,8 @@ export type IdentityCrop = { kind: string; page: number; image: string };
 
 export type BulkMatchItem = {
   packet_id: number;
-  action: "confirm" | "exclude" | "unconfirm";
+  action: "confirm" | "unconfirm";
   enrollment_id?: number;
-  reason?: string;
   expected_match_version?: number;
 };
 
@@ -884,7 +882,6 @@ export type ExamVerification = {
   total: number;
   candidate: number;
   confirmed: number;
-  excluded: number;
   all_candidates_resolved: boolean;
   complete: boolean;
 };
@@ -941,25 +938,6 @@ export function confirmExamPacket(
       method: "POST",
       body: JSON.stringify({
         enrollment_id: enrollmentId,
-        expected_match_version: expectedMatchVersion,
-      }),
-    },
-  );
-}
-
-export function excludeExamPacket(
-  courseId: string,
-  assignmentId: number,
-  packetId: number,
-  reason: string,
-  expectedMatchVersion?: number,
-): Promise<ExamPacketMatch> {
-  return apiFetch<ExamPacketMatch>(
-    `${packetsBase(courseId, assignmentId)}/${packetId}/exclude/`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        reason,
         expected_match_version: expectedMatchVersion,
       }),
     },

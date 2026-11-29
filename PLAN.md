@@ -799,7 +799,7 @@ The defaults below permit implementation to begin. Record any user overrides and
 | Canvas exam assignment | Confirmed: instructor selects an existing Canvas assignment; no assignment creation from CornMark | Phase 3 |
 | Identity correction after grading | Confirmed: scores follow the corrected packet; audited instructor confirmation; reject unresolved student collisions | Phases 3, 6, 9 |
 | Score precision | Confirmed: grading inputs up to two decimals; calculated rounding half up to two decimals | Phase 6 |
-| Unresolved exam matches | Confirmed: block assignment-wide review approval/export until confirmed or explicitly excluded | Phase 9 |
+| Unresolved exam matches | Confirmed: unconfirmed candidate packets are ignored for grading and do not block review approval/export; scan batches still queued/processing or failed mid-split block until resolved (ADR 0077) | Phase 9 |
 | Answer grouping scope | Confirmed: uploaded-scan exams only, confirmed packets, one marked leaf-question region; Canvas imports unsupported initially | Phases 11–13 |
 | Group grading semantics | Confirmed: groups finalized first (partial grouping allowed); grading a group writes each member's own editable, audited result; ungrouped answers grade individually; per-answer override anytime | Phases 11–13 |
 | Machine groups | Confirmed: proposals only — instructor/TA merge, split, move, label, and manual grouping always available; uncertainty stays visible | Phases 11–13 |

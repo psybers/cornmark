@@ -249,7 +249,6 @@ class ScanBatch(models.Model):
 class PacketStatus(models.TextChoices):
     CANDIDATE = "candidate", _("Candidate")
     CONFIRMED = "confirmed", _("Confirmed")
-    EXCLUDED = "excluded", _("Excluded")
 
 
 class ExamPacket(models.Model):
@@ -263,10 +262,11 @@ class ExamPacket(models.Model):
     ``page_map_history``.
 
     ``status`` tracks instructor verification (P03-04): CANDIDATE until
-    confirmed to a roster enrollment or explicitly excluded with a
-    reason. ``match_version`` increments on every match mutation so bulk
-    operations can reject stale revisions; ``match_history`` is an
-    append-only audit of confirm/exclude/override actions.
+    confirmed to a roster enrollment — unconfirmed candidates are simply
+    ignored for grading. ``match_version`` increments on every match
+    mutation so bulk operations can reject stale revisions;
+    ``match_history`` is an append-only audit of confirm/unconfirm
+    actions.
     """
 
     template = models.ForeignKey(
@@ -314,15 +314,6 @@ class ExamPacket(models.Model):
         related_name="+",
     )
     confirmed_at = models.DateTimeField(null=True, blank=True)
-    excluded_reason = models.CharField(max_length=500, blank=True)
-    excluded_by = models.ForeignKey(
-        django_settings.AUTH_USER_MODEL,
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="+",
-    )
-    excluded_at = models.DateTimeField(null=True, blank=True)
     match_version = models.PositiveIntegerField(default=1)
     match_history = models.JSONField(default=list)
     # OCR roster suggestion (P03-05): evidence only — a suggestion never
