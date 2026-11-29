@@ -3421,3 +3421,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `LearnerCodeProjectsPage.test.tsx` gained two specs: future open times on project/PDF/quiz list the cards with "Opens …" and no Open link; past open times show "Currently open" with the action link intact.
 - **Verification** — `pnpm typecheck`/`eslint` clean on touched files; `pnpm exec vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 9 passed; full `pnpm test` → 69 files / 594 tests passed.
 - **Not done / next** — land per worktree workflow, then `docker compose up -d --build` so the running stack serves the updated frontend.
+
+### Learner coursework section restructure (branch `learner-coursework-sections`)
+
+- **Change** — `LearnerCodeProjectsPage` now groups coursework into four sections: **Currently open** (published items whose open window has started and are not past due), **Upcoming** (published items whose open time is still in the future — listed but no action link), **Grades pending** (exams and past-due items awaiting release), and **Grades released** (exams and past-due items with released grades). Previously "Upcoming" meant merely not-yet-past-due. Exams still always group by release state; the 60s/visibility `now` ticker moves items between sections as open/due boundaries pass.
+- **Tests** — `LearnerCodeProjectsPage.test.tsx` updated: open items asserted inside "Currently open", not-yet-open items inside "Upcoming", exams under "Grades pending".
+- **Verification** — `pnpm typecheck`/`eslint` clean on touched files; `pnpm exec vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 9 passed; full `pnpm test` → 69 files / 595 tests passed.
+- **Not done / next** — land per worktree workflow, then `docker compose up -d --build`.

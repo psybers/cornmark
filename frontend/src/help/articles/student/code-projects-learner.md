@@ -13,15 +13,16 @@ order: 21
 
 ## Coursework list
 
-Your course page groups coursework into three sections:
+Your course page groups coursework into four sections:
 
-- **Upcoming** — code projects that are not yet past due.
-- **Grades released** — exams, and past-due projects, whose grade has been released to you.
-- **Grades pending** — exams whose grade has not been released yet, and past-due projects still awaiting release.
+- **Currently open** — quizzes, projects, and PDF assignments you can work on now.
+- **Upcoming** — published items whose open date is still in the future; they are listed but have no open button until then.
+- **Grades pending** — exams, and past-due items, whose grade has not been released yet.
+- **Grades released** — exams and past-due projects whose grade has been released to you.
 
-Exams always appear under the grade sections — they have no due date, so they never show as upcoming. Once your instructor releases an exam's grades, its card gains a **View exam** link; unreleased exams show no exam action.
+Exams always appear under the grade sections — they have no due date, so they never show as open or upcoming. Once your instructor releases an exam's grades, its card gains a **View exam** link; unreleased exams show no exam action.
 
-An item whose open date is still in the future stays listed with its **Opens** time, but its card has no open button until then; once it opens, the card reads **Currently open**.
+An open item's card reads **Currently open**; before its open date it shows the **Opens** time instead.
 
 ![Learner coursework page](images/learner-coursework.png)
 
