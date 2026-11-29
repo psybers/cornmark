@@ -81,6 +81,8 @@ test.describe("PDF assignment workflow", () => {
   test("staff creates, configures, publishes the outline, and reviews submissions", async ({
     page,
   }) => {
+    // First test absorbs cold Vite compiles + first page loads in CI.
+    test.slow();
     await login(page, INSTRUCTOR);
     const courseId = await bio101CourseId(page);
 
