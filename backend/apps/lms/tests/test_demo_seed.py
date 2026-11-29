@@ -238,7 +238,7 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
         course__external_course_id=fixtures.COURSE_ID,
         external_assignment_id=fixtures.PDF2_ASSIGNMENT_ID,
     )
-    pdf = PdfAssignment.objects.get(assignment=pdf_assignment)
+    assert PdfAssignment.objects.filter(assignment=pdf_assignment).exists()
     pdf_versions = SubmissionVersion.objects.filter(
         submission__assignment=pdf_assignment,
         source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
