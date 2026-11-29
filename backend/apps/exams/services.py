@@ -2803,3 +2803,153 @@ def warm_scan_pages(item: JobItem, job: Job) -> None:
 
 
 register_job_kind(KIND_PAGE_WARM, warm_scan_pages, item_keys=_page_warm_item_keys, queue="heavy")
+
+
+def _remap_regions(
+    regions: Any, id_map: dict[int, int], leaf_ids: set[int]
+) -> list[dict[str, Any]]:
+    """Rewrite question-region references onto copied question IDs.
+
+    Question regions pointing at a question that was not copied — or
+    that is no longer a leaf on the target — are dropped rather than
+    left pointing at another assignment's outline or failing
+    validation.
+    """
+    out: list[dict[str, Any]] = []
+    for region in regions or []:
+        if not isinstance(region, dict):
+            continue
+        remapped = dict(region)
+        if remapped.get("kind") == RegionKind.QUESTION.value:
+            try:
+                new_id = id_map.get(int(str(remapped.get("question_id"))))
+            except (TypeError, ValueError):
+                new_id = None
+            if new_id is None or new_id not in leaf_ids:
+                continue
+            remapped["question_id"] = new_id
+        out.append(remapped)
+    return out
+
+
+@transaction.atomic
+def duplicate_exam(
+    *, source_assignment: Assignment, target_assignment: Assignment, actor: Any
+) -> dict[str, Any]:
+    """Copy an exam's outline and template setup onto a fresh assignment.
+
+    Duplicates the question outline (including leaf rubrics) and, when
+    the source has an uploaded-scan template, every version's current
+    revision — region ``question_id`` references and
+    ``applicable_questions`` remapped onto the copied outline, and the
+    template PDF re-stored under the target assignment. Only current
+    setup is copied: no outline publications, configuration revisions,
+    scan batches, packets, matches, or grading state. The copy is
+    always an unpublished draft.
+
+    Returns a small summary for the API response.
+    """
+    from apps.assignments import services as outline_services
+    from apps.assignments.models import OutlinePublication
+    from apps.grading.models import GradingResult
+
+    if source_assignment.pk == target_assignment.pk:
+        raise exceptions.ValidationError(
+            {"source_assignment_id": "Choose a different source exam."}
+        )
+    source_template = template_for_assignment(source_assignment)
+    if (
+        not Question.objects.filter(assignment=source_assignment).exists()
+        and source_template is None
+    ):
+        raise exceptions.ValidationError(
+            {"source_assignment_id": "Source assignment has no exam outline or template."}
+        )
+    if (
+        Question.objects.filter(assignment=target_assignment).exists()
+        or hasattr(target_assignment, "exam_template")
+        or OutlinePublication.objects.filter(assignment=target_assignment).exists()
+        or GradingResult.objects.filter(version__submission__assignment=target_assignment).exists()
+    ):
+        raise ConflictError("Target assignment is already set up as an exam.")
+    # Cross-course copies are allowed; only the target course's roster
+    # gate applies (same rule as creating a template).
+    require_roster_synced(target_assignment.course)
+
+    id_map = outline_services.duplicate_outline(
+        source_assignment=source_assignment, target_assignment=target_assignment
+    )
+    # The assignment row locks taken by duplicate_outline are still held
+    # (this transaction has not committed), so re-check the remaining
+    # target-clean conditions now — a template/publication created
+    # concurrently would otherwise surface as an IntegrityError.
+    if (
+        ExamTemplate.objects.filter(assignment=target_assignment).exists()
+        or OutlinePublication.objects.filter(assignment=target_assignment).exists()
+        or GradingResult.objects.filter(version__submission__assignment=target_assignment).exists()
+    ):
+        raise ConflictError("Target assignment is already set up as an exam.")
+    leaf_ids = set(_leaf_question_ids(target_assignment))
+
+    template_copied = False
+    versions_copied = 0
+    if source_template is not None:
+        template = ExamTemplate.objects.create(assignment=target_assignment, created_by=actor)
+        source_versions = list(
+            source_template.versions.select_related("current_revision").order_by("position", "id")
+        )
+        for src_version in source_versions:
+            applicable: list[int] = []
+            for raw_q in src_version.applicable_questions or []:
+                try:
+                    qid = int(raw_q)
+                except (TypeError, ValueError):
+                    continue
+                if qid in id_map:
+                    applicable.append(id_map[qid])
+            version = TemplateVersion.objects.create(
+                template=template,
+                label=src_version.label,
+                position=src_version.position,
+                marker_text=src_version.marker_text,
+                applicable_questions=applicable,
+                created_by=actor,
+            )
+            src_rev = src_version.current_revision
+            if src_rev is not None:
+                pdf_bytes = default_store.open(src_rev.object_key).read()
+                regions = _validate_regions(
+                    _remap_regions(src_rev.regions, id_map, leaf_ids),
+                    src_rev.page_count,
+                    target_assignment,
+                )
+                object_key, digest = _store_pdf(
+                    target_assignment.course_id, target_assignment.pk, pdf_bytes
+                )
+                rev = TemplateRevision.objects.create(
+                    template=template,
+                    version=version,
+                    revision=1,
+                    object_key=object_key,
+                    sha256=digest,
+                    page_count=src_rev.page_count,
+                    page_dimensions=src_rev.page_dimensions,
+                    regions=regions,
+                    settings=dict(src_rev.settings or {}),
+                    processing_version=src_rev.processing_version,
+                    created_by=actor,
+                )
+                version.current_revision = rev
+                version.save(update_fields=["current_revision", "updated_at"])
+            versions_copied += 1
+        _sync_template_current_revision(template)
+        Assignment.objects.filter(pk=target_assignment.pk).update(ingestion_mode="uploaded_scans")
+        target_assignment.ingestion_mode = "uploaded_scans"
+        template_copied = True
+
+    return {
+        "assignment_id": target_assignment.pk,
+        "questions": len(id_map),
+        "template_copied": template_copied,
+        "versions": versions_copied,
+    }

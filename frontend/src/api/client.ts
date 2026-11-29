@@ -389,6 +389,23 @@ export type CropPreviewResponse = {
  * returns the dark-red-tinted render of detected handwriting. */
 export type InkVariant = "" | "enhance";
 
+export type ExamDuplicateResult = components["schemas"]["ExamDuplicateResult"];
+export type ExamDuplicateBody = components["schemas"]["ExamDuplicateRequest"];
+
+export function duplicateExam(
+  courseId: string,
+  assignmentId: number,
+  body: ExamDuplicateBody,
+): Promise<ExamDuplicateResult> {
+  return apiFetch<ExamDuplicateResult>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-duplicate/`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+  );
+}
+
 function examBase(courseId: string, assignmentId: number): string {
   return `/api/v1/courses/${courseId}/assignments/${assignmentId}/exam-template`;
 }
