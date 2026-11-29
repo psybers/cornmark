@@ -32,10 +32,10 @@ class Quiz(models.Model):
     edits (same split as ``CodeProject.results_revision``).
 
     ``state`` gates learner visibility: only ``published`` quizzes are
-    takeable. Publishing validates the question tree (leaf-point total
-    equals the Canvas assignment's ``points_possible``) — that lands
-    with question authoring in Phase 26; the field exists now so later
-    phases do not reshape the profile.
+    takeable. ``publish_quiz`` validates the whole question tree
+    (structure, per-type keys, and leaf-point total equal to the Canvas
+    assignment's ``points_possible``) before flipping to ``published``;
+    the tree stays locked until the quiz is unpublished again.
     """
 
     class State(models.TextChoices):
@@ -160,3 +160,164 @@ class QuizSyncPrompt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.field} sync prompt for quiz {self.quiz_id} ({self.status})"
+
+
+class QuizQuestion(models.Model):
+    """One node in a quiz's question tree (Phase 26, PLAN.md §3).
+
+    Mirrors the exam-outline invariants: ``parent=None`` marks a
+    top-level node, ``position`` orders siblings densely per sibling
+    group, and only *leaf* nodes carry ``question_type``/``points`` —
+    parents group and display only. A leaf's ``question_type`` selects
+    its response payload and expected-answer rules; ``selection_mode``
+    distinguishes select-one from select-many multiple choice.
+
+    ``expected`` is a per-type JSON document validated by the service
+    layer (never trusted raw): accepted strings + normalization flags +
+    regex for ``short_answer``, ``{"value", "tolerance"}`` for
+    ``numeric``, and ``{"answer": bool}`` for ``true_false``.
+    Multiple-choice correctness lives on ``QuizQuestionOption.is_correct``
+    (ordering correctness is the authored option order; matching
+    correctness is each ``QuizQuestionMatchItem`` pair), so ``expected``
+    stays null for those types. ``essay``/``file_upload`` are always
+    manually graded and must keep ``expected`` null.
+    """
+
+    class Type(models.TextChoices):
+        SHORT_ANSWER = "short_answer", "Short answer"
+        ESSAY = "essay", "Essay"
+        NUMERIC = "numeric", "Numeric"
+        FILE_UPLOAD = "file_upload", "File upload"
+        MULTIPLE_CHOICE = "multiple_choice", "Multiple choice"
+        ORDERING = "ordering", "Ordering"
+        MATCHING = "matching", "Matching"
+        TRUE_FALSE = "true_false", "True/False"
+
+    class SelectionMode(models.TextChoices):
+        SINGLE = "single", "Select one"
+        MULTI = "multi", "Select many"
+
+    quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="questions")
+    parent = models.ForeignKey(
+        "self",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="children",
+    )
+    position = models.PositiveIntegerField(default=0)
+    title = models.CharField(max_length=200)
+    body = models.TextField(
+        blank=True,
+        default="",
+        help_text="Markdown question body; supports instructor-inserted images.",
+    )
+    question_type = models.CharField(
+        max_length=20,
+        choices=Type.choices,
+        null=True,
+        blank=True,
+        help_text="Leaf response type; null on grouping parents.",
+    )
+    selection_mode = models.CharField(
+        max_length=10,
+        choices=SelectionMode.choices,
+        null=True,
+        blank=True,
+        help_text="Multiple-choice only: select one or select many.",
+    )
+    points = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=(
+            "Leaf points; null on grouping parents. Leaf total must equal the "
+            "Canvas points_possible at publish."
+        ),
+    )
+    expected = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="Per-type expected-answer config for auto-grading; null means manual grading.",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        constraints = (
+            # Unique per sibling group, top-level included — same
+            # park-then-assign renumbering discipline as the exam
+            # outline (apps.assignments.services).
+            models.UniqueConstraint(
+                fields=("quiz", "position"),
+                condition=Q(parent__isnull=True),
+                name="uniq_quizq_top_position",
+            ),
+            models.UniqueConstraint(
+                fields=("quiz", "parent", "position"),
+                condition=Q(parent__isnull=False),
+                name="uniq_quizq_child_position",
+            ),
+        )
+        indexes = (models.Index(fields=("quiz", "parent", "position")),)
+
+    def __str__(self) -> str:
+        return f"{self.title} ({self.quiz_id})"
+
+
+class QuizQuestionOption(models.Model):
+    """One ordered choice on a ``multiple_choice``/``ordering`` leaf.
+
+    For ``multiple_choice`` the authored order is display order and
+    ``is_correct`` marks the key (exactly one for select-one, at least
+    one for select-many). For ``ordering`` the authored order *is* the
+    correct sequence, so ``is_correct`` must stay false.
+    """
+
+    question = models.ForeignKey(QuizQuestion, on_delete=models.CASCADE, related_name="options")
+    position = models.PositiveIntegerField(default=0)
+    text = models.CharField(max_length=500)
+    is_correct = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("question", "position"), name="uniq_quizq_option_position"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.text} ({self.question_id})"
+
+
+class QuizQuestionMatchItem(models.Model):
+    """One left→right pair on a ``matching`` leaf.
+
+    The right-side choice list presented to learners is the set of
+    ``right`` values (enforced unique per question); a response maps a
+    left item to one right value. Correctness is inherent in the pair —
+    there is no separate key.
+    """
+
+    question = models.ForeignKey(QuizQuestion, on_delete=models.CASCADE, related_name="match_items")
+    position = models.PositiveIntegerField(default=0)
+    left = models.CharField(max_length=500)
+    right = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("position", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("question", "position"), name="uniq_quizq_matchitem_position"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.left} → {self.right} ({self.question_id})"
