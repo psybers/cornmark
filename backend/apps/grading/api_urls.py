@@ -19,6 +19,7 @@ from apps.grading.api import (
     GradingResultDetailView,
     GradingResultHistoryView,
     GradingVersionResultView,
+    GradingVersionSelectionsView,
     GradingVersionWorkspaceView,
     NextUngradedView,
     QuestionCommentsView,
@@ -166,6 +167,11 @@ urlpatterns = [
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/versions/<int:version_id>/workspace/",
         GradingVersionWorkspaceView.as_view(),
         name="grading-version-workspace",
+    ),
+    path(
+        "courses/<str:course_id>/assignments/<int:assignment_id>/grading/versions/<int:version_id>/selections/",
+        GradingVersionSelectionsView.as_view(),
+        name="grading-version-selections",
     ),
     path(
         "courses/<str:course_id>/assignments/<int:assignment_id>/grading/versions/<int:version_id>/view/",

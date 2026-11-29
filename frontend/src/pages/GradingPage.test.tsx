@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, createRoutesFromElements, RouterProvider } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,6 +120,7 @@ const WORKSPACE = {
     { question_id: 3, status: "graded" },
   ],
   question_regions: {},
+  page_selections: [],
 };
 
 const RESULT = {
@@ -218,6 +219,7 @@ function stubApi(
     queue?: unknown;
     questionRegions?: Record<string, { page: number; rect: number[] }[]>;
     packet?: boolean;
+    pageSelections?: unknown;
   } = {},
 ) {
   const calls: RecordedCall[] = [];
@@ -243,6 +245,29 @@ function stubApi(
           question_regions: opts.questionRegions ?? {},
           results: opts.results ?? WORKSPACE.results,
           ...(opts.packet ? { packet_id: 55, packet_page_count: 3 } : {}),
+          page_selections: opts.pageSelections ?? [],
+        }),
+      );
+    }
+    if (
+      url.includes("/grading/versions/") &&
+      url.endsWith("/selections/") &&
+      method === "PUT"
+    ) {
+      calls.push({ method, url, body });
+      const qid = (body as { question_id: number }).question_id;
+      const pages = (body as { pages: number[] }).pages;
+      const baseSelections = (opts.pageSelections ?? []) as {
+        question_id: number;
+        title: string;
+        points: string | null;
+        pages: number[];
+      }[];
+      return Promise.resolve(
+        jsonResponse({
+          selections: baseSelections.map((s) =>
+            s.question_id === qid ? { ...s, pages } : s,
+          ),
         }),
       );
     }
@@ -1204,5 +1229,101 @@ describe("GradingPage", () => {
       ),
     );
     expect(await screen.findByTestId("pdf-page")).toBeInTheDocument();
+  });
+
+  // --- P23-01: page selections in the grading workspace --------------------
+
+  const PAGE_SELECTIONS = [
+    { question_id: 2, title: "Question 1", points: "5.00", pages: [2, 3] },
+    { question_id: 3, title: "Question 2", points: "5.00", pages: [] },
+  ];
+
+  it("shows the student's selected pages for the current question", async () => {
+    stubApi({ pageSelections: PAGE_SELECTIONS });
+    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    await screen.findByText(/Stu Dent/);
+    expect(await screen.findByText("Selected pages: p2, p3")).toBeInTheDocument();
+    // Question 2 has no narrowing → whole document.
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText("Question"), "3");
+    expect(
+      await screen.findByText("Selected pages: whole document"),
+    ).toBeInTheDocument();
+  });
+
+  it("hides selection UI when the workspace has none", async () => {
+    renderApp();
+    await screen.findByText(/Stu Dent/);
+    expect(screen.queryByText(/Selected pages:/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Page selections" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("jumps to the first selected page when no saved view exists", async () => {
+    stubApi({ pageSelections: PAGE_SELECTIONS });
+    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    await screen.findByText(/Stu Dent/);
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(2));
+    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2");
+  });
+
+  it("prefers a saved view over the first-selected-page fallback", async () => {
+    stubApi({
+      pageSelections: PAGE_SELECTIONS,
+      savedView: {
+        file_id: 101,
+        page: 3,
+        zoom: "1.00",
+        anchor_x: "0.5000",
+        anchor_y: "0.5000",
+      },
+    });
+    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    await screen.findByText(/Stu Dent/);
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(3));
+    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "3");
+  });
+
+  it("lets staff override a selection from the workspace dialog", async () => {
+    const { calls } = stubApi({ pageSelections: PAGE_SELECTIONS });
+    const user = userEvent.setup();
+    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    await screen.findByText(/Stu Dent/);
+    await user.click(
+      await screen.findByRole("button", { name: "Page selections" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Question page selections",
+    });
+    // Question 1 currently [2,3]: swap p2 for p1 → saves [1,3].
+    const picker = within(dialog).getByRole("group", {
+      name: "Pages for Question 1",
+    });
+    await user.click(within(picker).getByLabelText("p2"));
+    await user.click(within(picker).getByLabelText("p1"));
+    const fieldset = picker.closest("fieldset") as HTMLElement;
+    await user.click(
+      within(fieldset).getByRole("button", { name: "Save selection" }),
+    );
+    await waitFor(() =>
+      expect(
+        calls.some(
+          (c) =>
+            c.method === "PUT" &&
+            c.url.endsWith("/grading/versions/11/selections/") &&
+            (c.body as { question_id: number; pages: number[] }).question_id ===
+              2 &&
+            (c.body as { pages: number[] }).pages.join() === "1,3",
+        ),
+      ).toBe(true),
+    );
+    expect(await within(dialog).findByText("Saved.")).toBeInTheDocument();
+    // Indicator reflects the override without a reload.
+    expect(
+      await screen.findByText("Selected pages: p1, p3"),
+    ).toBeInTheDocument();
   });
 });

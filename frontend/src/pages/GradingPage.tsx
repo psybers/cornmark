@@ -9,7 +9,14 @@
  * submissions) are later Phase 7 tasks.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   Link,
   useBlocker,
@@ -28,6 +35,7 @@ import {
   getFileRotation,
   getOutline,
   getViewerState,
+  putGradingVersionSelection,
   saveFileRotation,
   saveViewerState,
   type GradingProgress,
@@ -40,6 +48,7 @@ import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { GradingControls } from "../components/GradingControls";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
+import { PageSelectionsEditor } from "../components/PageSelectionsEditor";
 import {
   MAX_ZOOM as PDF_MAX_ZOOM,
   MIN_ZOOM as PDF_MIN_ZOOM,
@@ -63,6 +72,54 @@ function errorMessage(e: unknown, fallback: string): string {
 
 const fileUrl = (courseId: string, fileId: number) =>
   `/api/v1/courses/${courseId}/submission-files/${fileId}/`;
+
+// Stable empty list: a fresh `[]` per render would retrigger the
+// editor's resync-on-identity-change logic forever.
+const EMPTY_PAGE_SELECTIONS: NonNullable<GradingWorkspace["page_selections"]> = [];
+
+// Modal dialog focus management: move focus inside on open, trap Tab
+// within the dialog, and restore focus to the opener on close.
+function useDialogFocus(open: boolean, dialogRef: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (!open) return;
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const dialog = dialogRef.current;
+    const focusables = () =>
+      dialog
+        ? Array.from(
+            dialog.querySelectorAll<HTMLElement>(
+              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => !el.hasAttribute("disabled"))
+        : [];
+    focusables()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !dialog) return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      opener?.focus();
+    };
+  }, [open, dialogRef]);
+}
 
 function ProgressBar({
   label,
@@ -185,7 +242,8 @@ export function GradingPage() {
   const [progressError, setProgressError] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpDialogRef = useRef<HTMLDivElement>(null);
-  const helpOpenerRef = useRef<HTMLElement | null>(null);
+  const [selectionsOpen, setSelectionsOpen] = useState(false);
+  const selectionsDialogRef = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState<{ n: number; text: string }>({
     n: 0,
     text: "",
@@ -275,6 +333,32 @@ export function GradingPage() {
 
   const workspaceFiles = workspace?.files;
   const workspaceQuestionRegions = workspace?.question_regions;
+  const workspacePageSelections =
+    workspace?.page_selections ?? EMPTY_PAGE_SELECTIONS;
+  // Latest selections for the view-restore effect: kept in a ref so a
+  // selection override does not retrigger viewer-state resets.
+  const pageSelectionsRef = useRef(workspacePageSelections);
+  useEffect(() => {
+    pageSelectionsRef.current = workspacePageSelections;
+  }, [workspacePageSelections]);
+  // Pages the student/staff selected for the question being graded
+  // (P23-01); null when the assignment has no page selections.
+  const currentSelectionPages = useMemo(() => {
+    if (workspacePageSelections.length === 0 || questionId === null) return null;
+    return (
+      workspacePageSelections.find((s) => s.question_id === questionId)?.pages ??
+      []
+    );
+  }, [workspacePageSelections, questionId]);
+  // The backend bounds selections by the first imported file
+  // (position, id order — same as `_version_page_count`), so the
+  // picker must offer exactly that file's pages.
+  const selectionsPageCount = useMemo(
+    () =>
+      (workspace?.files ?? []).find((f) => f.status === "imported")
+        ?.page_count ?? 0,
+    [workspace],
+  );
 
   // When question changes: restore that question's saved view.
   useEffect(() => {
@@ -328,6 +412,16 @@ export function GradingPage() {
               rect: region.rect as [number, number, number, number],
             };
             setPage(targetPage);
+            return;
+          }
+          // PDF assignments (P23-01): with no saved view or template
+          // region, open on the first page the student selected for
+          // this question (single-file uploads → page numbers align).
+          const selected = pageSelectionsRef.current.find(
+            (s) => s.question_id === questionId,
+          )?.pages;
+          if (selected && selected.length > 0) {
+            setPage(selected[0]);
           }
           return;
         }
@@ -658,48 +752,9 @@ export function GradingPage() {
     stepQuestion,
   ]);
 
-  // Help dialog focus management: move focus inside on open, trap Tab
-  // within the modal, and restore focus to the opener on close.
-  useEffect(() => {
-    if (!helpOpen) return;
-    helpOpenerRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const dialog = helpDialogRef.current;
-    const focusables = () =>
-      dialog
-        ? Array.from(
-            dialog.querySelectorAll<HTMLElement>(
-              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((el) => !el.hasAttribute("disabled"))
-        : [];
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab" || !dialog) return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      helpOpenerRef.current?.focus();
-      helpOpenerRef.current = null;
-    };
-  }, [helpOpen]);
+  // Help + page-selection dialogs share modal focus management.
+  useDialogFocus(helpOpen, helpDialogRef);
+  useDialogFocus(selectionsOpen, selectionsDialogRef);
 
   const onAnchorConsumed = useCallback(() => setRestoreAnchor(null), []);
 
@@ -1132,6 +1187,15 @@ export function GradingPage() {
                         Save view
                       </button>
                     ) : null}
+                    {workspacePageSelections.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectionsOpen(true)}
+                        className="rounded border border-slate-300 px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                      >
+                        Page selections
+                      </button>
+                    ) : null}
                     {savedNote ? (
                       <span className="text-sm text-emerald-700">{savedNote}</span>
                     ) : null}
@@ -1187,6 +1251,14 @@ export function GradingPage() {
                 </option>
               ))}
             </select>
+            {currentSelectionPages !== null ? (
+              <p className="mt-1 text-xs text-slate-500">
+                Selected pages:{" "}
+                {currentSelectionPages.length === 0
+                  ? "whole document"
+                  : currentSelectionPages.map((p) => `p${p}`).join(", ")}
+              </p>
+            ) : null}
           </div>
           <div className="min-h-0 flex-1">
             {questionId !== null ? (
@@ -1200,7 +1272,9 @@ export function GradingPage() {
                 }
                 onDirtyChange={setControlsDirty}
                 registerFlush={registerFlush}
-                suppressShortcuts={blocker.state === "blocked" || helpOpen}
+                suppressShortcuts={
+                  blocker.state === "blocked" || helpOpen || selectionsOpen
+                }
                 onSaved={(r) => {
                   refreshProgress();
                   setWorkspace((ws) =>
@@ -1232,6 +1306,71 @@ export function GradingPage() {
           </div>
         </aside>
       </div>
+
+      {/* Page-selection override dialog (P23-01, ADR 0074). */}
+      {selectionsOpen && workspace !== null && (
+        <div
+          ref={selectionsDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Question page selections"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        >
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-lg">
+            <h2 className="text-base font-semibold text-slate-900">
+              Question page selections
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              The pages the student marked for each question on this
+              attempt. Override any of them — every change is audited.
+            </p>
+            <div className="mt-4">
+              <PageSelectionsEditor
+                items={workspacePageSelections}
+                pageCount={selectionsPageCount}
+                editable
+                onSave={async (questionIdToSave, pages) => {
+                  const resp = await putGradingVersionSelection(
+                    courseId!,
+                    aid,
+                    vid,
+                    questionIdToSave,
+                    pages,
+                  );
+                  setWorkspace((ws) =>
+                    ws === null
+                      ? ws
+                      : {
+                          ...ws,
+                          // Merge only the saved question: concurrent
+                          // picker saves return full snapshots, and an
+                          // older response must not regress a newer one.
+                          page_selections: ws.page_selections.map((item) => {
+                            if (item.question_id !== questionIdToSave) return item;
+                            return (
+                              resp.selections.find(
+                                (s) => s.question_id === questionIdToSave,
+                              ) ?? item
+                            );
+                          }),
+                        },
+                  );
+                  return resp.selections;
+                }}
+              />
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectionsOpen(false)}
+                className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Keyboard shortcut help (P07-04). */}
       {helpOpen && (

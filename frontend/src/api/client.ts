@@ -1423,6 +1423,24 @@ export function saveFileRotation(
   );
 }
 
+export type GradingVersionSelectionsResponse =
+  components["schemas"]["GradingVersionSelectionsResponse"];
+
+/** Staff: override one leaf question's page selection from the grading
+ * workspace (P23-01, ADR 0074). */
+export function putGradingVersionSelection(
+  courseId: string,
+  assignmentId: number,
+  versionId: number,
+  questionId: number,
+  pages: number[],
+): Promise<GradingVersionSelectionsResponse> {
+  return apiFetch<GradingVersionSelectionsResponse>(
+    `/api/v1/courses/${courseId}/assignments/${assignmentId}/grading/versions/${versionId}/selections/`,
+    { method: "PUT", body: JSON.stringify({ question_id: questionId, pages }) },
+  );
+}
+
 // --- Grading controls: result lookup + comment suggestions (P07-02) --------
 
 export type VersionResult =
