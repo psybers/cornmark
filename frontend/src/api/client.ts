@@ -3500,3 +3500,198 @@ export function uploadQuizImage(
     body: form,
   });
 }
+
+// --- Learner quizzes + staff attempt review (P27) ----------------------------
+
+export type LearnerQuizSummary = components["schemas"]["LearnerQuizSummary"];
+export type LearnerQuizList = components["schemas"]["LearnerQuizList"];
+export type QuizLearnerDetail = components["schemas"]["QuizLearnerDetail"];
+export type QuizLearnerAttempt = components["schemas"]["QuizLearnerAttempt"];
+export type QuizLearnerAttemptEnvelope =
+  components["schemas"]["QuizLearnerAttemptEnvelope"];
+export type QuizStaffAttempt = components["schemas"]["QuizStaffAttempt"];
+export type QuizStaffAttemptList = components["schemas"]["QuizStaffAttemptList"];
+
+/** One response row inside a staff attempt view (no score fields). */
+export interface QuizStaffResponse {
+  question_id: number;
+  revision: number;
+  payload: Record<string, unknown>;
+  file: {
+    filename: string | null;
+    content_type: string | null;
+    size: number | null;
+    url: string;
+  } | null;
+}
+
+export interface QuizStaffAttemptView extends Omit<QuizStaffAttempt, "responses"> {
+  responses: QuizStaffResponse[];
+}
+
+/** Learner-safe question node: no expected answers, points, or keys. */
+export interface LearnerQuizQuestionOption {
+  id: number;
+  text: string;
+}
+
+export interface LearnerQuizMatchLeft {
+  id: number;
+  text: string;
+}
+
+export interface LearnerQuizQuestionNode {
+  id: number;
+  parent_id: number | null;
+  position: number;
+  title: string;
+  body: string;
+  kind: "leaf" | "group";
+  depth: number;
+  question_type: string | null;
+  selection_mode: string | null;
+  options: LearnerQuizQuestionOption[];
+  match_lefts: LearnerQuizMatchLeft[];
+  match_rights: string[];
+}
+
+export interface LearnerQuizDetail extends Omit<QuizLearnerDetail, "questions"> {
+  questions: LearnerQuizQuestionNode[];
+}
+
+/** One saved response inside a learner attempt (per-question CAS). */
+export interface LearnerQuizSavedResponse {
+  question_id: number;
+  revision: number;
+  payload: Record<string, unknown>;
+  has_file: boolean;
+  file_filename: string | null;
+}
+
+export interface LearnerQuizAttemptView extends Omit<QuizLearnerAttempt, "responses"> {
+  responses: Record<string, LearnerQuizSavedResponse>;
+}
+
+export interface QuizResponseFileResult {
+  question_id: number;
+  revision: number;
+  has_file: boolean;
+  file_filename: string | null;
+}
+
+function learnerQuizzesBase(courseId: string): string {
+  return `/api/v1/learner/courses/${courseId}/quizzes`;
+}
+
+function learnerQuizBase(courseId: string, quizId: number): string {
+  return `${learnerQuizzesBase(courseId)}/${quizId}`;
+}
+
+/** Learner: published quizzes visible in the course. */
+export function listLearnerQuizzes(courseId: string): Promise<LearnerQuizList> {
+  return apiFetch<LearnerQuizList>(`${learnerQuizzesBase(courseId)}/`);
+}
+
+/** Learner: quiz detail + question tree (keys stripped server-side). */
+export function getLearnerQuiz(courseId: string, quizId: number): Promise<LearnerQuizDetail> {
+  return apiFetch<LearnerQuizDetail>(`${learnerQuizBase(courseId, quizId)}/`);
+}
+
+export function getLearnerQuizAttempt(
+  courseId: string,
+  quizId: number,
+): Promise<{ attempt: LearnerQuizAttemptView | null }> {
+  return apiFetch<{ attempt: LearnerQuizAttemptView | null }>(
+    `${learnerQuizBase(courseId, quizId)}/attempt/`,
+  );
+}
+
+export function startLearnerQuizAttempt(
+  courseId: string,
+  quizId: number,
+): Promise<{ attempt: LearnerQuizAttemptView | null }> {
+  return apiFetch<{ attempt: LearnerQuizAttemptView | null }>(
+    `${learnerQuizBase(courseId, quizId)}/attempt/`,
+    { method: "POST" },
+  );
+}
+
+export function submitLearnerQuizAttempt(
+  courseId: string,
+  quizId: number,
+): Promise<{ attempt: LearnerQuizAttemptView | null }> {
+  return apiFetch<{ attempt: LearnerQuizAttemptView | null }>(
+    `${learnerQuizBase(courseId, quizId)}/attempt/submit/`,
+    { method: "POST" },
+  );
+}
+
+/** Learner: autosave one leaf response (per-response CAS revision). */
+export function saveLearnerQuizResponse(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+  payload: Record<string, unknown>,
+  expectedRevision?: number,
+): Promise<{ attempt: LearnerQuizAttemptView | null }> {
+  return apiFetch<{ attempt: LearnerQuizAttemptView | null }>(
+    `${learnerQuizBase(courseId, quizId)}/attempt/responses/${questionId}/`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        payload,
+        ...(expectedRevision !== undefined
+          ? { expected_revision: expectedRevision }
+          : {}),
+      }),
+    },
+  );
+}
+
+/** Learner: upload/replace a file-upload answer (multipart). */
+export function uploadLearnerQuizResponseFile(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+  file: File,
+): Promise<QuizResponseFileResult> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<QuizResponseFileResult>(
+    `${learnerQuizBase(courseId, quizId)}/attempt/responses/${questionId}/file/`,
+    { method: "POST", body: form },
+  );
+}
+
+/** Learner: clear a file-upload answer. */
+export function deleteLearnerQuizResponseFile(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+): Promise<QuizResponseFileResult> {
+  return apiFetch<QuizResponseFileResult>(
+    `${learnerQuizBase(courseId, quizId)}/attempt/responses/${questionId}/file/`,
+    { method: "DELETE" },
+  );
+}
+
+/** Same-origin URL for the learner's own file answer download. */
+export function learnerQuizResponseFileUrl(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+): string {
+  return `${learnerQuizBase(courseId, quizId)}/attempt/responses/${questionId}/file/download/`;
+}
+
+/** Staff: all attempts for a quiz (no score fields pre-release). */
+export function listQuizAttempts(
+  courseId: string,
+  quizId: number,
+): Promise<{ attempts: QuizStaffAttemptView[] }> {
+  return apiFetch<{ attempts: QuizStaffAttemptView[] }>(
+    `${quizzesBase(courseId)}/${quizId}/attempts/`,
+  );
+}
+
+/** Same-origin URL for staff review of one learner's file answer. */

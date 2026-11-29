@@ -1,0 +1,280 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { LearnerQuizPage } from "./LearnerQuizPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const SHORT_ANSWER = {
+  id: 11,
+  parent_id: null,
+  position: 0,
+  title: "Define osmosis",
+  body: "",
+  kind: "leaf",
+  depth: 0,
+  question_type: "short_answer",
+  selection_mode: null,
+  options: [],
+  match_lefts: [],
+  match_rights: [],
+};
+
+const ESSAY = {
+  ...SHORT_ANSWER,
+  id: 12,
+  position: 1,
+  title: "Explain diffusion",
+  question_type: "essay",
+};
+
+const QUIZ = {
+  id: 5,
+  title: "Quiz 1",
+  description: "",
+  state: "published",
+  points_possible: "10.00",
+  opens_at: null,
+  due_at: "2099-01-01T00:00:00Z",
+  questions: [SHORT_ANSWER, ESSAY],
+};
+
+function attemptDoc(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    state: "in_progress",
+    submitted_at: null,
+    created_at: "2026-01-01T00:00:00Z",
+    writable: true,
+    opens_at: null,
+    due_at: "2099-01-01T00:00:00Z",
+    responses: {},
+    ...overrides,
+  };
+}
+
+interface StubOptions {
+  attempt?: unknown;
+  putStatus?: number;
+  submitStatus?: number;
+}
+
+function stubFetch({ attempt = null, putStatus = 200, submitStatus = 200 }: StubOptions = {}) {
+  const calls: { method: string; url: string; body?: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    calls.push({
+      method,
+      url,
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+    });
+    if (url === "/api/v1/learner/courses/1/quizzes/5/" && method === "GET") {
+      return Promise.resolve(jsonResponse(QUIZ));
+    }
+    if (url === "/api/v1/learner/courses/1/quizzes/5/attempt/" && method === "GET") {
+      return Promise.resolve(jsonResponse({ attempt }));
+    }
+    if (url === "/api/v1/learner/courses/1/quizzes/5/attempt/" && method === "POST") {
+      return Promise.resolve(jsonResponse({ attempt: attemptDoc() }));
+    }
+    if (url.endsWith("/attempt/submit/") && method === "POST") {
+      if (submitStatus !== 200) {
+        return Promise.resolve(jsonResponse({ detail: "nope" }, submitStatus));
+      }
+      return Promise.resolve(
+        jsonResponse({ attempt: attemptDoc({ state: "submitted", submitted_at: "2026-01-02T00:00:00Z", writable: false }) }),
+      );
+    }
+    if (url.includes("/attempt/responses/") && method === "PUT") {
+      if (putStatus !== 200) {
+        return Promise.resolve(jsonResponse({ detail: "save failed" }, putStatus));
+      }
+      const qid = Number(url.match(/responses\/(\d+)\//)?.[1]);
+      const payload = (JSON.parse(String(init?.body)) as { payload: Record<string, unknown> }).payload;
+      return Promise.resolve(
+        jsonResponse({
+          attempt: attemptDoc({
+            responses: {
+              [String(qid)]: {
+                question_id: qid,
+                revision: 0,
+                payload,
+                has_file: false,
+                file_filename: null,
+              },
+            },
+          }),
+        }),
+      );
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return calls;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/learner/courses/1/quizzes/5"]}>
+      <Routes>
+        <Route
+          path="/learner/courses/:courseId/quizzes/:quizId"
+          element={<LearnerQuizPage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+describe("LearnerQuizPage", () => {
+  it("starts an attempt and autosaves a typed answer", async () => {
+    const calls = stubFetch({ attempt: null });
+    renderPage();
+
+    const start = await screen.findByRole("button", { name: "Start quiz" });
+    await userEvent.click(start);
+
+    const box = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(box, "water");
+
+    await waitFor(
+      () => {
+        const put = calls.find(
+          (c) =>
+            c.method === "PUT" &&
+            c.url.includes("/responses/11/") &&
+            (c.body as { payload?: { text?: string } } | undefined)?.payload?.text ===
+              "water",
+        );
+        expect(put).toBeDefined();
+      },
+      { timeout: 4000 },
+    );
+    expect(await screen.findByText("Saved")).toBeInTheDocument();
+  });
+
+  it("preserves input when autosave fails", async () => {
+    stubFetch({ attempt: attemptDoc(), putStatus: 500 });
+    renderPage();
+
+    const box = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(box, "mitochondria");
+
+    await waitFor(
+      () => expect(screen.getAllByText("Save failed — edit the answer to retry").length).toBeGreaterThan(0),
+      { timeout: 4000 },
+    );
+    expect(box).toHaveValue("mitochondria");
+  });
+
+  it("renders a submitted attempt read-only", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        state: "submitted",
+        submitted_at: "2026-01-02T00:00:00Z",
+        writable: false,
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 0,
+            payload: { text: "water" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+    });
+    renderPage();
+
+    expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit quiz" })).not.toBeInTheDocument();
+    expect(screen.getByText("water")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
+  });
+
+  it("submits after confirmation and locks editing", async () => {
+    const calls = stubFetch({ attempt: attemptDoc() });
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(true);
+    });
+    expect(await screen.findByText(/Submitted/)).toBeInTheDocument();
+  });
+
+  it("shows a conflict notice with reload when a save hits 409", async () => {
+    stubFetch({ attempt: attemptDoc(), putStatus: 409 });
+    renderPage();
+
+    const box = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(box, "x");
+
+    expect(
+      await screen.findByText(/Changed elsewhere/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "reload" })).toBeInTheDocument();
+  });
+
+  it("flushes a pending autosave before submitting", async () => {
+    const calls = stubFetch({ attempt: attemptDoc() });
+    renderPage();
+
+    const box = await screen.findByRole("textbox", { name: "Define osmosis" });
+    await userEvent.type(box, "salt");
+    await userEvent.click(await screen.findByRole("button", { name: "Submit quiz" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Yes, submit" }));
+
+    await waitFor(() => {
+      expect(calls.some((c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"))).toBe(true);
+    });
+    const putIdx = calls.findIndex(
+      (c) => c.method === "PUT" && c.url.includes("/responses/11/"),
+    );
+    const submitIdx = calls.findIndex(
+      (c) => c.method === "POST" && c.url.endsWith("/attempt/submit/"),
+    );
+    expect(putIdx).toBeGreaterThanOrEqual(0);
+    expect(submitIdx).toBeGreaterThan(putIdx);
+  });
+
+  it("locks an in-progress attempt read-only past the deadline", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        writable: false,
+        due_at: "2000-01-01T00:00:00Z",
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 0,
+            payload: { text: "water" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+    });
+    renderPage();
+
+    expect(await screen.findByText(/deadline has passed/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Define osmosis" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit quiz" })).not.toBeInTheDocument();
+  });
+});
