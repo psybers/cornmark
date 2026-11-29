@@ -1269,6 +1269,24 @@ describe("GradingPage", () => {
     expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "2");
   });
 
+  it("prefers a saved view over the first-selected-page fallback", async () => {
+    stubApi({
+      pageSelections: PAGE_SELECTIONS,
+      savedView: {
+        file_id: 101,
+        page: 3,
+        zoom: "1.00",
+        anchor_x: "0.5000",
+        anchor_y: "0.5000",
+      },
+    });
+    renderApp("/courses/c1/assignments/7/grading/11?question=2");
+    await screen.findByText(/Stu Dent/);
+    const pageInput = (await screen.findByLabelText("Page number")) as HTMLInputElement;
+    await waitFor(() => expect(pageInput).toHaveValue(3));
+    expect(screen.getByTestId("pdf-page")).toHaveAttribute("data-page", "3");
+  });
+
   it("lets staff override a selection from the workspace dialog", async () => {
     const { calls } = stubApi({ pageSelections: PAGE_SELECTIONS });
     const user = userEvent.setup();

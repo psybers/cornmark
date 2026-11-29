@@ -9,7 +9,14 @@
  * submissions) are later Phase 7 tasks.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import {
   Link,
   useBlocker,
@@ -69,6 +76,50 @@ const fileUrl = (courseId: string, fileId: number) =>
 // Stable empty list: a fresh `[]` per render would retrigger the
 // editor's resync-on-identity-change logic forever.
 const EMPTY_PAGE_SELECTIONS: NonNullable<GradingWorkspace["page_selections"]> = [];
+
+// Modal dialog focus management: move focus inside on open, trap Tab
+// within the dialog, and restore focus to the opener on close.
+function useDialogFocus(open: boolean, dialogRef: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    if (!open) return;
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const dialog = dialogRef.current;
+    const focusables = () =>
+      dialog
+        ? Array.from(
+            dialog.querySelectorAll<HTMLElement>(
+              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+            ),
+          ).filter((el) => !el.hasAttribute("disabled"))
+        : [];
+    focusables()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !dialog) return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (e.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      opener?.focus();
+    };
+  }, [open, dialogRef]);
+}
 
 function ProgressBar({
   label,
@@ -191,7 +242,8 @@ export function GradingPage() {
   const [progressError, setProgressError] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpDialogRef = useRef<HTMLDivElement>(null);
-  const helpOpenerRef = useRef<HTMLElement | null>(null);
+  const [selectionsOpen, setSelectionsOpen] = useState(false);
+  const selectionsDialogRef = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState<{ n: number; text: string }>({
     n: 0,
     text: "",
@@ -283,7 +335,6 @@ export function GradingPage() {
   const workspaceQuestionRegions = workspace?.question_regions;
   const workspacePageSelections =
     workspace?.page_selections ?? EMPTY_PAGE_SELECTIONS;
-  const [selectionsOpen, setSelectionsOpen] = useState(false);
   // Latest selections for the view-restore effect: kept in a ref so a
   // selection override does not retrigger viewer-state resets.
   const pageSelectionsRef = useRef(workspacePageSelections);
@@ -299,11 +350,13 @@ export function GradingPage() {
       []
     );
   }, [workspacePageSelections, questionId]);
+  // The backend bounds selections by the first imported file
+  // (position, id order — same as `_version_page_count`), so the
+  // picker must offer exactly that file's pages.
   const selectionsPageCount = useMemo(
     () =>
-      (workspace?.files ?? [])
-        .filter((f) => f.status === "imported")
-        .reduce((max, f) => Math.max(max, f.page_count ?? 0), 0),
+      (workspace?.files ?? []).find((f) => f.status === "imported")
+        ?.page_count ?? 0,
     [workspace],
   );
 
@@ -699,48 +752,9 @@ export function GradingPage() {
     stepQuestion,
   ]);
 
-  // Help dialog focus management: move focus inside on open, trap Tab
-  // within the modal, and restore focus to the opener on close.
-  useEffect(() => {
-    if (!helpOpen) return;
-    helpOpenerRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const dialog = helpDialogRef.current;
-    const focusables = () =>
-      dialog
-        ? Array.from(
-            dialog.querySelectorAll<HTMLElement>(
-              'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-            ),
-          ).filter((el) => !el.hasAttribute("disabled"))
-        : [];
-    focusables()[0]?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Tab" || !dialog) return;
-      const items = focusables();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey) {
-        if (active === first || !dialog.contains(active)) {
-          e.preventDefault();
-          last.focus();
-        }
-      } else if (active === last || !dialog.contains(active)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey, true);
-    return () => {
-      document.removeEventListener("keydown", onKey, true);
-      helpOpenerRef.current?.focus();
-      helpOpenerRef.current = null;
-    };
-  }, [helpOpen]);
+  // Help + page-selection dialogs share modal focus management.
+  useDialogFocus(helpOpen, helpDialogRef);
+  useDialogFocus(selectionsOpen, selectionsDialogRef);
 
   const onAnchorConsumed = useCallback(() => setRestoreAnchor(null), []);
 
@@ -1258,7 +1272,9 @@ export function GradingPage() {
                 }
                 onDirtyChange={setControlsDirty}
                 registerFlush={registerFlush}
-                suppressShortcuts={blocker.state === "blocked" || helpOpen}
+                suppressShortcuts={
+                  blocker.state === "blocked" || helpOpen || selectionsOpen
+                }
                 onSaved={(r) => {
                   refreshProgress();
                   setWorkspace((ws) =>
@@ -1294,6 +1310,7 @@ export function GradingPage() {
       {/* Page-selection override dialog (P23-01, ADR 0074). */}
       {selectionsOpen && workspace !== null && (
         <div
+          ref={selectionsDialogRef}
           role="dialog"
           aria-modal="true"
           aria-label="Question page selections"
@@ -1323,7 +1340,20 @@ export function GradingPage() {
                   setWorkspace((ws) =>
                     ws === null
                       ? ws
-                      : { ...ws, page_selections: resp.selections },
+                      : {
+                          ...ws,
+                          // Merge only the saved question: concurrent
+                          // picker saves return full snapshots, and an
+                          // older response must not regress a newer one.
+                          page_selections: ws.page_selections.map((item) => {
+                            if (item.question_id !== questionIdToSave) return item;
+                            return (
+                              resp.selections.find(
+                                (s) => s.question_id === questionIdToSave,
+                              ) ?? item
+                            );
+                          }),
+                        },
                   );
                   return resp.selections;
                 }}

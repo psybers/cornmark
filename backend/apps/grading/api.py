@@ -806,11 +806,13 @@ class GradingVersionSelectionsResponseSerializer(serializers.Serializer[dict[str
 class GradingVersionSelectionsView(APIView):
     """PUT a staff page-selection override from the grading workspace.
 
-    PDF assignments only (P23-01, ADR 0074): delegates to the shared
-    ``selections.set_pages`` staff path so validation, page bounds, and
-    the ``PageSelectionEntry`` audit are identical to the submissions
-    view. Any course member (instructor or TA) may grade, matching the
-    workspace's authorization.
+    ``student_upload`` versions of PDF assignments only (P23-01,
+    ADR 0074): delegates to the shared ``selections.set_pages`` staff
+    path so validation, page bounds, and the ``PageSelectionEntry``
+    audit are identical to the submissions view. Any course member
+    (instructor or TA) may grade, matching the workspace's
+    authorization; staff overrides are allowed on any attempt,
+    including superseded ones (display metadata only).
     """
 
     @extend_schema(
@@ -827,7 +829,7 @@ class GradingVersionSelectionsView(APIView):
             request, course_id, assignment_id, version_id
         )
         pdf = PdfAssignment.objects.filter(assignment=assignment).first()
-        if pdf is None:
+        if pdf is None or version.source_type != SubmissionVersion.SourceType.STUDENT_UPLOAD:
             raise Http404
         serializer = GradingVersionSelectionWriteSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -836,7 +838,7 @@ class GradingVersionSelectionsView(APIView):
             pdf_selections.set_pages(
                 pdf=pdf,
                 version=version,
-                question_id=int(data["question_id"]),
+                question_id=data["question_id"],
                 pages=data["pages"],
                 actor=cast(User, request.user),
                 source=PageSelectionEntry.Source.STAFF,

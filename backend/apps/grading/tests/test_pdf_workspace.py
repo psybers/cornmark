@@ -342,6 +342,89 @@ def test_grading_selection_404_on_non_pdf_assignment(
     assert ws.json()["page_selections"] == []
 
 
+def test_grading_selection_404_for_foreign_version(
+    client: Client,
+    members: None,
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    leaf: Question,
+    version: SubmissionVersion,
+) -> None:
+    """A version_id from a different assignment must not resolve."""
+    other_assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-other",
+        name="Other",
+        points_possible=Decimal("5"),
+    )
+    conn = LmsConnection.objects.create(owner=instructor, provider="fake", base_url="fake://lms/y")
+    student = Student.objects.create(connection=conn, provider_user_id="s-y", name="Y")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    sub = Submission.objects.create(
+        assignment=other_assignment, enrollment=enrollment, state=Submission.State.SUBMITTED
+    )
+    foreign = SubmissionVersion.objects.create(
+        submission=sub, attempt=1, provider_submission_id="p-y"
+    )
+    client.force_login(instructor)
+    url = SELECTIONS_URL.format(
+        course=course.pk,
+        assignment=pdf.assignment_id,
+        version=foreign.pk,
+    )
+    assert (
+        client.put(
+            url,
+            {"question_id": leaf.pk, "pages": [1]},
+            content_type="application/json",
+        ).status_code
+        == 404
+    )
+    # Sanity: the real version still resolves.
+    assert (
+        client.put(
+            _selections_url(course, version),
+            {"question_id": leaf.pk, "pages": [1]},
+            content_type="application/json",
+        ).status_code
+        == 200
+    )
+
+
+def test_grading_selection_400_when_page_count_unknown(
+    client: Client,
+    members: None,
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    leaf: Question,
+    enrollment: Enrollment,
+) -> None:
+    """A student_upload version with no imported file has no page bound."""
+    sub = Submission.objects.create(
+        assignment=pdf.assignment,
+        enrollment=enrollment,
+        state=Submission.State.SUBMITTED,
+    )
+    bare = SubmissionVersion.objects.create(
+        submission=sub,
+        attempt=1,
+        provider_submission_id="p-bare",
+        source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
+    )
+    client.force_login(instructor)
+    url = _selections_url(course, bare)
+    assert (
+        client.put(
+            url,
+            {"question_id": leaf.pk, "pages": [1]},
+            content_type="application/json",
+        ).status_code
+        == 400
+    )
+
+
 # --- grading save parity -----------------------------------------------------
 
 
