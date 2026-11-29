@@ -34,6 +34,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework import exceptions
 
+from apps.quizzes import grading
 from apps.quizzes import services as quiz_services
 from apps.quizzes.models import Quiz, QuizAttempt, QuizQuestion, QuizResponse
 from apps.storage import UnsafeObjectKeyError, default_store
@@ -137,6 +138,7 @@ def submit_attempt(*, quiz: Quiz, attempt: QuizAttempt) -> QuizAttempt:
         locked_attempt.state = QuizAttempt.State.SUBMITTED
         locked_attempt.submitted_at = _now()
         locked_attempt.save(update_fields=["state", "submitted_at", "updated_at"])
+        grading.recompute_attempt_grades(attempt=locked_attempt)
         locked_quiz.results_revision += 1
         locked_quiz.save(update_fields=["results_revision", "updated_at"])
     return locked_attempt
@@ -275,6 +277,7 @@ def save_response(
             response.payload = clean
             response.revision += 1
             response.save(update_fields=["payload", "revision", "updated_at"])
+        grading.recompute_grade(attempt=locked_attempt, question=question)
         locked_quiz.results_revision += 1
         locked_quiz.save(update_fields=["results_revision", "updated_at"])
     return response
@@ -361,6 +364,7 @@ def save_response_file(
         if prior_key and prior_key != object_key:
             with contextlib.suppress(FileNotFoundError, UnsafeObjectKeyError):
                 default_store.delete(prior_key)
+        grading.recompute_grade(attempt=locked_attempt, question=question)
         locked_quiz.results_revision += 1
         locked_quiz.save(update_fields=["results_revision", "updated_at"])
     return response
@@ -387,13 +391,33 @@ def clear_response_file(*, quiz: Quiz, attempt: QuizAttempt, question_id: int) -
         response.save()
         with contextlib.suppress(FileNotFoundError, UnsafeObjectKeyError):
             default_store.delete(key)
+        grading.recompute_grade(attempt=locked_attempt, question=question)
         locked_quiz.results_revision += 1
         locked_quiz.save(update_fields=["results_revision", "updated_at"])
     return response
 
 
+def _learner_grades(quiz: Quiz, attempt: QuizAttempt) -> dict[str, Any]:
+    """Post-release per-question grades; empty dict pre-release."""
+    if grading.release_for(quiz) is None:
+        return {}
+    out: dict[str, Any] = {}
+    for g in attempt.grades.select_related("question"):
+        out[str(g.question_id)] = {
+            "state": g.state,
+            "points": str(g.points) if g.points is not None else None,
+            "max_points": str(g.max_points),
+            "comment": g.comment,
+        }
+    return out
+
+
 def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[str, Any]:
-    """Learner-safe attempt view: no expected answers or correctness."""
+    """Learner-safe attempt view: no expected answers or correctness.
+
+    Scores exist only after ``QuizRelease`` — pre-release the ``grades``
+    map is empty and no score field appears anywhere in the payload.
+    """
     if attempt is None:
         return {"attempt": None}
     open_at, due_at = quiz.effective_window()
@@ -409,6 +433,8 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
         }
         for r in attempt.responses.select_related("question")
     }
+    released = grading.release_for(quiz) is not None
+    grades = _learner_grades(quiz, attempt) if released else {}
     return {
         "attempt": {
             "id": attempt.id,
@@ -419,6 +445,9 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
             "opens_at": open_at,
             "due_at": due_at,
             "responses": responses,
+            "released": released,
+            "grades": grades,
+            "grade_totals": grading.grade_totals(attempt) if released else None,
         }
     }
 
@@ -454,9 +483,24 @@ def learner_questions_document(quiz: Quiz) -> list[dict[str, Any]]:
 
 
 def staff_attempt_document(attempt: QuizAttempt) -> dict[str, Any]:
-    """Staff view of one attempt — payloads and files, never scores."""
+    """Staff view of one attempt — payloads, files, and grades.
+
+    Staff see auto/manual scores, comments, and totals regardless of
+    release state; only learner surfaces are release-gated.
+    """
     enrollment = attempt.enrollment
     student = getattr(enrollment, "student", None)
+    grades = {
+        str(g.question_id): {
+            "state": g.state,
+            "points": str(g.points) if g.points is not None else None,
+            "max_points": str(g.max_points),
+            "source": g.source,
+            "comment": g.comment,
+            "revision": g.revision,
+        }
+        for g in attempt.grades.all()
+    }
     return {
         "id": attempt.id,
         "state": attempt.state,
@@ -485,6 +529,8 @@ def staff_attempt_document(attempt: QuizAttempt) -> dict[str, Any]:
             }
             for r in attempt.responses.select_related("question").order_by("question__position")
         ],
+        "grades": grades,
+        "grade_totals": grading.grade_totals(attempt),
     }
 
 
