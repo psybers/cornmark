@@ -3469,3 +3469,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `CodeProjectsPage.test.tsx` asserts no `Points` column header while retaining `10.00 / 10.00`.
 - **Verification** — `cd frontend && pnpm exec vitest run src/pages/CodeProjectsPage.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 69 files / 598 tests passed; `pnpm build` clean.
 - **Not done / next** — land per worktree workflow; if merged to `main`, rebuild/redeploy frontend/stack.
+
+### Code projects table — restore points, drop configured/max column (branch `fix/code-project-points-restore`)
+
+- **Change** — `CodeProjectsPage` restores the standalone `Points` column (`points_possible`) and removes `Configured / Canvas max` (`combined_total / points_possible` plus mismatch marker) from the projects table.
+- **Tests** — `CodeProjectsPage.test.tsx` asserts the `Points` header/cell are present and the `Configured / Canvas max` header is absent.
+- **Verification** — `cd frontend && pnpm exec vitest run src/pages/CodeProjectsPage.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 69 files / 598 tests passed; `pnpm build` clean.
+- **Not done / next** — land per worktree workflow; if merged to `main`, rebuild/redeploy frontend/stack.
