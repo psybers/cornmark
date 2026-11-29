@@ -1,0 +1,219 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { QuizzesPage } from "./QuizzesPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const COURSE = {
+  id: "1",
+  name: "Bio 101",
+  role: "instructor",
+  has_lms: true,
+  lms_connection: null,
+  lms_time_zone: "America/Denver",
+  last_sync_at: null,
+  last_sync_error: "",
+  last_roster_sync_at: null,
+  sync_stale: false,
+};
+
+const QUIZ_LIST_ITEM = {
+  id: 7,
+  assignment_id: 5,
+  assignment_name: "Chapter 3 quiz",
+  points_possible: "20.00",
+  open_at: null,
+  due_at: null,
+  effective_open_at: null,
+  effective_due_at: "2026-03-01T06:59:00Z",
+  state: "draft",
+  revision: 2,
+};
+
+const ASSIGNMENTS = {
+  results: [
+    {
+      id: "5",
+      name: "Chapter 3 quiz",
+      points_possible: "20.00",
+      published: true,
+      external_assignment_id: "ext-5",
+      has_template: false,
+      has_code_project: false,
+      has_pdf_assignment: false,
+      has_quiz: true,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: "2026-02-01T10:00:00Z",
+      due_at: "2026-02-10T23:59:00Z",
+    },
+    {
+      id: "6",
+      name: "Problem set",
+      points_possible: "20.00",
+      published: true,
+      external_assignment_id: "ext-6",
+      has_template: false,
+      has_code_project: false,
+      has_pdf_assignment: false,
+      has_quiz: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: "2026-02-01T10:00:00Z",
+      due_at: "2026-02-10T23:59:00Z",
+    },
+    {
+      id: "7",
+      name: "Midterm Exam",
+      points_possible: "50.00",
+      published: true,
+      external_assignment_id: "ext-7",
+      has_template: true,
+      has_code_project: false,
+      has_pdf_assignment: false,
+      has_quiz: false,
+      has_batches: false,
+      has_confirmed_matches: false,
+      has_grades: false,
+      unlock_at: null,
+      due_at: null,
+    },
+  ],
+  next: null,
+};
+
+const SYNC_PROMPT = {
+  id: 3,
+  quiz_id: 7,
+  assignment_id: 5,
+  assignment_name: "Chapter 3 quiz",
+  field: "due_at",
+  provider_value: "2026-03-08T12:00:00Z",
+  previous_provider_value: "2026-03-01T12:00:00Z",
+  quiz_value: "2026-03-01T12:00:00Z",
+  created_at: "2026-03-02T00:00:00Z",
+};
+
+function stubFetch(
+  onPost?: (body: unknown) => Response,
+  quizzes: unknown[] = [QUIZ_LIST_ITEM],
+  prompts: unknown[] = [],
+) {
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    const parsed =
+      init?.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined;
+    requests.push({ url, method, body: parsed });
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/1/" && method === "GET") {
+      return Promise.resolve(jsonResponse(COURSE));
+    }
+    if (url === "/api/v1/courses/1/quizzes/" && method === "GET") {
+      return Promise.resolve(jsonResponse(quizzes));
+    }
+    if (url === "/api/v1/courses/1/quizzes/" && method === "POST") {
+      return Promise.resolve(
+        onPost ? onPost(parsed) : jsonResponse({ id: 9 }, 201),
+      );
+    }
+    if (url === "/api/v1/courses/1/quiz-sync-prompts/" && method === "GET") {
+      return Promise.resolve(jsonResponse(prompts));
+    }
+    if (url.endsWith("/resolve/") && method === "POST") {
+      return Promise.resolve(jsonResponse(SYNC_PROMPT));
+    }
+    if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
+      return Promise.resolve(jsonResponse(ASSIGNMENTS));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderPage(path = "/courses/1/quizzes") {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/courses/:courseId/quizzes" element={<QuizzesPage />} />
+        <Route
+          path="/courses/:courseId/quizzes/:quizId"
+          element={<div>Quiz detail</div>}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("QuizzesPage", () => {
+  it("lists quizzes with the Quizzes tab active", async () => {
+    stubFetch();
+    renderPage();
+    expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
+    expect(screen.getByText("20.00")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Quizzes" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const link = screen.getByRole("link", { name: "Chapter 3 quiz" });
+    expect(link).toHaveAttribute("href", "/courses/1/quizzes/7");
+  });
+
+  it("shows the empty state when no quizzes exist", async () => {
+    stubFetch(undefined, []);
+    renderPage();
+    expect(await screen.findByText("No quizzes yet")).toBeInTheDocument();
+  });
+
+  it("creates a quiz from an available Canvas assignment", async () => {
+    const requests = stubFetch();
+    renderPage("/courses/1/quizzes?new=1&assignment=6");
+    expect(
+      await screen.findByLabelText("Canvas assignment"),
+    ).toBeInTheDocument();
+    // Mapped assignments are disabled with a reason.
+    expect(screen.getByRole("option", { name: /Chapter 3 quiz/ })).toBeDisabled();
+    expect(screen.getByRole("option", { name: /Midterm Exam/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Create quiz" }));
+    await waitFor(() => {
+      const post = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quizzes/" && r.method === "POST",
+      );
+      expect(post).toBeDefined();
+      expect(post?.body).toMatchObject({ assignment_id: 6 });
+    });
+  });
+
+  it("surfaces quiz sync prompts with accept/dismiss", async () => {
+    const requests = stubFetch(undefined, [QUIZ_LIST_ITEM], [SYNC_PROMPT]);
+    renderPage();
+    expect(await screen.findByText("Canvas changes to review")).toBeInTheDocument();
+    expect(screen.getByText(/Due date changed in Canvas/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Use Canvas due date" }));
+    await waitFor(() => {
+      const post = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quiz-sync-prompts/3/resolve/",
+      );
+      expect(post?.body).toEqual({ action: "accept" });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("Canvas changes to review")).not.toBeInTheDocument();
+    });
+  });
+});
