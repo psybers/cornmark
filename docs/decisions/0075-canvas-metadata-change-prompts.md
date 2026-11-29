@@ -53,8 +53,10 @@ projects stale or unpublishable without explanation.
   `points_possible` prompts are warnings only — `accept` is rejected and
   the UI links to the project page so staff can adjust test/criterion
   totals manually.
-- The course Code Projects page renders a "Canvas changes to review"
-  panel listing pending prompts.
+- Pending prompts render as a "Canvas changes to review" panel on the
+  course Code Projects page and the course overview page; the staff
+  course list shows a per-course badge (`pending_sync_prompt_count` on
+  the course serializer) linking to the overview.
 
 ## Rationale
 

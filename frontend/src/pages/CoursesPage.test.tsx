@@ -77,6 +77,7 @@ function stubApi(overrides: Record<string, unknown> = {}) {
     "/api/v1/courses/c1/": { ...COURSE },
     "/api/v1/courses/c1/roster/": { count: 0, next: null, previous: null, results: [] },
     "/api/v1/courses/c1/code-projects/": [],
+    "/api/v1/courses/c1/code-project-sync-prompts/": [],
     "/api/v1/courses/c1/registrations/": {
       count: 0,
       next: null,
@@ -124,6 +125,34 @@ describe("CoursesPage", () => {
       screen.queryByRole("button", { name: /sync assignments/i }),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Never synced")).not.toBeInTheDocument();
+  });
+
+  it("shows a Canvas-changes badge on courses with pending sync prompts", async () => {
+    stubApi({
+      "/api/v1/courses/": {
+        count: 2,
+        next: null,
+        previous: null,
+        results: [
+          { ...COURSE, pending_sync_prompt_count: 2 },
+          {
+            ...COURSE,
+            id: "c2",
+            name: "Chemistry 202",
+            pending_sync_prompt_count: 1,
+          },
+        ],
+      },
+    });
+    renderApp("/");
+
+    const badge = await screen.findByRole("link", {
+      name: "2 Canvas changes to review",
+    });
+    expect(badge).toHaveAttribute("href", "/courses/c1");
+    expect(
+      screen.getByRole("link", { name: "1 Canvas change to review" }),
+    ).toHaveAttribute("href", "/courses/c2");
   });
 
   it("shows empty state when no courses", async () => {
@@ -983,5 +1012,35 @@ describe("CourseOverviewPage", () => {
     ).toBeDisabled();
     expect(screen.getByRole("button", { name: "Sync roster" })).toBeDisabled();
     expect(screen.getByText("Not linked to an LMS")).toBeInTheDocument();
+  });
+
+  it("lists pending Canvas sync prompts with per-change actions", async () => {
+    stubApi({
+      "/api/v1/courses/c1/code-project-sync-prompts/": [
+        {
+          id: 31,
+          project_id: 2,
+          assignment_id: 5,
+          assignment_name: "Project 1",
+          field: "due_at",
+          provider_value: "2026-03-08T12:00:00+00:00",
+          previous_provider_value: "2026-03-01T12:00:00+00:00",
+          project_value: null,
+          created_at: "2026-03-01T00:00:00Z",
+        },
+      ],
+    });
+    renderApp("/courses/c1");
+
+    expect(
+      await screen.findByText("Canvas changes to review"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Due date changed in Canvas/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Use Canvas due date" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Keep current" }),
+    ).toBeInTheDocument();
   });
 });
