@@ -3083,6 +3083,14 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Review** — PR subagent review fixes: `LearnerPdfGroupSection` gained `onChanged` — the page refetches after membership mutations because the submission subject resolves group-first (stale attempt history/file links otherwise, same contract as `LearnerCodeProjectPage`); "latest — graded" badge suppressed for `excluded` submissions and keyed on version id; `time_zone` added to learner documents (was browser-zone rendering, inconsistent with projects/exams); non-integer `pdfId` rejected; unused client exports dropped.
 - **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 59 files / 506 tests pass; `pytest apps/pdfassignments` → 68 passed; `ruff check`/`ruff format --check`/`mypy` clean; API drift check regenerated `contracts/openapi.json` + `schema.d.ts`.
 - **Next task** — P21-GATE (#312) Phase 21 acceptance verification.
+
+### Registration email-domain restriction — multi-domain (branch `feat/registration-email-domains`)
+
+- **Change** — the domain restriction now accepts a comma-separated list: env var renamed to `CORNMARK_REGISTRATION_ALLOWED_EMAIL_DOMAINS` (`settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS`, parsed like `CORNMARK_LMS_ALLOWED_HOSTS`; empty list = unrestricted). `submit_registration` rejects when the email domain matches none of the configured values; error message generalized since multiple domains may be listed. `.env.example`/`docs/operations.md` updated.
+- **Tests** — `test_registration_api.py` +1 (multiple configured domains, mixed case); existing domain tests updated to the list setting.
+- **Verification** — `pytest apps/accounts/tests/test_registration_api.py apps/courses/tests/test_student_registrations.py` → 45 passed; `ruff check`/`ruff format --check`/`mypy` clean.
+- **Next task** — land per worktree workflow, pull `main`, `docker compose up -d --build` (backend image changed).
+
 ### Assignment-type picker for unmapped Canvas assignments (branch `assignment-setup-page`)
 
 - **Scope** — user request: the course overview "Set up" action for unmapped LMS assignments went straight to the Exams tab; it should instead offer a choice between exam, PDF assignment, and code project with a short explanation of each.
