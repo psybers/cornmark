@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { getCourse, getLearnerRegistration } from "../api/client";
+import { learnerCourseworkPath } from "../lib/coursePaths";
 
 // Staff course pages live under /courses/:courseId/… and learner pages under
 // /learner/courses/:courseId/…. Deep workflow pages only offer a link to the
@@ -18,10 +19,8 @@ function courseContext(pathname: string) {
     learner,
     courseId,
     // Learners have no staff-style overview page; their course landing is
-    // the coursework list.
-    target: learner
-      ? `/learner/courses/${courseId}/code-projects`
-      : `/courses/${courseId}`,
+    // the selected tab on the homepage coursework list.
+    target: learner ? learnerCourseworkPath(courseId) : `/courses/${courseId}`,
   };
 }
 

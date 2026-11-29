@@ -61,6 +61,7 @@ test.describe("exam regrade request workflow", () => {
     // The learner home page lists approved courses as tabs; the selected
     // tab's panel shows that course's coursework inline.
     await page.getByRole("tab", { name: "Biology 202" }).click();
+    await expect(page).toHaveURL(/\?course=\d+$/);
 
     const examCard = page
       .locator("li")

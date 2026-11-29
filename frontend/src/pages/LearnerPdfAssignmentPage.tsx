@@ -15,6 +15,7 @@ import { FilePicker } from "../components/FilePicker";
 import { LearnerPdfGroupSection } from "../components/LearnerPdfGroupSection";
 import { LearnerPdfSelectionsSection } from "../components/LearnerPdfSelectionsSection";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { learnerCourseworkPath } from "../lib/coursePaths";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -117,7 +118,7 @@ export function LearnerPdfAssignmentPage() {
     <div className="space-y-6">
       <div>
         <Link
-          to={`/learner/courses/${courseId}/code-projects`}
+          to={learnerCourseworkPath(courseId)}
           className="text-sm text-sky-700 hover:underline"
         >
           ← Coursework

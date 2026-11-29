@@ -167,10 +167,7 @@ function renderPage(entry = "/learner/courses/1/exams/11") {
           path="/learner/courses/:courseId/exams/:assignmentId"
           element={<LearnerExamPage />}
         />
-        <Route
-          path="/learner/courses/:courseId/code-projects"
-          element={<div>coursework</div>}
-        />
+        <Route path="/" element={<div>coursework</div>} />
       </Routes>
     </MemoryRouter>,
   );

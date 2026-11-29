@@ -212,12 +212,12 @@
     {
       "id": "learner-coursework",
       "article": "code-projects-learner",
-      "description": "Learner coursework page: exams and code projects grouped into Upcoming / Grades released / Grades pending.",
+      "description": "Learner homepage coursework tab: exams, quizzes, PDF assignments, and code projects grouped into open, upcoming, and grade sections.",
       "login": "learner",
       "resolve": {
         "learnerCourse": { "nameContains": ["Biology 202", "Molecular"] }
       },
-      "url": "/learner/courses/{learnerCourse.id}/code-projects",
+      "url": "/?course={learnerCourse.id}",
       "waitFor": { "text": "Grades released" },
       "file": "learner-coursework.png"
     },

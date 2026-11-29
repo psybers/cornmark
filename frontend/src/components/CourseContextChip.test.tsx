@@ -35,7 +35,7 @@ describe("CourseContextChip", () => {
     expect(link).toHaveAttribute("title", "Back to course overview");
   });
 
-  it("links learner pages back to the coursework list with the course name", async () => {
+  it("links learner pages back to the homepage course tab with the course name", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue(
@@ -59,10 +59,7 @@ describe("CourseContextChip", () => {
     );
     renderAt("/learner/courses/c1/pdf-assignments/p1");
     const link = await screen.findByRole("link", { name: "CS 201" });
-    expect(link).toHaveAttribute(
-      "href",
-      "/learner/courses/c1/code-projects",
-    );
+    expect(link).toHaveAttribute("href", "/?course=c1");
     expect(link).toHaveAttribute("title", "Back to coursework");
   });
 
@@ -76,14 +73,11 @@ describe("CourseContextChip", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("is hidden on the learner coursework landing page", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(jsonResponse({ course_links: [] })),
-    );
-    renderAt("/learner/courses/c1/code-projects");
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
+  it("is hidden on the learner homepage", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    renderAt("/?course=c1");
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("still renders a generic link when the name lookup fails", async () => {

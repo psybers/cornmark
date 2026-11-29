@@ -27,6 +27,7 @@ import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { LearnerAttemptReview } from "../components/LearnerAttemptReview";
 import { FilePicker } from "../components/FilePicker";
 import { HelpLink } from "../components/HelpLink";
+import { learnerCourseworkPath } from "../lib/coursePaths";
 import { getLanguageUi } from "../lib/languages";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { buildSubmissionArchive } from "../lib/submissionArchive";
@@ -602,7 +603,7 @@ export function LearnerCodeProjectPage() {
         description="This project is not published or is not available to you."
         action={
           <Link
-            to={`/learner/courses/${courseId ?? ""}/code-projects`}
+            to={learnerCourseworkPath(courseId ?? "")}
             className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
           >
             Back to coursework
@@ -645,10 +646,10 @@ export function LearnerCodeProjectPage() {
     <div className="space-y-8">
       <div>
         <Link
-          to={`/learner/courses/${courseId}/code-projects`}
+          to={learnerCourseworkPath(courseId ?? "")}
           className="text-sm text-sky-700 hover:underline"
         >
-          ← Code projects
+          ← Coursework
         </Link>
         <div className="flex items-center gap-2">
           <h1 className="mt-2 text-2xl font-bold">{project.assignment_name}</h1>

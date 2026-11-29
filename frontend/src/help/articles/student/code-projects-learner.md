@@ -13,6 +13,8 @@ order: 21
 
 ## Coursework list
 
+Your approved courses appear as tabs on the home page. The selected course is kept in the page URL as `?course=<id>`, so you can reopen or share that course's tab directly.
+
 The coursework panel groups items into four sections:
 
 - **Currently open** — quizzes, projects, and PDF assignments you can work on now.
@@ -24,7 +26,7 @@ Exams always appear under the grade sections — they have no due date, so they 
 
 An item's card shows **Opens** with its open date before it opens and **Opened** with that date once it's open.
 
-![Learner coursework page](images/learner-coursework.png)
+![Learner homepage coursework tab](images/learner-coursework.png)
 
 ## Submitting
 
