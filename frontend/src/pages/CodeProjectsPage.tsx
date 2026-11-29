@@ -213,10 +213,10 @@ export function CodeProjectsPage() {
                   Assignment
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  State
+                  Points
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Configured / Canvas max
+                  State
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
                   Open / Due
@@ -240,14 +240,9 @@ export function CodeProjectsPage() {
                       {p.assignment_name}
                     </Link>
                   </td>
+                  <td className="px-4 py-3">{p.points_possible}</td>
                   <td className="px-4 py-3">
                     <ProjectStateCell project={p} />
-                  </td>
-                  <td className="px-4 py-3">
-                    {p.combined_total} / {p.points_possible}
-                    {p.points_match ? null : (
-                      <span className="ml-2 text-amber-700">(mismatch)</span>
-                    )}
                   </td>
                   <td className="px-4 py-3 text-slate-600">
                     {p.open_at ? formatDateTimeInTimeZone(p.open_at, lmsTimeZone) : "—"}

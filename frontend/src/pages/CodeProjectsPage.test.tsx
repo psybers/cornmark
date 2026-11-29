@@ -272,13 +272,16 @@ afterEach(() => {
 });
 
 describe("CodeProjectsPage", () => {
-  it("lists projects with state and points totals", async () => {
+  it("lists projects with state and points", async () => {
     stubFetch();
     renderPage();
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Points" })).not.toBeInTheDocument();
-    expect(screen.getByText("10.00 / 10.00")).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Points" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("columnheader", { name: "Configured / Canvas max" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("10.00")).toBeInTheDocument();
     expect(screen.getByText("2 / 5")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Submissions progress" })).toHaveAttribute(
       "aria-valuenow",
