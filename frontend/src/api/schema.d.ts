@@ -6567,6 +6567,8 @@ export interface components {
              */
             readonly state: "draft" | "published";
             readonly revision: number;
+            readonly submitted_count: number;
+            readonly enrolled_count: number;
         };
         /** @description Shared question-node input fields (service layer re-validates). */
         QuizQuestionCreate: {

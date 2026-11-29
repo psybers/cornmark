@@ -35,6 +35,8 @@ const QUIZ_LIST_ITEM = {
   effective_due_at: "2026-03-01T06:59:00Z",
   state: "draft",
   revision: 2,
+  submitted_count: 3,
+  enrolled_count: 10,
 };
 
 const ASSIGNMENTS = {
@@ -173,6 +175,7 @@ describe("QuizzesPage", () => {
     renderPage();
     expect(await screen.findByText("Chapter 3 quiz")).toBeInTheDocument();
     expect(screen.getByText("20.00")).toBeInTheDocument();
+    expect(screen.getByText("3 / 10")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Quizzes" })).toHaveAttribute(
       "aria-current",
       "page",
