@@ -3418,6 +3418,16 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `DJANGO_DEBUG=1 uv run pytest apps/quizzes tests/test_api_authorization_audit.py -q` → 120 passed; ruff + mypy clean; contract artifacts regenerated (`spectacular` + `api:types`).
 - **Not done / next** — P28-02 (#358) staff grading UI + release controls and learner post-release score view; P28-GATE (#359).
 
+### P28-02 — Staff grading UI and release controls (branch `feat/p28-02-staff-grading-ui`, issue #358)
+
+- **Change** — `QuizAttemptsPanel` is now the grading workspace: header gains a `ReleaseControl` (confirm → `POST .../release/`, shows released-at/by once permanent); each expanded attempt shows per-question `GradeEditor` — current auto/manual grade summary, points input (max hint), comment, exclude checkbox, CAS `expected_revision` save via `PUT .../grades/<qid>/`, inline error/saved states — plus per-attempt `grade_totals` (`earned/possible`, "(incomplete)" when ungraded leaves remain) in the collapsed row. Attempt list refetches after every grade save.
+- **Client** — `client.ts` gained `QuizStaffGrade`/`QuizGradeTotals`/`LearnerQuizGrade` types, `grades`+`grade_totals` on staff/learner attempt views, `released`/`grades`/`grade_totals` on the learner attempt, and `saveQuizAttemptGrade`/`getQuizRelease`/`releaseQuiz`.
+- **Learner post-release view** — `LearnerQuizPage` shows the attempt total (`Score X / Y`, "some questions not yet graded") and a per-question `ReleasedGrade` line (score/max + comment, "Not yet graded.", excluded notice) only when `attempt.released`; pre-release rendering unchanged.
+- **Stacking** — branched off `feat/p28-01-quiz-grading` (PR #386) for the grade/release endpoints and schema fields.
+- **Tests** — `QuizAttemptsPanel.test.tsx` (6): existing review tests + manual-grade PUT with CAS assertion + release confirm flow; `LearnerQuizPage.test.tsx` (8): adds released-score rendering (totals, per-question score/comment, ungraded state).
+- **Verification** — `vitest run` on touched specs → 16 passed; `tsc --noEmit`/ESLint clean.
+- **Not done / next** — P28-GATE (#359); Phase 29 export consumes `grade_totals`.
+
 ### Code-projects table state column (direct push to `main`)
 
 - **Change** — `CodeProjectsPage` state column now shows four states: `Draft` for unpublished projects; for published projects the display derives from `open_at`/`due_at` against now — `Published (vN)` while before the open date, `Open` inside the window (or with no dates), `Closed` after the due date. Mirrors learner submission-window rules in `apps/projects/submissions.py`.
