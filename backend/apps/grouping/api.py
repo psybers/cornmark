@@ -168,7 +168,7 @@ class AnswerGroupMemberSerializer(serializers.ModelSerializer[AnswerGroupMember]
         source="submission_version.submission_id", read_only=True
     )
     student_name = serializers.CharField(
-        source="submission_version.submission.enrollment.display_name",
+        source="submission_version.submission.display_name",
         read_only=True,
         default=None,
     )
@@ -219,7 +219,7 @@ class AnswerRecognitionSerializer(serializers.ModelSerializer[AnswerRecognition]
         source="submission_version.submission_id", read_only=True
     )
     student_name = serializers.CharField(
-        source="submission_version.submission.enrollment.display_name",
+        source="submission_version.submission.display_name",
         read_only=True,
         default=None,
     )

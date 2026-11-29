@@ -27,7 +27,7 @@ from django.utils import timezone
 from rest_framework import exceptions
 
 from apps.accounts.models import User
-from apps.lms.models import Enrollment
+from apps.lms.models import Enrollment, Submission
 from apps.pdfassignments.models import (
     PdfAssignment,
     PdfAssignmentGroup,
@@ -68,6 +68,12 @@ def _bump(pdf: PdfAssignment) -> None:
     )
 
 
+def _ensure_group_submission(pdf: PdfAssignment, group: PdfAssignmentGroup) -> None:
+    """Every group gets a ``Submission`` row (subject = group) so missing
+    group work is accounted in review exactly like individual work."""
+    Submission.objects.get_or_create(assignment=pdf.assignment, submission_group=group)
+
+
 def _member_enrollments(group: PdfAssignmentGroup) -> list[Enrollment]:
     return list(
         Enrollment.objects.filter(
@@ -89,6 +95,29 @@ def _enrollment_or_404(pdf: PdfAssignment, enrollment_id: int) -> Enrollment:
     return enrollment
 
 
+def _check_no_individual_work(pdf: PdfAssignment, enrollment_ids: list[int]) -> None:
+    """Reject group membership for learners holding individual submission work.
+
+    A roster learner is accounted exactly once per assignment (ADR 0073):
+    an individual ``Submission`` with versions conflicts with group
+    membership — joining would give one Canvas row two different totals
+    at export. Version-less rows (missing, never uploaded) and excluded
+    submissions carry no gradable work and do not block.
+    """
+    conflicted = (
+        Submission.objects.filter(
+            assignment=pdf.assignment,
+            enrollment_id__in=enrollment_ids,
+        )
+        .exclude(state=Submission.State.EXCLUDED)
+        .filter(versions__isnull=False)
+        .values_list("enrollment_id", flat=True)
+        .distinct()
+    )
+    if conflicted:
+        raise ConflictError("Some students already have individual submissions in this assignment.")
+
+
 def _check_member_addable(
     pdf: PdfAssignment,
     enrollment: Enrollment,
@@ -101,6 +130,7 @@ def _check_member_addable(
         if current_group is not None and existing.pk == current_group.pk:
             raise exceptions.ValidationError({"enrollment_id": "Already a group member."})
         raise ConflictError("This student already belongs to a group in this assignment.")
+    _check_no_individual_work(pdf, [enrollment.pk])
     size = (
         PdfAssignmentGroupMember.objects.filter(group=current_group).count()
         if current_group is not None
@@ -226,6 +256,7 @@ def learner_add_member(
             raise exceptions.ValidationError({"enrollment_id": "You are already in your group."})
         if caller_group is None:
             _check_member_addable(locked, target, current_group=None)
+            _check_no_individual_work(locked, [enrollment.pk])
             group = PdfAssignmentGroup.objects.create(pdf_assignment=locked, created_by=actor)
             PdfAssignmentGroupMember.objects.create(
                 group=group, pdf_assignment=locked, enrollment=enrollment
@@ -233,11 +264,15 @@ def learner_add_member(
             PdfAssignmentGroupMember.objects.create(
                 group=group, pdf_assignment=locked, enrollment=target
             )
+            _ensure_group_submission(locked, group)
         else:
             _check_member_addable(locked, target, current_group=caller_group)
             PdfAssignmentGroupMember.objects.create(
                 group=caller_group, pdf_assignment=locked, enrollment=target
             )
+            # Idempotent heal for groups created before Submission rows
+            # existed for group subjects.
+            _ensure_group_submission(locked, caller_group)
         _bump(locked)
     return {"group": group_document(group_for(pdf, enrollment))}
 
@@ -280,6 +315,7 @@ def staff_create_group(
         _require_enabled(locked)
         group = PdfAssignmentGroup.objects.create(pdf_assignment=locked, created_by=actor)
         _set_members_locked(locked, group, member_enrollment_ids)
+        _ensure_group_submission(locked, group)
         _bump(locked)
     return {"group": group_document(group, for_staff=True)}
 
@@ -300,6 +336,7 @@ def staff_set_members(
             pk=group.pk, pdf_assignment=locked
         )
         _set_members_locked(locked, locked_group, member_enrollment_ids)
+        _ensure_group_submission(locked, locked_group)
         _bump(locked)
     return {"group": group_document(locked_group, for_staff=True)}
 
@@ -332,6 +369,13 @@ def _set_members_locked(
     )
     if conflicts:
         raise ConflictError("Some students already belong to another group in this assignment.")
+    # Exactly-one-accounting (ADR 0073): members already in this group
+    # keep their subject; only newly added ids are checked for
+    # conflicting individual submission work.
+    staying = set(
+        PdfAssignmentGroupMember.objects.filter(group=group).values_list("enrollment_id", flat=True)
+    )
+    _check_no_individual_work(pdf, [i for i in ids if i not in staying])
     PdfAssignmentGroupMember.objects.filter(group=group).delete()
     PdfAssignmentGroupMember.objects.bulk_create(
         [
@@ -351,14 +395,28 @@ def staff_delete_group(*, pdf: PdfAssignment, group: PdfAssignmentGroup) -> None
     attributable, so staff empty the roster instead. Unlike the other
     mutations this stays available after ``group_submissions`` is
     switched off — deleting stale groups is cleanup, not group
-    management. The submissions-reference guard arrives with the
-    ``Submission.submission_group`` FK in P20-03.
+    management.
     """
     with transaction.atomic():
         locked = _lock_pdf(pdf)
         locked_group = PdfAssignmentGroup.objects.select_for_update().get(
             pk=group.pk, pdf_assignment=locked
         )
+        submission = Submission.objects.filter(submission_group=locked_group).first()
+        if submission is not None and submission.versions.exists():
+            raise exceptions.ValidationError(
+                {
+                    "detail": (
+                        "Groups with submissions cannot be deleted; empty the member list instead."
+                    )
+                }
+            )
+        if submission is not None:
+            # Only a never-uploaded submission row exists (no versions).
+            # A version-less row can still carry an exclusion audit;
+            # deleting it is accepted because the group itself is being
+            # removed and members return to individual accounting.
+            submission.delete()
         locked_group.members.all().delete()
         locked_group.delete()
         _bump(locked)

@@ -90,6 +90,11 @@ class _FakeSubmissionAdapter:
         pass
 
 
+def _provider_id(submission: Submission) -> str:
+    assert submission.enrollment is not None
+    return submission.enrollment.student.provider_user_id
+
+
 @pytest.fixture
 def owner(db: None) -> User:
     return User.objects.create_user(email="owner@example.com", password="pw")
@@ -226,7 +231,7 @@ def test_import_creates_submissions_versions_and_ordered_files(
     item = _run_import(linked_course, assignment, adapter, monkeypatch)
     assert item.error == ""
 
-    subs = {s.enrollment.student.provider_user_id: s for s in Submission.objects.all()}
+    subs = {_provider_id(s): s for s in Submission.objects.all()}
     assert set(subs) == {"u1", "u2"}
     assert subs["u1"].state == Submission.State.SUBMITTED
     assert subs["u1"].pending_replacement is False
@@ -264,8 +269,7 @@ def test_missing_reconciliation_and_inactive_enrollments(
     _run_import(linked_course, assignment, adapter, monkeypatch)
 
     by_student = {
-        s.enrollment.student.provider_user_id: s.state
-        for s in Submission.objects.filter(assignment=assignment)
+        _provider_id(s): s.state for s in Submission.objects.filter(assignment=assignment)
     }
     # Active enrollments without provider work are missing; the inactive
     # enrollment gets no row at all.
