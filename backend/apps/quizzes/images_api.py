@@ -6,7 +6,7 @@
   staff always; approved learners only while the quiz is published
   (draft content must not leak to students).
 - ``DELETE .../quizzes/<id>/images/<image_id>/`` — staff; blocked while
-  any question body references the image.
+  any question body or quiz description references the image.
 """
 
 from typing import Any, cast

@@ -86,23 +86,34 @@ def upload_quiz_image(
 
 
 def image_is_referenced(image: QuizImage) -> bool:
-    """Whether any question body embeds this image's serving URL."""
+    """Whether any Markdown surface embeds this image's serving URL.
+
+    The marker ``/images/<pk>/`` is globally unique to the row, so the
+    check is deliberately unscoped: a body or description in *any* quiz
+    can embed the absolute serving path, and deleting the image would
+    break that embed wherever it lives.
+    """
     marker = f"/images/{image.pk}/"
-    return QuizQuestion.objects.filter(quiz=image.quiz, body__contains=marker).exists()
+    if QuizQuestion.objects.filter(body__contains=marker).exists():
+        return True
+    return Quiz.objects.filter(description__contains=marker).exists()
 
 
 def delete_quiz_image(*, quiz: Quiz, image: QuizImage) -> None:
     """Delete an unreferenced image row and its stored object.
 
-    Referenced images (embedded in a question body) are rejected —
-    removing them would silently break published content; the author
-    must remove the Markdown reference first.
+    Referenced images (embedded in a question body or quiz description)
+    are rejected — removing them would silently break published content;
+    the author must remove the Markdown reference first. The check runs
+    under the quiz row lock that every question mutation holds, so a
+    concurrent body edit cannot slip a reference past the guard.
     """
-    if image_is_referenced(image):
-        raise exceptions.ValidationError(
-            {"detail": "This image is embedded in a question; remove the reference first."}
-        )
     with transaction.atomic():
+        Quiz.objects.select_for_update().get(pk=quiz.pk)
+        if image_is_referenced(image):
+            raise exceptions.ValidationError(
+                {"detail": "This image is embedded in content; remove the reference first."}
+            )
         key = image.object_key
         image.delete()
     default_store.delete(key)
