@@ -55,7 +55,11 @@ export function QuizPage() {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const load = useCallback(async () => {
-    if (!courseId || Number.isNaN(qid)) return;
+    if (!courseId) return;
+    if (Number.isNaN(qid)) {
+      setError("Quiz not found.");
+      return;
+    }
     try {
       const [q, c] = await Promise.all([getQuiz(courseId, qid), getCourse(courseId)]);
       setQuiz(q);
@@ -261,7 +265,7 @@ function QuizSettingsForm({
             id="quiz-settings-open"
             type="datetime-local"
             value={openAt}
-            onChange={(e) => setOpenAt(e.target.value)}
+            onChange={(e) => { setSavedTick(false); setOpenAt(e.target.value); }}
             className={inputClass}
           />
         </div>
@@ -273,7 +277,7 @@ function QuizSettingsForm({
             id="quiz-settings-due"
             type="datetime-local"
             value={dueAt}
-            onChange={(e) => setDueAt(e.target.value)}
+            onChange={(e) => { setSavedTick(false); setDueAt(e.target.value); }}
             className={inputClass}
           />
         </div>
@@ -284,7 +288,7 @@ function QuizSettingsForm({
           <MarkdownField
             id="quiz-settings-description"
             value={description}
-            onChange={setDescription}
+            onChange={(v) => { setSavedTick(false); setDescription(v); }}
             rows={5}
           />
         </div>

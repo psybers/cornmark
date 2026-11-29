@@ -109,6 +109,7 @@ function stubFetch(
   prompts: unknown[] = [],
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
+  const resolvedPromptIds = new Set<number>();
   const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     const parsed =
@@ -129,9 +130,14 @@ function stubFetch(
       );
     }
     if (url === "/api/v1/courses/1/quiz-sync-prompts/" && method === "GET") {
-      return Promise.resolve(jsonResponse(prompts));
+      const pending = (prompts as { id: number }[]).filter(
+        (p) => !resolvedPromptIds.has(p.id),
+      );
+      return Promise.resolve(jsonResponse(pending));
     }
     if (url.endsWith("/resolve/") && method === "POST") {
+      const id = Number(url.match(/quiz-sync-prompts\/(\d+)\/resolve/)?.[1]);
+      resolvedPromptIds.add(id);
       return Promise.resolve(jsonResponse(SYNC_PROMPT));
     }
     if (url === "/api/v1/courses/1/assignments/" && method === "GET") {
@@ -211,6 +217,30 @@ describe("QuizzesPage", () => {
         (r) => r.url === "/api/v1/courses/1/quiz-sync-prompts/3/resolve/",
       );
       expect(post?.body).toEqual({ action: "accept" });
+    });
+    await waitFor(() => {
+      expect(screen.queryByText("Canvas changes to review")).not.toBeInTheDocument();
+    });
+    // Accepting a date prompt clears the quiz override server-side — the
+    // list must reload so Open/Due columns show the inherited values.
+    await waitFor(() => {
+      const quizGets = requests.filter(
+        (r) => r.url === "/api/v1/courses/1/quizzes/" && r.method === "GET",
+      );
+      expect(quizGets.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it("dismisses a sync prompt", async () => {
+    const requests = stubFetch(undefined, [QUIZ_LIST_ITEM], [SYNC_PROMPT]);
+    renderPage();
+    expect(await screen.findByText("Canvas changes to review")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep override" }));
+    await waitFor(() => {
+      const post = requests.find(
+        (r) => r.url === "/api/v1/courses/1/quiz-sync-prompts/3/resolve/",
+      );
+      expect(post?.body).toEqual({ action: "dismiss" });
     });
     await waitFor(() => {
       expect(screen.queryByText("Canvas changes to review")).not.toBeInTheDocument();

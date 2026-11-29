@@ -123,9 +123,12 @@ export function QuizzesPage() {
           courseId={courseId}
           timeZone={lmsTimeZone}
           prompts={syncPrompts}
-          onResolved={(promptId) =>
-            setSyncPrompts((prev) => prev.filter((p) => p.id !== promptId))
-          }
+          onResolved={(promptId) => {
+            setSyncPrompts((prev) => prev.filter((p) => p.id !== promptId));
+            // Accepting a date prompt clears the quiz override — refresh
+            // the table's Open/Due columns (mirrors CodeProjectsPage).
+            void load();
+          }}
         />
       ) : null}
 
