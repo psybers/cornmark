@@ -19,6 +19,8 @@ BASE = "/api/v1/courses/{course}/quizzes"
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 JPEG_BYTES = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+GIF_BYTES = b"GIF89a" + b"\x00" * 64
+WEBP_BYTES = b"RIFF" + b"\x00" * 4 + b"WEBP" + b"\x00" * 32
 
 
 @pytest.fixture
@@ -123,6 +125,26 @@ def test_upload_rejects_bad_type_and_content(
     assert QuizImage.objects.count() == 0
 
 
+def test_upload_accepts_all_allowlisted_types(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    client = _client(instructor)
+    url = _images_url(course, quiz)
+    for data, ctype, ext in (
+        (JPEG_BYTES, "image/jpeg", "jpg"),
+        (GIF_BYTES, "image/gif", "gif"),
+        (WEBP_BYTES, "image/webp", "webp"),
+    ):
+        resp = client.post(
+            url,
+            {"file": SimpleUploadedFile(f"p.{ext}", data, content_type=ctype)},
+            format="multipart",
+        )
+        assert resp.status_code == 201, resp.content
+        assert resp.json()["content_type"] == ctype
+    assert QuizImage.objects.count() == 3
+
+
 def test_upload_requires_staff(course: Course, quiz: Quiz) -> None:
     outsider = User.objects.create_user(email="out@example.com", password="pw")
     assert _upload(_client(outsider), _images_url(course, quiz)).status_code == 404
@@ -179,6 +201,53 @@ def test_serve_rejects_outsider_and_missing(
     assert _client(instructor).get(url.replace(str(image.pk), "99999")).status_code == 404
 
 
+def test_image_route_is_scoped_to_its_quiz(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    image = _make_image(course, quiz, instructor)
+    assignment2 = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q-img-2",
+        name="Quiz 2",
+        points_possible=Decimal("5"),
+    )
+    quiz2 = services.create_quiz(course=course, assignment=assignment2)
+    client = _client(instructor)
+    # quiz A's image id under quiz B's URL is a 404, not a leak.
+    assert client.get(_image_url(course, quiz2, image)).status_code == 404
+    assert client.delete(_image_url(course, quiz2, image)).status_code == 404
+    assert QuizImage.objects.filter(pk=image.pk).exists()
+
+
+def test_ta_counts_as_staff(course: Course, quiz: Quiz) -> None:
+    ta = User.objects.create_user(email="ta@example.com", password="pw")
+    CourseMember.objects.create(course=course, user=ta, role=CourseMember.Role.TA)
+    image = _make_image(course, quiz, ta)
+    url = _image_url(course, quiz, image)
+    assert _client(ta).get(url).status_code == 200
+    assert _client(ta).delete(url).status_code == 204
+
+
+def test_learner_loses_access_after_unpublish(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    image = _make_image(course, quiz, instructor)
+    learner = _learner(course)
+    services.create_question(
+        quiz=quiz,
+        title="Q",
+        points="10",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    services.publish_quiz(quiz=quiz)
+    url = _image_url(course, quiz, image)
+    assert _client(learner).get(url).status_code == 200
+    services.unpublish_quiz(quiz=quiz)
+    assert _client(learner).get(url).status_code == 404
+    # Staff access is unaffected by publish state.
+    assert _client(instructor).get(url).status_code == 200
+
+
 # --- delete ---
 
 
@@ -207,6 +276,41 @@ def test_delete_unreferenced_and_blocked_when_referenced(
     assert resp.status_code == 204
     assert not QuizImage.objects.filter(pk=image.pk).exists()
     assert not default_store.exists(image.object_key)
+
+
+def test_delete_blocked_by_description_and_cross_quiz_reference(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    client = _client(instructor)
+    image = _make_image(course, quiz, instructor)
+    url = _image_url(course, quiz, image)
+
+    # A quiz-description embed blocks delete just like a question body.
+    quiz.description = f"See ![diagram]({url})"
+    quiz.save(update_fields=["description"])
+    assert client.delete(url).status_code == 400
+    quiz.description = ""
+    quiz.save(update_fields=["description"])
+
+    # A question body in a *different* quiz embedding the absolute
+    # serving URL also blocks delete.
+    assignment2 = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-q-img-3",
+        name="Quiz 3",
+        points_possible=Decimal("5"),
+    )
+    quiz2 = services.create_quiz(course=course, assignment=assignment2)
+    services.create_question(
+        quiz=quiz2,
+        title="Q2",
+        body=f"![x]({url})",
+        points="5",
+        question_type=QuizQuestion.Type.ESSAY,
+    )
+    assert client.delete(url).status_code == 400
+    QuizQuestion.objects.filter(quiz=quiz2).delete()
+    assert client.delete(url).status_code == 204
 
 
 def test_delete_requires_staff(course: Course, members: None, instructor: User, quiz: Quiz) -> None:
