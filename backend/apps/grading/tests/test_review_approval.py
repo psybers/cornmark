@@ -431,7 +431,7 @@ def test_failed_batch_with_partial_packets_still_blocks(
         status=BatchStatus.FAILED,
         error="render failed",
     )
-    # One packet exists and is already excluded — resolving it must not
+    # One packet exists and is still unconfirmed — resolving it must not
     # unblock approval while the batch is missing its second packet.
     ExamPacket.objects.create(
         template=template,
@@ -441,8 +441,7 @@ def test_failed_batch_with_partial_packets_still_blocks(
         page_map=[0, 1],
         object_key="p/partial-0.pdf",
         sha256="d1" + "0" * 62,
-        status=PacketStatus.EXCLUDED,
-        excluded_reason="Duplicate.",
+        status=PacketStatus.CANDIDATE,
     )
 
     client.force_login(instructor)
@@ -467,8 +466,7 @@ def test_failed_batch_with_partial_packets_still_blocks(
         page_map=[2, 3],
         object_key="p/partial-1.pdf",
         sha256="d2" + "0" * 62,
-        status=PacketStatus.EXCLUDED,
-        excluded_reason="Duplicate.",
+        status=PacketStatus.CANDIDATE,
     )
     assert client.post(_approve_url(course, uploaded_assignment)).status_code == 201
 

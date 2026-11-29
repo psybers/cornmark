@@ -39,9 +39,9 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0019](0019-local-ocr-engine-and-match-evidence.md) | Local OCR engine (RapidOCR/PP-OCRv4) and match-evidence processing | Accepted; engine selection superseded by [0037](0037-ocr-engine-rapidocr-v6.md) |
 | [0020](0020-server-side-pdf-rendering.md) | Server-side PDF page rendering and identity-crop extraction (pypdfium2) | Accepted |
 | [0021](0021-scan-batch-packet-splitting.md) | Scan batch splitting into fixed-size packets with provenance | Accepted |
-| [0022](0022-packet-match-confirmation.md) | Packet-to-enrollment confirmation and submission creation | Accepted |
+| [0022](0022-packet-match-confirmation.md) | Packet-to-enrollment confirmation and submission creation | Accepted; packet-exclusion state/endpoint superseded by [0077](0077-remove-packet-exclusion.md) |
 | [0023](0023-local-ocr-suggestions.md) | Queued local OCR pipeline and explainable roster suggestions | Accepted |
-| [0024](0024-match-integrity-and-reprocessing.md) | Match-integrity audit, derived verification state, and revision-scoped OCR evidence | Accepted |
+| [0024](0024-match-integrity-and-reprocessing.md) | Match-integrity audit, derived verification state, and revision-scoped OCR evidence | Accepted; `excluded` rollup count superseded by [0077](0077-remove-packet-exclusion.md) |
 | [0025](0025-draft-outline-model.md) | Draft outline tree on Assignment with service-enforced invariants | Accepted |
 | [0026](0026-minimal-outline-publication-guard.md) | Minimal outline publication guard ahead of P05-03 | Accepted |
 | [0027](0027-leaf-rubric-configuration-model.md) | Per-leaf rubric configuration model and endpoints | Accepted |
@@ -94,6 +94,7 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0074](0074-question-page-selection.md) | Per-attempt question page selection for PDF assignments | Accepted (product decision; implementation not started) |
 | [0075](0075-canvas-metadata-change-prompts.md) | Canvas-metadata change prompts for code projects | Accepted |
 | [0076](0076-quizzes-domain-model-and-canvas-linkage.md) | Quizzes — domain model, Canvas linkage, and metadata sync prompts | Accepted |
+| [0077](0077-remove-packet-exclusion.md) | Remove packet-level exclusion; unconfirmed candidates are ignored | Accepted (implemented) |
 
 ## Pending decisions
 
