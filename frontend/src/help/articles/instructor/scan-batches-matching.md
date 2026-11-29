@@ -7,7 +7,7 @@ order: 12
 
 ## Uploading scans
 
-Upload scanned exam PDFs from the assignment's **Batches** page — no version selection is needed up front. When the exam has multiple template versions, CornMark reads the version marker during upload: a unique match starts splitting immediately, while an ambiguous or missing match creates a held batch. Open the batch and choose a version to start splitting; the batch version can still be changed before packets exist. The batch version locks once packets exist, but batch and packet page order can still be corrected before matching.
+Upload scanned exam PDFs from the assignment's **Batches** page — no version selection is needed up front. When the exam has multiple template versions, CornMark reads the version marker during upload: a unique match that fits the scan starts splitting immediately, while an ambiguous, missing, or page-count-incompatible match creates a held batch. Open the batch and choose a version to start splitting; the batch version can still be changed before packets exist. The batch version locks once packets exist, but batch and packet page order can still be corrected before matching.
 
 Batches that are still queued/processing — or failed mid-split — block review and export until they resolve. Unconfirmed packets do **not** block those steps: they're simply ignored for grading.
 

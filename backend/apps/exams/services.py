@@ -1183,6 +1183,7 @@ def create_scan_batch(
     version: TemplateVersion | None = None,
     hold_for_version: bool = False,
     version_detection: dict[str, Any] | None = None,
+    hold_on_version_mismatch: bool = False,
 ) -> tuple[ScanBatch, bool]:
     """Validate, store, and queue a scan batch for packet splitting.
 
@@ -1193,8 +1194,10 @@ def create_scan_batch(
     ``(batch, created)``; ``created=False`` means an identical upload
     already exists and is returned unchanged — re-uploads never
     duplicate batches or packets. Non-divisible batches are rejected
-    once a version is known; held batches validate divisibility when
-    ``set_batch_version`` pins one.
+    once a version is known; ``hold_on_version_mismatch`` lets an
+    upload-time *detected* version fall back to the held flow instead
+    of rejecting when its packet size does not divide the scan. Held
+    batches validate divisibility when ``set_batch_version`` pins one.
     """
     resolved_version = version
     if hold_for_version:
@@ -1217,11 +1220,32 @@ def create_scan_batch(
         if packet_size <= 0:
             raise TemplateError("Template version has no current revision.")
         if page_count % packet_size != 0:
-            raise TemplateError(
+            detail = (
                 f"Batch has {page_count} pages, which is not a multiple of the "
                 f"version's {packet_size} pages; incomplete packets are rejected."
             )
-        split_revision = current_revision
+            if not hold_on_version_mismatch:
+                raise TemplateError(detail)
+            detection = dict(version_detection or {})
+            detection.update(
+                {
+                    "status": "incompatible",
+                    "version_id": resolved_version.pk,
+                    "label": resolved_version.label,
+                    "detail": (
+                        f"Detected version {resolved_version.label}, but the batch has "
+                        f"{page_count} pages, which is not a multiple of the version's "
+                        f"{packet_size} pages."
+                    ),
+                }
+            )
+            version_detection = detection
+            hold_for_version = True
+            resolved_version = None
+            packet_size = None
+            split_revision = None
+        else:
+            split_revision = current_revision
     try:
         page_dimensions = template_page_dimensions(pdf_bytes)
     except Exception as exc:
