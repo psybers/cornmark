@@ -108,7 +108,9 @@ def _version_b(template: Any, instructor: User, leaf_a: Question) -> Any:
     """Second version applying only ``leaf_a``."""
     version_a = template.versions.order_by("position", "id").first()
     assert version_a is not None
-    exam_services.update_version_meta(version=version_a, actor=instructor, marker_text="Version A")
+    exam_services.update_version_meta(
+        version=version_a, actor=instructor, marker_texts=["Version A"]
+    )
     rev = version_a.current_revision
     assert rev is not None
     exam_services.create_revision(
@@ -123,7 +125,7 @@ def _version_b(template: Any, instructor: User, leaf_a: Question) -> Any:
         pdf_bytes=EXAM_PDF_3PAGE,
         copy_mode="index",
         source_version_id=version_a.pk,
-        marker_text="Version B",
+        marker_texts=["Version B"],
         applicable_questions=[leaf_a.pk],
     )
     return version_b

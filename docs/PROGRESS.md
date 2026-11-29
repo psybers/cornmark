@@ -3271,6 +3271,12 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Gate status** — Phase 23 gate PASS pending CI green on this PR.
 - **Next task** — Phase 24 (#319 P24-01, #320 P24-GATE) PDF-assignment verification and operational gate, or Phase 25 quiz work already in flight — take whichever is next per issue ordering.
 
+### Multiple marker texts per exam version (branch `feature/version-marker-alternates`, ADR 0079)
+
+- **Change** — `TemplateVersion.marker_text` (single string) replaced by `marker_texts` (JSON list, migration `exams.0009` preserves existing values). Version suggestion matches when the normalized marker OCR equals ANY accepted text, so identical forms differing only in printed version letter (e.g. A/C/D) share one version entry while a genuinely different form (reordered B) stays separate. API create/PATCH accept `marker_texts` (legacy `marker_text` string still maps to a one-item list); version settings and the add-version wizard take comma-separated marker texts.
+- **Verification** — `uv run pytest apps/exams/tests/test_versions.py` → 15 passed (incl. new multi-marker normalize/match and PATCH coverage); `apps/grading/tests/test_version_applicability.py` → 6 passed; `ruff check`/`ruff format` clean; `mypy apps/exams` clean; `manage.py check` clean; OpenAPI + `schema.d.ts` regenerated (`scripts/check-api-drift.sh` diff is the intended contract change). Frontend: `pnpm typecheck` clean, ESLint clean on touched files, `vitest run ExamTemplatePage.test.tsx` → 5 passed.
+- **Note** — local pytest required `DATABASE_URL` built from the running `cornmark-db-1` container's `POSTGRES_PASSWORD` (worktree `.env` password does not match the live container).
+
 ### P25-GATE — Phase 25 acceptance verification (branch `feat/p25-gate-verification`, issue #348)
 
 - **Scope verified** — Phase 25 (quiz domain/linking, Canvas-metadata sync prompts, Quizzes tab/list/detail UI) landed via #364, #365, #366; question-tree backend (#368, P26-01) is Phase 26 scope but its endpoints are covered by the same permission matrix.

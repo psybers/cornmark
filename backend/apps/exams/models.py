@@ -93,10 +93,12 @@ class TemplateVersion(models.Model):
     ``applicable_questions`` is the explicit set of leaf ``Question``
     IDs administered on this form — questions absent from the set are
     not applicable to students who took this version and are excluded
-    from their grading denominator (PLAN.md §3). ``marker_text`` is
-    the normalized expected text inside the revision's marker region,
-    used for OCR version suggestion at batch upload; required once the
-    exam has more than one version.
+    from their grading denominator (PLAN.md §3). ``marker_texts`` is
+    the list of normalized expected texts inside the revision's marker
+    region — a version matches when the OCR read equals ANY entry, so
+    identical forms that differ only in printed version letter can
+    share one version (ADR 0079). Used for OCR version suggestion at
+    batch upload; required once the exam has more than one version.
     """
 
     template = models.ForeignKey(
@@ -112,9 +114,10 @@ class TemplateVersion(models.Model):
         blank=True,
     )
     applicable_questions = models.JSONField(default=list)
-    # Normalized expected marker text (lowercase alphanumerics); blank
+    # Normalized expected marker texts (lowercase alphanumerics); a
+    # scan matches when its marker OCR equals any entry. Empty list
     # disables OCR version suggestion for this version.
-    marker_text = models.CharField(max_length=200, blank=True)
+    marker_texts = models.JSONField(default=list)
     # CAS counter for applicable-question-set edits.
     revision = models.PositiveIntegerField(default=1)
     created_by = models.ForeignKey(

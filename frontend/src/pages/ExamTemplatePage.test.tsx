@@ -61,7 +61,7 @@ const TEMPLATE = {
       position: 0,
       revision: 1,
       applicable_questions: [],
-      marker_text: "",
+      marker_texts: [],
       has_marker: false,
       current_revision: REVISION,
       created_at: "2026-01-01T00:00:00Z",
