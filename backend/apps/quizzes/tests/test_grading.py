@@ -502,6 +502,39 @@ def test_release_gates_learner_scores(
     assert body["grade_totals"]["complete"] is True
 
 
+def test_released_grades_hidden_until_submit(
+    course: Course, quiz: Quiz, instructor: User, members: None, learner: tuple[User, Enrollment]
+) -> None:
+    _published_quiz_with(
+        quiz,
+        [
+            {
+                "title": "SA",
+                "points": "10",
+                "question_type": "short_answer",
+                "expected": {"accepted": ["water"]},
+            }
+        ],
+    )
+    client, _attempt_doc = _start_attempt(course, quiz, learner)
+    q = QuizQuestion.objects.get(quiz=quiz)
+    _save(client, course, quiz, q.id, {"text": "wrong"})
+    staff = _client(instructor)
+    staff.post(_release_url(course, quiz))
+    # In-progress + released: no score oracle.
+    resp = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
+    body = resp.json()["attempt"]
+    assert body["released"] is False
+    assert body["grades"] == {}
+    assert body["grade_totals"] is None
+    # After submit the released grades appear.
+    client.post(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/submit/")
+    resp = client.get(f"{LEARNER.format(course=course.pk)}/{quiz.pk}/attempt/")
+    body = resp.json()["attempt"]
+    assert body["released"] is True
+    assert body["grades"][str(q.id)]["points"] == "0.00"
+
+
 def test_staff_grade_routes_require_membership(
     course: Course, quiz: Quiz, learner: tuple[User, Enrollment]
 ) -> None:

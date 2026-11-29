@@ -433,7 +433,12 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
         }
         for r in attempt.responses.select_related("question")
     }
-    released = grading.release_for(quiz) is not None
+    # Grades are learner-visible only for submitted attempts: an
+    # in-progress attempt would otherwise get a live correctness oracle
+    # (autosave -> see auto-score -> edit -> repeat) after release.
+    released = (
+        grading.release_for(quiz) is not None and attempt.state == QuizAttempt.State.SUBMITTED
+    )
     grades = _learner_grades(attempt, released=released)
     return {
         "attempt": {
