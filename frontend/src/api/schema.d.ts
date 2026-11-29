@@ -1537,6 +1537,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/versions/{version_id}/selections/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * @description PUT a staff page-selection override from the grading workspace.
+         *
+         *     PDF assignments only (P23-01, ADR 0074): delegates to the shared
+         *     ``selections.set_pages`` staff path so validation, page bounds, and
+         *     the ``PageSelectionEntry`` audit are identical to the submissions
+         *     view. Any course member (instructor or TA) may grade, matching the
+         *     workspace's authorization.
+         */
+        put: operations["courses_assignments_grading_versions_selections_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/versions/{version_id}/view/": {
         parameters: {
             query?: never;
@@ -4688,6 +4713,14 @@ export interface components {
             adjustment?: string;
             comment?: string;
         };
+        /** @description Staff override of one leaf question's pages on a version. */
+        GradingVersionSelectionWrite: {
+            question_id: number;
+            pages: number[];
+        };
+        GradingVersionSelectionsResponse: {
+            readonly selections: components["schemas"]["PageSelectionItem"][];
+        };
         GradingVersionWorkspace: {
             readonly version: components["schemas"]["WorkspaceVersion"];
             readonly files: components["schemas"]["WorkspaceFile"][];
@@ -4698,6 +4731,7 @@ export interface components {
             readonly packet_id: number | null;
             readonly packet_page_count: number | null;
             readonly applicable_question_ids: number[] | null;
+            readonly page_selections: components["schemas"]["PageSelectionItem"][];
         };
         GroupCandidate: {
             readonly enrollment_id: number;
@@ -5340,6 +5374,13 @@ export interface components {
         };
         PageOrder: {
             page_map: number[];
+        };
+        /** @description One leaf question's page selection on a version (ADR 0074). */
+        PageSelectionItem: {
+            readonly question_id: number;
+            readonly title: string;
+            readonly points: string | null;
+            readonly pages: number[];
         };
         /** @description Reject unknown keys instead of silently dropping them. */
         PageSelectionWrite: {
@@ -14237,6 +14278,107 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    courses_assignments_grading_versions_selections_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: number;
+                course_id: string;
+                version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GradingVersionSelectionWrite"];
+                "application/x-www-form-urlencoded": components["schemas"]["GradingVersionSelectionWrite"];
+                "multipart/form-data": components["schemas"]["GradingVersionSelectionWrite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradingVersionSelectionsResponse"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

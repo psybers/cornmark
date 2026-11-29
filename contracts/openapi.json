@@ -10866,6 +10866,158 @@
                 }
             }
         },
+        "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/versions/{version_id}/selections/": {
+            "put": {
+                "operationId": "courses_assignments_grading_versions_selections_update",
+                "description": "PUT a staff page-selection override from the grading workspace.\n\nPDF assignments only (P23-01, ADR 0074): delegates to the shared\n``selections.set_pages`` staff path so validation, page bounds, and\nthe ``PageSelectionEntry`` audit are identical to the submissions\nview. Any course member (instructor or TA) may grade, matching the\nworkspace's authorization.",
+                "parameters": [
+                    {
+                        "in": "path",
+                        "name": "assignment_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "course_id",
+                        "schema": {
+                            "type": "string"
+                        },
+                        "required": true
+                    },
+                    {
+                        "in": "path",
+                        "name": "version_id",
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "required": true
+                    }
+                ],
+                "tags": [
+                    "courses"
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GradingVersionSelectionWrite"
+                            }
+                        },
+                        "application/x-www-form-urlencoded": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GradingVersionSelectionWrite"
+                            }
+                        },
+                        "multipart/form-data": {
+                            "schema": {
+                                "$ref": "#/components/schemas/GradingVersionSelectionWrite"
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "security": [
+                    {
+                        "sessionCookieAuth": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/GradingVersionSelectionsResponse"
+                                }
+                            }
+                        },
+                        "description": ""
+                    },
+                    "401": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "413": {
+                        "description": "Standard CornMark error envelope: {code, detail, field_errors?, request_id}.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/courses/{course_id}/assignments/{assignment_id}/grading/versions/{version_id}/view/": {
             "get": {
                 "operationId": "courses_assignments_grading_versions_view_retrieve",
@@ -32394,6 +32546,42 @@
                     "expected_revision"
                 ]
             },
+            "GradingVersionSelectionWrite": {
+                "type": "object",
+                "description": "Staff override of one leaf question's pages on a version.",
+                "properties": {
+                    "question_id": {
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    "pages": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer",
+                            "minimum": 1
+                        }
+                    }
+                },
+                "required": [
+                    "pages",
+                    "question_id"
+                ]
+            },
+            "GradingVersionSelectionsResponse": {
+                "type": "object",
+                "properties": {
+                    "selections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PageSelectionItem"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "selections"
+                ]
+            },
             "GradingVersionWorkspace": {
                 "type": "object",
                 "properties": {
@@ -32446,6 +32634,13 @@
                         },
                         "readOnly": true,
                         "nullable": true
+                    },
+                    "page_selections": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PageSelectionItem"
+                        },
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -32453,6 +32648,7 @@
                     "files",
                     "packet_id",
                     "packet_page_count",
+                    "page_selections",
                     "question_regions",
                     "results",
                     "version"
@@ -34778,6 +34974,38 @@
                 },
                 "required": [
                     "page_map"
+                ]
+            },
+            "PageSelectionItem": {
+                "type": "object",
+                "description": "One leaf question's page selection on a version (ADR 0074).",
+                "properties": {
+                    "question_id": {
+                        "type": "integer",
+                        "readOnly": true
+                    },
+                    "title": {
+                        "type": "string",
+                        "readOnly": true
+                    },
+                    "points": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
+                    "pages": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "readOnly": true
+                    }
+                },
+                "required": [
+                    "pages",
+                    "points",
+                    "question_id",
+                    "title"
                 ]
             },
             "PageSelectionWrite": {

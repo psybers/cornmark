@@ -708,6 +708,15 @@ class WorkspaceQuestionRegionSerializer(serializers.Serializer[dict[str, Any]]):
     rect = serializers.ListField(child=serializers.FloatField(), read_only=True)
 
 
+class PageSelectionItemSerializer(serializers.Serializer[dict[str, Any]]):
+    """One leaf question's page selection on a version (ADR 0074)."""
+
+    question_id = serializers.IntegerField(read_only=True)
+    title = serializers.CharField(read_only=True)
+    points = serializers.CharField(allow_null=True, read_only=True)
+    pages = serializers.ListField(child=serializers.IntegerField(), read_only=True)
+
+
 class GradingVersionWorkspaceSerializer(serializers.Serializer[dict[str, Any]]):
     version = WorkspaceVersionSerializer(read_only=True)
     files = WorkspaceFileSerializer(many=True, read_only=True)
@@ -720,6 +729,7 @@ class GradingVersionWorkspaceSerializer(serializers.Serializer[dict[str, Any]]):
     applicable_question_ids = serializers.ListField(
         child=serializers.IntegerField(), read_only=True, allow_null=True
     )
+    page_selections = PageSelectionItemSerializer(many=True, read_only=True)
 
 
 class ViewerStateSerializer(_StrictSerializer):
@@ -779,6 +789,68 @@ class GradingVersionWorkspaceView(APIView):
         )
         return Response(
             GradingVersionWorkspaceSerializer(services.version_workspace(version=version)).data
+        )
+
+
+class GradingVersionSelectionWriteSerializer(_StrictSerializer):
+    """Staff override of one leaf question's pages on a version."""
+
+    question_id = serializers.IntegerField(min_value=1)
+    pages = serializers.ListField(child=serializers.IntegerField(min_value=1))
+
+
+class GradingVersionSelectionsResponseSerializer(serializers.Serializer[dict[str, Any]]):
+    selections = PageSelectionItemSerializer(many=True, read_only=True)
+
+
+class GradingVersionSelectionsView(APIView):
+    """PUT a staff page-selection override from the grading workspace.
+
+    PDF assignments only (P23-01, ADR 0074): delegates to the shared
+    ``selections.set_pages`` staff path so validation, page bounds, and
+    the ``PageSelectionEntry`` audit are identical to the submissions
+    view. Any course member (instructor or TA) may grade, matching the
+    workspace's authorization.
+    """
+
+    @extend_schema(
+        request=GradingVersionSelectionWriteSerializer,
+        responses={200: GradingVersionSelectionsResponseSerializer},
+    )
+    def put(
+        self, request: Request, course_id: str, assignment_id: int, version_id: int
+    ) -> Response:
+        from apps.pdfassignments import selections as pdf_selections
+        from apps.pdfassignments.models import PageSelectionEntry, PdfAssignment
+
+        _course, assignment, version = _version_for_workspace(
+            request, course_id, assignment_id, version_id
+        )
+        pdf = PdfAssignment.objects.filter(assignment=assignment).first()
+        if pdf is None:
+            raise Http404
+        serializer = GradingVersionSelectionWriteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        try:
+            pdf_selections.set_pages(
+                pdf=pdf,
+                version=version,
+                question_id=int(data["question_id"]),
+                pages=data["pages"],
+                actor=cast(User, request.user),
+                source=PageSelectionEntry.Source.STAFF,
+            )
+        except LookupError as exc:
+            raise exceptions.ValidationError(
+                {"detail": "Attempt does not belong to this assignment."}
+            ) from exc
+        return Response(
+            {
+                "selections": PageSelectionItemSerializer(
+                    cast(Any, pdf_selections.selections_for_version(version)), many=True
+                ).data
+            }
         )
 
 

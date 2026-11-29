@@ -28,6 +28,7 @@ import {
   getFileRotation,
   getOutline,
   getViewerState,
+  putGradingVersionSelection,
   saveFileRotation,
   saveViewerState,
   type GradingProgress,
@@ -40,6 +41,7 @@ import { isEditableTarget, isModifiedKeyEvent } from "../lib/keyboard";
 import { GradingControls } from "../components/GradingControls";
 import { HelpLink } from "../components/HelpLink";
 import { InkToggle } from "../components/InkToggle";
+import { PageSelectionsEditor } from "../components/PageSelectionsEditor";
 import {
   MAX_ZOOM as PDF_MAX_ZOOM,
   MIN_ZOOM as PDF_MIN_ZOOM,
@@ -63,6 +65,10 @@ function errorMessage(e: unknown, fallback: string): string {
 
 const fileUrl = (courseId: string, fileId: number) =>
   `/api/v1/courses/${courseId}/submission-files/${fileId}/`;
+
+// Stable empty list: a fresh `[]` per render would retrigger the
+// editor's resync-on-identity-change logic forever.
+const EMPTY_PAGE_SELECTIONS: NonNullable<GradingWorkspace["page_selections"]> = [];
 
 function ProgressBar({
   label,
@@ -275,6 +281,31 @@ export function GradingPage() {
 
   const workspaceFiles = workspace?.files;
   const workspaceQuestionRegions = workspace?.question_regions;
+  const workspacePageSelections =
+    workspace?.page_selections ?? EMPTY_PAGE_SELECTIONS;
+  const [selectionsOpen, setSelectionsOpen] = useState(false);
+  // Latest selections for the view-restore effect: kept in a ref so a
+  // selection override does not retrigger viewer-state resets.
+  const pageSelectionsRef = useRef(workspacePageSelections);
+  useEffect(() => {
+    pageSelectionsRef.current = workspacePageSelections;
+  }, [workspacePageSelections]);
+  // Pages the student/staff selected for the question being graded
+  // (P23-01); null when the assignment has no page selections.
+  const currentSelectionPages = useMemo(() => {
+    if (workspacePageSelections.length === 0 || questionId === null) return null;
+    return (
+      workspacePageSelections.find((s) => s.question_id === questionId)?.pages ??
+      []
+    );
+  }, [workspacePageSelections, questionId]);
+  const selectionsPageCount = useMemo(
+    () =>
+      (workspace?.files ?? [])
+        .filter((f) => f.status === "imported")
+        .reduce((max, f) => Math.max(max, f.page_count ?? 0), 0),
+    [workspace],
+  );
 
   // When question changes: restore that question's saved view.
   useEffect(() => {
@@ -328,6 +359,16 @@ export function GradingPage() {
               rect: region.rect as [number, number, number, number],
             };
             setPage(targetPage);
+            return;
+          }
+          // PDF assignments (P23-01): with no saved view or template
+          // region, open on the first page the student selected for
+          // this question (single-file uploads → page numbers align).
+          const selected = pageSelectionsRef.current.find(
+            (s) => s.question_id === questionId,
+          )?.pages;
+          if (selected && selected.length > 0) {
+            setPage(selected[0]);
           }
           return;
         }
@@ -1132,6 +1173,15 @@ export function GradingPage() {
                         Save view
                       </button>
                     ) : null}
+                    {workspacePageSelections.length > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectionsOpen(true)}
+                        className="rounded border border-slate-300 px-3 py-1 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+                      >
+                        Page selections
+                      </button>
+                    ) : null}
                     {savedNote ? (
                       <span className="text-sm text-emerald-700">{savedNote}</span>
                     ) : null}
@@ -1187,6 +1237,14 @@ export function GradingPage() {
                 </option>
               ))}
             </select>
+            {currentSelectionPages !== null ? (
+              <p className="mt-1 text-xs text-slate-500">
+                Selected pages:{" "}
+                {currentSelectionPages.length === 0
+                  ? "whole document"
+                  : currentSelectionPages.map((p) => `p${p}`).join(", ")}
+              </p>
+            ) : null}
           </div>
           <div className="min-h-0 flex-1">
             {questionId !== null ? (
@@ -1232,6 +1290,57 @@ export function GradingPage() {
           </div>
         </aside>
       </div>
+
+      {/* Page-selection override dialog (P23-01, ADR 0074). */}
+      {selectionsOpen && workspace !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Question page selections"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+        >
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-lg bg-white p-5 shadow-lg">
+            <h2 className="text-base font-semibold text-slate-900">
+              Question page selections
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">
+              The pages the student marked for each question on this
+              attempt. Override any of them — every change is audited.
+            </p>
+            <div className="mt-4">
+              <PageSelectionsEditor
+                items={workspacePageSelections}
+                pageCount={selectionsPageCount}
+                editable
+                onSave={async (questionIdToSave, pages) => {
+                  const resp = await putGradingVersionSelection(
+                    courseId!,
+                    aid,
+                    vid,
+                    questionIdToSave,
+                    pages,
+                  );
+                  setWorkspace((ws) =>
+                    ws === null
+                      ? ws
+                      : { ...ws, page_selections: resp.selections },
+                  );
+                  return resp.selections;
+                }}
+              />
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectionsOpen(false)}
+                className="rounded bg-sky-700 px-4 py-1.5 text-sm font-medium text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Keyboard shortcut help (P07-04). */}
       {helpOpen && (
