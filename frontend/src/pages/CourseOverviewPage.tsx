@@ -444,12 +444,6 @@ export function CourseOverviewPage() {
           <h2 id="course-assignments-heading" className="text-lg font-semibold">
             LMS assignments
           </h2>
-          <Link
-            to={`/courses/${courseId}/exams`}
-            className="text-sm text-sky-700 hover:underline"
-          >
-            Open Exams →
-          </Link>
         </div>
         {assignments.length === 0 ? (
           <EmptyState
