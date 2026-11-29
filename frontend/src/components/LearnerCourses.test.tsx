@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LearnerCourses } from "./LearnerCourses";
@@ -119,6 +119,15 @@ function stubFetch(
   });
 }
 
+function LocationProbe() {
+  const location = useLocation();
+  return (
+    <output data-testid="location">
+      {`${location.pathname}${location.search}`}
+    </output>
+  );
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -193,6 +202,89 @@ describe("LearnerCourses", () => {
         ([url]) => url === "/api/v1/learner/courses/c2/exams/",
       ),
     ).toHaveLength(1);
+  });
+
+  it("selects the course tab from the course query param", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubFetch(
+        {
+          ...APPROVED_REGISTRATION,
+          course_links: [APPROVED_LINK, SECOND_APPROVED_LINK],
+        },
+        {
+          c1: { exams: [BIOLOGY_EXAM] },
+          c2: { exams: [CHEMISTRY_EXAM] },
+        },
+      ),
+    );
+    render(
+      <MemoryRouter initialEntries={["/?course=c2"]}>
+        <LearnerCourses />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Chemistry final" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Chemistry 201" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: "Biology 101" })).toHaveAttribute(
+      "aria-selected",
+      "false",
+    );
+    expect(screen.getByTestId("location")).toHaveTextContent("/?course=c2");
+  });
+
+  it("updates the course query param when switching tabs", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubFetch({
+        ...APPROVED_REGISTRATION,
+        course_links: [APPROVED_LINK, SECOND_APPROVED_LINK],
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/?course=c1"]}>
+        <LearnerCourses />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    await userEvent.click(
+      await screen.findByRole("tab", { name: "Chemistry 201" }),
+    );
+
+    expect(screen.getByTestId("location")).toHaveTextContent("/?course=c2");
+    expect(screen.getByRole("tab", { name: "Chemistry 201" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("falls back to the first accessible course for an inaccessible course param", async () => {
+    vi.stubGlobal(
+      "fetch",
+      stubFetch({
+        ...APPROVED_REGISTRATION,
+        course_links: [APPROVED_LINK, PENDING_LINK],
+      }),
+    );
+    render(
+      <MemoryRouter initialEntries={["/?course=c4"]}>
+        <LearnerCourses />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("tab", { name: "Biology 101" }),
+    ).toHaveAttribute("aria-selected", "true");
+    expect(
+      screen.queryByRole("tab", { name: "Pending Course" }),
+    ).not.toBeInTheDocument();
   });
 
   it("supports arrow-key course tab navigation", async () => {

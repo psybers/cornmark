@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { KeyboardEvent } from "react";
 
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
 import {
   ApiError,
@@ -59,15 +59,17 @@ function CourseLinkCard({ link }: { link: LearnerCourseLink }) {
  * Homepage course list for signed-in learners (ADR 0038). Students hold no
  * LMS-linked courses — their access comes from course join requests. Courses
  * with an approved, active roster link become tabs whose panels show that
- * course's coursework; pending, rejected, revoked, and inactive-roster links
- * remain visible as status cards below the tabs.
+ * course's coursework; the selected course is kept in the `course` query
+ * param so detail-page links can reopen the right tab. Pending, rejected,
+ * revoked, and inactive-roster links remain visible as status cards below
+ * the tabs.
  */
 export function LearnerCourses() {
   const [registration, setRegistration] =
     useState<LearnerRegistration | null>(null);
   const [checked, setChecked] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const tabIdBase = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -111,8 +113,9 @@ export function LearnerCourses() {
   const links = registration.course_links;
   const accessibleLinks = links.filter(isAccessible);
   const otherLinks = links.filter((link) => !isAccessible(link));
+  const requestedCourseId = searchParams.get("course");
   const selectedLink =
-    accessibleLinks.find((link) => link.course_id === selectedCourseId) ??
+    accessibleLinks.find((link) => link.course_id === requestedCourseId) ??
     accessibleLinks[0];
   const selectedIndex = selectedLink
     ? accessibleLinks.findIndex((link) => link.id === selectedLink.id)
@@ -121,7 +124,10 @@ export function LearnerCourses() {
 
   function selectCourse(index: number) {
     const link = accessibleLinks[index];
-    if (link) setSelectedCourseId(link.course_id);
+    if (!link) return;
+    const next = new URLSearchParams(searchParams);
+    next.set("course", link.course_id);
+    setSearchParams(next, { replace: true });
   }
 
   function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
