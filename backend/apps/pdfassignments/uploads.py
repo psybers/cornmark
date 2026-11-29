@@ -255,6 +255,7 @@ def learner_assignment_document(
         "effective_due_at": due_at,
         "group_submissions": pdf.group_submissions,
         "group_max_size": pdf.group_max_size,
+        "time_zone": pdf.course.lms_time_zone,
         "submission": (
             submission_summary(submission, attempt_count=attempt_count)
             if submission is not None

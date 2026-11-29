@@ -281,10 +281,14 @@ def test_learner_list_detail_and_upload_flow(
     assert rows[0]["id"] == pdf.pk
     assert rows[0]["submission"] is None
     assert rows[0]["can_upload"] is True
+    # Course timezone rides along so the UI renders windows consistently
+    # with learner projects/exams (P21-02 review).
+    assert rows[0]["time_zone"] == course.lms_time_zone
 
     resp = client.get(_learner_detail_url(course, pdf))
     assert resp.status_code == 200
     assert resp.json()["name"] == "Problem Set 1"
+    assert resp.json()["time_zone"] == course.lms_time_zone
 
     upload = SimpleUploadedFile("ps1.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")
     resp = client.post(_learner_submission_url(course, pdf), {"file": upload})
