@@ -2995,3 +2995,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — new `ProjectGroupsPanel.test.tsx` (3): ungrouped list + one-action add sends `member_enrollment_ids: [existing…, new]` and fires `onChanged`; full groups render disabled options; cross-group-locked students are disabled in the member editor.
 - **Verification** — `pnpm vitest run src/components/ProjectGroupsPanel.test.tsx` → 3 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets changed).
+
+### M7 planning — direct-upload PDF assignments (branch `feat/pdf-assignments-plan`)
+
+- **Change** — plan-only documentation for the new "Assignments" feature (PLAN.md M7, Phases 20–24): PLAN.md gained the M7 milestone row, §3 schema rows + "Direct-upload PDF assignments" domain rules, §4 learner-access exception extension, §5 UI contract subsection, Phases 20–24 with gates, M7 evidence row, and §8 decision rows. New ADRs: [0073](decisions/0073-direct-upload-pdf-assignments.md) (domain model — `PdfAssignment` profile on `lms.Assignment`, `Submission` nullable-enrollment + `submission_group` group submissions, `student_upload` source, last-submission-wins, M5 learner access reuse) and [0074](decisions/0074-question-page-selection.md) (per-attempt per-leaf-question page selections with audited staff override). ARCHITECTURE.md gained a "Planned M7 boundary" note; decisions index updated.
+- **Decisions confirmed with user** — M5 learner accounts/join approvals for student access; shared group submission (code-project group rules); Canvas totals export same as exams; unlimited resubmission until due with newest attempt graded.
+- **Verification** — documentation-only change; no code/tests run. Markdown reviewed against PLAN.md/ADR conventions.
+- **Next task** — GH milestone + dependency-ordered issues for Phases 20–24, then implement Phase 20 issue-by-issue with PRs and subagent reviews.
+

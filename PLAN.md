@@ -23,8 +23,9 @@ The primary workflow is **connect → sync course roster → import LMS PDFs or 
 | M4: Grouped grading pilot | 11–13 | An instructor or TA groups similar answers per leaf question and grades each group as a unit, with every answer retaining its own editable result. |
 | M5: Code projects | 14–18 | Students self-register (instructor-approved) and submit Python projects; instructors/TAs author tests and criteria, grade attempts in an isolated runner, and release feedback course-wide. |
 | M6: Regrade requests | 19 | Learners dispute released grades per item; instructors and eligible TAs resolve with audited history, and post-export changes trigger targeted Canvas re-export. |
+| M7: Direct-upload PDF assignments | 20–24 | Approved learners upload PDF submissions directly in CornMark (individual or group); instructors/TAs grade them with the exam outline/rubric pipeline, and instructors export reviewed totals to Canvas. |
 
-M2 is a usable internal grading pilot. M3 is required before production use. M4, M5, and M6 are post-release enhancements on parallel tracks; none gates the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
+M2 is a usable internal grading pilot. M3 is required before production use. M4, M5, M6, and M7 are post-release enhancements on parallel tracks; none gates the M3 release candidate. Security and accessibility are requirements throughout, not tasks deferred until release.
 
 ### Included in the first release
 
@@ -143,8 +144,8 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 | IdentityRead / MatchDecision | Private name/ID crop keys, OCR raw/normalized text and confidence when available, engine version, suggested enrollment/reasons, confirmation/override actor/time/revision |
 | Question | Assignment configuration revision, parent, title, position, leaf maximum points, scoring mode, bounds policy |
 | RubricGroup / RubricItem | Question revision, ordered group/standalone placement, title/description, signed points; optional group ID on item |
-| Submission | Unique `(assignmentId, studentId)` logical record with missing/submitted/excluded state |
-| SubmissionVersion / SubmissionFile | Source type (Canvas or uploaded exam), nullable external attempt/file IDs, exam candidate provenance, timestamps, immutable private object key, checksum, byte/page count, import status; ordered files per attempt |
+| Submission | Unique `(assignmentId, studentId)` logical record with missing/submitted/excluded state; M7 group submissions key the record to a `PdfAssignmentGroup` instead of an enrollment (exactly one subject) |
+| SubmissionVersion / SubmissionFile | Source type (Canvas, uploaded exam, or student PDF upload), nullable external attempt/file IDs, exam candidate provenance, timestamps, immutable private object key, checksum, byte/page count, import status; ordered files per attempt |
 | GradingResult | Unique `(submissionVersionId, questionId)` current result, selected items, manual score, adjustment, comment, status, computed score, revision, first/last grader and timestamps |
 | GradingResultItem | Relational selected-item links; enforce that items belong to the result's question revision |
 | GradingResultEntry | Append-only audit of each save: actor, before/after values or snapshots, revision, timestamp |
@@ -159,6 +160,8 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 | ProjectTest / ManualCriterion | Phases 15–18: versioned test definitions (name, points, hidden/visible visibility, per-kind student-reveal detail fields, timeout, CLI/function kind, structured cases, matcher expressions) and manual criteria (name, max points, stable identity for score carry-forward) |
 | CodeAttempt / TestRun | Phases 16–18: immutable accepted submission (source archive/checksum, attempt number, state, failure taxonomy); per-version run records with per-test status/score and bounded output |
 | ManualScore / SourceAnnotation / ProjectRelease | Phases 17–18: per-attempt criterion scores/comments with revision checks; text-range annotations tied to file + immutable attempt; course-wide per-project release events with permanent-open feedback |
+| PdfAssignment / PdfAssignmentGroup / PdfAssignmentGroupMember | Phases 20–21: OneToOne profile on the linked Canvas assignment (open/due overrides, group settings, description); optional learner-formed groups over the course roster sharing one submission scope (ADR 0073) |
+| QuestionPageSelection / PageSelectionEntry | Phases 22–23: per-attempt leaf-question page selections with audited staff overrides (ADR 0074) |
 
 ### Exam ingestion and identity matching
 
@@ -229,6 +232,19 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 - Package fetches go through a controlled stage restricted to the approved index; requirements syntax and dependencies are validated; package installation and any native builds are themselves treated as hostile code in the same isolation; credentials/metadata access and arbitrary egress are prevented; resolved artifacts/versions are frozen for reproducible regrading. Supported Python version and artifact retention are operator/ADR selections with explicit deployment prerequisites.
 - Submissions and results live in private storage as immutable records; PostgreSQL-backed `Job`/`JobItem`, after-commit dispatch intent, RabbitMQ on a dedicated queue, ID-only messages, duplicate guards, worker-loss recovery, and rechecked eligibility — no database transaction spans execution or package fetches. Canvas export adapts/reuses existing export/reconciliation services without treating code submissions as PDF exam results or silently overwriting remote outcomes.
 
+### Direct-upload PDF assignments
+
+**Confirmed scope (M7 / Phases 20–24):** a course-scoped workflow in which approved learners submit a PDF directly in CornMark — individually or as a group — and staff grade it with the existing exam outline/rubric/grading/review/export pipeline. This combines the exam grading domain with the code-project submission model; exam ingestion/matching, answer grouping, and code-project execution are unchanged. Decisions: ADR 0073 (domain model, group submissions, learner access), ADR 0074 (per-attempt page selection).
+
+- Each PDF assignment links to an existing Canvas assignment (the instructor selects it; CornMark never creates Canvas assignments). A `PdfAssignment` profile carries optional open/due overrides — the effective window is the override when set, otherwise the Canvas assignment's cached `unlock_at`/`due_at` — optional group-submission settings, and an optional staff-authored Markdown description shown to approved learners. An `lms.Assignment` already used by an exam or code project cannot also be a PDF assignment.
+- Approved learners are the M5 student accounts: self-registered, joined to the course through the instructor-decided join-request flow (ADR 0038/0045), and linked to a course roster enrollment. The student-access exception is extended to this domain by ADR 0073; exam authorization is unchanged. Learners without an approved login cannot submit but may still be roster members of a group.
+- Uploads are single PDF files validated like other private PDFs (signature, configured byte/page limits, encrypted/unprocessable rejection) and stored immutably in private storage with checksum and page count. Learners may resubmit any number of times until the effective due time; every accepted upload creates a new `SubmissionVersion` (`student_upload` source) and the newest attempt is immediately the active gradable version — the last submission is the one graded, with no instructor acknowledgment step. All attempts and their files are retained; grading results on superseded attempts remain as history. Uploads after the effective due time are rejected; the due date never blocks grading, review, or export of accepted work. Staff may view every attempt and its submission history.
+- Group submissions follow the code-project group rules (ADR 0064 parity, generalized by ADR 0073): when enabled, approved learners form groups from the course roster — any active roster student may join, including learners without a login account. Members share one submission and its attempt history; membership may be changed by members (add/remove others, no self-leave) or by staff, including the staff ungrouped-student override surface. Attempt scope, submission scope, and score fan-out follow the group; a member who leaves keeps attempts they personally submitted but loses sight of the rest. Group and individual submission scopes never merge.
+- A group submits once for many enrollments, so `Submission` gains a nullable `submission_group` reference with exactly one of `enrollment`/`submission_group` set (check constraint plus partial unique constraints). Every roster learner is accounted exactly once — an individual submission or membership in a group submission — and missing group work counts as missing, never as zero. Review, statistics, CSV, and export consume group submissions through the same services as individual ones; the group's total fans out to every member's Canvas export row.
+- After each upload, the submitting learner selects which pages of their PDF are relevant to each leaf question. The selection is per-attempt metadata — not grading input and never score-affecting. An empty selection means the whole document. Instructors and TAs may override any selection at any time; every change is audited with actor, time, and previous value. Selection frames the grader's default view only; all pages of the PDF always remain reachable.
+- Outline, rubric, publication locking, transactional grading saves with revision checks, review statistics, and instructor-triggered Canvas export reuse the existing assignment-scoped machinery. Eligibility rules carry over: only the active acknowledged attempt is gradable, exclusions require recorded reasons, and review approval/export bind to the current results revision exactly as for exams.
+- Learner grade visibility is deferred: M7 surfaces are staff-only for grades. Learners see assignment availability, their submission status/history, and can resubmit; no grade release, regrade requests, or feedback surface is added for PDF assignments.
+
 ### Outline, rubric, and scoring invariants
 
 1. Only **leaf questions** are graded. Parent points are the sum of descendants and cannot be edited independently. Reparenting must prevent cycles and cross-assignment references.
@@ -268,7 +284,7 @@ Use UUIDs (or equivalent opaque internal IDs), timestamps, foreign keys, indexes
 These apply from the first relevant phase.
 
 - Authorize every server read, mutation, PDF request, job action, and export against course membership. Inaccessible IDs must not reveal other courses' records. Never rely on hidden buttons for authorization.
-- Only the Django superadmin creates staff/instructor application users, through protected Django admin; provide the standard superuser bootstrap command and documented initial-credential handoff/reset procedure. No signup, invitations that create staff accounts, or instructor-created users. **Authorized exception (M5, amended by ADR 0045):** students may self-register for code projects without email verification; one account per email is reusable across courses, and access is granted per course through instructor-decided join requests — normally requiring explicit approval linked to a course roster enrollment, never inferred from claimed email/name, except the ADR 0045 auto-approve rule (exactly-one active roster `login_id`/SIS-ID match within the invited course). Pending join queues are course-scoped; joining is invite-code only. Instructors may add existing users to their courses; TAs cannot self-promote. Prevent removal of the final course instructor. Test admin access separately from course access.
+- Only the Django superadmin creates staff/instructor application users, through protected Django admin; provide the standard superuser bootstrap command and documented initial-credential handoff/reset procedure. No signup, invitations that create staff accounts, or instructor-created users. **Authorized exceptions (M5, amended by ADR 0045; extended to direct-upload PDF assignments by ADR 0073):** students may self-register without email verification; one account per email is reusable across courses, and access is granted per course through instructor-decided join requests — normally requiring explicit approval linked to a course roster enrollment, never inferred from claimed email/name, except the ADR 0045 auto-approve rule (exactly-one active roster `login_id`/SIS-ID match within the invited course). Pending join queues are course-scoped; joining is invite-code only. Instructors may add existing users to their courses; TAs cannot self-promote. Prevent removal of the final course instructor. Test admin access separately from course access.
 - Use secure, HttpOnly, SameSite cookies, session expiry/revocation, login throttling, CSRF/origin protection on mutations, and schema-based input validation. Configure and test Django/DRF session, CSRF, origin, proxy, and cookie settings rather than assuming defaults cover every endpoint.
 - Validate LMS hosts against deployment configuration. Block private/loopback/link-local destinations for remote LMS connections and revalidate redirect/download destinations to prevent server-side request forgery. Never forward tokens to arbitrary file hosts.
 - Stream PDFs through authenticated same-origin routes with appropriate private caching/content headers. Validate file signature and configured byte/page limits, not just extension. Store files outside the public web directory using opaque keys; prevent path traversal.
@@ -338,6 +354,12 @@ Groups are not numbered toggle targets. Show shortcuts next to the first nine se
 - **Students:** self-registration (throttled, CSRF-protected, no account-enumeration signals), pending/approved status visibility, course project discovery for approved enrollments, multi-file/ZIP upload with optional `requirements.txt`, attempt limit/cooldown and history, submission progress before release, per-test automated results honoring visibility rules both before release (outcomes + automated total only — hidden tests shown as "Hidden N" with points/pass-fail) and after release (plus manual criterion scores/comments and source annotations on own attempts).
 - **Staff (instructors and TAs):** project creation/linking to an existing Canvas assignment, availability/due dates, retry settings, common package requirements, versioned test authoring (unit-test source plus structured CLI/function input-output cases, literal arguments/results, matcher expressions, per-test hidden/visible visibility with per-kind student-reveal detail fields, points, timeouts), arbitrary manual criteria, draft/publish lifecycle with regrade progress, per-attempt manual grading, read-only IDE-like source viewer with keyboard-accessible text-range annotations, course-wide release, per-student attempt/result inspection, and instructor-only review approval/export.
 - Hidden and unrevealed test names, source, expected outputs, diagnostics, and captured output never appear in student-visible DOM, network responses, or downloads; release-state enforcement is server-side on every endpoint. Everything is keyboard-operable with accessible status announcements; form input is preserved on errors.
+
+### PDF assignments (M7)
+
+- **Staff (instructors and TAs):** an Assignments course tab after Exams listing PDF assignments; create/configure a PDF assignment against an existing Canvas assignment (open/due overrides, group settings, description); reuse the outline/rubric authoring and publication flow; a submissions view showing every roster learner's or group's state, attempt history, and private PDF; grading workspace reuse with page-selection display and audited staff override; review/statistics and instructor-only Canvas export identical in behavior to exams.
+- **Learners (approved students):** assignment discovery with availability windows, group management when enabled (create/join/leave-equivalent via teammate removal, per ADR 0064 parity), single-PDF upload and unlimited resubmission until the effective due time, per-attempt page selection for each leaf question, and submission/attempt history. Upload errors preserve the selected file and any entered selections; deadline rejection is explicit, not silent.
+- Page selection UI is keyboard-operable with per-question page pickers; the grader's view always offers every page regardless of the selection. Group membership and submission state are visible to members only within their course scope.
 
 ## 6. Phases and acceptance gates
 
@@ -582,6 +604,61 @@ Define the product contract and choose the recognizer before building the pipeli
 
 **Gate:** Request lifecycle tests cover create/resolve/deny/re-dispute, one-open-request enforcement, and full history retention; permission tests prove instructor/TA last-saver rules and learner scoping (own attempts only, approved enrollment required, release-gated); resolution tests prove exam saves and project re-runs/criterion adjustments flow through existing audited paths, including forced same-version re-execution and prior-outcome preservation; post-export tests prove only changed students are re-exported via grade overwrite under a current review approval, uncertain outcomes reconcile, and Canvas divergence is never silent; anonymous-grading and hidden-test visibility tests prove no identity or unrevealed-detail leakage; frontend Vitest/Playwright and accessibility checks cover the learner request UI and staff queues; OpenAPI/type drift clean.
 
+### Phase 20 — PDF-assignment domain, groups, and submission ingest
+
+**Depends on:** Phases 2 (PDF validation/private storage/jobs), 14–15 (learner accounts and join approvals). Parallel track; does not gate M3–M6. Decisions: ADR 0073.
+
+- `apps/pdfassignments` domain: `PdfAssignment` OneToOne profile on `lms.Assignment` with `ingestion_mode="student_uploads"`, optional open/due overrides resolved against the Canvas cached window, group settings, and description; staff CRUD API enforcing course authorization, Canvas-assignment exclusivity (not already an exam or code project), and TA setup permissions per the M5 broadening.
+- `PdfAssignmentGroup`/`PdfAssignmentGroupMember` models and services mirroring the code-project group rules (ADR 0064): roster-wide membership including non-login learners, member add/remove without self-leave, staff full control including the ungrouped-student add surface, pinned membership history.
+- `Submission`/`SubmissionVersion` schema change: nullable `enrollment` plus `submission_group` FK with exactly-one check constraint and partial unique constraints; `student_upload` source type; provider-ID handling for non-LMS attempts. Migration updates every consumer (grading queue/progress/matrix, review dataset/CSV, export items, demo seed, admin).
+- Learner upload service: PDF signature/byte/page validation reusing the existing private-file pipeline, immutable `SubmissionFile` storage, attempt numbering, effective-window enforcement, idempotent submission, and per-group vs per-enrollment scoping identical to the project attempt-scope rules.
+- Staff and learner read APIs: assignment lists, submission/attempt history, private PDF streaming through the authenticated file routes.
+- Versioned OpenAPI + generated TypeScript types; focused authorization, constraint, race, and deadline tests on real PostgreSQL.
+
+**Gate:** Group/individual submission scoping tests prove exactly-one-subject integrity, shared group history, member-leave semantics, and no scope merging; upload tests cover valid/invalid/encrypted/oversized PDFs, deadline boundaries (open/due override vs Canvas window), unlimited resubmission with last-attempt-active semantics, and attempt-history retention; authorization tests prove learner scoping (approved enrollment only), staff/TA permissions, and no cross-course leakage; existing exam/grading regression suites stay green.
+
+### Phase 21 — PDF-assignment staff and learner UI
+
+**Depends on:** Phase 20.
+
+- Staff Assignments course tab after Exams: assignment list, create/edit flow (Canvas assignment picker, open/due overrides, group settings, description), outline/rubric authoring and publication reuse, submissions overview with per-learner/group state and attempt history, private PDF viewing.
+- Learner surfaces: assignment discovery with availability windows and group management (member parity with code projects), upload/resubmit flow with explicit deadline errors, attempt history.
+- Group management UI for both learners and staff, including the staff ungrouped-student add-to-group control generalized from the code-project groups panel.
+- Accessibility, keyboard operability, loading/empty/error states, and preserved form input on failures per the UI contract.
+
+**Gate:** Playwright/Vitest coverage of the staff create→configure→publish→view-submissions path and the learner discover→group→upload→resubmit path; manual keyboard/a11y checks on the new surfaces; no exam or code-project regression.
+
+### Phase 22 — Per-attempt question page selection
+
+**Depends on:** Phase 20 (attempts exist); outline leaf questions come from Phase 21's published configuration.
+
+- `QuestionPageSelection` current-state model plus append-only `PageSelectionEntry` audit (actor, time, previous pages) per ADR 0074; selections keyed to (submission version, leaf question) with ordered page numbers validated against the version's PDF page count.
+- Learner API/UI: after each upload, per-leaf-question page pickers; selections editable until the effective due time on the active attempt; frozen on superseded attempts.
+- Staff API/UI: instructor/TA read and override of any selection with mandatory audit; visible in the submissions view.
+- Empty selection = whole document; selection is metadata only — never consulted by scoring, review totals, or export.
+
+**Gate:** Selection tests prove per-attempt scoping, page-bound validation, audit completeness for student and staff changes, deadline freeze, and that scoring/review/export outputs are byte-identical with and without selections; permission tests cover learner self-scope vs staff override; frontend tests cover the picker and override UI.
+
+### Phase 23 — Grading workspace and review integration
+
+**Depends on:** Phases 21–22; reuses the Phase 6–9 grading engine unchanged.
+
+- Grading workspace support for `student_upload` versions: queue/navigation/progress/matrix inclusion, PDF rendering of the attempt's file, page-selection display per leaf question, and staff selection override from the grading view.
+- Confirm eligibility semantics: newest attempt auto-active (no acknowledgment), grading allowed after the due date, exclusions/audit identical to exams.
+- Review/statistics/CSV and instructor-triggered Canvas export work for PDF assignments including group fan-out; re-verify approval binding, revision invalidation, and export reconciliation against group submissions.
+
+**Gate:** Grading save/conflict/audit tests on PDF-assignment versions match exam behavior; group submissions produce one graded result set fanned out correctly in review totals and per-member export items; export tests prove approval binding, partial-failure reconciliation, and no silent zero for missing group work; frontend tests cover the workspace integration.
+
+### Phase 24 — PDF-assignment verification and operational gate
+
+**Depends on:** Phase 23.
+
+- End-to-end workflows through the real stack: registration → join approval → group/individual upload → resubmit → page selection → grade → review → export (fake LMS), including staff override and deadline edge cases.
+- Full authorization/adversarial pass on every new endpoint; private-PDF access checks; concurrency tests for simultaneous uploads, group membership changes, and grading saves on real PostgreSQL; real RabbitMQ/Celery recovery for any new job kinds.
+- Documentation: DEVELOPMENT.md/TESTING.md updates, demo seed coverage for PDF assignments, `docs/PROGRESS.md` evidence; ADR implementation status recorded separately from decision status.
+
+**Gate:** CI passes all lint, typecheck, pytest (PostgreSQL concurrency + real RabbitMQ/Celery), Vitest, OpenAPI/type drift, Playwright, and build for the whole product. Live Canvas export verification remains an instructor-action-only release blocker exactly as for exams; record remaining risks and evidence in `docs/PROGRESS.md`.
+
 ## 7. Verification and agent execution protocol
 
 ### Required working procedure
@@ -611,6 +688,7 @@ Define the product contract and choose the recognizer before building the pipeli
 | M3 | Independently verified totals, export failure/retry tests, accessibility checks, recovery record, release checklist |
 | M4 | Held-out grouping evaluation report (precision, false merges, coverage, per-type breakdowns), propagation audit/override tests, stale-run preservation evidence, real broker/worker recovery |
 | M5 | Genuine sandbox-isolation evidence (adversarial submissions, resource limits, evaluator separation), hidden-data leakage tests, release-policy enforcement across all student surfaces, package-reproducibility record, concurrency/recovery tests, approval/export reconciliation evidence |
+| M7 | Group/individual submission-scope integrity tests, upload validation/deadline/resubmission evidence, page-selection audit tests, grading/review/export parity with exams incl. group fan-out, full authorization pass on learner and staff surfaces |
 
 **M5 evidence status (recorded at P18-02, Phase 18):** verified — genuine gVisor-boundary tests (runsc registration, sandbox image, end-to-end evaluate, network denial, wall-clock kill; CI run 45486577047 via `.github/workflows/runner-live.yml`, not runnable on macOS), adversarial submission/archive/requirements rejection, hidden-data leakage and release-policy tests, package-reproducibility assertions in the e2e suite, real RabbitMQ/PostgreSQL concurrency/recovery tests incl. the dedicated `runner` queue, approval/export reconciliation tests, full-pipeline e2e (P18-01). Explicitly unmet/deferred — live Canvas export verification remains instructor-action-only and unexecuted (release blocker per `docs/live-lms-verification.md`); `RUNNER_LIVE` evidence is CI-verified on a Linux runsc runner, not reproduced on a local macOS host; backup restoration and interrupted-job recovery for code-project data are covered by the shared `pgdata`/`private-files` procedures in `docs/operations.md` §6 but a code-project restore drill is still a §10 checklist item. Per-issue commands/results: `docs/PROGRESS.md` P14-GATE through P18-02.
 
@@ -646,3 +724,8 @@ The defaults below permit implementation to begin. Record any user overrides and
 | Retention and operational ownership | Document a deployment-specific policy before production | Phase 10; production blocker until assigned |
 | Live integration credentials | Use offline adapter until an authorized test course is available | Live release verification only |
 | Regrade requests | Confirmed: per-item learner requests on released exam/code-project grades at any time post-release; instructors resolve all, TAs only last-saved items; automated test disputes re-run by any course staff; post-export changes require instructor-triggered targeted re-export | Phase 19 |
+| PDF-assignment student access | Confirmed: reuse M5 self-registered accounts and per-course join approvals; learners without login may still join groups | Phase 20 |
+| PDF-assignment groups | Confirmed: optional per assignment; shared group submission with code-project group rules; staff manage groups including ungrouped-student add; group total fans out to each member's Canvas row | Phase 20 |
+| PDF-assignment resubmission | Confirmed: unlimited resubmits until effective due time; newest attempt is graded automatically; full history retained | Phase 20 |
+| PDF-assignment page selection | Confirmed: learner selects relevant pages per leaf question per attempt; staff/TA may override with audit; selection frames grading view only and never affects scores | Phase 22 |
+| PDF-assignment Canvas export | Confirmed: same review-approval → instructor-triggered totals export as exams | Phase 23 |
