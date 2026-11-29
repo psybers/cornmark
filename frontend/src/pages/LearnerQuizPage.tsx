@@ -15,6 +15,7 @@ import {
   type LearnerQuizQuestionNode,
   type LearnerQuizSavedResponse,
   type LearnerQuizAttemptView,
+  type LearnerQuizGrade,
 } from "../api/client";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
@@ -371,6 +372,32 @@ function QuestionBody({
   );
 }
 
+function ReleasedGrade({ grade }: { grade: LearnerQuizGrade | undefined }) {
+  if (!grade) {
+    return <p className="mt-1 text-xs text-slate-500">Not yet graded.</p>;
+  }
+  if (grade.state === "excluded") {
+    return (
+      <p className="mt-1 text-xs text-slate-500">
+        This question was excluded from grading.
+      </p>
+    );
+  }
+  if (grade.state !== "graded" || grade.points === null) {
+    return <p className="mt-1 text-xs text-slate-500">Not yet graded.</p>;
+  }
+  return (
+    <p className="mt-1 text-sm">
+      <span className="font-medium">
+        Score: {grade.points} / {grade.max_points}
+      </span>
+      {grade.comment ? (
+        <span className="ml-2 text-slate-600">— {grade.comment}</span>
+      ) : null}
+    </p>
+  );
+}
+
 function SaveBadge({ status }: { status: SaveStatus }) {
   if (status === "idle") return null;
   const cls =
@@ -658,6 +685,10 @@ export function LearnerQuizPage() {
               : writable
                 ? "In progress — answers save automatically."
                 : "In progress — the deadline has passed; answers are locked."}
+            {attempt.released && attempt.state === "submitted" && attempt.grade_totals
+              ? ` · Score ${attempt.grade_totals.earned} / ${attempt.grade_totals.possible}` +
+                (attempt.grade_totals.complete ? "" : " (some questions not yet graded)")
+              : ""}
           </p>
         ) : null}
       </div>
@@ -720,6 +751,9 @@ export function LearnerQuizPage() {
                     courseId={cid}
                     quizId={qid}
                   />
+                  {attempt.released && attempt.state === "submitted" ? (
+                    <ReleasedGrade grade={attempt.grades?.[String(node.id)]} />
+                  ) : null}
                 </li>
               ),
             )}

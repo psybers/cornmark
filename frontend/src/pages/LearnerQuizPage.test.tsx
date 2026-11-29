@@ -255,6 +255,38 @@ describe("LearnerQuizPage", () => {
     expect(submitIdx).toBeGreaterThan(putIdx);
   });
 
+  it("shows released per-question scores and totals", async () => {
+    stubFetch({
+      attempt: attemptDoc({
+        state: "submitted",
+        submitted_at: "2026-01-02T00:00:00Z",
+        writable: false,
+        released: true,
+        grades: {
+          "11": { state: "graded", points: "10.00", max_points: "10.00", comment: "Nice" },
+          "12": { state: "ungraded", points: null, max_points: "10.00", comment: "" },
+        },
+        grade_totals: { earned: "10.00", possible: "20.00", ungraded: 1, complete: false },
+        responses: {
+          "11": {
+            question_id: 11,
+            revision: 0,
+            payload: { text: "water" },
+            has_file: false,
+            file_filename: null,
+          },
+        },
+      }),
+    });
+    renderPage();
+
+    expect(await screen.findByText(/Score 10.00 \/ 20.00/)).toBeInTheDocument();
+    expect(screen.getByText(/some questions not yet graded/)).toBeInTheDocument();
+    expect(screen.getByText("Score: 10.00 / 10.00")).toBeInTheDocument();
+    expect(screen.getByText(/Nice/)).toBeInTheDocument();
+    expect(screen.getByText("Not yet graded.")).toBeInTheDocument();
+  });
+
   it("locks an in-progress attempt read-only past the deadline", async () => {
     stubFetch({
       attempt: attemptDoc({

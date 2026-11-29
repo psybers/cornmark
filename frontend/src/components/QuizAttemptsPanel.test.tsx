@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -99,10 +99,48 @@ const ATTEMPT = {
       },
     },
   ],
+  grades: {
+    "11": {
+      state: "graded",
+      points: "5.00",
+      max_points: "5.00",
+      source: "auto",
+      comment: "",
+      revision: 1,
+    },
+  },
+  grade_totals: { earned: "5.00", possible: "15.00", ungraded: 2, complete: false },
 };
 
-function stubFetch(attempts: unknown[] = [ATTEMPT]) {
-  const fetchMock = vi.fn().mockImplementation((url: string) => {
+function stubFetch(
+  attempts: unknown[] = [ATTEMPT],
+  release: unknown = { released: false, released_at: null, released_by: null },
+) {
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/courses/1/quizzes/5/release/" && (init?.method ?? "GET") === "GET") {
+      return Promise.resolve(jsonResponse(release));
+    }
+    if (url === "/api/v1/courses/1/quizzes/5/release/" && init?.method === "POST") {
+      return Promise.resolve(
+        jsonResponse({ released: true, released_at: "2026-01-03T00:00:00Z", released_by: "Prof X" }),
+      );
+    }
+    if (url.includes("/grades/") && init?.method === "PUT") {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return Promise.resolve(
+        jsonResponse({
+          state: body.excluded ? "excluded" : "graded",
+          points: body.excluded ? null : (body.points ?? null),
+          max_points: "5.00",
+          source: "manual",
+          comment: body.comment ?? "",
+          revision: 1,
+        }),
+      );
+    }
     if (url === "/api/v1/courses/1/quizzes/5/attempts/") {
       return Promise.resolve(jsonResponse({ attempts }));
     }
@@ -132,7 +170,7 @@ describe("QuizAttemptsPanel", () => {
     expect(screen.getByText(/AB12CD345/)).toBeInTheDocument();
     expect(screen.getByText(/Submitted/)).toBeInTheDocument();
     // No score fields anywhere — only the release disclaimer.
-    expect(screen.getByText(/Scores are hidden until grades are released/)).toBeInTheDocument();
+    expect(screen.getByText(/cannot see scores until you release grades/)).toBeInTheDocument();
     expect(screen.queryByText(/points earned|score:/i)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /Review responses/i }));
@@ -176,6 +214,11 @@ describe("QuizAttemptsPanel", () => {
       if (url === "/api/v1/courses/1/quizzes/5/questions/") {
         return Promise.resolve(jsonResponse(nestedDoc));
       }
+      if (url === "/api/v1/courses/1/quizzes/5/release/") {
+        return Promise.resolve(
+          jsonResponse({ released: false, released_at: null, released_by: null }),
+        );
+      }
       return Promise.resolve(jsonResponse({ code: "nf" }, 404));
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -185,6 +228,43 @@ describe("QuizAttemptsPanel", () => {
     const one = await screen.findByText("Child One");
     const two = screen.getByText("Child Two");
     expect(one.compareDocumentPosition(two) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("saves a manual grade with CAS revision", async () => {
+    const fetchMock = stubFetch();
+    renderPanel();
+
+    await userEvent.click(await screen.findByRole("button", { name: /Review responses/i }));
+    const item = (await screen.findByText("Order the steps")).closest("li")!;
+    const points = within(item).getByRole("textbox", { name: "Points for question 12" });
+    await userEvent.type(points, "3.5");
+    await userEvent.click(within(item).getByRole("button", { name: "Save grade" }));
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(
+        ([url, init]) =>
+          String(url).includes("/grades/12/") && (init as RequestInit | undefined)?.method === "PUT",
+      );
+      expect(put).toBeDefined();
+      const body = JSON.parse(String((put![1] as RequestInit).body)) as Record<string, unknown>;
+      expect(body.points).toBe("3.5");
+      expect(body.expected_revision).toBe(0); // no prior grade row for q12
+    });
+  });
+
+  it("releases grades after confirmation", async () => {
+    const fetchMock = stubFetch();
+    renderPanel();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Release grades to learners" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Yes, release grades" }));
+
+    expect(await screen.findByText(/Grades released/)).toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) => String(url).endsWith("/release/") && (init as RequestInit | undefined)?.method === "POST",
+      ),
+    ).toBe(true);
   });
 
   it("shows unanswered questions as empty", async () => {
