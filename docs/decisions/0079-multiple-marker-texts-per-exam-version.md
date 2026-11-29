@@ -18,7 +18,7 @@ ADR 0058 made each `TemplateVersion` carry a single expected `marker_text`, OCR-
 
 ## Decision
 
-`TemplateVersion.marker_text` (single `CharText`) is replaced by `marker_texts` (`JSONField` list of normalized strings; migration `exams.0008` carries existing values forward as one-element lists). Each entry is normalized with the existing lowercase-alphanumeric rule; empties are dropped and duplicates removed on write (`services.normalize_marker_texts`). Version suggestion matches when the normalized OCR read equals ANY entry. The API accepts `marker_texts` (list) on version create (JSON and multipart paths) and PATCH; a legacy `marker_text` string is still accepted as a one-item expectation for compatibility. The version-settings UI and creation wizard accept comma-separated marker texts.
+`TemplateVersion.marker_text` (single `CharField`) is replaced by `marker_texts` (`JSONField` list of normalized strings; migration `exams.0008` carries existing values forward as one-element lists). Each entry is normalized with the existing lowercase-alphanumeric rule; empties are dropped and duplicates removed on write (`services.normalize_marker_texts`). Version suggestion matches when the normalized OCR read equals ANY entry. The API accepts `marker_texts` (list) on version create (JSON and multipart paths) and PATCH; a legacy `marker_text` string is still accepted as a one-item expectation for compatibility. The version-settings UI and creation wizard accept comma-separated marker texts.
 
 ## Rationale
 
@@ -29,5 +29,5 @@ The printed version letter is the only difference between the grouped forms, so 
 - Identical forms sharing a version cannot be distinguished in batch provenance — acceptable because they share regions, questions, and grading; the printed letter carries no grading meaning.
 - Marker OCR must still disambiguate *between versions*; if two versions' accepted text sets overlap, suggestion reports ambiguity and the instructor confirms manually (unchanged behavior).
 - `marker_texts` entries beyond the first are display-only in list views (joined in the version summary line).
-- Data migration is lossless for existing single-text rows; rollback restores the first entry as `marker_text`.
+- Data migration is lossless for existing single-text rows; rollback backfills the retained `marker_text` column with the first entry (the column is kept by a state-only removal so unapply cannot hit a NOT NULL column-add failure).
 - Affects: `apps/exams` models/services/api, generated API contract, `ExamTemplatePage` version UI, ADR 0058 marker semantics (amended, not superseded).
