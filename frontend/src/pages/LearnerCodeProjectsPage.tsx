@@ -58,7 +58,7 @@ function byDueDesc(a: CourseworkItem, b: CourseworkItem): number {
 function openLabel(opensAt: string, timeZone: string | null, now: number) {
   return Date.parse(opensAt) > now
     ? `Opens ${formatDateTimeInTimeZone(opensAt, timeZone)}`
-    : "Currently open";
+    : `Opened ${formatDateTimeInTimeZone(opensAt, timeZone)}`;
 }
 
 function itemDetails(item: CourseworkItem, now: number): string[] {
