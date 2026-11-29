@@ -193,6 +193,7 @@ function stubFetch(
   onPost?: (body: unknown) => Response,
   languages = DEFAULT_LANGUAGES,
   syncPrompts: unknown[] = [],
+  projects: unknown[] = [PROJECT_LIST_ITEM],
 ) {
   const requests: { url: string; method: string; body: unknown }[] = [];
   const remainingPrompts = [...syncPrompts];
@@ -225,7 +226,7 @@ function stubFetch(
       return Promise.resolve(jsonResponse(languages));
     }
     if (url === "/api/v1/courses/1/code-projects/" && method === "GET") {
-      return Promise.resolve(jsonResponse([PROJECT_LIST_ITEM]));
+      return Promise.resolve(jsonResponse(projects));
     }
     if (url === "/api/v1/courses/1/code-projects/" && method === "POST") {
       return Promise.resolve(
@@ -299,6 +300,34 @@ describe("CodeProjectsPage", () => {
       "href",
       "/courses/1/roster",
     );
+  });
+
+  it("shows published projects as published/open/closed by schedule", async () => {
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const iso = (ms: number) => new Date(ms).toISOString();
+    const base = {
+      ...PROJECT_LIST_ITEM,
+      state: "published",
+      active_version: {
+        id: 3,
+        version: 1,
+        published_at: iso(now - day),
+        published_by_email: "instructor@example.com",
+      },
+    };
+    stubFetch(undefined, DEFAULT_LANGUAGES, [], [
+      { ...base, id: 2, assignment_name: "Upcoming", open_at: iso(now + day), due_at: iso(now + 2 * day) },
+      { ...base, id: 3, assignment_name: "Live", open_at: iso(now - day), due_at: iso(now + day) },
+      { ...base, id: 4, assignment_name: "Past", open_at: iso(now - 2 * day), due_at: iso(now - day) },
+      { ...base, id: 5, assignment_name: "No dates", open_at: null, due_at: null },
+    ]);
+    renderPage();
+    expect(await screen.findByText("Upcoming")).toBeInTheDocument();
+    expect(screen.getByText("Published (v1)")).toBeInTheDocument();
+    // "Live" and "No dates" are both inside their (open) window.
+    expect(screen.getAllByText("Open")).toHaveLength(2);
+    expect(screen.getByText("Closed")).toBeInTheDocument();
   });
 
   it("creates a project linked to an existing assignment", async () => {

@@ -498,20 +498,6 @@ export type TemplateVersionCreateResult = {
   warnings?: string[];
 };
 
-export type VersionMarkerCandidate = {
-  version_id: number;
-  label: string;
-  matched: boolean;
-  read: string;
-  note?: string;
-};
-
-export type VersionSuggestion = {
-  suggestion: VersionMarkerCandidate | null;
-  ambiguous: boolean;
-  candidates: VersionMarkerCandidate[];
-};
-
 export function listTemplateVersions(
   courseId: string,
   assignmentId: number,
@@ -628,12 +614,22 @@ export function updateVersionQuestions(
 
 // --- Scan batches and packets (P03-03) ----------------------------------
 
+export type ScanBatchVersionDetection = {
+  status?: string;
+  version_id?: number | null;
+  label?: string | null;
+  read?: string;
+  detail?: string;
+};
+
 export type ScanBatch = {
   id: number;
   packet_count: number;
   job_id: number | null;
   version: number | null;
-  version_label: string;
+  version_label: string | null;
+  version_hold: boolean;
+  version_detection: ScanBatchVersionDetection;
   original_filename: string;
   page_count: number;
   status: string;
@@ -684,20 +680,6 @@ export function uploadScanBatch(
     method: "POST",
     body: form,
   });
-}
-
-/** OCR the scan's marker regions and suggest an exam version (ADR 0058). */
-export function suggestScanBatchVersion(
-  courseId: string,
-  assignmentId: number,
-  file: File,
-): Promise<VersionSuggestion> {
-  const form = new FormData();
-  form.append("file", file);
-  return apiFetch<VersionSuggestion>(
-    `${batchBase(courseId, assignmentId)}/version-suggest/`,
-    { method: "POST", body: form },
-  );
 }
 
 /** Reassign a batch's version while it has no packets yet. */
