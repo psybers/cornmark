@@ -147,6 +147,57 @@ describe("RegisterPage", () => {
     );
   });
 
+  it("clears a field error when the field is edited", async () => {
+    stubRegistrationFetch(() =>
+      jsonResponse(
+        {
+          code: "validation_error",
+          detail: "Invalid input.",
+          field_errors: { email: ["Enter a valid email address."] },
+          request_id: "r3",
+        },
+        400,
+      ),
+    );
+    renderRegister();
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(
+      await screen.findByText("Enter a valid email address."),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Email address"), {
+      target: { value: "fixed@example.com" },
+    });
+    expect(
+      screen.queryByText("Enter a valid email address."),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).not.toHaveAttribute(
+      "aria-invalid",
+    );
+  });
+
+  it("falls back to the banner for field keys with no matching input", async () => {
+    stubRegistrationFetch(() =>
+      jsonResponse(
+        {
+          code: "validation_error",
+          detail: "Invalid input.",
+          field_errors: { non_field_errors: ["Something went wrong."] },
+          request_id: "r4",
+        },
+        400,
+      ),
+    );
+    renderRegister();
+    fillForm();
+    fireEvent.click(screen.getByRole("button", { name: "Register" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Invalid input. (non_field_errors: Something went wrong.)",
+    );
+  });
+
   it("rejects mismatched passwords without calling the API", async () => {
     const fetchMock = stubRegistrationFetch();
     renderRegister();

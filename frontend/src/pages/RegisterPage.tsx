@@ -50,6 +50,15 @@ export function RegisterPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
+  function clearFieldError(id: FieldId) {
+    setFieldErrors((prev) => {
+      if (!prev[id]?.length) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -80,7 +89,9 @@ export function RegisterPage() {
           }
         }
         setFieldErrors(known);
-        if (unknown.length > 0) {
+        if (Object.keys(known).length === 0 && unknown.length === 0) {
+          setError(err.message);
+        } else if (unknown.length > 0) {
           setError(`${err.message} (${unknown.join("; ")})`);
         }
       } else if (err instanceof ApiError) {
@@ -138,7 +149,10 @@ export function RegisterPage() {
             autoComplete="email"
             required
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              clearFieldError("email");
+            }}
             {...fieldErrorProps("email", fieldErrors)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
@@ -156,7 +170,10 @@ export function RegisterPage() {
             required
             maxLength={255}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              clearFieldError("name");
+            }}
             {...fieldErrorProps("name", fieldErrors)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
@@ -177,7 +194,10 @@ export function RegisterPage() {
             required
             minLength={8}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              clearFieldError("password");
+            }}
             {...fieldErrorProps("password", fieldErrors)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
@@ -198,7 +218,10 @@ export function RegisterPage() {
             required
             minLength={8}
             value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              clearFieldError("confirm-password");
+            }}
             {...fieldErrorProps("confirm-password", fieldErrors)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
