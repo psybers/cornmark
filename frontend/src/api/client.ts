@@ -3313,7 +3313,8 @@ export type PageSelectionsDocument = components["schemas"]["PageSelectionsDocume
 export type SelectionItem = components["schemas"]["SelectionItem"];
 export type PageSelectionWriteBody = components["schemas"]["PageSelectionWrite"];
 
-/** Learner: selections on the caller's active attempt (404 when none). */
+/** Learner: selections on the caller's active attempt (200 with
+ * `version_id: null` when no attempt exists yet; 404 on bad scope). */
 export function getLearnerPdfSelections(
   courseId: string,
   pdfId: number,
@@ -3333,18 +3334,6 @@ export function putLearnerPdfSelection(
   return apiFetch<PageSelectionsDocument>(
     `${learnerPdfAssignmentsBase(courseId)}/${pdfId}/selections/`,
     { method: "PUT", body: JSON.stringify({ question_id: questionId, pages }) },
-  );
-}
-
-/** Staff: selections for one attempt of one submission subject. */
-export function getPdfVersionSelections(
-  courseId: string,
-  pdfId: number,
-  submissionId: number,
-  versionId: number,
-): Promise<PageSelectionsDocument> {
-  return apiFetch<PageSelectionsDocument>(
-    `${pdfAssignmentsBase(courseId)}/${pdfId}/submissions/${submissionId}/versions/${versionId}/selections/`,
   );
 }
 

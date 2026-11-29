@@ -9,6 +9,7 @@ import {
   putPdfVersionSelection,
   submissionFileUrl,
   type PdfAssignment,
+  type SelectionItem,
   type SubmissionDocument,
   type SubmissionVersionFile,
 } from "../api/client";
@@ -18,6 +19,10 @@ import { PdfViewerDialog } from "../components/PdfViewerDialog";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
+
+// Stable empty list: a fresh `[]` per render would retrigger the editor's
+// resync-on-identity-change logic forever.
+const EMPTY_SELECTIONS: SelectionItem[] = [];
 
 function errorDetail(e: unknown, fallback: string): string {
   if (e instanceof ApiError) {
@@ -157,7 +162,7 @@ export function PdfAssignmentSubmissionPage() {
                 </h3>
                 <div className="mt-1">
                   <PageSelectionsEditor
-                    items={v.selections ?? []}
+                    items={v.selections ?? EMPTY_SELECTIONS}
                     pageCount={v.page_count ?? 0}
                     editable
                     onSave={async (questionId, pages) => {
@@ -168,6 +173,20 @@ export function PdfAssignmentSubmissionPage() {
                         v.id,
                         questionId,
                         pages,
+                      );
+                      // Keep the embedded per-version selections in sync so
+                      // a later reload cannot resync the editor to stale data.
+                      setSubmission((prev) =>
+                        prev === null
+                          ? prev
+                          : {
+                              ...prev,
+                              versions: prev.versions.map((ver) =>
+                                ver.id === v.id
+                                  ? { ...ver, selections: doc.selections }
+                                  : ver,
+                              ),
+                            },
                       );
                       return doc.selections;
                     }}

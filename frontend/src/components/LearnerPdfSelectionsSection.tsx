@@ -25,17 +25,22 @@ export function LearnerPdfSelectionsSection({
 }: LearnerPdfSelectionsSectionProps) {
   const [doc, setDoc] = useState<PageSelectionsDocument | null>(null);
   const [missing, setMissing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
       setDoc(await getLearnerPdfSelections(courseId, pdfId));
       setMissing(false);
+      setLoadError(null);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
         setDoc(null);
         setMissing(true);
+      } else {
+        setLoadError(
+          e instanceof Error ? e.message : "Could not load page selections.",
+        );
       }
-      // Other failures leave the previous document in place.
     }
   }, [courseId, pdfId]);
 
@@ -43,6 +48,28 @@ export function LearnerPdfSelectionsSection({
     void Promise.resolve().then(load);
   }, [load]);
 
+  if (loadError) {
+    return (
+      <section
+        aria-labelledby="pdf-selections-heading"
+        className="rounded-lg border border-slate-200 bg-white p-6"
+      >
+        <h2 id="pdf-selections-heading" className="text-lg font-semibold">
+          Page selections
+        </h2>
+        <p role="alert" className="mt-2 text-sm text-red-700">
+          {loadError}
+        </p>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="mt-2 rounded border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+        >
+          Retry
+        </button>
+      </section>
+    );
+  }
   if (missing || !doc || doc.version_id === null) {
     return null;
   }

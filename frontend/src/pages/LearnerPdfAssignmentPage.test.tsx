@@ -45,6 +45,10 @@ const DETAIL = {
         files: [
           { id: 71, filename: "report.pdf", size_bytes: 204800, page_count: 4 },
         ],
+        selections: [
+          { question_id: 21, title: "Problem 1", points: "10.00", pages: [] },
+          { question_id: 22, title: "Problem 2", points: "15.00", pages: [] },
+        ],
       },
     ],
   },
@@ -355,6 +359,26 @@ describe("LearnerPdfAssignmentPage", () => {
         ),
       ).toBe(true),
     );
+  });
+
+  it("shows frozen selections read-only when the document is not editable", async () => {
+    stubFetch({
+      selections: { ...SELECTIONS_DOC, editable: false },
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Page selections" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Selections are frozen/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Save selection" }),
+    ).not.toBeInTheDocument();
+    const p1 = screen.getByRole("group", { name: "Pages for Problem 1" });
+    expect(
+      p1.querySelector('input[type="checkbox"]'),
+    ).toBeDisabled();
   });
 
   it("hides pickers when there is no active attempt", async () => {
