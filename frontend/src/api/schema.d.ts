@@ -7028,7 +7028,7 @@ export interface components {
             readonly position: number;
             readonly revision: number;
             applicable_questions?: unknown;
-            marker_text?: string;
+            marker_texts?: string[];
             readonly has_marker: boolean;
             readonly current_revision: components["schemas"]["Revision"];
             /** Format: date-time */

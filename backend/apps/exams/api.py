@@ -185,6 +185,9 @@ class TemplateVersionSerializer(serializers.ModelSerializer[TemplateVersion]):
 
     current_revision = RevisionSerializer(read_only=True)
     has_marker = serializers.SerializerMethodField()
+    marker_texts = serializers.ListField(
+        child=serializers.CharField(allow_blank=True), required=False
+    )
 
     class Meta:
         model = TemplateVersion
@@ -194,7 +197,7 @@ class TemplateVersionSerializer(serializers.ModelSerializer[TemplateVersion]):
             "position",
             "revision",
             "applicable_questions",
-            "marker_text",
+            "marker_texts",
             "has_marker",
             "current_revision",
             "created_at",
@@ -538,7 +541,9 @@ class TemplateVersionListCreateView(APIView):
                     copy_mode=copy_mode,
                     page_order=page_order,
                     label=str(form.get("label") or "") or None,
-                    marker_text=str(form.get("marker_text") or ""),
+                    marker_texts=_parse_marker_texts(
+                        form.get("marker_texts"), fallback=form.get("marker_text")
+                    ),
                     applicable_questions=applicable_questions,
                 )
             except services.TemplateError as exc:
@@ -564,7 +569,11 @@ class TemplateVersionListCreateView(APIView):
                 source_version_id=source_version_id,
                 page_order=payload.get("page_order"),
                 label=payload.get("label") or None,
-                marker_text=str(payload.get("marker_text") or ""),
+                marker_texts=(
+                    payload["marker_texts"]
+                    if "marker_texts" in payload
+                    else payload.get("marker_text")
+                ),
             )
         except services.TemplateError as exc:
             raise exceptions.ValidationError({"detail": exc.detail}) from exc
@@ -572,6 +581,23 @@ class TemplateVersionListCreateView(APIView):
             {"version": TemplateVersionSerializer(version).data},
             status=status.HTTP_201_CREATED,
         )
+
+
+def _parse_marker_texts(raw: Any, *, fallback: Any = None) -> Any:
+    """Resolve marker texts from multipart/JSON input (ADR 0079).
+
+    ``marker_texts`` may arrive as a JSON-encoded list (multipart) or a
+    native list (JSON); a legacy ``marker_text`` string maps to a
+    one-item expectation.
+    """
+    if raw in (None, ""):
+        raw = fallback
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError:
+            return raw
+    return raw
 
 
 def _parse_optional_int(raw: Any) -> int | None:
@@ -606,7 +632,11 @@ class TemplateVersionDetailView(APIView):
                 version=version,
                 actor=request.user,
                 label=payload.get("label"),
-                marker_text=payload.get("marker_text"),
+                marker_texts=(
+                    payload["marker_texts"]
+                    if "marker_texts" in payload
+                    else payload.get("marker_text")
+                ),
                 expected_revision=_parse_optional_int(payload.get("expected_revision")),
             )
         except services.TemplateError as exc:
