@@ -269,7 +269,7 @@ export function CodeProjectsPage() {
                   <td className="px-4 py-3">
                     {p.attempt_limit === null ? "Unlimited" : p.attempt_limit}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="whitespace-nowrap px-4 py-3">
                     <SubmissionProgress
                       submitted={p.submitted_count}
                       enrolled={p.enrolled_count}

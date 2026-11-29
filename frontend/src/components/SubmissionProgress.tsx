@@ -8,7 +8,7 @@ export function SubmissionProgress({
   const pct =
     enrolled > 0 ? Math.min(100, Math.round((submitted / enrolled) * 100)) : null;
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex items-center gap-2 whitespace-nowrap">
       <span
         role="progressbar"
         aria-label="Submissions progress"

@@ -209,7 +209,7 @@ export function PdfAssignmentsPage() {
                         </PhaseLink>
                       </span>
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3">
                       <SubmissionProgress
                         submitted={p.submitted_count}
                         enrolled={p.enrolled_count}
