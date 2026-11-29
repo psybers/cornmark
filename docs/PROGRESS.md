@@ -3462,3 +3462,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `uv run pytest apps/pdfassignments -q` → 83 passed; `ruff check`/`ruff format`/`mypy apps/pdfassignments` clean; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 69 files / 590 tests passed; contract artifacts regenerated (drift check passes once committed).
 - **E2E fix** — the learner-home course-tabs change (merged on `main`) broke two live specs that navigated via course links; `pdf-assignment-workflow.spec.ts` and `regrade-requests.spec.ts` now select the course `tab` instead (coursework renders inline in the tab panel). Main's CI was red on the same failures before this branch.
 - **Not done / next** — none; small follow-up surface only.
+
+### Code projects table — drop duplicate points column (branch `fix/code-project-points-column`)
+
+- **Change** — `CodeProjectsPage` removes the standalone `Points` column; `Configured / Canvas max` remains the single points display (`combined_total / points_possible`, with mismatch marker).
+- **Tests** — `CodeProjectsPage.test.tsx` asserts no `Points` column header while retaining `10.00 / 10.00`.
+- **Verification** — `cd frontend && pnpm exec vitest run src/pages/CodeProjectsPage.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 69 files / 598 tests passed; `pnpm build` clean.
+- **Not done / next** — land per worktree workflow; if merged to `main`, rebuild/redeploy frontend/stack.

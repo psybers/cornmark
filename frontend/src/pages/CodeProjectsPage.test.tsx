@@ -277,6 +277,7 @@ describe("CodeProjectsPage", () => {
     renderPage();
     expect(await screen.findByText("Project 1")).toBeInTheDocument();
     expect(screen.getByText("Draft")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Points" })).not.toBeInTheDocument();
     expect(screen.getByText("10.00 / 10.00")).toBeInTheDocument();
     expect(screen.getByText("2 / 5")).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Submissions progress" })).toHaveAttribute(
