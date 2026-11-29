@@ -3417,3 +3417,104 @@ export function resolveQuizSyncPrompt(
     },
   );
 }
+
+// --- Quiz question tree + images (P26) ---------------------------------------
+
+export type QuizQuestionNode = components["schemas"]["QuizQuestionNode"];
+export type QuestionsDocument = components["schemas"]["QuestionsDocument"];
+export type QuizQuestionCreateBody = components["schemas"]["QuizQuestionCreate"];
+export type QuizQuestionUpdateBody = components["schemas"]["PatchedQuizQuestionUpdate"];
+export type QuizImage = components["schemas"]["QuizImage"];
+
+function quizQuestionsBase(courseId: string, quizId: number): string {
+  return `${quizzesBase(courseId)}/${quizId}/questions`;
+}
+
+/** Staff: the flat depth-first question document plus the quiz revision. */
+export function getQuizQuestions(courseId: string, quizId: number): Promise<QuestionsDocument> {
+  return apiFetch<QuestionsDocument>(`${quizQuestionsBase(courseId, quizId)}/`);
+}
+
+export function createQuizQuestion(
+  courseId: string,
+  quizId: number,
+  body: QuizQuestionCreateBody,
+): Promise<QuestionsDocument> {
+  return apiFetch<QuestionsDocument>(`${quizQuestionsBase(courseId, quizId)}/`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function updateQuizQuestion(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+  body: QuizQuestionUpdateBody,
+): Promise<QuestionsDocument> {
+  return apiFetch<QuestionsDocument>(
+    `${quizQuestionsBase(courseId, quizId)}/${questionId}/`,
+    { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+export function deleteQuizQuestion(
+  courseId: string,
+  quizId: number,
+  questionId: number,
+  opts: { expected_revision?: number; confirm_subtree?: boolean } = {},
+): Promise<QuestionsDocument> {
+  const params = new URLSearchParams();
+  if (opts.expected_revision !== undefined) {
+    params.set("expected_revision", String(opts.expected_revision));
+  }
+  if (opts.confirm_subtree) params.set("confirm_subtree", "true");
+  const qs = params.toString();
+  return apiFetch<QuestionsDocument>(
+    `${quizQuestionsBase(courseId, quizId)}/${questionId}/${qs ? `?${qs}` : ""}`,
+    { method: "DELETE" },
+  );
+}
+
+export function publishQuiz(
+  courseId: string,
+  quizId: number,
+  expectedRevision?: number,
+): Promise<Quiz> {
+  return apiFetch<Quiz>(`${quizzesBase(courseId)}/${quizId}/publish/`, {
+    method: "POST",
+    body: JSON.stringify({ expected_revision: expectedRevision ?? null }),
+  });
+}
+
+export function unpublishQuiz(
+  courseId: string,
+  quizId: number,
+  expectedRevision?: number,
+): Promise<Quiz> {
+  return apiFetch<Quiz>(`${quizzesBase(courseId)}/${quizId}/unpublish/`, {
+    method: "POST",
+    body: JSON.stringify({ expected_revision: expectedRevision ?? null }),
+  });
+}
+
+function quizImagesBase(courseId: string, quizId: number): string {
+  return `${quizzesBase(courseId)}/${quizId}/images`;
+}
+
+export function listQuizImages(courseId: string, quizId: number): Promise<{ images: QuizImage[] }> {
+  return apiFetch<{ images: QuizImage[] }>(`${quizImagesBase(courseId, quizId)}/`);
+}
+
+export function uploadQuizImage(
+  courseId: string,
+  quizId: number,
+  file: File,
+): Promise<QuizImage> {
+  const form = new FormData();
+  form.append("file", file);
+  return apiFetch<QuizImage>(`${quizImagesBase(courseId, quizId)}/`, {
+    method: "POST",
+    body: form,
+  });
+}

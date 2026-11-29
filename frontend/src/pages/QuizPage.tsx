@@ -10,6 +10,7 @@ import {
   type Quiz,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
+import { QuizQuestionEditor } from "../components/QuizQuestionEditor";
 import { AnnotationMarkdown } from "../components/AnnotationMarkdown";
 import { MarkdownField } from "../components/MarkdownField";
 import { ErrorState, LoadingState } from "../components/states";
@@ -147,12 +148,7 @@ export function QuizPage() {
       )}
 
       {isStaff ? (
-        <section className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-          <h2 className="text-sm font-semibold text-slate-800">Questions</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Question authoring arrives with the quiz editor in a later phase.
-          </p>
-        </section>
+        <QuizQuestionEditor courseId={courseId} quiz={quiz} onQuizChange={setQuiz} />
       ) : null}
 
       {isStaff && quiz.can_delete ? (
