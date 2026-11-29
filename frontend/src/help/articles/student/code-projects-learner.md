@@ -21,6 +21,8 @@ Your course page groups coursework into three sections:
 
 Exams always appear under the grade sections — they have no due date, so they never show as upcoming. Once your instructor releases an exam's grades, its card gains a **View exam** link; unreleased exams show no exam action.
 
+An item whose open date is still in the future stays listed with its **Opens** time, but its card has no open button until then; once it opens, the card reads **Currently open**.
+
 ![Learner coursework page](images/learner-coursework.png)
 
 ## Submitting

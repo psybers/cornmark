@@ -3414,3 +3414,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `CodeProjectsPage.test.tsx` gained a schedule-state spec (published→published/open/closed across four fixtures); `stubFetch` accepts a custom projects list.
 - **Verification** — `pnpm vitest run src/pages/CodeProjectsPage.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean.
 - **Deploy** — `docker compose up -d --build` after merge to `main`.
+
+### Learner coursework open-window labels (branch `learner-hide-locked-open`)
+
+- **Change** — `LearnerCodeProjectsPage` coursework cards now track each item's open time (`opensAt`: project `open_at`, PDF `effective_open_at`, quiz `opens_at`). An item whose open time is still in the future stays listed in Upcoming but renders no action link; once open, the details line reads "Currently open" instead of "Opens <date>". The page's existing 60s/visibility `now` ticker drives both the label flip and the button appearing. Exams have no open time and are unaffected. Help article `code-projects-learner` updated.
+- **Tests** — `LearnerCodeProjectsPage.test.tsx` gained two specs: future open times on project/PDF/quiz list the cards with "Opens …" and no Open link; past open times show "Currently open" with the action link intact.
+- **Verification** — `pnpm typecheck`/`eslint` clean on touched files; `pnpm exec vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 9 passed; full `pnpm test` → 69 files / 594 tests passed.
+- **Not done / next** — land per worktree workflow, then `docker compose up -d --build` so the running stack serves the updated frontend.
