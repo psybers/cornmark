@@ -15,6 +15,7 @@ from django.test import Client
 from apps.accounts.models import User
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
+from apps.jobs.models import Job
 from apps.lms.models import Assignment
 from apps.projects.models import CodeProject, ProjectSyncPrompt
 
@@ -176,6 +177,46 @@ def test_course_list_reports_pending_sync_prompt_count(
     detail = csrf_client.get(f"{COURSES_URL}{course.pk}/")
     assert detail.status_code == 200
     assert _json(detail)["pending_sync_prompt_count"] == 1
+
+
+@pytest.mark.django_db
+def test_course_list_reports_sync_in_progress(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    Job.objects.create(
+        course=course,
+        kind="lms.course_metadata",
+        dedup_key="sync-in-progress-test",
+        status=Job.Status.RUNNING,
+    )
+    other_course = Course.objects.create(name="Chemistry 202")
+    CourseMember.objects.create(
+        course=other_course, user=instructor, role=CourseMember.Role.INSTRUCTOR
+    )
+    # A finished job and a non-sync kind must not flag the course.
+    Job.objects.create(
+        course=other_course,
+        kind="lms.course_metadata",
+        dedup_key="sync-done-test",
+        status=Job.Status.SUCCEEDED,
+    )
+    Job.objects.create(
+        course=other_course,
+        kind="grading.export",
+        dedup_key="other-kind-test",
+        status=Job.Status.RUNNING,
+    )
+
+    _login(csrf_client, "instructor@example.com")
+    response = csrf_client.get(COURSES_URL)
+    assert response.status_code == 200
+    by_id = {c["id"]: c for c in _json(response)["results"]}
+    assert by_id[str(course.pk)]["sync_in_progress"] is True
+    assert by_id[str(other_course.pk)]["sync_in_progress"] is False
+
+    detail = csrf_client.get(f"{COURSES_URL}{course.pk}/")
+    assert detail.status_code == 200
+    assert _json(detail)["sync_in_progress"] is True
 
 
 @pytest.mark.django_db

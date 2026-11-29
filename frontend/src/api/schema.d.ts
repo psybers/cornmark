@@ -4148,6 +4148,7 @@ export interface components {
             readonly last_roster_sync_at: string | null;
             readonly sync_stale: boolean;
             readonly pending_sync_prompt_count: number;
+            readonly sync_in_progress: boolean;
         };
         /**
          * @description Invite metadata for instructors, including the current join code.

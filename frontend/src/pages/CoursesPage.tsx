@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router";
 
 import {
@@ -15,6 +15,10 @@ import { EmptyState, ErrorState, LoadingState } from "../components/states";
 
 const ACTIVE_STATUSES = new Set(["pending", "running"]);
 const POLL_MS = 3000;
+// Idle poll keeps badges (pending sync prompts, sync state) fresh when a
+// sync was started elsewhere; fast polling takes over while any sync is
+// active.
+const IDLE_POLL_MS = 30000;
 
 function isActive(job: Job): boolean {
   return ACTIVE_STATUSES.has(job.status);
@@ -98,7 +102,6 @@ export function CoursesPage() {
   const [connJobs, setConnJobs] = useState<Record<string, Job>>({});
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const refreshConnectionJobs = useCallback(async (connList: Connection[]) => {
     const connEntries = await Promise.all(
@@ -133,16 +136,19 @@ export function CoursesPage() {
     void Promise.resolve().then(load);
   }, [load]);
 
-  // Poll while any connection job is active so progress stays fresh.
+  // Poll continuously: fast while any connection- or course-level sync is
+  // active (so badges/progress stay fresh), slow otherwise so syncs
+  // started in another tab still update the page.
+  const anySyncActive =
+    Object.values(connJobs).some(isActive) ||
+    (courses?.some((c) => c.sync_in_progress) ?? false);
   useEffect(() => {
-    const anyActive = Object.values(connJobs).some(isActive);
-    if (!anyActive || pollRef.current) return;
-    pollRef.current = setInterval(() => void load(), POLL_MS);
-    return () => {
-      if (pollRef.current) clearInterval(pollRef.current);
-      pollRef.current = null;
-    };
-  }, [connJobs, courses, refreshConnectionJobs, load]);
+    const t = setInterval(
+      () => void load(),
+      anySyncActive ? POLL_MS : IDLE_POLL_MS,
+    );
+    return () => clearInterval(t);
+  }, [anySyncActive, load]);
 
   async function handleConnectionSync(conn: Connection) {
     setSyncing(true);

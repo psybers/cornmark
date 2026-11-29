@@ -3121,3 +3121,11 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — `config.exceptions.exception_handler` now wraps non-list `field_errors` values in a list, so the envelope always matches the schema. Registration domain tests updated to assert list values; new `test_api_contract.py` case covers the normalization.
 - **Verification** — `pytest tests/test_api_contract.py apps/accounts/tests/test_registration_api.py apps/courses/tests/test_student_registrations.py` → 56 passed; `ruff check`/`ruff format`/`mypy` clean.
 - **Next task** — land per worktree workflow, pull `main`, `docker compose up -d --build` (backend image changed).
+
+### Homepage dynamic sync-prompt updates (branch `feat/homepage-sync-polling`)
+
+- **Change** — the staff homepage (`CoursesPage`) previously polled only while a *connection-level* sync job was active, so course syncs (which create the ADR 0075 prompts) never refreshed badges. `CourseSerializer` gained read-only `sync_in_progress` — an `Exists` annotation over active (`pending`/`running`) `lms.course_metadata`/`lms.roster_sync` jobs in `CourseListView`, with an `.exists()` fallback for detail/other callers. `CoursesPage` now polls continuously: every 3s while any connection job is active *or* any course reports `sync_in_progress`, otherwise every 30s — so badges and prompt counts update whether the sync was started on the homepage, the course overview, or another session.
+- **Contract** — `contracts/openapi.json` + `schema.d.ts` regenerated (`sync_in_progress` on the course document).
+- **Tests** — `test_courses_api.py` +1 (list + detail flag; finished and non-sync-kind jobs excluded). `CoursesPage.test.tsx` +1 (idle poll refetches `/api/v1/courses/` after 30s under fake timers).
+- **Verification** — `pytest apps/courses/tests/test_courses_api.py` → 17 passed; `pnpm vitest run CoursesPage.test.tsx` → 24 passed; `pnpm typecheck`/`lint` clean; `ruff check`/`format --check`/`mypy` clean; `manage.py check` clean; drift artifacts regenerated.
+- **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets + API change).
