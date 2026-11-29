@@ -1,0 +1,297 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { LearnerPdfAssignmentPage } from "./LearnerPdfAssignmentPage";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+const DETAIL = {
+  id: 7,
+  assignment_id: 5,
+  name: "Lab report",
+  points_possible: "25.00",
+  description: "Upload your **lab report** PDF.",
+  effective_open_at: null,
+  effective_due_at: "2099-03-01T23:59:00Z",
+  group_submissions: true,
+  group_max_size: 3,
+  time_zone: "America/Chicago",
+  submission: {
+    id: 41,
+    state: "submitted",
+    attempt_count: 1,
+    last_attempt_at: "2099-01-15T10:00:00Z",
+    subject: { kind: "group", group_id: 11 },
+  },
+  can_upload: true,
+  submission_detail: {
+    id: 41,
+    state: "submitted",
+    subject: { kind: "group", group_id: 11 },
+    attempt_count: 1,
+    versions: [
+      {
+        id: 61,
+        attempt: 1,
+        submitted_at: "2099-01-15T10:00:00Z",
+        page_count: 4,
+        files: [
+          { id: 71, filename: "report.pdf", size_bytes: 204800, page_count: 4 },
+        ],
+      },
+    ],
+  },
+};
+
+const GROUP_DOC = {
+  enabled: true,
+  group_max_size: 3,
+  enrollment_id: 51,
+  group: {
+    id: 11,
+    members: [
+      { enrollment_id: 51, name: "Alex Doe" },
+      { enrollment_id: 52, name: "Sam Roe" },
+    ],
+  },
+  candidates: [{ enrollment_id: 53, name: "Pat Lee" }],
+};
+
+function stubFetch({
+  detail = DETAIL,
+  group = GROUP_DOC,
+  uploadStatus = 201,
+  groupStatus = 200,
+}: {
+  detail?: unknown;
+  group?: unknown;
+  uploadStatus?: number;
+  groupStatus?: number;
+} = {}) {
+  const requests: { url: string; method: string; body: unknown }[] = [];
+  const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    requests.push({
+      url,
+      method,
+      body:
+        init?.body instanceof FormData
+          ? init.body
+          : typeof init?.body === "string"
+            ? JSON.parse(init.body)
+            : undefined,
+    });
+    if (url === "/api/v1/auth/csrf/") {
+      return Promise.resolve(jsonResponse({ csrf_token: "tok" }));
+    }
+    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/") {
+      return Promise.resolve(jsonResponse(detail));
+    }
+    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/submission/") {
+      if (method === "POST") {
+        return Promise.resolve(
+          jsonResponse(
+            uploadStatus >= 400
+              ? {
+                  code: "validation_error",
+                  detail: "File is not a valid PDF.",
+                  request_id: "",
+                }
+              : { id: 41, state: "submitted" },
+            uploadStatus,
+          ),
+        );
+      }
+      return Promise.resolve(jsonResponse({ detail: "nf" }, 404));
+    }
+    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/group/") {
+      return Promise.resolve(
+        groupStatus >= 400
+          ? jsonResponse({ detail: "nf" }, groupStatus)
+          : jsonResponse(group),
+      );
+    }
+    if (url === "/api/v1/learner/courses/1/pdf-assignments/7/group/members/") {
+      return Promise.resolve(jsonResponse(group));
+    }
+    if (
+      url ===
+      "/api/v1/learner/courses/1/pdf-assignments/7/group/members/52/"
+    ) {
+      return Promise.resolve(jsonResponse(group));
+    }
+    return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return requests;
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={["/learner/courses/1/pdf-assignments/7"]}>
+      <Routes>
+        <Route
+          path="/learner/courses/:courseId/pdf-assignments/:pdfId"
+          element={<LearnerPdfAssignmentPage />}
+        />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("LearnerPdfAssignmentPage", () => {
+  it("shows assignment details, group, attempts, and file links", async () => {
+    stubFetch();
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Lab report" })).toBeInTheDocument();
+    expect(screen.getByText(/25\.00 pts/)).toBeInTheDocument();
+    // Group section lists members with the caller marked.
+    expect(await screen.findByRole("heading", { name: "Your group" })).toBeInTheDocument();
+    expect(screen.getByText("(you)")).toBeInTheDocument();
+    expect(screen.getByText("Sam Roe")).toBeInTheDocument();
+    // Attempt history with the file download link.
+    expect(screen.getByText("Attempt 1")).toBeInTheDocument();
+    expect(screen.getByText("latest — graded")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "report.pdf" })).toHaveAttribute(
+      "href",
+      "/api/v1/learner/courses/1/pdf-assignments/7/submission/files/71/",
+    );
+  });
+
+  it("uploads a PDF via multipart and reloads history", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    const input = screen.getByLabelText("Choose PDF file");
+    const file = new File(["%PDF-1.4 fake"], "report.pdf", { type: "application/pdf" });
+    await userEvent.upload(input, file);
+    await userEvent.click(screen.getByRole("button", { name: "Upload PDF" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/submission/" &&
+            r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST");
+    const form = post?.body as FormData;
+    expect((form.get("file") as File).name).toBe("report.pdf");
+  });
+
+  it("hides the upload form and explains when uploads are closed", async () => {
+    stubFetch({
+      detail: {
+        ...DETAIL,
+        can_upload: false,
+        submission_detail: {
+          ...(DETAIL.submission_detail as object),
+          state: "excluded",
+        },
+      },
+      group: { enabled: false, group_max_size: null, enrollment_id: 51, group: null, candidates: [] },
+    });
+    renderPage();
+    expect(
+      await screen.findByText("This submission was excluded by the course staff."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upload PDF" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Your group" })).not.toBeInTheDocument();
+  });
+
+  it("adds a classmate to start/extend the group", async () => {
+    const requests = stubFetch();
+    renderPage();
+    await screen.findByRole("heading", { name: "Your group" });
+    await userEvent.selectOptions(
+      screen.getByLabelText("Add a classmate"),
+      "53",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url ===
+              "/api/v1/learner/courses/1/pdf-assignments/7/group/members/" &&
+            r.method === "POST",
+        ),
+      ).toBe(true),
+    );
+    const post = requests.find((r) => r.method === "POST" && r.url.includes("/group/"));
+    expect(post?.body).toEqual({ enrollment_id: 53 });
+    // Membership changes re-resolve the submission subject group-first,
+    // so the page must refetch the assignment document.
+    await waitFor(() =>
+      expect(
+        requests.filter(
+          (r) =>
+            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/" &&
+            r.method === "GET",
+        ).length,
+      ).toBeGreaterThanOrEqual(2),
+    );
+  });
+
+  it("keeps the selected file and shows the error when upload fails", async () => {
+    stubFetch({ uploadStatus: 400 });
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    const input = screen.getByLabelText("Choose PDF file");
+    const file = new File(["not a pdf"], "bad.pdf", { type: "application/pdf" });
+    await userEvent.upload(input, file);
+    await userEvent.click(screen.getByRole("button", { name: "Upload PDF" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("not a valid PDF");
+    // The picked file stays selected so the student can retry.
+    expect(screen.getByText("bad.pdf")).toBeInTheDocument();
+  });
+
+  it("hides the group section when the learner group endpoint 404s", async () => {
+    const requests = stubFetch({ groupStatus: 404 });
+    renderPage();
+    await screen.findByRole("heading", { name: "Lab report" });
+    // Wait until the group fetch has actually resolved before asserting.
+    await waitFor(() =>
+      expect(
+        requests.some(
+          (r) =>
+            r.url === "/api/v1/learner/courses/1/pdf-assignments/7/group/" &&
+            r.method === "GET",
+        ),
+      ).toBe(true),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Your group" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("explains a passed deadline and drops the graded badge when excluded", async () => {
+    stubFetch({
+      detail: {
+        ...DETAIL,
+        can_upload: false,
+        effective_due_at: "2020-01-01T00:00:00Z",
+        submission_detail: {
+          ...(DETAIL.submission_detail as object),
+          state: "excluded",
+        },
+      },
+      group: { enabled: false, group_max_size: null, enrollment_id: 51, group: null, candidates: [] },
+    });
+    renderPage();
+    expect(await screen.findByText(/deadline passed/)).toBeInTheDocument();
+    expect(screen.queryByText("latest — graded")).not.toBeInTheDocument();
+  });
+});

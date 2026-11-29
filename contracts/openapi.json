@@ -33198,6 +33198,11 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "submission": {
                         "type": "object",
                         "additionalProperties": {},
@@ -33220,7 +33225,8 @@
                     "id",
                     "name",
                     "points_possible",
-                    "submission"
+                    "submission",
+                    "time_zone"
                 ]
             },
             "LearnerPdfAssignmentDetail": {
@@ -33267,6 +33273,11 @@
                         "readOnly": true,
                         "nullable": true
                     },
+                    "time_zone": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "submission": {
                         "type": "object",
                         "additionalProperties": {},
@@ -33296,7 +33307,8 @@
                     "name",
                     "points_possible",
                     "submission",
-                    "submission_detail"
+                    "submission_detail",
+                    "time_zone"
                 ]
             },
             "LearnerProject": {

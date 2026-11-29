@@ -67,13 +67,35 @@ const PENDING_EXAM = {
   grade_released: false,
 };
 
+const PDF_ASSIGNMENT = {
+  id: 21,
+  assignment_id: 31,
+  name: "Lab report",
+  points_possible: "25.00",
+  effective_open_at: null,
+  effective_due_at: "2099-03-01T23:59:00Z",
+  group_submissions: false,
+  group_max_size: null,
+  time_zone: "America/Chicago",
+  submission: {
+    id: 41,
+    state: "submitted",
+    attempt_count: 2,
+    last_attempt_at: "2099-01-01T00:00:00Z",
+    subject: { kind: "individual", enrollment_id: 51 },
+  },
+  can_upload: true,
+};
+
 function stubFetch({
   projects = [PROJECT],
   exams = [EXAM],
+  pdfs = [] as unknown[],
   failFirstProjects = false,
 }: {
   projects?: unknown[] | null;
   exams?: unknown[] | null;
+  pdfs?: unknown[] | null;
   failFirstProjects?: boolean;
 } = {}) {
   let projectsCalls = 0;
@@ -87,6 +109,9 @@ function stubFetch({
     }
     if (url === "/api/v1/learner/courses/1/exams/") {
       return Promise.resolve(jsonResponse(exams ?? []));
+    }
+    if (url === "/api/v1/learner/courses/1/pdf-assignments/") {
+      return Promise.resolve(jsonResponse(pdfs ?? []));
     }
     return Promise.resolve(jsonResponse({ code: "nf", detail: "nf", request_id: "" }, 404));
   });
@@ -173,6 +198,19 @@ describe("LearnerCodeProjectsPage", () => {
     expect(
       within(pendingCard).queryByRole("link", { name: "View exam" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("lists PDF assignments with attempt status and an Open assignment link", async () => {
+    stubFetch({ pdfs: [PDF_ASSIGNMENT] });
+    renderPage();
+    const card = (await screen.findByRole("heading", { name: "Lab report" })).closest(
+      "li",
+    ) as HTMLElement;
+    expect(within(card).getByText(/25\.00 pts/)).toBeInTheDocument();
+    expect(within(card).getByText(/2 attempt\(s\) submitted/)).toBeInTheDocument();
+    expect(
+      within(card).getByRole("link", { name: "Open assignment" }),
+    ).toHaveAttribute("href", "/learner/courses/1/pdf-assignments/21");
   });
 
   it("shows the empty state when there is no coursework", async () => {

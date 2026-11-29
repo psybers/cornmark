@@ -87,6 +87,7 @@ class LearnerPdfAssignmentSerializer(serializers.Serializer[dict[str, Any]]):
     effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
     group_submissions = serializers.BooleanField(read_only=True)
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
+    time_zone = serializers.CharField(allow_null=True, read_only=True)
     submission = serializers.DictField(allow_null=True, read_only=True)
     can_upload = serializers.BooleanField(read_only=True)
 
@@ -157,7 +158,7 @@ def _learner_pdf_documents(course: Course, enrollment: Enrollment) -> list[dict[
     """
     pdfs = list(
         PdfAssignment.objects.filter(course=course)
-        .select_related("assignment")
+        .select_related("assignment", "course")
         .order_by("assignment__due_at", "assignment__name", "id")
     )
     if not pdfs:

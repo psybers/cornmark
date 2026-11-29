@@ -5023,6 +5023,7 @@ export interface components {
             readonly effective_due_at: string | null;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
+            readonly time_zone: string | null;
             readonly submission: {
                 [key: string]: unknown;
             } | null;
@@ -5040,6 +5041,7 @@ export interface components {
             readonly effective_due_at: string | null;
             readonly group_submissions: boolean;
             readonly group_max_size: number | null;
+            readonly time_zone: string | null;
             readonly submission: {
                 [key: string]: unknown;
             } | null;

@@ -4,8 +4,10 @@ import { Link, useParams } from "react-router";
 import {
   ApiError,
   listLearnerExams,
+  listLearnerPdfAssignments,
   listLearnerProjects,
   type LearnerExam,
+  type LearnerPdfAssignment,
   type LearnerProject,
 } from "../api/client";
 import { HelpLink } from "../components/HelpLink";
@@ -20,13 +22,14 @@ function errorDetail(e: unknown, fallback: string): string {
 
 type CourseworkItem = {
   key: string;
-  kind: "project" | "exam";
+  kind: "project" | "exam" | "pdf";
   title: string;
   dueAt: string | null;
   timeZone: string | null;
   released: boolean;
   project?: LearnerProject;
   exam?: LearnerExam;
+  pdf?: LearnerPdfAssignment;
 };
 
 function byDueAsc(a: CourseworkItem, b: CourseworkItem): number {
@@ -70,6 +73,22 @@ function itemDetails(item: CourseworkItem): string[] {
   if (item.exam) {
     parts.push(`${item.exam.points_possible} pts`);
   }
+  if (item.pdf) {
+    const p = item.pdf;
+    parts.push(`${p.points_possible} pts`);
+    if (p.effective_open_at) {
+      parts.unshift(
+        `Opens ${formatDateTimeInTimeZone(p.effective_open_at, item.timeZone)}`,
+      );
+    }
+    const attemptCount =
+      p.submission !== null
+        ? ((p.submission as { attempt_count?: number }).attempt_count ?? 0)
+        : null;
+    parts.push(
+      attemptCount === null ? "No submission yet" : `${attemptCount} attempt(s) submitted`,
+    );
+  }
   return parts;
 }
 
@@ -87,6 +106,13 @@ function CourseworkCard({ item, courseId }: { item: CourseworkItem; courseId: st
             className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
           >
             Open project
+          </Link>
+        ) : item.kind === "pdf" && item.pdf ? (
+          <Link
+            to={`/learner/courses/${courseId}/pdf-assignments/${item.pdf.id}`}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            Open assignment
           </Link>
         ) : item.exam && item.exam.grade_released ? (
           <Link
@@ -138,11 +164,25 @@ export function LearnerCodeProjectsPage() {
   const load = useCallback(async () => {
     if (!courseId) return;
     try {
-      const [projects, exams] = await Promise.all([
+      const [projects, exams, pdfs] = await Promise.all([
         listLearnerProjects(courseId),
         listLearnerExams(courseId),
+        // PDF assignments have no learner grade-release flow yet
+        // (ADR 0073 defers it), so they never count as released.
+        listLearnerPdfAssignments(courseId),
       ]);
       const items: CourseworkItem[] = [
+        ...pdfs.map(
+          (p): CourseworkItem => ({
+            key: `pdf-${p.id}`,
+            kind: "pdf",
+            title: p.name,
+            dueAt: p.effective_due_at,
+            timeZone: p.time_zone ?? null,
+            released: false,
+            pdf: p,
+          }),
+        ),
         ...projects.map(
           (p): CourseworkItem => ({
             key: `project-${p.id}`,
@@ -214,21 +254,21 @@ export function LearnerCodeProjectsPage() {
           <HelpLink slug="code-projects-learner" />
         </div>
         <p className="mt-1 text-sm text-slate-600">
-          Exams and code projects for your course. Upcoming lists projects
-          that are not yet past due; exams and past-due projects are split by
-          whether your grade has been released.
+          Exams, PDF assignments, and code projects for your course. Upcoming
+          lists work that is not yet past due; exams and past-due items are
+          split by whether your grade has been released.
         </p>
       </div>
       {items.length === 0 ? (
         <EmptyState
           title="No coursework yet"
-          description="Code projects and exams for your course will appear here."
+          description="Code projects, PDF assignments, and exams for your course will appear here."
         />
       ) : (
         <>
           <CourseworkSection
             title="Upcoming"
-            description="Code projects that are not yet past due."
+            description="Projects and PDF assignments that are not yet past due."
             items={upcoming}
             courseId={courseId ?? ""}
           />
@@ -240,7 +280,7 @@ export function LearnerCodeProjectsPage() {
           />
           <CourseworkSection
             title="Grades pending"
-            description="Exams and past-due projects whose grade has not been released yet."
+            description="Exams, PDF assignments, and past-due projects whose grade has not been released yet."
             items={pending}
             courseId={courseId ?? ""}
           />
