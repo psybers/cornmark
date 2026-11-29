@@ -183,17 +183,19 @@ export function LearnerCodeProjectsPage() {
             pdf: p,
           }),
         ),
-        ...projects.map(
-          (p): CourseworkItem => ({
-            key: `project-${p.id}`,
-            kind: "project",
-            title: p.assignment_name,
-            dueAt: p.due_at,
-            timeZone: p.time_zone,
-            released: p.released === true,
-            project: p,
-          }),
-        ),
+        ...projects
+          .filter((p) => p.published)
+          .map(
+            (p): CourseworkItem => ({
+              key: `project-${p.id}`,
+              kind: "project",
+              title: p.assignment_name,
+              dueAt: p.due_at,
+              timeZone: p.time_zone,
+              released: p.released === true,
+              project: p,
+            }),
+          ),
         ...exams.map(
           (e): CourseworkItem => ({
             key: `exam-${e.id}`,

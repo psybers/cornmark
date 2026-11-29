@@ -42,6 +42,14 @@ const RELEASED_PROJECT = {
   released: true,
 };
 
+const UNPUBLISHED_PROJECT = {
+  ...PROJECT,
+  id: 9,
+  assignment_name: "Draft project",
+  state: "draft",
+  published: false,
+};
+
 const EXAM = {
   id: 11,
   name: "Fall midterm",
@@ -162,6 +170,14 @@ describe("LearnerCodeProjectsPage", () => {
     expect(
       screen.queryByRole("button", { name: "View exam" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("does not list unpublished code projects", async () => {
+    stubFetch({ projects: [PROJECT, UNPUBLISHED_PROJECT] });
+    renderPage();
+    expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Draft project" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open project" })).toBeInTheDocument();
   });
 
   it("groups past-due items into released and pending sections", async () => {

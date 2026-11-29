@@ -592,7 +592,26 @@ export function LearnerCodeProjectPage() {
   if (error && !project) {
     return <ErrorState detail={error} onRetry={() => void load()} />;
   }
-  if (!project || !attempts || now === null) {
+  if (!project) {
+    if (attempts === null) {
+      return <LoadingState label="Loading project…" />;
+    }
+    return (
+      <EmptyState
+        title="Project unavailable"
+        description="This project is not published or is not available to you."
+        action={
+          <Link
+            to={`/learner/courses/${courseId ?? ""}/code-projects`}
+            className="rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800"
+          >
+            Back to coursework
+          </Link>
+        }
+      />
+    );
+  }
+  if (!attempts || now === null) {
     return <LoadingState label="Loading project…" />;
   }
 
