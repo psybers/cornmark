@@ -593,6 +593,21 @@ function VersionMetaPanel({
   );
 }
 
+/** Mirror of the backend's ``_next_version_label`` (services.py): first
+ * unused A–Z, then A2, B2, ... */
+function nextVersionLabel(versions: TemplateVersion[]): string {
+  const used = new Set(versions.map((v) => v.label));
+  for (const letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+    if (!used.has(letter)) return letter;
+  }
+  for (let n = 2; ; n += 1) {
+    for (const letter of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+      const candidate = `${letter}${n}`;
+      if (!used.has(candidate)) return candidate;
+    }
+  }
+}
+
 /** Tri-modal version-creation wizard (ADR 0058): pure page reorder
  * (auto-remapped regions), upload + copy regions (by page index or by a
  * declared page permutation), or upload blank. */
@@ -621,7 +636,12 @@ function NewVersionDialog({
   );
   const [permText, setPermText] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [label, setLabel] = useState("");
+  // Mirror of the backend's ``_next_version_label``: first unused
+  // A–Z, then A2, B2, ... The field is pre-filled so the mapping rows
+  // below can show the new version's label before submit.
+  const suggestedLabel = nextVersionLabel(versions);
+  const [label, setLabel] = useState(suggestedLabel);
+  const newLabel = label.trim() || suggestedLabel;
   const [markerText, setMarkerText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -642,6 +662,10 @@ function NewVersionDialog({
       [...order].sort((a, b) => a - b).every((p, i) => p === i));
 
   async function submit() {
+    if (!label.trim()) {
+      setError("Enter a version label.");
+      return;
+    }
     setBusy(true);
     setError(null);
     setWarnings([]);
@@ -662,13 +686,21 @@ function NewVersionDialog({
         if (!file) throw new Error("Choose a PDF file.");
         let pageOrder: number[] | undefined;
         if (mode === "permutation") {
-          pageOrder = permText
+          const pages = permText
             .split(",")
             .map((s) => Number(s.trim()))
             .filter((n) => Number.isInteger(n));
-          if (pageOrder.length === 0) {
-            throw new Error("Enter the page permutation (comma-separated source page indices).");
+          if (pages.length === 0) {
+            throw new Error(
+              "Enter the page permutation (comma-separated source page numbers, 1-based).",
+            );
           }
+          if (pages.some((n) => n < 1 || n > sourcePageCount)) {
+            throw new Error(
+              `Source page numbers must be between 1 and ${sourcePageCount}.`,
+            );
+          }
+          pageOrder = pages.map((n) => n - 1);
         }
         result = await createUploadedTemplateVersion(courseId, aid, file, {
           mode,
@@ -740,13 +772,15 @@ function NewVersionDialog({
 
           {mode === "reorder" ? (
             <fieldset>
-              <legend className="font-medium">
-                New page order (position → source page)
-              </legend>
-              <div className="mt-1 flex flex-wrap gap-2">
+              <legend className="font-medium">New page order</legend>
+              <p className="mt-1 text-xs text-slate-500">
+                For each page of {newLabel}, pick the page of{" "}
+                {source?.label ?? "the source version"} it copies.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                 {order.map((src, i) => (
-                  <label key={i} className="flex items-center gap-1">
-                    <span className="text-slate-500">{i + 1}←</span>
+                  <div key={i} className="flex items-center gap-1">
+                    <span className="text-slate-500">{source?.label}</span>
                     <select
                       value={src}
                       onChange={(e) =>
@@ -755,7 +789,7 @@ function NewVersionDialog({
                         )
                       }
                       className="rounded border border-slate-300 px-1.5 py-1"
-                      aria-label={`New page ${i + 1} source page`}
+                      aria-label={`${newLabel} page ${i + 1} source page`}
                     >
                       {Array.from({ length: sourcePageCount }, (_, p) => (
                         <option key={p} value={p}>
@@ -763,7 +797,10 @@ function NewVersionDialog({
                         </option>
                       ))}
                     </select>
-                  </label>
+                    <span className="text-slate-500">
+                      → {newLabel} {i + 1}
+                    </span>
+                  </div>
                 ))}
               </div>
               {!orderValid ? (
@@ -776,12 +813,12 @@ function NewVersionDialog({
 
           {mode === "permutation" ? (
             <label className="block">
-              Page permutation (comma-separated source page indices, one per
-              page of the uploaded PDF, 0-based){" "}
+              Page permutation (comma-separated source page numbers, 1-based,
+              listed in the new version&apos;s page order){" "}
               <input
                 value={permText}
                 onChange={(e) => setPermText(e.target.value)}
-                placeholder="2,0,1"
+                placeholder="3,1,2"
                 className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5"
               />
             </label>
@@ -799,11 +836,11 @@ function NewVersionDialog({
 
           <div className="flex flex-wrap gap-3">
             <label>
-              Label (optional){" "}
+              Label{" "}
               <input
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder="auto"
+                required
                 className="ml-1 w-24 rounded border border-slate-300 px-2 py-1"
               />
             </label>
