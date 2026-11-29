@@ -20,6 +20,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { SubmissionProgress } from "../components/SubmissionProgress";
 import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { getLanguageUi } from "../lib/languages";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
@@ -40,27 +41,16 @@ function toDateTimeLocal(iso: string | null): string {
   return iso ? formatInTimeZone(iso) : "";
 }
 
-// Staff-facing project state: drafts stay "draft"; a published project is
-// "published" until its open date, "open" inside the window, and "closed"
-// once the due date passes. A published project with no open date is open
-// immediately (matching learner submission rules).
-function displayState(
-  project: CodeProjectListItem,
-  now: Date,
-): "draft" | "published" | "open" | "closed" {
-  if (project.state !== "published") return "draft";
-  const t = now.getTime();
-  if (project.open_at && new Date(project.open_at).getTime() > t) return "published";
-  if (project.due_at && new Date(project.due_at).getTime() < t) return "closed";
-  return "open";
-}
-
 function ProjectStateCell({ project }: { project: CodeProjectListItem }) {
-  const ds = displayState(project, new Date());
+  const ds = deriveDisplayState(
+    project.state === "published",
+    project.open_at,
+    project.due_at,
+  );
   const label =
     ds === "published"
       ? `Published${project.active_version ? ` (v${project.active_version.version})` : ""}`
-      : ds.charAt(0).toUpperCase() + ds.slice(1);
+      : displayStateLabel(ds);
   return <StatusBadge state={ds}>{label}</StatusBadge>;
 }
 
