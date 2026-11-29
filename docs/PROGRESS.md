@@ -3217,3 +3217,8 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `apps/quizzes/tests/test_sync_prompts.py` (14): prompt creation/encoding, no-quiz and no-override skips, dismiss/re-open/unchanged semantics, accept-clears-override for both date fields, points-accept rejection, double-resolve conflict, invalid action, API list/resolve + membership 404s.
 - **Verification** — `uv run pytest apps/quizzes` → 37 passed; `apps/lms/tests/test_sync.py` → 31 passed; `ruff check`/`ruff format --check`/strict `mypy` clean; contract artifacts regenerated.
 - **Not done / next** — P25-03 (#347) Quizzes tab + list UI; P25-GATE (#348).
+
+### Verify-matches OCR suggestion block collapsed by default (branch `ocr-collapse`)
+
+- **Change** — `VerifyMatchesPage` packet cards now show a one-line "OCR suggestion: <status> → <name> — show" toggle instead of the full violet suggestion panel; expanding reveals the existing block (reasons, staleness note, OCR-text detail toggle) plus a "Hide suggestion" collapse control.
+- **Verification** — `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run src/pages/VerifyMatchesPage.test.tsx` → 2 passed.
