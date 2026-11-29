@@ -397,9 +397,9 @@ def clear_response_file(*, quiz: Quiz, attempt: QuizAttempt, question_id: int) -
     return response
 
 
-def _learner_grades(quiz: Quiz, attempt: QuizAttempt) -> dict[str, Any]:
+def _learner_grades(attempt: QuizAttempt, *, released: bool) -> dict[str, Any]:
     """Post-release per-question grades; empty dict pre-release."""
-    if grading.release_for(quiz) is None:
+    if not released:
         return {}
     out: dict[str, Any] = {}
     for g in attempt.grades.select_related("question"):
@@ -434,7 +434,7 @@ def learner_attempt_document(quiz: Quiz, attempt: QuizAttempt | None) -> dict[st
         for r in attempt.responses.select_related("question")
     }
     released = grading.release_for(quiz) is not None
-    grades = _learner_grades(quiz, attempt) if released else {}
+    grades = _learner_grades(attempt, released=released)
     return {
         "attempt": {
             "id": attempt.id,
