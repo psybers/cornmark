@@ -9,6 +9,7 @@ import {
   listAllCourseJobs,
   listAllCourseJoinRequests,
   listAllRoster,
+  listCodeProjectSyncPrompts,
   listCodeProjects,
   syncCourseMetadata,
   syncCourseRoster,
@@ -19,8 +20,10 @@ import {
   type CourseJoinRequest,
   type Job,
   type RosterEnrollment,
+  type SyncPrompt,
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
+import { SyncPromptsPanel } from "../components/SyncPromptsPanel";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -202,6 +205,7 @@ export function CourseOverviewPage() {
   const [roster, setRoster] = useState<RosterEnrollment[] | null>(null);
   const [projects, setProjects] = useState<CodeProjectListItem[]>([]);
   const [joinRequests, setJoinRequests] = useState<CourseJoinRequest[] | null>(null);
+  const [syncPrompts, setSyncPrompts] = useState<SyncPrompt[]>([]);
   const [invite, setInvite] = useState<CourseInvite | null>(null);
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -213,7 +217,7 @@ export function CourseOverviewPage() {
     try {
       const courseDetail = await getCourse(courseId);
       const isInstructor = courseDetail.role === "instructor";
-      const [a, r, p, j, inv, courseJobs] = await Promise.all([
+      const [a, r, p, j, inv, courseJobs, prompts] = await Promise.all([
         listAllAssignments(courseId),
         listAllRoster(courseId),
         listCodeProjects(courseId),
@@ -225,6 +229,11 @@ export function CourseOverviewPage() {
             })
           : Promise.resolve(null),
         listAllCourseJobs(courseId),
+        // Staff-only endpoint; learners/non-members get 404 → no panel.
+        listCodeProjectSyncPrompts(courseId).catch((e: unknown) => {
+          if (e instanceof ApiError && e.status === 404) return [];
+          throw e;
+        }),
       ]);
       setCourse(courseDetail);
       setAssignments(a);
@@ -233,6 +242,7 @@ export function CourseOverviewPage() {
       setJoinRequests(j);
       setInvite(inv);
       setJobs(courseJobs);
+      setSyncPrompts(prompts);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load course overview.");
@@ -351,6 +361,15 @@ export function CourseOverviewPage() {
           />
         </div>
       </section>
+
+      <SyncPromptsPanel
+        courseId={courseId ?? ""}
+        timeZone={course.lms_time_zone ?? null}
+        prompts={syncPrompts}
+        onResolved={(promptId) =>
+          setSyncPrompts((prev) => prev.filter((p) => p.id !== promptId))
+        }
+      />
 
       {(course.description || termYearLabel) && (
         <section aria-labelledby="course-details-heading" className="space-y-3">

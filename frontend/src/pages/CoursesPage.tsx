@@ -69,6 +69,15 @@ function CourseCard({ course }: { course: Course }) {
           </span>
         ) : null}
       </div>
+      {(course.pending_sync_prompt_count ?? 0) > 0 ? (
+        <Link
+          to={`/courses/${course.id}`}
+          className="mt-2 inline-flex w-fit items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800 hover:bg-amber-100"
+        >
+          {course.pending_sync_prompt_count} Canvas change
+          {course.pending_sync_prompt_count === 1 ? "" : "s"} to review
+        </Link>
+      ) : null}
     </li>
   );
 }

@@ -16,6 +16,7 @@ from apps.accounts.models import User
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
 from apps.lms.models import Assignment
+from apps.projects.models import CodeProject, ProjectSyncPrompt
 
 COURSES_URL = "/api/v1/courses/"
 CSRF_URL = "/api/v1/auth/csrf/"
@@ -126,6 +127,35 @@ def test_course_list_returns_only_member_courses(
     response = csrf_client.get(COURSES_URL)
     assert response.status_code == 200
     assert _json(response)["results"] == []
+
+
+@pytest.mark.django_db
+def test_course_list_reports_pending_sync_prompt_count(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    assignment = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-1",
+        name="Project 1",
+        points_possible=Decimal("10"),
+    )
+    project = CodeProject.objects.create(course=course, assignment=assignment)
+    ProjectSyncPrompt.objects.create(project=project, field=ProjectSyncPrompt.Field.DUE_AT)
+    ProjectSyncPrompt.objects.create(
+        project=project,
+        field=ProjectSyncPrompt.Field.POINTS_POSSIBLE,
+        status=ProjectSyncPrompt.Status.DISMISSED,
+    )
+
+    _login(csrf_client, "instructor@example.com")
+    response = csrf_client.get(COURSES_URL)
+    assert response.status_code == 200
+    results = _json(response)["results"]
+    assert results[0]["pending_sync_prompt_count"] == 1
+
+    detail = csrf_client.get(f"{COURSES_URL}{course.pk}/")
+    assert detail.status_code == 200
+    assert _json(detail)["pending_sync_prompt_count"] == 1
 
 
 @pytest.mark.django_db
