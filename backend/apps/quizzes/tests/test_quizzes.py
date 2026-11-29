@@ -11,11 +11,11 @@ from rest_framework import exceptions
 from apps.accounts.models import User
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
-from apps.lms.models import Assignment
+from apps.lms.models import Assignment, Enrollment, LmsConnection, Student
 from apps.pdfassignments.models import PdfAssignment
 from apps.projects.models import CodeProject
 from apps.quizzes import services
-from apps.quizzes.models import Quiz
+from apps.quizzes.models import Quiz, QuizAttempt
 from config.exceptions import ConflictError
 
 BASE = "/api/v1/courses/{course}/quizzes"
@@ -278,6 +278,49 @@ def test_list_and_detail(course: Course, members: None, instructor: User, quiz: 
     assert detail["assignment_name"] == "Quiz 1"
     assert detail["points_possible"] == "10.00"
     assert detail["state"] == "draft"
+
+
+def test_list_reports_submission_counts(
+    course: Course, members: None, instructor: User, quiz: Quiz
+) -> None:
+    connection = LmsConnection.objects.create(
+        owner=User.objects.create_user(email="conn@example.com", password="pw"),
+        provider=LmsConnection.Provider.FAKE,
+        base_url="https://z.fake.invalid",
+    )
+
+    def _enrollment(provider_user_id: str, state: str = Enrollment.State.ACTIVE) -> Enrollment:
+        student = Student.objects.create(
+            connection=connection, provider_user_id=provider_user_id, name="S"
+        )
+        return Enrollment.objects.create(course=course, student=student, state=state)
+
+    started = _enrollment("s1")
+    submitted = _enrollment("s2")
+    _enrollment("s3", state=Enrollment.State.INACTIVE)
+    QuizAttempt.objects.create(quiz=quiz, enrollment=started)
+    QuizAttempt.objects.create(
+        quiz=quiz,
+        enrollment=submitted,
+        state=QuizAttempt.State.SUBMITTED,
+        submitted_at=timezone.now(),
+    )
+    # An in-progress autosave is not a submission.
+    QuizAttempt.objects.create(
+        quiz=quiz, enrollment=_enrollment("s4"), state=QuizAttempt.State.IN_PROGRESS
+    )
+    # A submitted attempt on an inactive enrollment does not count.
+    QuizAttempt.objects.create(
+        quiz=quiz,
+        enrollment=_enrollment("s5", state=Enrollment.State.INACTIVE),
+        state=QuizAttempt.State.SUBMITTED,
+        submitted_at=timezone.now(),
+    )
+
+    listed = _client(instructor).get(_url(course)).json()
+    item = next(i for i in listed if i["id"] == quiz.pk)
+    assert item["submitted_count"] == 1
+    assert item["enrolled_count"] == 3
 
 
 def test_create_via_api(

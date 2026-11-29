@@ -1,9 +1,9 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { LearnerCodeProjectsPage } from "./LearnerCodeProjectsPage";
+import { LearnerCoursework } from "./LearnerCoursework";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -132,15 +132,10 @@ function stubFetch({
   return fetchMock;
 }
 
-function renderPage() {
+function renderCoursework() {
   return render(
-    <MemoryRouter initialEntries={["/learner/courses/1/code-projects"]}>
-      <Routes>
-        <Route
-          path="/learner/courses/:courseId/code-projects"
-          element={<LearnerCodeProjectsPage />}
-        />
-      </Routes>
+    <MemoryRouter>
+      <LearnerCoursework courseId="1" />
     </MemoryRouter>,
   );
 }
@@ -149,10 +144,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("LearnerCodeProjectsPage", () => {
+describe("LearnerCoursework", () => {
   it("lists open projects and groups exams by release state", async () => {
     stubFetch();
-    renderPage();
+    renderCoursework();
     const openSection = (
       await screen.findByRole("heading", { name: "Currently open" })
     ).closest("section") as HTMLElement;
@@ -187,7 +182,7 @@ describe("LearnerCodeProjectsPage", () => {
 
   it("does not list unpublished code projects", async () => {
     stubFetch({ projects: [PROJECT, UNPUBLISHED_PROJECT] });
-    renderPage();
+    renderCoursework();
     expect(await screen.findByRole("heading", { name: "Build a parser" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Draft project" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Open project" })).toBeInTheDocument();
@@ -198,7 +193,7 @@ describe("LearnerCodeProjectsPage", () => {
       projects: [RELEASED_PROJECT],
       exams: [RELEASED_EXAM, PENDING_EXAM],
     });
-    renderPage();
+    renderCoursework();
 
     const released = await screen.findByRole("heading", { name: "Grades released" });
     const releasedSection = released.closest("section") as HTMLElement;
@@ -231,7 +226,7 @@ describe("LearnerCodeProjectsPage", () => {
 
   it("lists PDF assignments with attempt status and an Open assignment link", async () => {
     stubFetch({ pdfs: [PDF_ASSIGNMENT] });
-    renderPage();
+    renderCoursework();
     const card = (await screen.findByRole("heading", { name: "Lab report" })).closest(
       "li",
     ) as HTMLElement;
@@ -259,7 +254,7 @@ describe("LearnerCodeProjectsPage", () => {
         ],
       },
     });
-    renderPage();
+    renderCoursework();
     const card = (await screen.findByRole("heading", { name: "Cell biology quiz" })).closest(
       "li",
     ) as HTMLElement;
@@ -290,7 +285,7 @@ describe("LearnerCodeProjectsPage", () => {
         ],
       },
     });
-    renderPage();
+    renderCoursework();
     const upcoming = (
       await screen.findByRole("heading", { name: "Upcoming" })
     ).closest("section") as HTMLElement;
@@ -325,7 +320,7 @@ describe("LearnerCodeProjectsPage", () => {
         ],
       },
     });
-    renderPage();
+    renderCoursework();
     const openSection = (
       await screen.findByRole("heading", { name: "Currently open" })
     ).closest("section") as HTMLElement;
@@ -346,13 +341,13 @@ describe("LearnerCodeProjectsPage", () => {
 
   it("shows the empty state when there is no coursework", async () => {
     stubFetch({ projects: [], exams: [] });
-    renderPage();
+    renderCoursework();
     expect(await screen.findByText("No coursework yet")).toBeInTheDocument();
   });
 
   it("surfaces load errors with a working retry", async () => {
     stubFetch({ failFirstProjects: true });
-    renderPage();
+    renderCoursework();
     expect(await screen.findByText(/boom|Failed to load/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /try again/i }));
     await waitFor(() =>

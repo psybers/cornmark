@@ -3463,3 +3463,50 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `LearnerCourses.test.tsx` covers tab rendering, per-course coursework loading/switching, arrow-key tab navigation, inactive/rejected/revoked status cards, empty/error states, and the invite prompt; `HomePage.test.tsx` stubs the selected course's learner coursework endpoints.
 - **Verification** — `cd frontend && pnpm install --frozen-lockfile`; `pnpm exec vitest run src/components/LearnerCourses.test.tsx src/pages/LearnerCodeProjectsPage.test.tsx src/pages/HomePage.test.tsx` → 22 passed; `pnpm lint && pnpm typecheck` clean; `pnpm test` → 69 files / 597 tests passed; `pnpm build` clean; screenshot manifest JSON parse check clean. Frontend-only change — no API/schema drift check required.
 - **Not done / next** — land per worktree workflow; if merged to `main`, rebuild/redeploy the frontend/stack (`docker compose up -d --build`). The `learner-home.png` help screenshot was not regenerated (requires a demo-seeded live stack); the manifest wait condition was updated for the new tab UI.
+
+### PDF assignments table — status, submissions, and section links (branch `feat/pdf-table-columns`)
+
+- **Change** — the Assignments-tab PDF table (`PdfAssignmentsPage`) now mirrors the Exams table layout: the Groups column was replaced by **Status** (Canvas `published` flag), a **Submissions** progress column (`submitted / enrolled`, same `SubmissionProgress` bar as Code Projects), and a **Sections** column with phase links — Outline and Submissions always enabled, Grading gated on the assignment's `has_outline` flag, Review gated on `has_grades` (same signals as the exam table; pdf grading/review reuse the shared `assignments/<id>/grading-matrix` and `/review` routes).
+- **API** — `PdfAssignmentListItem` gained `published`, `submitted_count`, `enrolled_count`. `submitted_count` counts covered *learners*, not submission subjects (code-project parity): an individual submission covers its enrollment, a group submission covers the group's current active members, coverage is a set union so a learner reachable through both an excluded individual submission and a submitted group counts once, and version-less `missing` placeholder rows are bookkeeping, not work — the same predicate as `services.assignment_has_submission_work`. `enrolled_count` is the course's active enrollments. OpenAPI + `schema.d.ts` regenerated.
+- **Refactor** — `SubmissionProgress` (was local to `CodeProjectsPage`) and `PhaseLink` (was local to `CourseDetailPage`) extracted to `components/` for reuse.
+- **Tests** — `test_pdf_assignments.py` gains `test_list_reports_published_and_submission_counts` (individual + group coverage, missing-placeholder and inactive-enrollment exclusion, unpublished flag). `PdfAssignmentsPage.test.tsx` fixture/assertions updated for the new columns and disabled phase links.
+- **Verification** — `uv run pytest apps/pdfassignments -q` → 83 passed; `ruff check`/`ruff format`/`mypy apps/pdfassignments` clean; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 69 files / 590 tests passed; contract artifacts regenerated (drift check passes once committed).
+- **E2E fix** — the learner-home course-tabs change (merged on `main`) broke two live specs that navigated via course links; `pdf-assignment-workflow.spec.ts` and `regrade-requests.spec.ts` now select the course `tab` instead (coursework renders inline in the tab panel). Main's CI was red on the same failures before this branch.
+- **Not done / next** — none; small follow-up surface only.
+
+### Code projects table — drop duplicate points column (branch `fix/code-project-points-column`)
+
+- **Change** — `CodeProjectsPage` removes the standalone `Points` column; `Configured / Canvas max` remains the single points display (`combined_total / points_possible`, with mismatch marker).
+- **Tests** — `CodeProjectsPage.test.tsx` asserts no `Points` column header while retaining `10.00 / 10.00`.
+- **Verification** — `cd frontend && pnpm exec vitest run src/pages/CodeProjectsPage.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 69 files / 598 tests passed; `pnpm build` clean.
+- **Not done / next** — land per worktree workflow; if merged to `main`, rebuild/redeploy frontend/stack.
+
+### Code projects table — restore points, drop configured/max column (branch `fix/code-project-points-restore`)
+
+- **Change** — `CodeProjectsPage` restores the standalone `Points` column (`points_possible`) and removes `Configured / Canvas max` (`combined_total / points_possible` plus mismatch marker) from the projects table.
+- **Tests** — `CodeProjectsPage.test.tsx` asserts the `Points` header/cell are present and the `Configured / Canvas max` header is absent.
+- **Verification** — `cd frontend && pnpm exec vitest run src/pages/CodeProjectsPage.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean; `pnpm test` → 69 files / 598 tests passed; `pnpm build` clean.
+- **Not done / next** — land per worktree workflow; if merged to `main`, rebuild/redeploy frontend/stack.
+
+### Quizzes table — submissions column (direct to main)
+
+- **Change** — `QuizzesPage` gains a rightmost **Submissions** column using the shared `SubmissionProgress` bar, matching the PDF-assignments and code-projects tables.
+- **API** — `QuizListItem` gained `submitted_count`/`enrolled_count`. `submitted_count` counts distinct active enrollments with a `submitted` `QuizAttempt` (in-progress autosaves are work in progress, not submissions); `enrolled_count` is the course's active enrollments. OpenAPI + `schema.d.ts` regenerated.
+- **Tests** — `test_quizzes.py` gains `test_list_reports_submission_counts` (submitted vs in-progress, inactive-enrollment exclusion); `QuizzesPage.test.tsx` fixture/assertions updated.
+- **Verification** — `uv run pytest apps/quizzes/tests/test_quizzes.py` → 27 passed; `ruff check`/`ruff format`/`mypy apps/quizzes` clean; `pnpm exec vitest run src/pages/QuizzesPage.test.tsx` → 5 passed; `pnpm exec tsc --noEmit` clean.
+- **Not done / next** — none.
+
+### Learner homepage as the only coursework destination (branch `learner-home-only`)
+
+- **Change** — the learner coursework list now lives only on `/`. `LearnerCourses` derives the selected course from the `course` query param (`/?course=<id>`) and updates it with `replace` when tabs are clicked or arrow-keyed, so a course tab is deep-linkable. `CourseContextChip` and the learner detail-page back links (`LearnerCodeProjectPage`, `LearnerPdfAssignmentPage`, `LearnerExamPage`) now use `learnerCourseworkPath()` → `/?course=<id>`. The retired `/learner/courses/:courseId/code-projects` route redirects to the homepage tab; `LearnerCodeProjectsPage` was removed and its coursework specs moved to `components/LearnerCoursework.test.tsx`.
+- **Files** — `frontend/src/components/LearnerCourses.tsx`, new `frontend/src/lib/coursePaths.ts`, `frontend/src/components/CourseContextChip.tsx`, `frontend/src/App.tsx`, new `frontend/src/pages/LearnerCourseworkRedirect.tsx` + test, `frontend/src/components/LearnerCoursework.tsx` + moved/updated test, learner detail pages/tests, `frontend/e2e/regrade-requests.spec.ts` + `frontend/e2e/pdf-assignment-workflow.spec.ts` (homepage tab discovery), `frontend/src/help/screenshot-manifest.json`, help articles `courses-and-roles.md` and `code-projects-learner.md`, and this progress entry.
+- **Tests** — `LearnerCourses.test.tsx` adds query-param selection, tab-click URL updates, and inaccessible-param fallback coverage; `LearnerCourseworkRedirect.test.tsx` covers the retired route redirect; `CourseContextChip.test.tsx` expects `/?course=<id>`; detail-page tests expect homepage back links.
+- **Verification** — `cd frontend && pnpm install --frozen-lockfile`; focused `pnpm exec vitest run` on the touched specs → 73 passed, then 28 passed after moving the coursework spec beside its component; `pnpm lint`/`pnpm typecheck` clean; `pnpm test` → 70 files / 601 tests passed; `pnpm build` clean; `pnpm exec playwright test --list` parses all 39 e2e tests (live specs not run — they require `CORNMARK_E2E_LIVE=1` + seeded demo backend); screenshot manifest JSON parse check clean; `git diff --check` clean. Frontend-only change — no API/schema drift check required.
+- **Not done / next** — land per worktree workflow, then pull `main` in the primary checkout and `docker compose up -d --build`. Help screenshots were not regenerated (requires a demo-seeded live stack); the manifest URL for `learner-coursework` now points at `/?course={learnerCourse.id}`.
+
+### Exams table — Review link gated on live grades only (branch `fix/has-grades-superseded`)
+
+- **Change** — `has_grades` in `_assignment_exam_annotations` (`apps/courses/api.py`) now counts `GradingResult` rows only on non-superseded `SubmissionVersion`s. Results kept on superseded versions are audit history (deleted scan batches, identity corrections, replaced attempts) and previously kept the Exams/Assignments-table **Review** phase link enabled after all live grading state was gone.
+- **Tests** — `test_courses_api.py` gains `test_assignment_list_has_grades_ignores_superseded_versions` (live version → `has_grades` true; superseded-only → false).
+- **Verification** — `pytest apps/courses/tests/test_courses_api.py` → 18 passed; `ruff check`/`ruff format`/`mypy apps/courses/api.py` clean.
+- **Not done / next** — land per worktree workflow; backend-only change, rebuild/redeploy stack after merge (`docker compose up -d --build`).

@@ -14,7 +14,10 @@ import {
 } from "../api/client";
 import { CourseTabs } from "../components/CourseTabs";
 import { QuizSyncPromptsPanel } from "../components/QuizSyncPromptsPanel";
+import { SubmissionProgress } from "../components/SubmissionProgress";
+import { StatusBadge } from "../components/StatusBadge";
 import { EmptyState, ErrorState, LoadingState } from "../components/states";
+import { deriveDisplayState, displayStateLabel } from "../lib/displayState";
 import { formatDateTimeInTimeZone, formatInTimeZone, parseInTimeZone } from "../lib/timezone";
 import { usePageTitle } from "../lib/usePageTitle";
 
@@ -29,11 +32,6 @@ function errorDetail(e: unknown, fallback: string): string {
   }
   return e instanceof Error ? e.message : fallback;
 }
-
-const STATE_LABELS: Record<string, string> = {
-  draft: "Draft",
-  published: "Published",
-};
 
 export function QuizzesPage() {
   usePageTitle("Quizzes");
@@ -168,15 +166,19 @@ export function QuizzesPage() {
                   Points
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  State
+                  Open / Due
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Open / Due
+                  Submissions
                 </th>
               </tr>
             </thead>
             <tbody>
-              {quizzes.map((q) => (
+              {quizzes.map((q) => {
+                const open = q.open_at ?? q.effective_open_at;
+                const due = q.due_at ?? q.effective_due_at;
+                const ds = deriveDisplayState(q.state === "published", open, due);
+                return (
                 <tr key={q.id} className="border-b border-slate-100 last:border-0">
                   <td className="px-4 py-3">
                     <Link
@@ -185,20 +187,23 @@ export function QuizzesPage() {
                     >
                       {q.assignment_name}
                     </Link>
+                    <StatusBadge state={ds} className="ml-2">
+                      {displayStateLabel(ds)}
+                    </StatusBadge>
                   </td>
                   <td className="px-4 py-3">{q.points_possible}</td>
-                  <td className="px-4 py-3">
-                    {STATE_LABELS[q.state] ?? q.state}
-                  </td>
                   <td className="px-4 py-3 text-slate-600">
-                    {(() => {
-                      const open = q.open_at ?? q.effective_open_at;
-                      const due = q.due_at ?? q.effective_due_at;
-                      return `${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`;
-                    })()}
+                    {`${open ? formatDateTimeInTimeZone(open, lmsTimeZone) : "—"} / ${due ? formatDateTimeInTimeZone(due, lmsTimeZone) : "—"}`}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <SubmissionProgress
+                      submitted={q.submitted_count}
+                      enrolled={q.enrolled_count}
+                    />
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

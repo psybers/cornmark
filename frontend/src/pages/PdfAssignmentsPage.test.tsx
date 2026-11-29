@@ -36,6 +36,9 @@ const PDF_LIST_ITEM = {
   group_submissions: true,
   group_max_size: 3,
   revision: 2,
+  published: true,
+  submitted_count: 2,
+  enrolled_count: 5,
 };
 
 const ASSIGNMENTS = {
@@ -158,7 +161,18 @@ describe("PdfAssignmentsPage", () => {
     renderPage();
     expect(await screen.findByText("Lab report")).toBeInTheDocument();
     expect(screen.getByText("25.00")).toBeInTheDocument();
-    expect(screen.getByText("Yes (max 3)")).toBeInTheDocument();
+    // Fixture's effective due date is in the past, so the badge shows Closed.
+    expect(screen.getByText("Closed")).toBeInTheDocument();
+    expect(screen.getByText("2 / 5")).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Outline" }),
+    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/outline");
+    expect(
+      screen.getByRole("link", { name: "Submissions" }),
+    ).toHaveAttribute("href", "/courses/1/pdf-assignments/7/submissions");
+    // Assignment 5 has no outline/grades yet, so those phase links are disabled.
+    expect(screen.getByText("Grading")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Review")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute(
       "aria-current",
       "page",
