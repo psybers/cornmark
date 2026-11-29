@@ -179,10 +179,10 @@ export function RegisterPage() {
             {...fieldErrorProps("name", fieldErrors)}
             className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
           />
-          <FieldErrors id="name" messages={fieldErrors.name} />
           <p className="mt-1 text-xs text-slate-500">
             The name your instructor will verify against the course roster.
           </p>
+          <FieldErrors id="name" messages={fieldErrors.name} />
         </div>
         <div>
           <label htmlFor="password" className="block text-sm font-medium text-slate-700">
