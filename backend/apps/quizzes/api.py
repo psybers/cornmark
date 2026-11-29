@@ -1,0 +1,224 @@
+"""Quiz API (P25-01).
+
+Every endpoint requires course membership; non-members — including
+approved learners, who hold no ``CourseMember`` row (ADR 0038/0045) —
+get the same 404 as unrelated users. This domain deliberately grants
+instructors *and* TAs configuration rights (the M5 broadening,
+ADR 0076); exam setup/membership/export permissions are unchanged.
+Learner-facing quiz surfaces arrive in Phase 27.
+
+Mutations return the fresh document so the editor never reconciles a
+partial response. ``expected_revision`` is a compare-and-swap guard:
+a stale value returns 409 with the current ``revision``.
+"""
+
+from typing import Any, cast
+
+from django.http import Http404
+from django.shortcuts import get_object_or_404
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.accounts.models import User
+from apps.courses import services as course_services
+from apps.courses.models import Course, CourseMember
+from apps.lms.models import Assignment
+from apps.quizzes import services
+from apps.quizzes.models import Quiz
+
+
+def _course_and_member(request: Request, course_id: str) -> tuple[Course, CourseMember]:
+    try:
+        pk = int(course_id)
+    except ValueError:
+        raise Http404 from None
+    course = get_object_or_404(Course, pk=pk)
+    membership = course_services.membership_for(cast(User, request.user), course)
+    if membership is None:
+        raise Http404
+    return course, membership
+
+
+def _quiz(request: Request, course_id: str, quiz_id: int) -> tuple[Course, Quiz, CourseMember]:
+    course, membership = _course_and_member(request, course_id)
+    quiz = get_object_or_404(
+        Quiz.objects.select_related("assignment", "course"),
+        pk=quiz_id,
+        course=course,
+    )
+    return course, quiz, membership
+
+
+# --- Serializers ---
+
+
+class QuizSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    assignment_id = serializers.IntegerField(read_only=True)
+    assignment_name = serializers.CharField(read_only=True)
+    external_assignment_id = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    canvas_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    canvas_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    description = serializers.CharField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+    can_delete = serializers.BooleanField(read_only=True)
+
+
+class QuizListItemSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    assignment_id = serializers.IntegerField(read_only=True)
+    assignment_name = serializers.CharField(read_only=True)
+    points_possible = serializers.CharField(read_only=True)
+    open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    effective_open_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    effective_due_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    state = serializers.CharField(read_only=True)
+    revision = serializers.IntegerField(read_only=True)
+
+
+class _QuizFieldsMixin(serializers.Serializer[dict[str, Any]]):
+    """Shared profile-config input fields."""
+
+    open_at = serializers.DateTimeField(allow_null=True, required=False)
+    due_at = serializers.DateTimeField(allow_null=True, required=False)
+    description = serializers.CharField(allow_blank=True, required=False)
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+class QuizCreateSerializer(_QuizFieldsMixin):
+    assignment_id = serializers.IntegerField()
+
+
+class QuizUpdateSerializer(_QuizFieldsMixin):
+    pass
+
+
+class RevisionOnlySerializer(serializers.Serializer[dict[str, Any]]):
+    expected_revision = serializers.IntegerField(min_value=0, required=False)
+
+
+# --- Document builders ---
+
+
+def _effective(quiz: Quiz) -> tuple[Any, Any]:
+    return quiz.effective_window()
+
+
+def quiz_document(quiz: Quiz) -> dict[str, Any]:
+    """Full staff document: config, effective window, delete guard."""
+    effective_open, effective_due = _effective(quiz)
+    return {
+        "id": quiz.id,
+        "assignment_id": quiz.assignment_id,
+        "assignment_name": quiz.assignment.name,
+        "external_assignment_id": quiz.assignment.external_assignment_id,
+        "points_possible": str(quiz.assignment.points_possible),
+        "canvas_open_at": quiz.assignment.unlock_at,
+        "canvas_due_at": quiz.assignment.due_at,
+        "open_at": quiz.open_at,
+        "due_at": quiz.due_at,
+        "effective_open_at": effective_open,
+        "effective_due_at": effective_due,
+        "description": quiz.description,
+        "state": quiz.state,
+        "revision": quiz.revision,
+        "can_delete": True,
+    }
+
+
+def _list_item(quiz: Quiz) -> dict[str, Any]:
+    effective_open, effective_due = _effective(quiz)
+    return {
+        "id": quiz.id,
+        "assignment_id": quiz.assignment_id,
+        "assignment_name": quiz.assignment.name,
+        "points_possible": str(quiz.assignment.points_possible),
+        "open_at": quiz.open_at,
+        "due_at": quiz.due_at,
+        "effective_open_at": effective_open,
+        "effective_due_at": effective_due,
+        "state": quiz.state,
+        "revision": quiz.revision,
+    }
+
+
+# --- Views ---
+
+
+class QuizListCreateView(APIView):
+    """GET lists a course's quizzes; POST creates one (staff)."""
+
+    serializer_class = QuizSerializer
+
+    @extend_schema(responses={200: QuizListItemSerializer(many=True)})
+    def get(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        quizzes = list(
+            Quiz.objects.filter(course=course).select_related("assignment").order_by("id")
+        )
+        return Response([_list_item(q) for q in quizzes])
+
+    @extend_schema(request=QuizCreateSerializer, responses={201: QuizSerializer})
+    def post(self, request: Request, course_id: str) -> Response:
+        course, _membership = _course_and_member(request, course_id)
+        serializer = QuizCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        assignment = get_object_or_404(Assignment, pk=data["assignment_id"], course=course)
+        quiz = services.create_quiz(
+            course=course,
+            assignment=assignment,
+            open_at=data.get("open_at"),
+            due_at=data.get("due_at"),
+            description=data.get("description"),
+        )
+        quiz = services.quiz_for(course, quiz.id)
+        return Response(quiz_document(quiz), status=status.HTTP_201_CREATED)
+
+
+class QuizDetailView(APIView):
+    """GET/PATCH/DELETE one quiz (staff)."""
+
+    serializer_class = QuizSerializer
+
+    @extend_schema(responses={200: QuizSerializer})
+    def get(self, request: Request, course_id: str, quiz_id: int) -> Response:
+        _course, quiz, _membership = _quiz(request, course_id, quiz_id)
+        return Response(quiz_document(quiz))
+
+    @extend_schema(request=QuizUpdateSerializer, responses={200: QuizSerializer})
+    def patch(self, request: Request, course_id: str, quiz_id: int) -> Response:
+        _course, quiz, _membership = _quiz(request, course_id, quiz_id)
+        serializer = QuizUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.update_quiz(
+            quiz=quiz,
+            expected_revision=data.get("expected_revision"),
+            open_at=data.get("open_at"),
+            open_at_set="open_at" in data,
+            due_at=data.get("due_at"),
+            due_at_set="due_at" in data,
+            description=data.get("description"),
+            description_set="description" in data,
+        )
+        return Response(quiz_document(services.quiz_for(quiz.course, quiz.id)))
+
+    @extend_schema(request=RevisionOnlySerializer, responses={204: None})
+    def delete(self, request: Request, course_id: str, quiz_id: int) -> Response:
+        _course, quiz, _membership = _quiz(request, course_id, quiz_id)
+        serializer = RevisionOnlySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = cast(dict[str, Any], serializer.validated_data)
+        services.delete_quiz(quiz=quiz, expected_revision=data.get("expected_revision"))
+        return Response(status=status.HTTP_204_NO_CONTENT)
