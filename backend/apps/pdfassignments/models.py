@@ -184,3 +184,83 @@ class PdfAssignmentGroupMember(models.Model):
 
     def __str__(self) -> str:
         return f"{self.enrollment_id} in group {self.group_id}"
+
+
+class QuestionPageSelection(models.Model):
+    """Current ordered page selection for one (attempt, leaf question).
+
+    ADR 0074 / PLAN.md Phase 22: learners pick which pages of their
+    uploaded PDF answer each outline leaf question; staff may override.
+    Selections are display metadata only — no scoring, review,
+    statistics, or export path reads them, and every page of the PDF
+    remains reachable in the grading view regardless of selection.
+
+    Keyed to the immutable ``SubmissionVersion`` (not the logical
+    submission or a grading result) so each resubmission keeps its own
+    selections as history. ``pages`` is an ordered list of 1-based page
+    numbers; an empty list means "whole document" (the default when no
+    row exists — the row is still written so the audit trail records
+    the explicit choice).
+    """
+
+    version = models.ForeignKey(
+        "lms.SubmissionVersion", on_delete=models.CASCADE, related_name="page_selections"
+    )
+    question = models.ForeignKey(
+        "assignments.Question", on_delete=models.CASCADE, related_name="page_selections"
+    )
+    pages = models.JSONField(default=list)
+    updated_by = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("question_id", "id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("version", "question"), name="uniq_version_question_selection"
+            ),
+        )
+
+    def __str__(self) -> str:
+        return f"version {self.version_id} question {self.question_id} pages {self.pages}"
+
+
+class PageSelectionEntry(models.Model):
+    """Append-only audit of one page-selection change (ADR 0074).
+
+    ``before``/``after`` snapshot the ordered page lists (``before`` is
+    null on first selection); ``source`` distinguishes the learner
+    writer from the staff override. Rows are never updated or deleted
+    by application code.
+
+    The question is recorded as an immutable id + title snapshot rather
+    than a foreign key: outline edits may delete leaf questions, and the
+    audit trail must survive that (the current-state
+    ``QuestionPageSelection`` may cascade with its question).
+    """
+
+    class Source(models.TextChoices):
+        STUDENT = "student", "Student"
+        STAFF = "staff", "Staff"
+
+    version = models.ForeignKey(
+        "lms.SubmissionVersion", on_delete=models.CASCADE, related_name="page_selection_entries"
+    )
+    question_id = models.PositiveIntegerField()
+    question_title = models.CharField(max_length=200)
+    actor = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    source = models.CharField(max_length=10, choices=Source.choices)
+    before = models.JSONField(null=True, blank=True)
+    after = models.JSONField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("id",)
+        indexes = (models.Index(fields=("version", "question_id")),)
+
+    def __str__(self) -> str:
+        return f"selection entry v{self.version_id} q{self.question_id} by {self.actor_id}"

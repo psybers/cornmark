@@ -237,12 +237,15 @@ def pdf_for(course: Course, pdf_id: int) -> PdfAssignment:
 
 
 def submission_window_open(pdf: PdfAssignment, *, now: datetime | None = None) -> bool:
-    """Whether the effective window currently accepts uploads.
+    """Whether the effective window currently accepts uploads/writes.
 
-    ``now`` is injectable for tests; defaults to the current time.
+    ``now`` is injectable for tests; defaults to the current time. The
+    due boundary matches ``uploads._check_upload_window`` and the
+    learner ``can_upload`` flag: the window closes only *after* the
+    effective due instant.
     """
     open_at, due_at = pdf.effective_window()
     moment = now if now is not None else timezone.now()
     if open_at is not None and moment < open_at:
         return False
-    return not (due_at is not None and moment >= due_at)
+    return not (due_at is not None and moment > due_at)
