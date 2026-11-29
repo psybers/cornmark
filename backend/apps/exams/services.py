@@ -1535,18 +1535,16 @@ def delete_scan_batch(*, batch: ScanBatch, actor: Any) -> None:
         raise TemplateError("Batch is still processing; wait for it to finish.")
     packets = list(batch.packets.prefetch_related("identity_reads"))
     packet_ids = [p.pk for p in packets]
-    # Only an active (non-superseded) version blocks: unconfirming or
-    # excluding a packet supersedes its version, which stays as audit
-    # history while the batch's packets and files are removed.
+    # Only an active (non-superseded) version blocks: unconfirming a
+    # packet supersedes its version, which stays as audit history
+    # while the batch's packets and files are removed.
     if any(p.status == PacketStatus.CONFIRMED for p in packets) or (
         packet_ids
         and SubmissionVersion.objects.filter(
             exam_packet_id__in=packet_ids, superseded=False
         ).exists()
     ):
-        raise TemplateError(
-            "Batch has confirmed packets; unconfirm or exclude them before deleting."
-        )
+        raise TemplateError("Batch has confirmed packets; unconfirm them before deleting.")
     object_keys = [batch.object_key]
     for packet in packets:
         object_keys.append(packet.object_key)
@@ -2035,7 +2033,7 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
 
     Idempotent: reads are replaced wholesale inside the final
     transaction, so a redelivered item recomputes the same evidence.
-    Confirmed/excluded packets are skipped — suggestions are only for
+    Confirmed packets are skipped — suggestions are only for
     unresolved candidates. OCR failure raises (item FAILED) and leaves
     prior reads and the manual matching path untouched.
     """
@@ -2087,7 +2085,7 @@ def ocr_match_packet(item: JobItem, job: Job) -> None:
     with transaction.atomic():
         packet = ExamPacket.objects.select_for_update().get(pk=packet.pk)
         if packet.status != PacketStatus.CANDIDATE:
-            return  # confirmed/excluded while OCR ran — discard evidence
+            return  # confirmed while OCR ran — discard evidence
         IdentityRead.objects.filter(packet=packet).delete()
         for (crop, object_key, _png), result in zip(stored, results, strict=True):
             error = result.get("error")

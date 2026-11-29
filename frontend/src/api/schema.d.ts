@@ -605,7 +605,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description POST apply confirm/exclude/unconfirm actions to an exact reviewed set. */
+        /** @description POST apply confirm/unconfirm actions to an exact reviewed set. */
         post: operations["courses_assignments_exam_match_bulk_create"];
         delete?: never;
         options?: never;
@@ -647,7 +647,7 @@ export interface paths {
         /**
          * @description All candidate packets for an assignment's uploaded exams.
          *
-         *     Filters: ``status`` (candidate/confirmed/excluded), ``batch`` (id),
+         *     Filters: ``status`` (candidate/confirmed), ``batch`` (id),
          *     ``q`` (confirmed student name search). Paginated via DRF defaults.
          */
         get: operations["courses_assignments_exam_packets_list"];
@@ -693,23 +693,6 @@ export interface paths {
         get: operations["courses_assignments_exam_packets_crops_retrieve"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/courses/{course_id}/assignments/{assignment_id}/exam-packets/{packet_id}/exclude/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description POST exclude a packet with a recorded reason. */
-        post: operations["courses_assignments_exam_packets_exclude_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4196,13 +4179,11 @@ export interface components {
             packet_id: number;
             /**
              * @description * `confirm` - confirm
-             *     * `exclude` - exclude
              *     * `unconfirm` - unconfirm
              * @enum {string}
              */
-            action: "confirm" | "exclude" | "unconfirm";
+            action: "confirm" | "unconfirm";
             enrollment_id?: number;
-            reason?: string;
             expected_match_version?: number;
         };
         /** @description One language option for new-project creation (enabled only). */
@@ -4470,10 +4451,9 @@ export interface components {
             /**
              * @description * `candidate` - Candidate
              *     * `confirmed` - Confirmed
-             *     * `excluded` - Excluded
              * @enum {string}
              */
-            readonly status: "candidate" | "confirmed" | "excluded";
+            readonly status: "candidate" | "confirmed";
             readonly student_name: string;
             /** Format: date-time */
             readonly created_at: string;
@@ -4491,10 +4471,9 @@ export interface components {
             /**
              * @description * `candidate` - Candidate
              *     * `confirmed` - Confirmed
-             *     * `excluded` - Excluded
              * @enum {string}
              */
-            readonly status: "candidate" | "confirmed" | "excluded";
+            readonly status: "candidate" | "confirmed";
             readonly enrollment_id: number | null;
             readonly student_name: string;
             readonly suggested_enrollment_id: number | null;
@@ -4504,7 +4483,6 @@ export interface components {
             readonly match_history: unknown;
             /** Format: date-time */
             readonly confirmed_at: string | null;
-            readonly excluded_reason: string;
             readonly match_version: number;
             /** Format: date-time */
             readonly created_at: string;
@@ -4523,7 +4501,6 @@ export interface components {
             total: number;
             candidate: number;
             confirmed: number;
-            excluded: number;
             all_candidates_resolved: boolean;
             complete: boolean;
         };
@@ -5437,10 +5414,6 @@ export interface components {
         };
         PacketConfirm: {
             enrollment_id: number;
-            expected_match_version?: number;
-        };
-        PacketExclude: {
-            reason: string;
             expected_match_version?: number;
         };
         PacketUnconfirm: {
@@ -10618,107 +10591,6 @@ export interface operations {
             };
             /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-        };
-    };
-    courses_assignments_exam_packets_exclude_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                assignment_id: number;
-                course_id: string;
-                packet_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PacketExclude"];
-                "application/x-www-form-urlencoded": components["schemas"]["PacketExclude"];
-                "multipart/form-data": components["schemas"]["PacketExclude"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ExamPacketMatch"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorEnvelope"];
-                };
-            };
-            /** @description Standard CornMark error envelope: {code, detail, field_errors?, request_id}. */
-            413: {
                 headers: {
                     [name: string]: unknown;
                 };

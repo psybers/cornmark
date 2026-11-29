@@ -35,7 +35,6 @@ const STATUS_FILTERS = [
   { value: "", label: "All" },
   { value: "candidate", label: "Unmatched" },
   { value: "confirmed", label: "Confirmed" },
-  { value: "excluded", label: "Excluded" },
 ] as const;
 
 const SUGGESTION_FILTERS = [
@@ -225,28 +224,20 @@ export function VerifyMatchesPage() {
                   verification.candidate === 1 ? "" : "s"
                 } ignored`
               : ", no candidates remaining"}
-            {verification.excluded > 0
-              ? `, ${verification.excluded} excluded`
-              : ""}
             .
           </p>
         ) : verification.confirmed === 0 ? (
           verification.all_candidates_resolved ? (
             <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-              All packets reviewed, but verification is not complete — at
-              least one packet must be confirmed to a student (
-              {verification.excluded} excluded).
+              No packets scanned yet — upload a scan batch, then confirm at
+              least one packet to start grading.
             </p>
           ) : (
             <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
               Verification incomplete — no packets confirmed yet (
               {verification.candidate} of {verification.total} packets
-              unconfirmed
-              {verification.excluded > 0
-                ? `, ${verification.excluded} excluded`
-                : ""}
-              ). Confirm at least one packet to start grading; the rest are
-              ignored.
+              unconfirmed). Confirm at least one packet to start grading;
+              the rest are ignored.
             </p>
           )
         ) : (
@@ -641,6 +632,7 @@ function PacketCard({
 }) {
   const [crops, setCrops] = useState<IdentityCrop[] | null>(null);
   const [showPages, setShowPages] = useState(false);
+  const [showOcr, setShowOcr] = useState(false);
   const [ocrDetail, setOcrDetail] = useState<PacketMatchSuggestion | null>(null);
   const [ocrDetailLoading, setOcrDetailLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -715,9 +707,7 @@ function PacketCard({
   const statusBadge =
     packet.status === "confirmed"
       ? "bg-emerald-100 text-emerald-800"
-      : packet.status === "excluded"
-        ? "bg-slate-200 text-slate-600"
-        : "bg-amber-100 text-amber-800";
+      : "bg-amber-100 text-amber-800";
 
   return (
     <section className="rounded-lg border border-slate-200 bg-white p-3">
@@ -754,13 +744,25 @@ function PacketCard({
           ) : null}
         </p>
       ) : null}
-      {packet.status === "excluded" ? (
-        <p className="mt-1 text-sm text-slate-600">
-          Excluded: {packet.excluded_reason}
-        </p>
+      {packet.suggestion?.status && !showOcr ? (
+        <button
+          type="button"
+          onClick={() => setShowOcr(true)}
+          aria-expanded={false}
+          className="mt-2 text-sm text-violet-700 hover:underline"
+        >
+          OCR suggestion: {packet.suggestion.status}
+          {packet.suggestion.basis
+            ? ` (${packet.suggestion.basis}-based)`
+            : ""}
+          {packet.suggested_student_name
+            ? ` → ${packet.suggested_student_name}`
+            : ""}{" "}
+          — show
+        </button>
       ) : null}
 
-      {packet.suggestion?.status ? (
+      {packet.suggestion?.status && showOcr ? (
         <div className="mt-2 rounded border border-violet-200 bg-violet-50 p-2 text-sm">
           <p>
             <span className="font-medium">OCR suggestion:</span>{" "}
@@ -796,6 +798,15 @@ function PacketCard({
             </p>
           ) : null}
           <p className="mt-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setShowOcr(false)}
+              aria-expanded={true}
+              className="text-violet-700 hover:underline"
+            >
+              Hide suggestion
+            </button>
+            {" · "}
             <button
               type="button"
               onClick={() => void toggleOcrDetail()}

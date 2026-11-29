@@ -184,29 +184,28 @@ def test_verification_rollup_reopens_for_new_batch(
         "total": 2,
         "candidate": 2,
         "confirmed": 0,
-        "excluded": 0,
         "all_candidates_resolved": False,
         "complete": False,
     }
 
-    # Resolve both packets: one confirmed, one explicitly excluded.
+    # Resolve both packets: each confirmed to a different student.
     enr_a = _enrollment(student_a, course)
+    enr_b = _enrollment(student_b, course)
     matching.confirm_packet(packet=packets[0], enrollment=enr_a, actor=instructor)
-    matching.exclude_packet(packet=packets[1], actor=instructor, reason="blank scan")
+    matching.confirm_packet(packet=packets[1], enrollment=enr_b, actor=instructor)
 
     body = client.get(f"{base}/exam-verification/").json()
     assert body["complete"] is True
     assert body["all_candidates_resolved"] is True
-    assert body["confirmed"] == 1 and body["excluded"] == 1
+    assert body["confirmed"] == 2
 
     # A new batch adds candidates but they are ignored for grading —
-    # verification stays complete and the confirmed packet is untouched.
+    # verification stays complete and the confirmed packets are untouched.
     _split(template, instructor, SCAN_6PAGE_B)
     body = client.get(f"{base}/exam-verification/").json()
     assert body["complete"] is True
     assert body["candidate"] == 2
-    assert body["confirmed"] == 1
-    assert body["excluded"] == 1
+    assert body["confirmed"] == 2
     assert body["total"] == 4
 
     kept = ExamPacket.objects.get(pk=packets[0].pk)
@@ -224,7 +223,7 @@ def test_verification_complete_requires_a_confirmed_packet(
     assignment: Assignment,
     packets: list[ExamPacket],
 ) -> None:
-    """PLAN.md: at least one confirmed packet — all-excluded is not complete."""
+    """PLAN.md: at least one confirmed packet — all-unconfirmed is not complete."""
     _member(course, instructor, CourseMember.Role.INSTRUCTOR)
     client.force_login(instructor)
     base = _base(course, assignment)
@@ -241,12 +240,10 @@ def test_verification_complete_requires_a_confirmed_packet(
     assert body["all_candidates_resolved"] is True
     assert body["complete"] is False
 
-    # Every packet explicitly excluded: resolved but not complete.
-    for p in packets:
-        matching.exclude_packet(packet=p, actor=instructor, reason="not a student scan")
+    # Every packet left unconfirmed: unresolved and not complete.
     body = client.get(f"{base}/exam-verification/").json()
-    assert body["candidate"] == 0
-    assert body["all_candidates_resolved"] is True
+    assert body["candidate"] == 2
+    assert body["all_candidates_resolved"] is False
     assert body["confirmed"] == 0
     assert body["complete"] is False
 
@@ -280,7 +277,7 @@ def test_verification_endpoint_requires_instructor(
 
 
 @pytest.mark.django_db
-def test_match_history_records_confirm_override_exclude(
+def test_match_history_records_confirm_override_unconfirm(
     client: Client,
     private_root: Any,
     instructor: User,
@@ -300,11 +297,11 @@ def test_match_history_records_confirm_override_exclude(
     matching.confirm_packet(packet=packet, enrollment=enr_a, actor=instructor)
     # Override to a different student — an audited identity correction.
     matching.confirm_packet(packet=packet, enrollment=enr_b, actor=instructor)
-    matching.exclude_packet(packet=packet, actor=instructor, reason="wrong student")
+    matching.unconfirm_packet(packet=packet, actor=instructor)
 
     packet.refresh_from_db()
     actions = [h["action"] for h in packet.match_history]
-    assert actions == ["confirm", "confirm", "exclude"]
+    assert actions == ["confirm", "confirm", "unconfirm"]
     assert all(h["by"] == instructor.pk for h in packet.match_history)
     assert all(h["at"] for h in packet.match_history)
     # The override entry records the prior confirmed state.
@@ -312,10 +309,10 @@ def test_match_history_records_confirm_override_exclude(
     assert override["previous"]["status"] == "confirmed"
     assert override["previous"]["enrollment_id"] == enr_a.pk
     assert override["enrollment_id"] == enr_b.pk
-    assert packet.match_history[2]["reason"] == "wrong student"
+    assert packet.match_history[2]["previous"]["enrollment_id"] == enr_b.pk
 
     # The audit trail is exposed through the packet list API.
-    resp = client.get(f"{base}/exam-packets/?status=excluded")
+    resp = client.get(f"{base}/exam-packets/?status=candidate")
     row = resp.json()["results"][0]
     assert [h["action"] for h in row["match_history"]] == actions
 
