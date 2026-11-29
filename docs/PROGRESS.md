@@ -3263,3 +3263,13 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `CourseContextChip.test.tsx` (6 specs): staff deep-link name + overview target, learner coursework target via registration links, hidden on both landing pages, generic-label fallback on lookup failure, absent outside course routes.
 - **Verification** — `pnpm exec vitest run` → 64 files / 552 tests passed; `pnpm typecheck`/`pnpm lint` clean; PR CI green (incl. live e2e groups a–c).
 - **Next task** — rebuild frontend assets after merge (`docker compose up -d --build`).
+
+### P25-GATE — Phase 25 acceptance verification (branch `feat/p25-gate-verification`, issue #348)
+
+- **Scope verified** — Phase 25 (quiz domain/linking, Canvas-metadata sync prompts, Quizzes tab/list/detail UI) landed via #364, #365, #366; question-tree backend (#368, P26-01) is Phase 26 scope but its endpoints are covered by the same permission matrix.
+- **Permission coverage** — `apps/quizzes/tests/test_quizzes.py` exercises instructor, TA (same config rights per M5 broadening), student/learner-without-membership 404s, and foreign-course rejection on every profile endpoint; `test_sync_prompts.py` covers prompt list/resolve permissions; `test_questions.py` + `test_api_authorization_audit.py` cover the question/publish routes (audit fixture seeds quiz + question rows and `quiz_id`/`quiz_question_id` params).
+- **Sync-prompt semantics** — `test_sync_prompts.py` (14): upsert per `(quiz, field)`, re-open only on provider-value change, dismiss/accept resolution, accept-clears-override for date fields, points-accept rejection.
+- **One-profile-per-assignment** — `test_quizzes.py` creation guards cover exam template/outline/submissions/code project/PDF assignment/existing quiz plus the `lms.Assignment` OneToOne race path.
+- **Contract/UI** — API drift check clean on every PR; `QuizzesPage.test.tsx`/`QuizPage.test.tsx`/`CoursesPage.test.tsx` cover tab order, list, create-with-disabled-mappings, detail settings, delete, and post-accept list reload.
+- **Verification run** — `uv run pytest apps/quizzes apps/lms/tests/test_sync.py tests/test_api_authorization_audit.py -q` → 108 passed; `pnpm exec vitest run` (3 quiz-related specs) → 32 passed.
+- **ADR status** — ADR 0076 decision status remains "Accepted"; implementation verified here and in the P25-01/P25-02 PROGRESS entries (recorded separately per protocol).
