@@ -33,6 +33,7 @@ from apps.lms.models import (
     SubmissionFile,
     SubmissionVersion,
 )
+from apps.pdfassignments.models import PdfAssignment
 from apps.projects.models import (
     CodeAttempt,
     CodeProject,
@@ -164,12 +165,15 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
         )
 
     # Six logical submissions in course 1 (five provider records plus the
-    # fully-missing student) and two in course 2 (Midterm + Exam 2).
+    # fully-missing student), two in course 2 (Midterm + Exam 2), and two
+    # Phase 24 PDF submissions in course 1 (one shared group, one
+    # individual upload on the dedicated spare assignment).
     submissions = Submission.objects.filter(assignment__course__in=courses)
-    assert submissions.count() == len(fixtures.ROSTER) + 2
+    assert submissions.count() == len(fixtures.ROSTER) + 2 + 2
     missing = Submission.objects.get(
         assignment__course__external_course_id=fixtures.COURSE_ID,
         enrollment__student__provider_user_id="fake-student-003",
+        state=Submission.State.MISSING,
     )
     assert missing.state == Submission.State.MISSING
     assert missing.versions.count() == 0
@@ -185,8 +189,14 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     ).order_by("attempt")
     assert [v.attempt for v in retry_versions] == [1, 2]
 
-    files = SubmissionFile.objects.filter(version__submission__assignment__course__in=courses)
+    files = SubmissionFile.objects.filter(
+        version__submission__assignment__course__in=courses,
+        version__source_type=SubmissionVersion.SourceType.CANVAS,
+    )
     assert files.count() == sum(len(s.files) for s in fixtures.SUBMISSIONS)
+    assert SubmissionFile.objects.filter(
+        version__source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD
+    ).count() == 3
     for submission_file in files:
         content = fixtures.PDF_FILES[submission_file.provider_file_id]
         assert submission_file.sha256 == hashlib.sha256(content).hexdigest()
@@ -221,6 +231,26 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
     assert attempt.archive_object_key is not None
     assert ProjectRelease.objects.filter(project=project).exists()
 
+    # Phase 24 fixture: the spare "Problem Set 2 - PDF" assignment is
+    # claimed by a populated PdfAssignment; "Problem Set 1 - PDF" stays
+    # unclaimed for the staff-create e2e flow.
+    pdf_assignment = Assignment.objects.get(
+        course__external_course_id=fixtures.COURSE_ID,
+        external_assignment_id=fixtures.PDF2_ASSIGNMENT_ID,
+    )
+    pdf = PdfAssignment.objects.get(assignment=pdf_assignment)
+    pdf_versions = SubmissionVersion.objects.filter(
+        submission__assignment=pdf_assignment,
+        source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
+    )
+    assert pdf_versions.count() == 3
+    assert GradingResult.objects.filter(version__in=pdf_versions).exists()
+    unclaimed = Assignment.objects.get(
+        course__external_course_id=fixtures.COURSE_ID,
+        external_assignment_id=fixtures.PDF_ASSIGNMENT_ID,
+    )
+    assert not PdfAssignment.objects.filter(assignment=unclaimed).exists()
+
 
 def test_seed_is_idempotent(db: None, demo_env: Path) -> None:
     call_command("seed_demo")
@@ -241,7 +271,13 @@ def test_seed_is_idempotent(db: None, demo_env: Path) -> None:
         fixtures.LEARNER_LOGIN_IDENTITIES
     )
     assert Course.objects.count() == len(fixtures.COURSES)
-    assert SubmissionFile.objects.count() == sum(len(s.files) for s in fixtures.SUBMISSIONS)
+    assert SubmissionFile.objects.count() == sum(len(s.files) for s in fixtures.SUBMISSIONS) + 3
+    assert (
+        SubmissionFile.objects.filter(
+            version__source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD
+        ).count()
+        == 3
+    )
 
 
 def test_seed_custom_password(db: None, demo_env: Path) -> None:
@@ -271,7 +307,7 @@ def test_reset_restores_fixture_state_and_preserves_other_data(db: None, demo_en
     assert Student.objects.filter(provider_user_id="fake-student-003").exists()
     assert LmsConnection.objects.filter(provider="fake").count() == 1
     # Demo rows were rebuilt, not duplicated.
-    assert Submission.objects.count() == len(fixtures.ROSTER) + 2
+    assert Submission.objects.count() == len(fixtures.ROSTER) + 2 + 2
 
 
 def test_reset_revokes_sessions(db: None, demo_env: Path) -> None:
@@ -318,6 +354,10 @@ def test_reset_replaces_private_pdf_files(db: None, demo_env: Path) -> None:
     expected += (
         TemplateRevision.objects.count() + ScanBatch.objects.count() + ExamPacket.objects.count()
     )
+    # Phase 24 student-upload PDFs live under uploads/ but still end in .pdf.
+    expected += SubmissionFile.objects.filter(
+        version__source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD
+    ).count()
     assert len(list(demo_env.rglob("*.pdf"))) == expected
     # A stray file under the demo prefix is removed by reset.
     stray = demo_env / "demo" / "stray.pdf"
@@ -328,7 +368,9 @@ def test_reset_replaces_private_pdf_files(db: None, demo_env: Path) -> None:
     written = sorted(p.relative_to(demo_env).as_posix() for p in demo_env.rglob("*.pdf"))
     assert stray.relative_to(demo_env).as_posix() not in written
     assert len(written) == expected
-    for submission_file in SubmissionFile.objects.all():
+    for submission_file in SubmissionFile.objects.filter(
+        version__source_type=SubmissionVersion.SourceType.CANVAS
+    ):
         assert submission_file.object_key is not None
         assert (demo_env / submission_file.object_key).read_bytes() == fixtures.PDF_FILES[
             submission_file.provider_file_id

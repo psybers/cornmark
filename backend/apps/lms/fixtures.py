@@ -43,6 +43,11 @@ PROJECT_ASSIGNMENT_ID = "fake-assignment-project1"
 # clean "Exam 1 - Written" state used by the outline/rubric/grading specs.
 EXAM2_ASSIGNMENT_ID = "fake-assignment-exam2"
 PDF_ASSIGNMENT_ID = "fake-assignment-ps1"
+# Phase 24 demo-seed target: claimed at seed time by a populated
+# PdfAssignment (outline + group/individual uploads + selections +
+# grades) so the demo shows the feature with data. "Problem Set 1 - PDF"
+# stays unclaimed for the staff-create e2e flow.
+PDF2_ASSIGNMENT_ID = "fake-assignment-ps2"
 
 INSTRUCTOR_PROVIDER_ID = "fake-user-instructor"
 TA_PROVIDER_ID = "fake-user-ta"
@@ -215,6 +220,15 @@ ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
         provider_assignment_id=PDF_ASSIGNMENT_ID,
         course_id=COURSE_ID,
         name="Problem Set 1 - PDF",
+        points_possible=Decimal("25.0"),
+        published=True,
+    ),
+    # Phase 24 demo-seed target: seed_demo claims this with a populated
+    # PDF assignment. Same course as ps1 (full roster for groups).
+    ProviderAssignment(
+        provider_assignment_id=PDF2_ASSIGNMENT_ID,
+        course_id=COURSE_ID,
+        name="Problem Set 2 - PDF",
         points_possible=Decimal("25.0"),
         published=True,
     ),

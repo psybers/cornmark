@@ -417,3 +417,51 @@ def test_learner_downloads_own_file_but_not_others(
     other_file = SubmissionFile.objects.get(version__submission__enrollment=enroll_b)
     resp = client.get(f"{_learner_submission_url(course, pdf)}files/{other_file.pk}/")
     assert resp.status_code == 404
+
+
+# --- PostgreSQL concurrency -------------------------------------------------
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_uploads_serialize_on_pdf_lock(
+    pdf: PdfAssignment, course: Course, connection: LmsConnection
+) -> None:
+    """Two simultaneous uploads for one learner serialize on the pdf row
+    lock: distinct bytes become sequential attempts, never a torn state."""
+    import threading
+
+    from django.db import connection as db_connection
+
+    from apps.lms.fixtures import WORK_PDF_A, WORK_PDF_B
+
+    _user, enrollment = _learner(course, connection, "pp", "Pam")
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def worker(data: bytes, name: str) -> None:
+        try:
+            barrier.wait(timeout=10)
+            version, _created = uploads.submit_pdf(
+                pdf=pdf, enrollment=enrollment, data=data, filename=name
+            )
+            outcomes.append(f"v{version.attempt}")
+        except Exception as exc:
+            outcomes.append(f"err:{type(exc).__name__}")
+        finally:
+            db_connection.close()
+
+    threads = [
+        threading.Thread(target=worker, args=(WORK_PDF_A, "a.pdf")),
+        threading.Thread(target=worker, args=(WORK_PDF_B, "b.pdf")),
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=30)
+
+    versions = SubmissionVersion.objects.filter(submission__assignment=pdf.assignment).order_by(
+        "attempt"
+    )
+    assert sorted(outcomes) == ["v1", "v2"]
+    assert [v.attempt for v in versions] == [1, 2]
+    assert versions[1].submission.versions.count() == 2
