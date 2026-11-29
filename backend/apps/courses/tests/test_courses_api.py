@@ -15,8 +15,16 @@ from django.test import Client
 from apps.accounts.models import User
 from apps.assignments.models import Question
 from apps.courses.models import Course, CourseMember
+from apps.grading.models import GradingResult
 from apps.jobs.models import Job
-from apps.lms.models import Assignment
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+    Submission,
+    SubmissionVersion,
+)
 from apps.projects.models import CodeProject, ProjectSyncPrompt
 
 COURSES_URL = "/api/v1/courses/"
@@ -270,6 +278,57 @@ def test_assignment_list_marks_outline_setup(csrf_client: Client, course: Course
     rows = {row["name"]: row for row in _json(response)["results"]}
     assert rows["Configured exam"]["has_outline"] is True
     assert rows["Plain assignment"]["has_outline"] is False
+
+
+@pytest.mark.django_db
+def test_assignment_list_has_grades_ignores_superseded_versions(
+    csrf_client: Client, course: Course, instructor: User
+) -> None:
+    """Results kept on superseded versions are audit history (deleted
+    batches, identity corrections) and must not mark the assignment as
+    having grades."""
+    graded = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-graded",
+        name="Graded exam",
+        points_possible=Decimal("10.00"),
+    )
+    stale = Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-stale",
+        name="Stale grades",
+        points_possible=Decimal("10.00"),
+    )
+    conn = LmsConnection.objects.create(owner=instructor, provider="fake", base_url="fake://lms")
+    student = Student.objects.create(connection=conn, provider_user_id="u1", name="Sam Student")
+    enrollment = Enrollment.objects.create(course=course, student=student)
+    for assignment, superseded, provider_id in (
+        (graded, False, "sub-live"),
+        (stale, True, "sub-stale"),
+    ):
+        submission = Submission.objects.create(
+            assignment=assignment,
+            enrollment=enrollment,
+            state=Submission.State.SUBMITTED,
+        )
+        version = SubmissionVersion.objects.create(
+            submission=submission,
+            attempt=1,
+            provider_submission_id=provider_id,
+            superseded=superseded,
+        )
+        question = Question.objects.create(
+            assignment=assignment, title="Q1", points=Decimal("10.00"), position=0
+        )
+        GradingResult.objects.create(version=version, question=question, score=Decimal("1.00"))
+
+    _login(csrf_client, "instructor@example.com")
+    response = csrf_client.get(f"{COURSES_URL}{course.pk}/assignments/")
+
+    assert response.status_code == 200
+    rows = {row["name"]: row for row in _json(response)["results"]}
+    assert rows["Graded exam"]["has_grades"] is True
+    assert rows["Stale grades"]["has_grades"] is False
 
 
 @pytest.mark.django_db
