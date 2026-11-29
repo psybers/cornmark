@@ -308,7 +308,9 @@ test.describe("uploaded-exam verify-matches workflow", () => {
     await page.getByLabel(/New region kind/).selectOption("name");
     await drag(0.05, 0.07, 0.65, 0.16);
     await page.getByLabel(/New region kind/).selectOption("id");
-    await drag(0.05, 0.14, 0.65, 0.24);
+    // Start below the name region: beginning the drag on its corner
+    // resize handle resizes it instead of drawing a new region.
+    await drag(0.08, 0.18, 0.60, 0.26);
     await expect(page.getByText("NAME · page 1")).toBeVisible();
     await expect(page.getByText("ID · page 1")).toBeVisible();
 
