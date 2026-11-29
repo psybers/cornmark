@@ -1,4 +1,4 @@
-"""P03-04 Verify Matches: confirm/override/exclude, collisions, bulk."""
+"""P03-04 Verify Matches: confirm/override/unconfirm, collisions, bulk."""
 
 from decimal import Decimal
 from typing import Any
@@ -270,43 +270,6 @@ def test_override_moves_packet_and_supersedes_old_version(
     assert SubmissionVersion.objects.filter(exam_packet=packet).count() == 2
 
 
-@pytest.mark.django_db
-def test_exclude_requires_reason_and_clears_submission(
-    packets: list[ExamPacket],
-    student_a: Student,
-    course: Course,
-    instructor: User,
-) -> None:
-    packet = packets[0]
-    enrollment = _enrollment(student_a, course)
-    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
-    with pytest.raises(matching.MatchError):
-        matching.exclude_packet(packet=packet, actor=instructor, reason="  ")
-    matching.exclude_packet(packet=packet, actor=instructor, reason="Duplicate scan")
-    packet.refresh_from_db()
-    assert packet.status == PacketStatus.EXCLUDED
-    assert packet.enrollment is None
-    assert packet.excluded_reason == "Duplicate scan"
-    sub = Submission.objects.get(assignment=packet.assignment, enrollment=enrollment)
-    assert sub.state == Submission.State.MISSING
-
-
-@pytest.mark.django_db
-def test_reconfirm_after_exclude(
-    packets: list[ExamPacket],
-    student_a: Student,
-    course: Course,
-    instructor: User,
-) -> None:
-    packet = packets[0]
-    enrollment = _enrollment(student_a, course)
-    matching.exclude_packet(packet=packet, actor=instructor, reason="bad scan")
-    matching.confirm_packet(packet=packet, enrollment=enrollment, actor=instructor)
-    packet.refresh_from_db()
-    assert packet.status == PacketStatus.CONFIRMED
-    assert packet.excluded_reason == ""
-
-
 # --- unconfirm ------------------------------------------------------------
 
 
@@ -367,13 +330,9 @@ def test_unconfirm_rejects_non_confirmed(
     packets: list[ExamPacket],
     instructor: User,
 ) -> None:
-    candidate = packets[0]
-    with pytest.raises(matching.MatchError, match="confirmed"):
-        matching.unconfirm_packet(packet=candidate, actor=instructor)
-    excluded = packets[1]
-    matching.exclude_packet(packet=excluded, actor=instructor, reason="bad scan")
-    with pytest.raises(matching.MatchError, match="confirmed"):
-        matching.unconfirm_packet(packet=excluded, actor=instructor)
+    for packet in packets:
+        with pytest.raises(matching.MatchError, match="confirmed"):
+            matching.unconfirm_packet(packet=packet, actor=instructor)
 
 
 @pytest.mark.django_db
@@ -421,8 +380,7 @@ def test_bulk_apply_mixed_results(
             },
             {
                 "packet_id": packets[1].pk,
-                "action": "exclude",
-                "reason": "illegible",
+                "action": "unconfirm",
                 "expected_match_version": 99,  # stale → per-item failure
             },
         ],
@@ -482,7 +440,7 @@ def test_api_packet_list_filters_and_fields(
 
 
 @pytest.mark.django_db
-def test_api_confirm_exclude_and_bulk(
+def test_api_confirm_and_bulk(
     client: Client,
     private_root: Any,
     instructor: User,
@@ -514,14 +472,14 @@ def test_api_confirm_exclude_and_bulk(
     )
     assert resp2.status_code == 409
 
-    # Exclude with reason.
+    # The exclude endpoint was removed — packets are only confirmed or
+    # left unconfirmed.
     resp3 = client.post(
         f"{base}/exam-packets/{packets[1].pk}/exclude/",
         data={"reason": "duplicate page"},
         content_type="application/json",
     )
-    assert resp3.status_code == 200
-    assert resp3.json()["status"] == "excluded"
+    assert resp3.status_code == 404
 
     # Bulk: confirm packet 1 to Bob with correct version.
     packet1 = ExamPacket.objects.get(pk=packets[1].pk)

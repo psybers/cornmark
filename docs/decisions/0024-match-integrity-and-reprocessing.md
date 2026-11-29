@@ -10,7 +10,10 @@
 - Affected phases: 3 (task 3C, gate); phases 6/9 consume confirmed
   submissions only.
 - Supersedes: None.
-- Superseded by: None.
+- Superseded by: partially [ADR 0077](0077-remove-packet-exclusion.md) —
+  the `excluded` verification-rollup count was removed with the packet
+  exclusion state; the derived-rollup, audit-trail, and
+  revision-scoped-evidence decisions stand.
 
 ## Context and problem
 
