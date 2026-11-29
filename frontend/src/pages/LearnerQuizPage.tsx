@@ -373,7 +373,9 @@ function QuestionBody({
 }
 
 function ReleasedGrade({ grade }: { grade: LearnerQuizGrade | undefined }) {
-  if (!grade) return null;
+  if (!grade) {
+    return <p className="mt-1 text-xs text-slate-500">Not yet graded.</p>;
+  }
   if (grade.state === "excluded") {
     return (
       <p className="mt-1 text-xs text-slate-500">
@@ -683,7 +685,7 @@ export function LearnerQuizPage() {
               : writable
                 ? "In progress — answers save automatically."
                 : "In progress — the deadline has passed; answers are locked."}
-            {attempt.released && attempt.grade_totals
+            {attempt.released && attempt.state === "submitted" && attempt.grade_totals
               ? ` · Score ${attempt.grade_totals.earned} / ${attempt.grade_totals.possible}` +
                 (attempt.grade_totals.complete ? "" : " (some questions not yet graded)")
               : ""}
@@ -749,7 +751,7 @@ export function LearnerQuizPage() {
                     courseId={cid}
                     quizId={qid}
                   />
-                  {attempt.released ? (
+                  {attempt.released && attempt.state === "submitted" ? (
                     <ReleasedGrade grade={attempt.grades?.[String(node.id)]} />
                   ) : null}
                 </li>

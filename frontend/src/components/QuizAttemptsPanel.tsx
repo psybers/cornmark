@@ -19,7 +19,14 @@ import { EmptyState, ErrorState, LoadingState } from "./states";
 import { formatDateTimeInTimeZone } from "../lib/timezone";
 
 function errorDetail(e: unknown, fallback: string): string {
-  if (e instanceof ApiError) return e.message;
+  if (e instanceof ApiError) {
+    const fieldErrors = e.fieldErrors
+      ? Object.entries(e.fieldErrors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(" ")}`)
+          .join("; ")
+      : "";
+    return fieldErrors ? `${e.message} (${fieldErrors})` : e.message;
+  }
   return e instanceof Error ? e.message : fallback;
 }
 
@@ -119,8 +126,10 @@ function ResponseValue({
 function gradeSummary(grade: QuizStaffGrade | undefined): string {
   if (!grade || grade.state === "ungraded") return "Ungraded";
   if (grade.state === "excluded") return "Excluded";
-  const src = grade.source === "auto" ? "Auto" : "Manual";
-  return `${src}: ${grade.points ?? "—"} / ${grade.max_points}`;
+  const src =
+    grade.source === "auto" ? "Auto" : grade.source === "manual" ? "Manual" : "";
+  const label = src ? `${src}: ` : "";
+  return `${label}${grade.points ?? "—"} / ${grade.max_points}`;
 }
 
 /** Per-question manual grade editor (score, comment, exclude, CAS). */
@@ -147,6 +156,9 @@ function GradeEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState(false);
+  // Latest known grade revision — updated from each PUT response so
+  // rapid successive saves don't send a stale CAS token.
+  const [revision, setRevision] = useState(grade?.revision ?? 0);
 
   const save = async () => {
     setBusy(true);
@@ -154,15 +166,35 @@ function GradeEditor({
     setSavedNote(false);
     try {
       const trimmed = points.trim();
-      await saveQuizAttemptGrade(courseId, quizId, attemptId, questionId, {
-        points: excluded ? null : trimmed === "" ? null : trimmed,
+      const currentPoints = grade?.points ?? "";
+      const body: Parameters<typeof saveQuizAttemptGrade>[4] = {
         comment,
         excluded,
-        expected_revision: grade?.revision ?? 0,
-      });
+        expected_revision: revision,
+      };
+      if (excluded) {
+        body.points = null;
+      } else if (trimmed !== currentPoints) {
+        // Only send points when changed: an unchanged value would flip
+        // an auto grade to manual for no reason; omitting the key lets
+        // the backend preserve the score on comment-only edits.
+        body.points = trimmed === "" ? null : trimmed;
+      }
+      const saved = await saveQuizAttemptGrade(
+        courseId,
+        quizId,
+        attemptId,
+        questionId,
+        body,
+      );
+      setRevision(saved.revision);
       setSavedNote(true);
       onSaved();
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        // Stale CAS token — resync from the server so the next save works.
+        onSaved();
+      }
       setError(errorDetail(e, "Could not save the grade."));
     } finally {
       setBusy(false);
@@ -211,6 +243,11 @@ function GradeEditor({
           />
           Exclude
         </label>
+        {excluded ? (
+          <span className="w-full text-xs text-slate-500">
+            Excluding clears the score; re-including requires re-entering points.
+          </span>
+        ) : null}
         <button
           type="button"
           disabled={busy}
@@ -311,6 +348,7 @@ function AttemptReview({
                       <p className="text-sm text-slate-500">No answer</p>
                     )}
                     <GradeEditor
+                      key={`${attempt.id}:${q.id}:${attempt.grades[String(q.id)]?.revision ?? 0}`}
                       courseId={courseId}
                       quizId={quizId}
                       attemptId={attempt.id}
@@ -457,12 +495,14 @@ export function QuizAttemptsPanel({
     <section className="space-y-3" aria-label="Quiz attempts">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Learner attempts</h2>
-        <ReleaseControl
-          courseId={courseId}
-          quizId={quizId}
-          release={release}
-          onChange={setRelease}
-        />
+        {release !== null ? (
+          <ReleaseControl
+            courseId={courseId}
+            quizId={quizId}
+            release={release}
+            onChange={setRelease}
+          />
+        ) : null}
       </div>
       {error ? (
         <ErrorState detail={error} onRetry={() => void load()} />
