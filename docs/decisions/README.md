@@ -90,6 +90,8 @@ This directory records important architectural decisions for CornMark. [PLAN.md]
 | [0070](0070-learner-exam-grade-view.md) | Learner exam grade view and course-wide grade release | Accepted (implemented) |
 | [0071](0071-student-regrade-requests.md) | Student regrade requests — lifecycle, per-item targeting, resolution authority | Accepted (product decisions; implementation not started) |
 | [0072](0072-post-export-regrade-reexport.md) | Targeted Canvas re-export after post-export regrade resolutions | Accepted (product decisions; implementation not started) |
+| [0073](0073-direct-upload-pdf-assignments.md) | Direct-upload PDF assignments — domain model, group submissions, learner access | Accepted (product decisions; implementation not started) |
+| [0074](0074-question-page-selection.md) | Per-attempt question page selection for PDF assignments | Accepted (product decision; implementation not started) |
 
 ## Pending decisions
 
