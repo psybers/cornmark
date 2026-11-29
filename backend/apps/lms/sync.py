@@ -64,6 +64,9 @@ from apps.lms.models import (
 from apps.lms.pdf import PdfValidationError, validate_pdf_bytes
 from apps.lms.registry import adapter_for_connection
 from apps.projects.sync_prompts import record_assignment_changes
+from apps.quizzes.sync_prompts import (
+    record_assignment_changes as record_quiz_assignment_changes,
+)
 from apps.storage import default_store
 
 KIND_COURSE = "lms.course_metadata"
@@ -176,6 +179,11 @@ def sync_course_metadata(item: JobItem, job: Job) -> None:
                     )
                     if changed:
                         record_assignment_changes(
+                            assignment=assignment,
+                            provider_assignment=provider_assignment,
+                            changed_fields=changed,
+                        )
+                        record_quiz_assignment_changes(
                             assignment=assignment,
                             provider_assignment=provider_assignment,
                             changed_fields=changed,

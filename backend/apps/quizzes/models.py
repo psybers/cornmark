@@ -104,3 +104,59 @@ class Quiz(models.Model):
             self.open_at if self.open_at is not None else self.assignment.unlock_at,
             self.due_at if self.due_at is not None else self.assignment.due_at,
         )
+
+
+class QuizSyncPrompt(models.Model):
+    """A pending Canvas-metadata change awaiting a staff decision (ADR 0076).
+
+    Course metadata sync compares each provider assignment against the
+    stored ``lms.Assignment`` row; when a field that maps to a quiz
+    setting changes, one prompt per ``(quiz, field)`` is surfaced on the
+    course's quizzes page. ``provider_value`` snapshots the latest
+    provider value last surfaced or decided — a later sync only re-opens
+    a decided prompt when the provider value differs from that snapshot,
+    so a dismissed change is not re-asked until Canvas changes again.
+
+    ``open_at``/``due_at`` prompts are only created while the quiz has
+    an override set: an unset override already inherits the Canvas value,
+    so there is nothing to decide. Accepting clears the override
+    ("match Canvas"); ``points_possible`` is a warning only — quiz points
+    live on leaf questions validated at publish (Phase 26).
+    """
+
+    class Field(models.TextChoices):
+        OPEN_AT = "open_at", "Open date"
+        DUE_AT = "due_at", "Due date"
+        POINTS_POSSIBLE = "points_possible", "Points"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ACCEPTED = "accepted", "Accepted"
+        DISMISSED = "dismissed", "Dismissed"
+
+    quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="sync_prompts")
+    field = models.CharField(max_length=20, choices=Field.choices)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    # JSON-encoded provider values: ISO-8601 strings for datetimes,
+    # decimal strings for points, null when the provider clears the value.
+    provider_value = models.JSONField(null=True, blank=True)
+    previous_provider_value = models.JSONField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        "accounts.User",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="+",
+    )
+    decided_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("id",)
+        constraints = (
+            models.UniqueConstraint(fields=("quiz", "field"), name="uniq_quiz_sync_prompt_field"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.field} sync prompt for quiz {self.quiz_id} ({self.status})"
