@@ -42,6 +42,7 @@ PROJECT_ASSIGNMENT_ID = "fake-assignment-project1"
 # Dedicated learner-dispute target so Phase 19 fixtures do not consume the
 # clean "Exam 1 - Written" state used by the outline/rubric/grading specs.
 EXAM2_ASSIGNMENT_ID = "fake-assignment-exam2"
+PDF_ASSIGNMENT_ID = "fake-assignment-ps1"
 
 INSTRUCTOR_PROVIDER_ID = "fake-user-instructor"
 TA_PROVIDER_ID = "fake-user-ta"
@@ -205,6 +206,17 @@ ASSIGNMENTS: tuple[ProviderAssignment, ...] = (
         points_possible=Decimal("100.0"),
         unlock_at=datetime(2026, 1, 26, 9, 0, tzinfo=UTC),
         due_at=datetime(2026, 2, 6, 23, 59, tzinfo=UTC),
+    ),
+    # Phase 21 gate target: an unclaimed Canvas assignment the staff UI can
+    # turn into a PDF assignment. Lives in course 1 (full roster) so the
+    # learner group flow has classmates to add. No dates -> the effective
+    # window stays open so learners can upload in demo/e2e runs.
+    ProviderAssignment(
+        provider_assignment_id=PDF_ASSIGNMENT_ID,
+        course_id=COURSE_ID,
+        name="Problem Set 1 - PDF",
+        points_possible=Decimal("25.0"),
+        published=True,
     ),
 )
 
