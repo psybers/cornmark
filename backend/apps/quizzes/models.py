@@ -7,8 +7,8 @@ description. The Canvas side is always an ordinary assignment: quizzes
 never import or create Canvas quiz/question content (PLAN.md §3,
 ADR 0076).
 
-Question trees, attempts, responses, grades, releases, and images
-arrive in later phases (P26-P28).
+Question trees (P26-01), attempts, responses, grades, releases, and
+images (P26-02) build on this profile.
 """
 
 from datetime import datetime
@@ -321,3 +321,31 @@ class QuizQuestionMatchItem(models.Model):
 
     def __str__(self) -> str:
         return f"{self.left} → {self.right} ({self.question_id})"
+
+
+class QuizImage(models.Model):
+    """An image uploaded for embedding in quiz question Markdown (P26-02).
+
+    Bytes live in the private file store under a server-generated
+    ``quiz-images/<course>/<quiz>/<uuid>.<ext>`` object key; this row is
+    the authorization + metadata record. Images are immutable — a new
+    upload is a new row, and question bodies reference the serving URL
+    (which embeds this row's id), never a filesystem path.
+    """
+
+    quiz = models.ForeignKey(Quiz, on_delete=models.CASCADE, related_name="images")
+    object_key = models.CharField(max_length=512, unique=True)
+    content_type = models.CharField(max_length=64)
+    size_bytes = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    filename = models.CharField(max_length=255, blank=True, default="")
+    created_by = models.ForeignKey(
+        "accounts.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+
+    def __str__(self) -> str:
+        return f"QuizImage {self.pk} ({self.quiz_id})"

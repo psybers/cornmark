@@ -3,6 +3,7 @@
 from django.urls import path
 
 from apps.quizzes.api import QuizDetailView, QuizListCreateView
+from apps.quizzes.images_api import QuizImageDetailView, QuizImagesView
 from apps.quizzes.questions_api import (
     QuizPublishView,
     QuizQuestionDetailView,
@@ -35,6 +36,17 @@ urlpatterns = [
         "courses/<str:course_id>/quizzes/<int:quiz_id>/unpublish/",
         QuizUnpublishView.as_view(),
         name="quiz-unpublish",
+    ),
+    # Phase 26: private images for question Markdown (ADR 0079).
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/images/",
+        QuizImagesView.as_view(),
+        name="quiz-images",
+    ),
+    path(
+        "courses/<str:course_id>/quizzes/<int:quiz_id>/images/<int:image_id>/",
+        QuizImageDetailView.as_view(),
+        name="quiz-image-detail",
     ),
     # ADR 0076: Canvas-metadata change prompts for linked quizzes.
     path(
