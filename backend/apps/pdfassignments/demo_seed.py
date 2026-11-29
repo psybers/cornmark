@@ -115,8 +115,8 @@ def seed_pdf_assignment_demo(
     member_enrollments = [_enrollment(enrollments, course_key, pid) for pid in _GROUP_MEMBER_IDS]
     individual = _enrollment(enrollments, course_key, _INDIVIDUAL_ID)
 
-    # Each step is independently idempotent so a partial seed (or learner
-    # edits between reseeds) never wedges the demo.
+    # Guarded so reruns update in place; deleting seeded subjects
+    # out-of-band between reseeds is not supported (reset_demo rebuilds).
     assignment_versions = SubmissionVersion.objects.filter(
         submission__assignment=assignment,
         source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
@@ -153,26 +153,23 @@ def seed_pdf_assignment_demo(
     individual_version = _active_version(pdf, individual)
 
     # Page selections (ADR 0074): learner choice on the group attempt,
-    # staff override on the individual attempt.
-    if not QuestionPageSelection.objects.filter(
-        version__in=(group_version, individual_version)
-    ).exists():
+    # staff override on the individual attempt. Guarded per version so a
+    # learner resubmission between reseeds still gets pages seeded.
+    selection_specs = (
+        (group_version, [2], PageSelectionEntry.Source.STUDENT, member_enrollments[1]),
+        (individual_version, [1, 3], PageSelectionEntry.Source.STAFF, None),
+    )
+    for sel_version, pages, source, sel_enrollment in selection_specs:
+        if QuestionPageSelection.objects.filter(version=sel_version, question=question).exists():
+            continue
         selections.set_pages(
             pdf=pdf,
-            version=group_version,
+            version=sel_version,
             question_id=question.pk,
-            pages=[2],
+            pages=pages,
             actor=actor,
-            source=PageSelectionEntry.Source.STUDENT,
-            enrollment=member_enrollments[1],
-        )
-        selections.set_pages(
-            pdf=pdf,
-            version=individual_version,
-            question_id=question.pk,
-            pages=[1, 3],
-            actor=actor,
-            source=PageSelectionEntry.Source.STAFF,
+            source=source,
+            enrollment=sel_enrollment,
         )
 
     # Grade every active attempt so review/statistics/export demos have
@@ -193,4 +190,8 @@ def seed_pdf_assignment_demo(
             selected_item_ids=[entry.pk],
         )
 
-    return {**summary, "pdf_submissions": 2, "pdf_versions": 3}
+    version_count = SubmissionVersion.objects.filter(
+        submission__assignment=assignment,
+        source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD,
+    ).count()
+    return {**summary, "pdf_submissions": 2, "pdf_versions": version_count}

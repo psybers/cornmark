@@ -194,9 +194,12 @@ def test_seed_materializes_fixture_data(db: None, demo_env: Path) -> None:
         version__source_type=SubmissionVersion.SourceType.CANVAS,
     )
     assert files.count() == sum(len(s.files) for s in fixtures.SUBMISSIONS)
-    assert SubmissionFile.objects.filter(
-        version__source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD
-    ).count() == 3
+    assert (
+        SubmissionFile.objects.filter(
+            version__source_type=SubmissionVersion.SourceType.STUDENT_UPLOAD
+        ).count()
+        == 3
+    )
     for submission_file in files:
         content = fixtures.PDF_FILES[submission_file.provider_file_id]
         assert submission_file.sha256 == hashlib.sha256(content).hexdigest()

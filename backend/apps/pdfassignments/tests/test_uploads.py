@@ -424,7 +424,7 @@ def test_learner_downloads_own_file_but_not_others(
 
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_uploads_serialize_on_pdf_lock(
-    pdf: PdfAssignment, course: Course, connection: LmsConnection
+    private_root: Path, pdf: PdfAssignment, course: Course, connection: LmsConnection
 ) -> None:
     """Two simultaneous uploads for one learner serialize on the pdf row
     lock: distinct bytes become sequential attempts, never a torn state."""
