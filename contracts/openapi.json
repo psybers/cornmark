@@ -30136,6 +30136,10 @@
                     "pending_sync_prompt_count": {
                         "type": "integer",
                         "readOnly": true
+                    },
+                    "sync_in_progress": {
+                        "type": "boolean",
+                        "readOnly": true
                     }
                 },
                 "required": [
@@ -30150,6 +30154,7 @@
                     "name",
                     "pending_sync_prompt_count",
                     "role",
+                    "sync_in_progress",
                     "sync_stale",
                     "term",
                     "year"
