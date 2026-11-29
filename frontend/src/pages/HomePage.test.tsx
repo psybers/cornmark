@@ -46,6 +46,16 @@ const LEARNER_REGISTRATION = {
 
 const EMPTY_PAGE = { count: 0, next: null, previous: null, results: [] };
 
+function learnerCourseworkRoutes(courseId = "c1"): Record<string, unknown> {
+  const base = `/api/v1/learner/courses/${courseId}`;
+  return {
+    [`${base}/code-projects/`]: [],
+    [`${base}/exams/`]: [],
+    [`${base}/pdf-assignments/`]: [],
+    [`${base}/quizzes/`]: { quizzes: [] },
+  };
+}
+
 function stubApi(routes: Record<string, unknown>) {
   vi.stubGlobal(
     "fetch",
@@ -109,6 +119,7 @@ describe("HomePage signed-in routing", () => {
     stubApi({
       ...baseRoutes({ ...ME, is_learner: true }),
       "/api/v1/learner/registration/": LEARNER_REGISTRATION,
+      ...learnerCourseworkRoutes("c1"),
     });
     render(
       <MemoryRouter>
@@ -144,6 +155,7 @@ describe("HomePage signed-in routing", () => {
     stubApi({
       ...baseRoutes(500),
       "/api/v1/learner/registration/": LEARNER_REGISTRATION,
+      ...learnerCourseworkRoutes("c1"),
     });
     render(
       <MemoryRouter>

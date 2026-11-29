@@ -3388,6 +3388,13 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Verification** — `vitest run` → 3 passed; `tsc --noEmit`/ESLint clean on touched files.
 - **Not done / next** — P27-GATE (#356); Phase 28 adds auto-grading + release on top of these rows. Stacked on `feat/p27-02-learner-quiz-ui` (PR #382).
 
+### Upload-time scan version detection with held batches (branch `feat/auto-detect-batch-version`, ADR 0082)
+
+- **Change** — the exam scan-batch upload no longer asks for a version or runs a separate Detect step. `POST .../exam-batches/` accepts an optional `version_id` override; for templates with multiple versions and no override it runs the existing marker-region suggestion during upload. A unique marker match pins that version and enqueues splitting normally. Ambiguous, missing, page-count-incompatible, or unexpectedly failed detection stores the scan as a held batch (`version_hold=True`, `version`/`packet_size`/`split_revision` null, small `version_detection` summary) with no split job item; held batches dedupe by `(template, sha256)`, are excluded from split-job resolution/page warming, and still count as unresolved batch blockers until resolved. `PUT .../exam-batches/<id>/version/` now validates page-count divisibility for the chosen version, clears the hold, pins `packet_size`/`split_revision`, records the choice as manual detection, and enqueues QUEUED/FAILED batches. The batches UI removes the pre-upload picker/Detect button, opens the uploaded batch, shows detection status or a "version needed" state, and provides the version picker as confirm/override before packets exist. Single-version templates keep direct upload behavior.
+- **Files** — `backend/apps/exams/{models,services,api}.py`, migration `exams.0010`, `apps/exams/tests/test_versions.py`; regenerated `contracts/openapi.json` + `frontend/src/api/schema.d.ts`; `frontend/src/api/client.ts`, `frontend/src/pages/ScanBatchesPage.tsx` + test, `frontend/src/help/articles/instructor/scan-batches-matching.md`; ADR [0082](decisions/0082-upload-time-scan-version-detection.md) + decisions index.
+- **Verification** — `set -a; . ../.env; set +a; uv run pytest apps/exams -q` → 275 passed; post-review `uv run pytest apps/exams/tests/test_versions.py apps/exams/tests/test_batches.py -q` → 62 passed; `uv run ruff check .`/`ruff format --check .` clean; `DJANGO_DEBUG=1 DJANGO_SECRET_KEY=dev uv run mypy .` → no issues (333 files); `manage.py check` clean; `makemigrations --check --dry-run` no changes; `pnpm typecheck`/`pnpm lint` clean; `pnpm vitest run` → 67 files / 580 tests passed; `pnpm build` clean. `./scripts/check-api-drift.sh` regenerated the contract artifacts with 0 schema errors and reports the expected uncommitted-artifact diff before commit (same convention as prior entries).
+- **Not done / next** — land per worktree workflow (PR/review/CI/merge), then run `docker compose exec web python manage.py migrate` for `exams.0010` and rebuild/redeploy frontend/backend assets if merged to `main`. The bundled `scan-batches.png` help screenshot was not regenerated (requires the demo-seeded live stack); retake with `pnpm screenshots -- --filter scan-batches` if the new upload UI should be reflected there.
+
 ### P27-GATE — Phase 27 acceptance verification (branch `docs/p27-gate`, issue #356)
 
 - **Scope verified** — Phase 27 (student quiz-taking + staff attempt review) landed via #381 (P27-01 attempts backend), #382 (P27-02 learner quiz UI), #383 (P27-03 staff attempts read view).
@@ -3406,7 +3413,7 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Change** — new `apps/quizzes/grading.py`: pure-`Decimal` `auto_score` per leaf type (short-answer normalize→accepted/`re.fullmatch` regex, numeric tolerance, T/F exact, MC `max(0,hits-misses)/correct` partial, ordering position-fraction, matching pair-fraction; essay/file_upload and keyless leaves → manual). `recompute_grade` maintains `QuizAnswerGrade` rows per `(attempt, question)` on every response save/clear and a full recompute inside `submit_attempt`; `source="manual"` grades are sticky against autosave. `set_manual_grade` gives staff score/comment/exclude with `expected_revision` CAS, bounds vs. leaf points, and append-only `QuizGradeEntry` audit. `grade_totals` keeps ungraded ≠ zero ≠ excluded distinct. `release_quiz`/`release_for` implement the permanent-open `QuizRelease` event (ProjectRelease parity, idempotent).
 - **Models/migration** — `QuizAnswerGrade` (state ungraded/graded/excluded, points, max_points snapshot, source, comment, graded_by, CAS revision), `QuizGradeEntry` (before/after audit), `QuizRelease` (quiz OneToOne); migration `0006`.
 - **API** — `attempts.py` documents now carry grades: learner attempt gains `released`/`grades`/`grade_totals` populated only post-release (pre-release payload verified score-free); staff attempt list gains per-question `grades` + `grade_totals` always. New `grading_api.py`: `PUT .../attempts/<aid>/grades/<qid>/` (staff manual grade, CAS) and `GET/POST .../quizzes/<id>/release/` (staff, idempotent).
-- **ADR** — `docs/decisions/0082-quiz-grading-semantics-and-release.md` records partial-credit formulas, manual-stickiness, missing/zero/excluded semantics, release model, and the `re` timeout tradeoff.
+- **ADR** — `docs/decisions/0083-quiz-grading-semantics-and-release.md` records partial-credit formulas, manual-stickiness, missing/zero/excluded semantics, release model, and the `re` timeout tradeoff.
 - **Tests** — `apps/quizzes/tests/test_grading.py` (13): per-type auto-score units, autosave/submit grade creation, manual CAS 409 + bounds + audit count, manual-survives-autosave, release gating both directions, learner 404 on staff grade/release routes, totals semantics.
 - **Verification** — `DJANGO_DEBUG=1 uv run pytest apps/quizzes tests/test_api_authorization_audit.py -q` → 120 passed; ruff + mypy clean; contract artifacts regenerated (`spectacular` + `api:types`).
 - **Not done / next** — P28-02 (#358) staff grading UI + release controls and learner post-release score view; P28-GATE (#359).
@@ -3420,3 +3427,39 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Tests** — `QuizAttemptsPanel.test.tsx` (6): existing review tests + manual-grade PUT with CAS assertion + release confirm flow; `LearnerQuizPage.test.tsx` (8): adds released-score rendering (totals, per-question score/comment, ungraded state).
 - **Verification** — `vitest run` on touched specs → 16 passed; `tsc --noEmit`/ESLint clean.
 - **Not done / next** — P28-GATE (#359); Phase 29 export consumes `grade_totals`.
+
+### Code-projects table state column (direct push to `main`)
+
+- **Change** — `CodeProjectsPage` state column now shows four states: `Draft` for unpublished projects; for published projects the display derives from `open_at`/`due_at` against now — `Published (vN)` while before the open date, `Open` inside the window (or with no dates), `Closed` after the due date. Mirrors learner submission-window rules in `apps/projects/submissions.py`.
+- **Tests** — `CodeProjectsPage.test.tsx` gained a schedule-state spec (published→published/open/closed across four fixtures); `stubFetch` accepts a custom projects list.
+- **Verification** — `pnpm vitest run src/pages/CodeProjectsPage.test.tsx` → 16 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Deploy** — `docker compose up -d --build` after merge to `main`.
+
+### Learner coursework open-window labels (branch `learner-hide-locked-open`)
+
+- **Change** — `LearnerCodeProjectsPage` coursework cards now track each item's open time (`opensAt`: project `open_at`, PDF `effective_open_at`, quiz `opens_at`). An item whose open time is still in the future stays listed in Upcoming but renders no action link; once open, the details line reads "Currently open" instead of "Opens <date>". The page's existing 60s/visibility `now` ticker drives both the label flip and the button appearing. Exams have no open time and are unaffected. Help article `code-projects-learner` updated.
+- **Tests** — `LearnerCodeProjectsPage.test.tsx` gained two specs: future open times on project/PDF/quiz list the cards with "Opens …" and no Open link; past open times show "Currently open" with the action link intact.
+- **Verification** — `pnpm typecheck`/`eslint` clean on touched files; `pnpm exec vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 9 passed; full `pnpm test` → 69 files / 594 tests passed.
+- **Not done / next** — land per worktree workflow, then `docker compose up -d --build` so the running stack serves the updated frontend.
+
+### Learner coursework section restructure (branch `learner-coursework-sections`)
+
+- **Change** — `LearnerCodeProjectsPage` now groups coursework into four sections: **Currently open** (published items whose open window has started and are not past due), **Upcoming** (published items whose open time is still in the future — listed but no action link), **Grades pending** (exams and past-due items awaiting release), and **Grades released** (exams and past-due items with released grades). Previously "Upcoming" meant merely not-yet-past-due. Exams still always group by release state; the 60s/visibility `now` ticker moves items between sections as open/due boundaries pass.
+- **Tests** — `LearnerCodeProjectsPage.test.tsx` updated: open items asserted inside "Currently open", not-yet-open items inside "Upcoming", exams under "Grades pending".
+- **Verification** — `pnpm typecheck`/`eslint` clean on touched files; `pnpm exec vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 9 passed; full `pnpm test` → 69 files / 595 tests passed.
+- **Not done / next** — land per worktree workflow, then `docker compose up -d --build`.
+
+### Learner coursework "Opened" label (branch `learner-opened-label`)
+
+- **Change** — `LearnerCodeProjectsPage` card details now read "Opened <date>" once an item's open time has passed, instead of repeating "Currently open"; future open times still read "Opens <date>". Applies to projects, PDF assignments, and quizzes wherever the card appears.
+- **Tests** — `LearnerCodeProjectsPage.test.tsx` past-open spec updated to expect "Opened …"; help article `code-projects-learner` updated.
+- **Verification** — `pnpm typecheck`/`eslint` clean on touched files; `pnpm exec vitest run src/pages/LearnerCodeProjectsPage.test.tsx` → 9 passed.
+- **Not done / next** — land per worktree workflow, then `docker compose up -d --build`.
+
+### Learner homepage course tabs (branch `learner-home-course-tabs`)
+
+- **Change** — the signed-in learner home page now shows each approved, active-roster course as an accessible tab under **Your courses**. The selected tab renders that course's existing coursework sections (currently open, upcoming, grades pending, grades released) without leaving the home page; pending, rejected, revoked, and inactive-roster links remain visible as status cards. Coursework rendering moved from `LearnerCodeProjectsPage` into shared `LearnerCoursework`, so the standalone learner course page keeps the same behavior.
+- **Files** — `frontend/src/components/LearnerCourses.tsx`, new `frontend/src/components/LearnerCoursework.tsx`, `frontend/src/pages/LearnerCodeProjectsPage.tsx`, `frontend/src/components/LearnerCourses.test.tsx`, `frontend/src/pages/HomePage.test.tsx`, `frontend/src/help/screenshot-manifest.json`, help articles `courses-and-roles.md` and `code-projects-learner.md`, and this progress entry.
+- **Tests** — `LearnerCourses.test.tsx` covers tab rendering, per-course coursework loading/switching, arrow-key tab navigation, inactive/rejected/revoked status cards, empty/error states, and the invite prompt; `HomePage.test.tsx` stubs the selected course's learner coursework endpoints.
+- **Verification** — `cd frontend && pnpm install --frozen-lockfile`; `pnpm exec vitest run src/components/LearnerCourses.test.tsx src/pages/LearnerCodeProjectsPage.test.tsx src/pages/HomePage.test.tsx` → 22 passed; `pnpm lint && pnpm typecheck` clean; `pnpm test` → 69 files / 597 tests passed; `pnpm build` clean; screenshot manifest JSON parse check clean. Frontend-only change — no API/schema drift check required.
+- **Not done / next** — land per worktree workflow; if merged to `main`, rebuild/redeploy the frontend/stack (`docker compose up -d --build`). The `learner-home.png` help screenshot was not regenerated (requires a demo-seeded live stack); the manifest wait condition was updated for the new tab UI.

@@ -1,0 +1,378 @@
+import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { Link } from "react-router";
+
+import {
+  ApiError,
+  listLearnerExams,
+  listLearnerPdfAssignments,
+  listLearnerProjects,
+  listLearnerQuizzes,
+  type LearnerExam,
+  type LearnerPdfAssignment,
+  type LearnerProject,
+  type LearnerQuizSummary,
+} from "../api/client";
+import { EmptyState, ErrorState, LoadingState } from "./states";
+import { formatDateTimeInTimeZone } from "../lib/timezone";
+
+function errorDetail(e: unknown, fallback: string): string {
+  if (e instanceof ApiError) return e.message;
+  return e instanceof Error ? e.message : fallback;
+}
+
+type CourseworkItem = {
+  key: string;
+  kind: "project" | "exam" | "pdf" | "quiz";
+  title: string;
+  dueAt: string | null;
+  opensAt: string | null;
+  timeZone: string | null;
+  released: boolean;
+  project?: LearnerProject;
+  exam?: LearnerExam;
+  pdf?: LearnerPdfAssignment;
+  quiz?: LearnerQuizSummary;
+};
+
+function byDueAsc(a: CourseworkItem, b: CourseworkItem): number {
+  if (!a.dueAt && !b.dueAt) return a.title.localeCompare(b.title);
+  if (!a.dueAt) return 1;
+  if (!b.dueAt) return -1;
+  return (
+    Date.parse(a.dueAt) - Date.parse(b.dueAt) || a.title.localeCompare(b.title)
+  );
+}
+
+function byDueDesc(a: CourseworkItem, b: CourseworkItem): number {
+  if (!a.dueAt && !b.dueAt) return a.title.localeCompare(b.title);
+  if (!a.dueAt) return 1;
+  if (!b.dueAt) return -1;
+  return (
+    Date.parse(b.dueAt) - Date.parse(a.dueAt) || a.title.localeCompare(b.title)
+  );
+}
+
+function openLabel(opensAt: string, timeZone: string | null, now: number) {
+  return Date.parse(opensAt) > now
+    ? `Opens ${formatDateTimeInTimeZone(opensAt, timeZone)}`
+    : `Opened ${formatDateTimeInTimeZone(opensAt, timeZone)}`;
+}
+
+function itemDetails(item: CourseworkItem, now: number): string[] {
+  const parts: string[] = [];
+  if (item.dueAt) {
+    parts.push(`Due ${formatDateTimeInTimeZone(item.dueAt, item.timeZone)}`);
+  } else {
+    parts.push("No due date");
+  }
+  if (item.project) {
+    const p = item.project;
+    if (p.open_at) {
+      parts.unshift(openLabel(p.open_at, item.timeZone, now));
+    }
+    parts.push(
+      p.attempt_limit === null
+        ? "Unlimited attempts"
+        : p.attempts_remaining === 0
+          ? `All ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} used`
+          : `${p.attempts_remaining} of ${p.attempt_limit} attempt${p.attempt_limit === 1 ? "" : "s"} remaining`,
+    );
+  }
+  if (item.exam) {
+    parts.push(`${item.exam.points_possible} pts`);
+  }
+  if (item.pdf) {
+    const p = item.pdf;
+    parts.push(`${p.points_possible} pts`);
+    if (p.effective_open_at) {
+      parts.unshift(
+        openLabel(p.effective_open_at, item.timeZone, now),
+      );
+    }
+    const attemptCount =
+      p.submission !== null
+        ? ((p.submission as { attempt_count?: number }).attempt_count ?? 0)
+        : null;
+    parts.push(
+      attemptCount === null ? "No submission yet" : `${attemptCount} attempt(s) submitted`,
+    );
+  }
+  if (item.quiz) {
+    const q = item.quiz;
+    parts.push(`${q.points_possible} pts`);
+    if (q.opens_at) {
+      parts.unshift(openLabel(q.opens_at, item.timeZone, now));
+    }
+    parts.push(
+      q.attempt_state === "submitted"
+        ? "Submitted"
+        : q.attempt_state === "in_progress"
+          ? "In progress"
+          : "Not started",
+    );
+  }
+  return parts;
+}
+
+function CourseworkCard({
+  item,
+  courseId,
+  now,
+}: {
+  item: CourseworkItem;
+  courseId: string;
+  now: number;
+}) {
+  // Items scheduled to open later stay listed but get no action link —
+  // the destination pages enforce the same window server-side.
+  const notYetOpen = item.opensAt !== null && Date.parse(item.opensAt) > now;
+  const actionClass =
+    "rounded bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800";
+  let action: ReactNode = null;
+  if (item.kind === "project" && item.project) {
+    action = (
+      <Link
+        to={`/learner/courses/${courseId}/code-projects/${item.project.id}`}
+        className={actionClass}
+      >
+        Open project
+      </Link>
+    );
+  } else if (item.kind === "pdf" && item.pdf) {
+    action = (
+      <Link
+        to={`/learner/courses/${courseId}/pdf-assignments/${item.pdf.id}`}
+        className={actionClass}
+      >
+        Open assignment
+      </Link>
+    );
+  } else if (item.kind === "quiz" && item.quiz) {
+    action = (
+      <Link
+        to={`/learner/courses/${courseId}/quizzes/${item.quiz.id}`}
+        className={actionClass}
+      >
+        Open quiz
+      </Link>
+    );
+  } else if (item.exam && item.exam.grade_released) {
+    action = (
+      <Link
+        to={`/learner/courses/${courseId}/exams/${item.exam.id}`}
+        className={actionClass}
+      >
+        View exam
+      </Link>
+    );
+  }
+  return (
+    <li className="rounded-lg border border-slate-200 bg-white p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-lg font-semibold">{item.title}</h3>
+          <p className="text-sm text-slate-600">
+            {itemDetails(item, now).join(" · ")}
+          </p>
+        </div>
+        {notYetOpen ? null : action}
+      </div>
+    </li>
+  );
+}
+
+function CourseworkSection({
+  title,
+  description,
+  items,
+  courseId,
+  now,
+}: {
+  title: string;
+  description: string;
+  items: CourseworkItem[];
+  courseId: string;
+  now: number;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <section className="space-y-3">
+      <div>
+        <h2 className="text-lg font-semibold">{title}</h2>
+        <p className="text-sm text-slate-600">{description}</p>
+      </div>
+      <ul className="space-y-3">
+        {items.map((item) => (
+          <CourseworkCard
+            key={item.key}
+            item={item}
+            courseId={courseId}
+            now={now}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function LearnerCoursework({ courseId }: { courseId: string }) {
+  const [items, setItems] = useState<CourseworkItem[] | null>(null);
+  const [now, setNow] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!courseId) return;
+    try {
+      const [projects, exams, pdfs, quizzes] = await Promise.all([
+        listLearnerProjects(courseId),
+        listLearnerExams(courseId),
+        // PDF assignments have no learner grade-release flow yet
+        // (ADR 0073 defers it), so they never count as released.
+        listLearnerPdfAssignments(courseId),
+        // Quizzes have no learner grade-release flow yet either
+        // (Phase 28), so they never count as released.
+        listLearnerQuizzes(courseId),
+      ]);
+      const items: CourseworkItem[] = [
+        ...pdfs.map(
+          (p): CourseworkItem => ({
+            key: `pdf-${p.id}`,
+            kind: "pdf",
+            title: p.name,
+            dueAt: p.effective_due_at,
+            opensAt: p.effective_open_at,
+            timeZone: p.time_zone ?? null,
+            released: false,
+            pdf: p,
+          }),
+        ),
+        ...projects
+          .filter((p) => p.published)
+          .map(
+            (p): CourseworkItem => ({
+              key: `project-${p.id}`,
+              kind: "project",
+              title: p.assignment_name,
+              dueAt: p.due_at,
+              opensAt: p.open_at,
+              timeZone: p.time_zone,
+              released: p.released === true,
+              project: p,
+            }),
+          ),
+        ...exams.map(
+          (e): CourseworkItem => ({
+            key: `exam-${e.id}`,
+            kind: "exam",
+            title: e.name,
+            dueAt: e.due_at,
+            opensAt: null,
+            timeZone: e.time_zone,
+            released: e.grade_released,
+            exam: e,
+          }),
+        ),
+        ...quizzes.quizzes.map(
+          (q): CourseworkItem => ({
+            key: `quiz-${q.id}`,
+            kind: "quiz",
+            title: q.title,
+            dueAt: q.due_at,
+            opensAt: q.opens_at,
+            timeZone: null,
+            released: false,
+            quiz: q,
+          }),
+        ),
+      ];
+      setItems(items);
+      setError(null);
+    } catch (e) {
+      setError(errorDetail(e, "Failed to load coursework."));
+    }
+  }, [courseId]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  // Refresh the "now" used for open/past-due grouping so items move
+  // sections when an open or due boundary passes while the page stays open.
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const interval = window.setInterval(update, 60_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+
+  if (error && !items) {
+    return <ErrorState detail={error} onRetry={() => void load()} />;
+  }
+  if (!items || now === null) {
+    return <LoadingState label="Loading coursework…" />;
+  }
+  const isPastDue = (item: CourseworkItem) =>
+    item.dueAt !== null && Date.parse(item.dueAt) <= now;
+  const notYetOpen = (item: CourseworkItem) =>
+    item.opensAt !== null && Date.parse(item.opensAt) > now;
+  // Exams have no learner-meaningful due date, so they never sit in the
+  // open/upcoming sections — they group by grade-release state like
+  // settled projects.
+  const isSettled = (item: CourseworkItem) =>
+    item.kind === "exam" || isPastDue(item);
+  const openNow = items
+    .filter((i) => !isSettled(i) && !notYetOpen(i))
+    .sort(byDueAsc);
+  const upcoming = items
+    .filter((i) => !isSettled(i) && notYetOpen(i))
+    .sort(byDueAsc);
+  const pending = items.filter((i) => isSettled(i) && !i.released).sort(byDueDesc);
+  const graded = items.filter((i) => isSettled(i) && i.released).sort(byDueDesc);
+
+  return (
+    <div className="space-y-8">
+      {items.length === 0 ? (
+        <EmptyState
+          title="No coursework yet"
+          description="Quizzes, code projects, PDF assignments, and exams for your course will appear here."
+        />
+      ) : (
+        <>
+          <CourseworkSection
+            title="Currently open"
+            description="Quizzes, projects, and PDF assignments you can work on now."
+            items={openNow}
+            courseId={courseId}
+            now={now}
+          />
+          <CourseworkSection
+            title="Upcoming"
+            description="Quizzes, projects, and PDF assignments that are published but not yet open."
+            items={upcoming}
+            courseId={courseId}
+            now={now}
+          />
+          <CourseworkSection
+            title="Grades pending"
+            description="Exams, quizzes, PDF assignments, and past-due projects whose grade has not been released yet."
+            items={pending}
+            courseId={courseId}
+            now={now}
+          />
+          <CourseworkSection
+            title="Grades released"
+            description="Exams and past-due projects whose grade has been released to you."
+            items={graded}
+            courseId={courseId}
+            now={now}
+          />
+        </>
+      )}
+    </div>
+  );
+}
