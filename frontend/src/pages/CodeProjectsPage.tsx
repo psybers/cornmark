@@ -69,7 +69,7 @@ function ProjectStateCell({ project }: { project: CodeProjectListItem }) {
       : ds.charAt(0).toUpperCase() + ds.slice(1);
   return (
     <span
-      className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${
+      className={`inline-block whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium ${
         STATE_BADGE_CLASS[ds] ?? STATE_BADGE_CLASS.draft
       }`}
     >
