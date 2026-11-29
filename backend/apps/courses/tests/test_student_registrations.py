@@ -227,7 +227,7 @@ def test_invite_info_returns_course_name_and_mode(csrf_client: Client, course: C
 def test_join_rejects_email_outside_allowed_domain(csrf_client: Client, course: Course) -> None:
     """The anonymous join path shares the registration domain rule."""
     _invite, token = _make_invite(course)
-    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAIN="example.edu"):
+    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAINS=["example.edu"]):
         response = _send(
             csrf_client,
             "POST",

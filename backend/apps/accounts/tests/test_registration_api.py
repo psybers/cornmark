@@ -160,7 +160,7 @@ def test_registration_response_is_identical_for_known_and_unknown_emails(
 
 @pytest.mark.django_db
 def test_registration_rejects_email_outside_allowed_domain(csrf_client: Client) -> None:
-    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAIN="example.edu"):
+    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAINS=["example.edu"]):
         response = _register(csrf_client, email="student@other.edu")
         assert response.status_code == 400
         assert response.json()["code"] == "validation_error"
@@ -170,16 +170,27 @@ def test_registration_rejects_email_outside_allowed_domain(csrf_client: Client) 
 
 @pytest.mark.django_db
 def test_registration_allows_allowed_domain_case_insensitive(csrf_client: Client) -> None:
-    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAIN="Example.EDU"):
+    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAINS=["Example.EDU"]):
         response = _register(csrf_client, email="  STUDENT@example.edu ")
         assert response.status_code == 201
         assert StudentRegistration.objects.get().email == "student@example.edu"
 
 
 @pytest.mark.django_db
+def test_registration_allows_any_configured_domain(csrf_client: Client) -> None:
+    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAINS=["example.edu", "Example.ORG"]):
+        for email in ("a@example.edu", "b@EXAMPLE.org"):
+            response = _register(csrf_client, email=email)
+            assert response.status_code == 201
+        response = _register(csrf_client, email="c@other.net")
+        assert response.status_code == 400
+        assert "email" in response.json()["field_errors"]
+
+
+@pytest.mark.django_db
 def test_registration_domain_match_is_exact_not_suffix(csrf_client: Client) -> None:
     """Subdomains and lookalike suffixes do not satisfy the restriction."""
-    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAIN="example.edu"):
+    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAINS=["example.edu"]):
         for email in (
             "student@sub.example.edu",
             "student@notexample.edu",
@@ -199,7 +210,7 @@ def test_registration_domain_restriction_covers_existing_open_registration(
     registration created before the restriction was enabled cannot be
     re-submitted once the domain no longer matches."""
     assert _register(csrf_client, email="student@example.com").status_code == 201
-    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAIN="other.edu"):
+    with override_settings(REGISTRATION_ALLOWED_EMAIL_DOMAINS=["other.edu"]):
         response = _register(csrf_client, email="student@example.com")
         assert response.status_code == 400
         assert "email" in response.json()["field_errors"]
