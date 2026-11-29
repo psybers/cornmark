@@ -116,10 +116,13 @@ def create_pdf_assignment(
     group_submissions, group_max_size = _validate_group_settings(group_submissions, group_max_size)
     if assignment.course_id != course.id:
         raise exceptions.ValidationError({"assignment_id": "Assignment not found in this course."})
-    if _assignment_in_use(assignment):
-        raise ConflictError("This assignment is already used by another CornMark feature.")
     try:
         with transaction.atomic():
+            # Lock the assignment row so the in-use check serializes
+            # against exam/project creation claiming it concurrently.
+            locked_assignment = Assignment.objects.select_for_update().get(pk=assignment.pk)
+            if _assignment_in_use(locked_assignment):
+                raise ConflictError("This assignment is already used by another CornMark feature.")
             pdf = PdfAssignment.objects.create(
                 course=course,
                 assignment=assignment,

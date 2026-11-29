@@ -433,11 +433,18 @@ def sync_course_roster(item: JobItem, job: Job) -> None:
 def _submission_import_item_keys(
     course: Course | None, lms_connection: LmsConnection | None
 ) -> list[str]:
-    """One JobItem per synced Assignment in the course."""
+    """One JobItem per Canvas-submission Assignment in the course.
+
+    Assignments whose ``ingestion_mode`` is not ``canvas_submissions``
+    (uploaded exam scans, student PDF uploads) get their work from
+    CornMark-side flows, never from provider submission imports.
+    """
     assert course is not None
     return [
         f"{_ASSIGNMENT_ITEM_PREFIX}{a.pk}"
-        for a in Assignment.objects.filter(course=course).order_by("pk")
+        for a in Assignment.objects.filter(
+            course=course, ingestion_mode="canvas_submissions"
+        ).order_by("pk")
     ]
 
 

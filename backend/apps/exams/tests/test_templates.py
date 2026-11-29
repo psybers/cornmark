@@ -813,4 +813,4 @@ def test_ingestion_mode_field_choices(assignment: Assignment) -> None:
     assert assignment.ingestion_mode == "canvas_submissions"
     field = Assignment._meta.get_field("ingestion_mode")
     choices = dict(field.choices or [])
-    assert set(choices) == {"canvas_submissions", "uploaded_scans"}
+    assert set(choices) == {"canvas_submissions", "uploaded_scans", "student_uploads"}
