@@ -2988,3 +2988,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Docs** — instructor `exam-grading-workflow` help article documents the Duplicate flow.
 - **Verification** — `pytest apps/exams/tests/test_duplicate.py apps/exams/tests/test_templates.py apps/exams/tests/test_versions.py apps/assignments` → 154 passed; `pytest tests/test_api_authorization_audit.py` → 4 passed; `ruff check`/`ruff format`/`mypy` clean on touched modules; `pnpm vitest run src/pages/CourseDetailPage.test.tsx` → 6 passed; `pnpm typecheck`/`pnpm lint` clean. `scripts/check-api-drift.sh` regenerates cleanly (diff vs HEAD expected until commit).
 - **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets changed).
+
+### Staff group override UX (branch `feat/project-group-staff-override`)
+
+- **Change** — the staff Groups panel on a code project's Submissions & review page now surfaces roster students with no group membership in a dedicated "Not in a group" section. Each ungrouped student gets an "Add to group…" picker listing every project group (with member counts, full groups disabled at `group_max_size`); choosing one PUTs the group's roster plus that student via the existing `setProjectGroupMembers` endpoint — the fix for a teammate forgetting to add someone. While editing a group's members, students locked into a *different* group are now disabled in the picker with a "remove there first" hint instead of failing on save. Backend unchanged: `groups.staff_*` services and the staff groups API already supported create/replace/delete; this is UI-only.
+- **Tests** — new `ProjectGroupsPanel.test.tsx` (3): ungrouped list + one-action add sends `member_enrollment_ids: [existing…, new]` and fires `onChanged`; full groups render disabled options; cross-group-locked students are disabled in the member editor.
+- **Verification** — `pnpm vitest run src/components/ProjectGroupsPanel.test.tsx` → 3 passed; `pnpm typecheck`/`pnpm lint` clean.
+- **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets changed).
