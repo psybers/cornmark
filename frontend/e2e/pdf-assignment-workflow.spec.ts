@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Phase 21 gate browser evidence for PDF assignments (P21-GATE): the staff
- * create → configure → outline/publish → view-submissions path and the
- * learner discover → group → upload → resubmit path, plus keyboard checks
- * on the new surfaces. Requires the demo dataset seeded with
+ * Phase 21/22 gate browser evidence for PDF assignments (P21-GATE,
+ * P22-GATE): the staff create → configure → outline/publish →
+ * view-submissions path; the learner discover → group → upload →
+ * resubmit → page-selection path; and the staff review with a page-
+ * selection override. Requires the demo dataset seeded with
  * CORNMARK_DEMO_MODE=1 — it contains "Problem Set 1 - PDF", an unclaimed
  * Canvas assignment in Biology 101 (full roster, so learners have
  * classmates to group with).
@@ -276,7 +277,9 @@ test.describe("PDF assignment workflow", () => {
 
     // P22-GATE: staff sees the learner's page selection on the active
     // attempt and overrides it (attempt 2: p2 → p1 only).
-    const attempt2 = page.locator("li", { hasText: "Attempt 2" });
+    const attempt2 = page
+      .locator("li")
+      .filter({ has: page.getByRole("heading", { name: /Attempt 2/ }) });
     const staffPicker = attempt2.getByRole("group", {
       name: "Pages for Problem 1",
     });
