@@ -116,26 +116,25 @@ function renderApp() {
 
 async function renderTemplatePage() {
   renderApp();
-  // Version cards are collapsed by default; expand the first one.
-  fireEvent.click(await screen.findByRole("button", { name: /Version A/ }));
   await screen.findByRole("img", { name: "Template page 1" });
 }
 
 describe("ExamTemplatePage versions", () => {
-  it("shows version cards collapsed by default and expands on click", async () => {
+  it("shows version settings cards collapsed by default and expands on click", async () => {
     stubApi();
     renderApp();
+    await screen.findByRole("img", { name: "Template page 1" });
 
-    const toggle = await screen.findByRole("button", { name: /Version A/ });
+    const toggle = screen.getByRole("button", { name: /Version A/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(
-      screen.queryByRole("img", { name: "Template page 1" }),
+      screen.queryByRole("button", { name: "Save version info" }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(
-      await screen.findByRole("img", { name: "Template page 1" }),
+      await screen.findByRole("button", { name: "Save version info" }),
     ).toBeInTheDocument();
   });
 });
