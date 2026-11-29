@@ -1,6 +1,6 @@
 # ADR 0073: Direct-upload PDF assignments — domain model, group submissions, learner access
 
-- Status: Accepted (product decisions confirmed by the user; implementation not yet verified).
+- Status: Accepted — implemented and verified through the Phase 20–23 gates (see `docs/PROGRESS.md` P20-GATE–P23-GATE entries); Phase 24 e2e evidence in P24-01.
 - Source: PLAN.md §1 (M7), §3 "Direct-upload PDF assignments", Phases 20–24.
 - Affected phases: 20–24 (M7 acceptance gates).
 - Supersedes: None.
