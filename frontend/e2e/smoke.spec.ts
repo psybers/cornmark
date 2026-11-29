@@ -2,8 +2,15 @@ import { expect, test } from "@playwright/test";
 
 test("app shell renders with accessible landmarks", async ({ page }) => {
   await page.goto("/");
+  // "/" shows the marketing landing to anonymous sessions (a live
+  // backend answers getMe with 401) and the signed-in "Welcome"
+  // overview when the session probe fails (backend-less dev server).
   await expect(
-    page.getByRole("heading", { name: "Welcome to CornMark" })
+    page
+      .getByRole("heading", {
+        name: "Grade exams and code projects without the spreadsheet gymnastics",
+      })
+      .or(page.getByRole("heading", { name: "Welcome to CornMark" }))
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "CornMark", exact: true })
