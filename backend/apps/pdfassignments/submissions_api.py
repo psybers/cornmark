@@ -16,9 +16,10 @@
 from typing import Any, cast
 
 from django.conf import settings
-from django.db.models import Count
-from django.http import Http404
+from django.db.models import Count, Q
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import exceptions, serializers, status
 from rest_framework.request import Request
@@ -28,11 +29,12 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.courses import services as course_services
 from apps.courses.models import Course
-from apps.lms.models import Enrollment, Submission
+from apps.lms.models import Enrollment, Submission, SubmissionFile
 from apps.pdfassignments import uploads
 from apps.pdfassignments.api import _pdf
 from apps.pdfassignments.groups_api import _learner_scope
 from apps.pdfassignments.models import PdfAssignment, PdfAssignmentGroupMember
+from apps.storage import UnsafeObjectKeyError, default_store
 
 _UPLOAD_FRAMING_ALLOWANCE = 64 * 1024
 
@@ -93,14 +95,6 @@ class LearnerPdfAssignmentDetailSerializer(LearnerPdfAssignmentSerializer):
     submission_detail = serializers.DictField(allow_null=True, read_only=True)
 
 
-class LearnerSubmissionSerializer(serializers.Serializer[dict[str, Any]]):
-    id = serializers.IntegerField(read_only=True)
-    state = serializers.CharField(read_only=True)
-    attempt_count = serializers.IntegerField(read_only=True)
-    last_attempt_at = serializers.DateTimeField(allow_null=True, read_only=True)
-    subject = serializers.DictField(read_only=True)
-
-
 class SubmissionVersionFileSerializer(serializers.Serializer[dict[str, Any]]):
     id = serializers.IntegerField(read_only=True)
     filename = serializers.CharField(read_only=True)
@@ -114,6 +108,15 @@ class SubmissionVersionSerializer(serializers.Serializer[dict[str, Any]]):
     submitted_at = serializers.DateTimeField(allow_null=True, read_only=True)
     page_count = serializers.IntegerField(allow_null=True, read_only=True)
     files = SubmissionVersionFileSerializer(many=True, read_only=True)
+
+
+class LearnerSubmissionSerializer(serializers.Serializer[dict[str, Any]]):
+    id = serializers.IntegerField(read_only=True)
+    state = serializers.CharField(read_only=True)
+    attempt_count = serializers.IntegerField(read_only=True)
+    last_attempt_at = serializers.DateTimeField(allow_null=True, read_only=True)
+    subject = serializers.DictField(read_only=True)
+    versions = SubmissionVersionSerializer(many=True, read_only=True)
 
 
 class SubmissionDocumentSerializer(serializers.Serializer[dict[str, Any]]):
@@ -168,10 +171,9 @@ def _learner_pdf_documents(course: Course, enrollment: Enrollment) -> list[dict[
     assignment_ids = [p.assignment_id for p in pdfs]
     submissions = {
         (s.assignment_id, s.enrollment_id, s.submission_group_id): s
-        for s in Submission.objects.filter(assignment_id__in=assignment_ids).annotate(
-            _attempt_count=Count("versions")
-        )
-        if s.enrollment_id == enrollment.pk or s.submission_group_id in group_ids
+        for s in Submission.objects.filter(assignment_id__in=assignment_ids)
+        .filter(Q(enrollment=enrollment) | Q(submission_group_id__in=group_ids))
+        .annotate(_attempt_count=Count("versions"))
     }
     docs: list[dict[str, Any]] = []
     for pdf in pdfs:
@@ -283,6 +285,42 @@ def _learner_course_and_enrollment(request: Request, course_id: str) -> tuple[Co
     return course, enrollment
 
 
+class LearnerPdfSubmissionFileView(APIView):
+    """GET stream one file of the caller's own submission.
+
+    Scoped to the caller's resolved submission subject — a learner can
+    never reach another subject's bytes. Learners always receive their
+    own uploaded bytes raw; the anonymous-grading redaction variant
+    only applies to staff-facing uploaded-exam packets (ADR 0066) and
+    is not meaningful for a learner viewing their own document.
+    """
+
+    @extend_schema(responses={200: OpenApiTypes.BINARY})
+    def get(self, request: Request, course_id: str, pdf_id: int, file_id: int) -> FileResponse:
+        _course, pdf, enrollment = _learner_scope(request, course_id, pdf_id)
+        submission = uploads.learner_submission_for(pdf, enrollment)
+        if submission is None:
+            raise Http404
+        submission_file = get_object_or_404(
+            SubmissionFile.objects.select_related("version__submission"),
+            pk=file_id,
+            version__submission=submission,
+            status=SubmissionFile.Status.IMPORTED,
+            object_key__isnull=False,
+        )
+        try:
+            stream = default_store.open(cast(str, submission_file.object_key))
+        except (FileNotFoundError, UnsafeObjectKeyError) as exc:
+            raise Http404 from exc
+        response = FileResponse(stream, content_type="application/pdf")
+        response["Content-Disposition"] = (
+            f'inline; filename="submission-file-{submission_file.pk}.pdf"'
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+
 # --- Staff views ----------------------------------------------------------
 
 
@@ -315,7 +353,7 @@ class StaffPdfSubmissionListView(APIView):
                     "id": s.pk,
                     "display_name": s.display_name,
                     "state": s.state,
-                    "subject": uploads._subject_dict(s),
+                    "subject": uploads.subject_dict(s),
                     "attempt_count": cast(int, getattr(s, "_attempt_count", 0)),
                     "last_attempt_at": latest.submitted_at if latest is not None else None,
                 }

@@ -1,4 +1,4 @@
-"""PDF-assignment API routes (P20-01–P20-04)."""
+"""PDF-assignment API routes (P20-01 to P20-04)."""
 
 from django.urls import path
 
@@ -17,6 +17,7 @@ from apps.pdfassignments.groups_api import (
 from apps.pdfassignments.submissions_api import (
     LearnerPdfAssignmentDetailView,
     LearnerPdfAssignmentListView,
+    LearnerPdfSubmissionFileView,
     LearnerPdfSubmissionView,
     StaffPdfSubmissionDetailView,
     StaffPdfSubmissionListView,
@@ -64,6 +65,11 @@ urlpatterns = [
         "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submission/",
         LearnerPdfSubmissionView.as_view(),
         name="learner-pdf-submission",
+    ),
+    path(
+        "learner/courses/<str:course_id>/pdf-assignments/<int:pdf_id>/submission/files/<int:file_id>/",
+        LearnerPdfSubmissionFileView.as_view(),
+        name="learner-pdf-submission-file",
     ),
     # P20-04: staff submission list/detail (files stream via submission-files).
     path(

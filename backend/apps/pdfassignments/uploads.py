@@ -79,7 +79,10 @@ def _submission_subject(
 
 
 def _latest_version(submission: Submission) -> SubmissionVersion | None:
-    return submission.versions.order_by("-attempt", "-id").first()
+    # ``superseded`` versions are exam-override history only; student
+    # uploads never set it, but keep the same non-superseded semantics
+    # as ``grading.services.active_version`` for safety.
+    return submission.versions.filter(superseded=False).order_by("-attempt", "-id").first()
 
 
 def _sha256_of_latest(submission: Submission) -> str | None:
@@ -107,6 +110,10 @@ def submit_pdf(
     of stacking a duplicate (double-submit/race safe — all intake
     serializes on the pdf row lock).
     """
+    # Cheap unlocked pre-check so out-of-window/malformed ordering gives
+    # the deadline error without paying sandboxed parse cost; the locked
+    # re-check inside the transaction stays authoritative.
+    _check_upload_window(pdf)
     try:
         page_count = validate_pdf_bytes(data)
     except PdfValidationError as exc:
@@ -127,6 +134,9 @@ def submit_pdf(
 
         upload_id = uuid.uuid4().hex
         attempt = (submission.versions.aggregate(Max("attempt"))["attempt__max"] or 0) + 1
+        # ``pending_replacement`` is deliberately never set: the newest
+        # student_upload attempt is immediately active (last submission
+        # wins, ADR 0073) — the flag only exists for Canvas re-imports.
         version = SubmissionVersion.objects.create(
             submission=submission,
             attempt=attempt,
@@ -137,6 +147,9 @@ def submit_pdf(
         object_key = (
             f"uploads/{locked.course_id}/{locked.assignment_id}/{submission.pk}/{upload_id}.pdf"
         )
+        # Same accepted crash window as lms.sync._cache_submission_file:
+        # a commit failure after put orphans the uuid-keyed object,
+        # which private-store cleanup owns.
         default_store.put(object_key, data)
         SubmissionFile.objects.create(
             version=version,
@@ -177,7 +190,7 @@ def _version_document(version: SubmissionVersion) -> dict[str, Any]:
     }
 
 
-def _subject_dict(submission: Submission) -> dict[str, Any]:
+def subject_dict(submission: Submission) -> dict[str, Any]:
     if submission.submission_group_id is not None:
         return {"kind": _SUBJECT_KIND_GROUP, "group_id": submission.submission_group_id}
     return {"kind": _SUBJECT_KIND_INDIVIDUAL, "enrollment_id": submission.enrollment_id}
@@ -189,7 +202,7 @@ def submission_document(submission: Submission) -> dict[str, Any]:
     return {
         "id": submission.pk,
         "state": submission.state,
-        "subject": _subject_dict(submission),
+        "subject": subject_dict(submission),
         "attempt_count": len(versions),
         "versions": [_version_document(v) for v in versions],
     }
@@ -212,7 +225,7 @@ def submission_summary(submission: Submission, *, attempt_count: int) -> dict[st
         "state": submission.state,
         "attempt_count": attempt_count,
         "last_attempt_at": latest.submitted_at if latest is not None else None,
-        "subject": _subject_dict(submission),
+        "subject": subject_dict(submission),
     }
 
 

@@ -385,3 +385,31 @@ def test_api_authorization_matrix(
     # Learner gets 404 on staff routes.
     client.force_login(user)
     assert client.get(_staff_submissions_url(course, pdf)).status_code == 404
+
+
+def test_learner_downloads_own_file_but_not_others(
+    client: Client,
+    private_root: Path,
+    course: Course,
+    pdf: PdfAssignment,
+    connection: LmsConnection,
+) -> None:
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    user_a, _enroll_a = _learner(course, connection, "n", "Nia")
+    _user_b, enroll_b = _learner(course, connection, "o", "Omar")
+    client.force_login(user_a)
+    upload = SimpleUploadedFile("ps.pdf", EXAM_PDF_3PAGE, content_type="application/pdf")
+    resp = client.post(_learner_submission_url(course, pdf), {"file": upload})
+    assert resp.status_code == 201
+    file_id = resp.json()["versions"][0]["files"][0]["id"]
+    url = f"{_learner_submission_url(course, pdf)}files/{file_id}/"
+    resp = client.get(url)
+    assert resp.status_code == 200
+    assert b"".join(cast(Any, resp).streaming_content) == EXAM_PDF_3PAGE
+
+    # Another learner's individual submission file is unreachable.
+    uploads.submit_pdf(pdf=pdf, enrollment=enroll_b, data=EXAM_PDF_3PAGE + b"%b", filename="b.pdf")
+    other_file = SubmissionFile.objects.get(version__submission__enrollment=enroll_b)
+    resp = client.get(f"{_learner_submission_url(course, pdf)}files/{other_file.pk}/")
+    assert resp.status_code == 404
