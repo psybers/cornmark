@@ -1,0 +1,359 @@
+"""P23-02 tests: review, statistics, CSV, and Canvas export parity for
+``student_upload`` PDF assignments — including group fan-out (ADR 0073).
+
+The review/statistics/export pipeline is assignment-generic; these
+tests pin the behavior PLAN.md Phase 23 requires for PDF submissions:
+one graded result set per group fanned out to every member's export
+row, approval binding, and reconciliation on the fake LMS adapter.
+"""
+
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from django.test import Client
+
+from apps.accounts.models import User
+from apps.assignments import services as outline_services
+from apps.assignments.models import Question
+from apps.courses.models import Course, CourseMember
+from apps.grading import services
+from apps.grading.models import ExportBatch, ExportItem
+from apps.jobs.tasks import _run_job_body
+from apps.lms import fixtures as lms_fixtures
+from apps.lms.adapter import (
+    LMSAmbiguousError,
+    ProviderPage,
+    ProviderSubmission,
+)
+from apps.lms.fake import reset_grade_store
+from apps.lms.models import (
+    Assignment,
+    Enrollment,
+    LmsConnection,
+    Student,
+    Submission,
+)
+from apps.pdfassignments import groups, uploads
+from apps.pdfassignments import services as pdf_services
+from apps.pdfassignments.models import PdfAssignment
+
+
+@pytest.fixture(autouse=True)
+def _reset_fake_grade_store() -> None:
+    reset_grade_store()
+
+
+@pytest.fixture
+def private_root(tmp_path: Path, settings: Any) -> Path:
+    root = tmp_path / "private"
+    settings.PRIVATE_FILE_ROOT = root
+    return root
+
+
+@pytest.fixture
+def instructor(db: None) -> User:
+    return User.objects.create_user(email="pi@example.com", password="pw")
+
+
+@pytest.fixture
+def connection(db: None, instructor: User) -> LmsConnection:
+    return LmsConnection.objects.create(
+        owner=instructor,
+        provider=LmsConnection.Provider.FAKE,
+        base_url="fake://p23",
+        status=LmsConnection.Status.ACTIVE,
+    )
+
+
+@pytest.fixture
+def course(db: None, connection: LmsConnection) -> Course:
+    return Course.objects.create(
+        name="Bio 101",
+        lms_connection=connection,
+        external_course_id="c-p23",
+    )
+
+
+@pytest.fixture
+def members(course: Course, instructor: User) -> None:
+    CourseMember.objects.create(course=course, user=instructor, role=CourseMember.Role.INSTRUCTOR)
+
+
+_counter = {"n": 0}
+
+
+def _enrollment(course: Course, instructor: User, name: str) -> Enrollment:
+    _counter["n"] += 1
+    conn = LmsConnection.objects.create(
+        owner=instructor, provider="fake", base_url=f"fake://p23s/{_counter['n']}"
+    )
+    student = Student.objects.create(
+        connection=conn, provider_user_id=f"ps{_counter['n']}", name=name
+    )
+    return Enrollment.objects.create(course=course, student=student)
+
+
+@pytest.fixture
+def assignment(course: Course) -> Assignment:
+    return Assignment.objects.create(
+        course=course,
+        external_assignment_id="ext-p23r",
+        name="Problem Set 1",
+        points_possible=Decimal("10"),
+    )
+
+
+@pytest.fixture
+def pdf(course: Course, assignment: Assignment) -> PdfAssignment:
+    return pdf_services.create_pdf_assignment(
+        course=course, assignment=assignment, group_submissions=True, group_max_size=3
+    )
+
+
+@pytest.fixture
+def leaf(pdf: PdfAssignment) -> Question:
+    return outline_services.create_question(
+        assignment=pdf.assignment, title="Problem 1", points=Decimal("10.00")
+    )
+
+
+@pytest.fixture
+def published(leaf: Question, instructor: User, pdf: PdfAssignment) -> None:
+    outline_services.create_rubric_entry(
+        question=leaf, kind="item", title="Core", points=Decimal("10.00")
+    )
+    outline_services.publish_outline(assignment=pdf.assignment, actor=instructor)
+
+
+@pytest.fixture
+def subjects(
+    private_root: Path,
+    pdf: PdfAssignment,
+    instructor: User,
+    course: Course,
+    leaf: Question,
+    published: None,
+) -> dict[str, Any]:
+    """One individual submission + one 2-member group submission, both
+    fully graded on the single leaf question."""
+    enroll_a = _enrollment(course, instructor, "Ada")
+    enroll_b = _enrollment(course, instructor, "Ben")
+    enroll_c = _enrollment(course, instructor, "Cora")
+    v_ind, _ = uploads.submit_pdf(
+        pdf=pdf,
+        enrollment=enroll_a,
+        data=lms_fixtures.EXAM_PDF_3PAGE,
+        filename="a.pdf",
+    )
+    groups.staff_create_group(pdf=pdf, member_enrollment_ids=[enroll_b.pk, enroll_c.pk])
+    group_sub = Submission.objects.get(assignment=pdf.assignment, submission_group__isnull=False)
+    v_grp, _ = uploads.submit_pdf(
+        pdf=pdf,
+        enrollment=enroll_b,
+        data=lms_fixtures.EXAM_PDF_3PAGE + b"%grp",
+        filename="g.pdf",
+    )
+    assert v_grp.submission_id == group_sub.pk
+    services.create_result(version=v_ind, question=leaf, actor=instructor, adjustment="8.00")
+    services.create_result(version=v_grp, question=leaf, actor=instructor, adjustment="6.00")
+    return {
+        "individual": v_ind.submission,
+        "group": group_sub,
+        "member_ids": {enroll_b.student.provider_user_id, enroll_c.student.provider_user_id},
+        "individual_pid": enroll_a.student.provider_user_id,
+    }
+
+
+class _Recorder:
+    """Recording adapter stub (same shape as test_export._Recorder)."""
+
+    provider = "fake"
+
+    def __init__(
+        self,
+        behavior: Any = None,
+        remote: dict[str, Decimal | None] | None = None,
+    ) -> None:
+        self.calls: list[dict[str, Any]] = []
+        self.behavior = behavior
+        self.remote = remote or {}
+
+    def update_grade(
+        self,
+        course_id: str,
+        assignment_id: str,
+        user_id: str,
+        grade: Decimal,
+        comment: str | None = None,
+    ) -> None:
+        self.calls.append(
+            {
+                "course_id": course_id,
+                "assignment_id": assignment_id,
+                "user_id": user_id,
+                "grade": grade,
+            }
+        )
+        if self.behavior is not None:
+            self.behavior(user_id)
+
+    def list_submissions(
+        self,
+        course_id: str,
+        assignment_id: str,
+        page: int = 1,
+        per_page: int = 50,
+    ) -> ProviderPage[ProviderSubmission]:
+        items = [
+            ProviderSubmission(
+                provider_submission_id=f"remote-{user_id}",
+                course_id=course_id,
+                assignment_id=assignment_id,
+                user_id=user_id,
+                attempt=1,
+                workflow_state="graded",
+                submitted_at=None,
+                score=score,
+            )
+            for user_id, score in self.remote.items()
+        ]
+        return ProviderPage(items=items, next_page=None)
+
+
+@pytest.fixture
+def recorder(monkeypatch: pytest.MonkeyPatch) -> _Recorder:
+    rec = _Recorder()
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+    return rec
+
+
+def _run_batch(batch: ExportBatch) -> None:
+    batch.refresh_from_db()
+    assert batch.job_id is not None
+    _run_job_body(batch.job_id)
+
+
+# --- review dataset / statistics / CSV ---------------------------------------
+
+
+def test_review_dataset_covers_individual_and_group_subjects(
+    pdf: PdfAssignment, leaf: Question, subjects: dict[str, Any]
+) -> None:
+    dataset = services.review_dataset(assignment=pdf.assignment)
+    assert dataset["counts"]["eligible"] == 2
+    assert dataset["complete_count"] == 2
+    by_name = {s["student_name"]: s for s in dataset["students"]}
+    group = subjects["group"]
+    group_label = f"Group {group.submission_group_id}"
+    assert by_name[group_label]["state"] == "complete"
+    assert by_name[group_label]["total"] == "6.00"
+    individual = subjects["individual"]
+    assert by_name[individual.display_name]["total"] == "8.00"
+    # Per-question statistics share the same fully-graded population.
+    assert dataset["per_question"][0]["count"] == 2
+    assert dataset["per_question"][0]["mean"] == "7.00"
+
+
+def test_review_csv_lists_both_subjects(pdf: PdfAssignment, subjects: dict[str, Any]) -> None:
+    dataset = services.review_dataset(assignment=pdf.assignment)
+    csv_text = services.review_csv(assignment=pdf.assignment, dataset=dataset)
+    lines = csv_text.strip().splitlines()
+    assert len(lines) == 3  # header + individual + group
+    assert f"Group {subjects['group'].submission_group_id}" in csv_text
+    assert subjects["individual"].display_name in csv_text
+
+
+# --- approval + export --------------------------------------------------------
+
+
+def test_approve_review_snapshots_group_submission(
+    client: Client,
+    members: None,
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    subjects: dict[str, Any],
+) -> None:
+    client.force_login(instructor)
+    resp = client.post(
+        f"/api/v1/courses/{course.pk}/assignments/{pdf.assignment_id}/grading/review/approve/"
+    )
+    assert resp.status_code == 201, resp.content
+    approval = pdf.assignment.review_approvals.get()
+    snapshot_ids = {s["submission_id"] for s in approval.snapshot["students"]}
+    assert snapshot_ids == {subjects["individual"].pk, subjects["group"].pk}
+
+
+def test_export_fans_group_total_out_to_every_member(
+    members: None,
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    subjects: dict[str, Any],
+    recorder: _Recorder,
+) -> None:
+    services.approve_review(assignment=pdf.assignment, actor=instructor)
+    batch = services.start_export(assignment=pdf.assignment, actor=instructor)
+    items = list(ExportItem.objects.filter(batch=batch).order_by("position"))
+    # One row for the individual + one per group member.
+    assert len(items) == 3
+    by_pid = {i.provider_user_id: i for i in items}
+    assert subjects["individual_pid"] in by_pid
+    for pid in subjects["member_ids"]:
+        assert pid in by_pid
+    group_items = [i for i in items if i.provider_user_id in subjects["member_ids"]]
+    assert all(i.submission_id == subjects["group"].pk for i in group_items)
+    assert all(i.intended_total == Decimal("6.00") for i in group_items)
+    assert by_pid[subjects["individual_pid"]].intended_total == Decimal("8.00")
+
+    _run_batch(batch)
+    assert services.export_batch_status(batch) == "succeeded", [
+        (i.provider_user_id, i.status, i.error) for i in batch.items.all()
+    ]
+    # Every member's Canvas row received the shared group total.
+    grades = {c["user_id"]: c["grade"] for c in recorder.calls}
+    assert grades[subjects["individual_pid"]] == Decimal("8.00")
+    for pid in subjects["member_ids"]:
+        assert grades[pid] == Decimal("6.00")
+    for item in items:
+        item.refresh_from_db()
+    assert all(i.status == ExportItem.Status.ACCEPTED for i in items)
+
+
+def test_export_reconciliation_recovers_uncertain_group_write(
+    members: None,
+    instructor: User,
+    course: Course,
+    pdf: PdfAssignment,
+    subjects: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An ambiguous provider failure on one member's write reconciles
+    against the remote grade store instead of auto-retrying (ADR 0035)."""
+    services.approve_review(assignment=pdf.assignment, actor=instructor)
+    batch = services.start_export(assignment=pdf.assignment, actor=instructor)
+    group_item = ExportItem.objects.filter(
+        batch=batch, provider_user_id__in=subjects["member_ids"]
+    ).first()
+    assert group_item is not None
+    pid = group_item.provider_user_id
+
+    def _ambiguous(user_id: str) -> None:
+        if user_id == pid:
+            raise LMSAmbiguousError("timeout")
+
+    rec = _Recorder(behavior=_ambiguous)
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: rec)
+    _run_batch(batch)
+    group_item.refresh_from_db()
+    assert group_item.status == ExportItem.Status.UNCERTAIN
+
+    # Remote now reports the write landed; reconciliation accepts it.
+    remote = _Recorder()
+    remote.remote = {pid: Decimal("6.00")}
+    monkeypatch.setattr("apps.lms.registry.adapter_for_connection", lambda conn: remote)
+    services.reconcile_export(assignment=pdf.assignment, batch_id=batch.pk)
+    group_item.refresh_from_db()
+    assert group_item.status == ExportItem.Status.ACCEPTED

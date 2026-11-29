@@ -134,6 +134,12 @@ export function PdfAssignmentPage() {
           >
             Grading →
           </Link>
+          <Link
+            to={`/courses/${courseId}/assignments/${pdf.assignment_id}/review`}
+            className="text-sky-700 hover:underline"
+          >
+            Review &amp; export →
+          </Link>
         </nav>
       </div>
 
