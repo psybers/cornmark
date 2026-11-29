@@ -75,10 +75,14 @@ def submit_registration(
     else's registration.
     """
     normalized = normalize_email_address(email)
-    allowed_domains = {domain.lower() for domain in settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS}
+    allowed_domains = sorted(
+        {domain.lower() for domain in settings.REGISTRATION_ALLOWED_EMAIL_DOMAINS}
+    )
     if allowed_domains and normalized.rsplit("@", 1)[-1].lower() not in allowed_domains:
+        listed = ", ".join(f"@{domain}" for domain in allowed_domains)
+        noun = "domain" if len(allowed_domains) == 1 else "domains"
         raise exceptions.ValidationError(
-            {"email": "Only email addresses at the allowed domains may register."}
+            {"email": f"Only email addresses at the allowed {noun} ({listed}) may register."}
         )
     existing = _open_registration(normalized)
     if existing is not None:
