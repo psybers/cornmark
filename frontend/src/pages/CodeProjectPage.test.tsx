@@ -38,6 +38,7 @@ function makeProject(overrides: Partial<CodeProject> = {}): CodeProject {
     group_max_size: null,
     revision: 3,
     can_delete: true,
+    delete_blocker: null,
     active_version: null,
     tests: [
       {
@@ -376,12 +377,20 @@ describe("CodeProjectPage", () => {
     });
   });
 
-  it("shows the delete button only when the project can be deleted", async () => {
-    stubFetch({ project: makeProject({ can_delete: false }) });
+  it("disables the delete button and shows the reason when blocked", async () => {
+    stubFetch({
+      project: makeProject({
+        can_delete: false,
+        delete_blocker: "Projects with submissions cannot be deleted.",
+      }),
+    });
     renderPage();
     await screen.findByText("unit");
-    expect(screen.queryByRole("button", { name: "Delete project" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Danger zone")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete project" })).toBeDisabled();
+    expect(
+      screen.getByText("Projects with submissions cannot be deleted."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Danger zone")).toBeInTheDocument();
   });
 
   it("shows the delete button and confirms deletion when allowed", async () => {

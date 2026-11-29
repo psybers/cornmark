@@ -29972,6 +29972,11 @@
                         "type": "boolean",
                         "readOnly": true
                     },
+                    "delete_blocker": {
+                        "type": "string",
+                        "readOnly": true,
+                        "nullable": true
+                    },
                     "active_version": {
                         "allOf": [
                             {
@@ -30011,6 +30016,7 @@
                     "attempt_limit",
                     "can_delete",
                     "cooldown",
+                    "delete_blocker",
                     "description",
                     "due_at",
                     "external_assignment_id",

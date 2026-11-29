@@ -188,6 +188,7 @@ class CodeProjectSerializer(serializers.Serializer[dict[str, Any]]):
     group_max_size = serializers.IntegerField(allow_null=True, read_only=True)
     revision = serializers.IntegerField(read_only=True)
     can_delete = serializers.BooleanField(read_only=True)
+    delete_blocker = serializers.CharField(read_only=True, allow_null=True)
     active_version = ProjectVersionRefSerializer(allow_null=True, read_only=True)
     tests = ProjectTestSerializer(many=True, read_only=True)
     manual_criteria = ManualCriterionSerializer(many=True, read_only=True)
@@ -347,6 +348,7 @@ def _criterion_dict(criterion: ManualCriterion) -> dict[str, Any]:
 def project_document(project: CodeProject) -> dict[str, Any]:
     """Full staff document: config, draft tests/criteria, totals, state."""
     totals = services.configuration_totals(project)
+    has_attempts = project.attempts.exists()
     return {
         "id": project.id,
         "assignment_id": project.assignment_id,
@@ -364,7 +366,10 @@ def project_document(project: CodeProject) -> dict[str, Any]:
         "group_submissions": project.group_submissions,
         "group_max_size": project.group_max_size,
         "revision": project.revision,
-        "can_delete": not project.attempts.exists(),
+        "can_delete": not has_attempts,
+        "delete_blocker": (
+            "Projects with submissions cannot be deleted." if has_attempts else None
+        ),
         "active_version": _version_ref(project.active_version),
         "tests": [_test_dict(t) for t in project.tests.all()],
         "manual_criteria": [_criterion_dict(c) for c in project.manual_criteria.all()],
