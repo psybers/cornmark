@@ -14,7 +14,7 @@ a stale value returns 409 with the current ``revision``.
 
 from typing import Any, cast
 
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
@@ -173,8 +173,11 @@ def _submitted_counts(pdfs: list[PdfAssignment]) -> dict[int, int]:
     Mirrors the code-project ``submitted_count`` semantics — learners,
     not submission subjects: an individual submission covers its
     enrollment, a group submission covers the group's current active
-    members. Version-less ``missing`` rows are group bookkeeping, not
-    work (the same rule as ``services.assignment_has_submission_work``).
+    members. Coverage is a set union so a learner reachable through both
+    an individual submission (e.g. an excluded one, which does not block
+    group membership) and a submitted group counts once. Version-less
+    ``missing`` rows are group bookkeeping, not work (the same rule as
+    ``services.assignment_has_submission_work``).
     """
     if not pdfs:
         return {}
@@ -198,26 +201,19 @@ def _submitted_counts(pdfs: list[PdfAssignment]) -> dict[int, int]:
             submitted_groups.setdefault(assignment_id, set()).add(group_id)
 
     all_group_ids = {g for groups in submitted_groups.values() for g in groups}
-    member_counts = (
-        {
-            row["group_id"]: row["n"]
-            for row in PdfAssignmentGroupMember.objects.filter(
-                group_id__in=all_group_ids, enrollment_id__in=active_enrollments
-            )
-            .values("group_id")
-            .annotate(n=Count("id"))
-        }
-        if all_group_ids
-        else {}
-    )
+    group_members: dict[int, set[int]] = {}
+    if all_group_ids:
+        for group_id, enrollment_id in PdfAssignmentGroupMember.objects.filter(
+            group_id__in=all_group_ids, enrollment_id__in=active_enrollments
+        ).values_list("group_id", "enrollment_id"):
+            group_members.setdefault(group_id, set()).add(enrollment_id)
 
     counts: dict[int, int] = {}
     for pdf in pdfs:
-        covered = len(individual.get(pdf.assignment_id, set()) & active_enrollments) + sum(
-            member_counts.get(group_id, 0)
-            for group_id in submitted_groups.get(pdf.assignment_id, set())
-        )
-        counts[pdf.id] = covered
+        covered = set(individual.get(pdf.assignment_id, set())) & active_enrollments
+        for group_id in submitted_groups.get(pdf.assignment_id, set()):
+            covered |= group_members.get(group_id, set())
+        counts[pdf.id] = len(covered)
     return counts
 
 

@@ -420,22 +420,25 @@ def test_list_reports_published_and_submission_counts(
             enrollment.save(update_fields=["state"])
         return enrollment
 
-    # e0 submits individually; e1+e2 share a submitted group; e3 sits in a
-    # group whose version-less missing placeholder is bookkeeping, not
-    # work; e4 is inactive despite holding a submitted row.
-    e0, e1, e2, e3 = (_enrollment(i) for i in range(4))
+    # e0 submits individually; e1+e2+e5 share a submitted group; e3 sits
+    # in a group whose version-less missing placeholder is bookkeeping,
+    # not work; e4 is inactive despite holding a submitted row; e5's
+    # excluded individual submission does not block group membership, so
+    # e5 is reachable through both subjects and must count once.
+    e0, e1, e2, e3, e5 = (_enrollment(i) for i in (0, 1, 2, 3, 5))
     e4 = _enrollment(4, active=False)
     Submission.objects.create(
         assignment=assignment, enrollment=e0, state=Submission.State.SUBMITTED
     )
     group = PdfAssignmentGroup.objects.create(pdf_assignment=pdf)
-    for enrollment in (e1, e2):
+    for enrollment in (e1, e2, e5):
         PdfAssignmentGroupMember.objects.create(
             group=group, pdf_assignment=pdf, enrollment=enrollment
         )
     Submission.objects.create(
         assignment=assignment, submission_group=group, state=Submission.State.SUBMITTED
     )
+    Submission.objects.create(assignment=assignment, enrollment=e5, state=Submission.State.EXCLUDED)
     empty_group = PdfAssignmentGroup.objects.create(pdf_assignment=pdf)
     PdfAssignmentGroupMember.objects.create(group=empty_group, pdf_assignment=pdf, enrollment=e3)
     Submission.objects.create(
@@ -450,8 +453,8 @@ def test_list_reports_published_and_submission_counts(
     assert resp.status_code == 200
     row = resp.json()[0]
     assert row["published"] is False
-    assert row["enrolled_count"] == 4
-    assert row["submitted_count"] == 3
+    assert row["enrolled_count"] == 5
+    assert row["submitted_count"] == 4
 
 
 def test_learner_gets_404(db: None, client: Client, course: Course, pdf: PdfAssignment) -> None:
