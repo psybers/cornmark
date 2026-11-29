@@ -154,9 +154,12 @@ export function CodeProjectsPage() {
           courseId={courseId}
           timeZone={lmsTimeZone}
           prompts={syncPrompts}
-          onResolved={(promptId) =>
-            setSyncPrompts((prev) => prev.filter((p) => p.id !== promptId))
-          }
+          onResolved={(promptId) => {
+            setSyncPrompts((prev) => prev.filter((p) => p.id !== promptId));
+            // Accepting a date changes project settings — refresh the
+            // table's Open/Due column.
+            void load();
+          }}
         />
       ) : null}
 

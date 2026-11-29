@@ -6,7 +6,7 @@ accept/dismiss resolution, and the staff API surface.
 """
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -312,6 +312,88 @@ def test_resolve_endpoint_accept_and_dismiss(
     # Resolved prompts leave the pending list.
     resp = client.get(_list_url(course))
     assert resp.json() == []
+
+
+@pytest.mark.django_db
+def test_ta_can_list_and_resolve(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    project: CodeProject,
+    ta: User,
+    members: None,
+) -> None:
+    _record(assignment, _provider(), {"due_at": OLD_DUE})
+    prompt = ProjectSyncPrompt.objects.get(project=project)
+    client.force_login(ta)
+    assert client.get(_list_url(course)).status_code == 200
+    resp = client.post(
+        _resolve_url(course, prompt),
+        data=json.dumps({"action": "dismiss"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    prompt.refresh_from_db()
+    assert prompt.status == ProjectSyncPrompt.Status.DISMISSED
+    assert prompt.decided_by == ta
+
+
+@pytest.mark.django_db
+def test_accept_open_at_applies_provider_date(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    project: CodeProject,
+    instructor: User,
+    members: None,
+) -> None:
+    unlock = datetime(2026, 2, 20, 9, 0, tzinfo=UTC)
+    provider = ProviderAssignment(
+        provider_assignment_id="ext-p1",
+        course_id="c1",
+        name="Project 1",
+        points_possible=Decimal("10"),
+        unlock_at=unlock,
+    )
+    _record(assignment, provider, {"unlock_at": None})
+    prompt = ProjectSyncPrompt.objects.get(project=project, field=ProjectSyncPrompt.Field.OPEN_AT)
+    client.force_login(instructor)
+    resp = client.post(
+        _resolve_url(course, prompt),
+        data=json.dumps({"action": "accept"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    project.refresh_from_db()
+    assert project.open_at == unlock
+
+
+@pytest.mark.django_db
+def test_accept_violating_schedule_stays_pending(
+    client: Client,
+    course: Course,
+    assignment: Assignment,
+    project: CodeProject,
+    instructor: User,
+    members: None,
+) -> None:
+    # Project opens after the Canvas due date: accepting due_at violates
+    # due_at > open_at, so the prompt must remain pending (ADR 0075).
+    project.open_at = NEW_DUE + timedelta(days=1)
+    project.save(update_fields=["open_at"])
+    _record(assignment, _provider(due_at=NEW_DUE), {"due_at": OLD_DUE})
+    prompt = ProjectSyncPrompt.objects.get(project=project)
+    client.force_login(instructor)
+    resp = client.post(
+        _resolve_url(course, prompt),
+        data=json.dumps({"action": "accept"}),
+        content_type="application/json",
+    )
+    assert resp.status_code == 400
+    prompt.refresh_from_db()
+    assert prompt.status == ProjectSyncPrompt.Status.PENDING
+    project.refresh_from_db()
+    assert project.due_at is None
 
 
 @pytest.mark.django_db

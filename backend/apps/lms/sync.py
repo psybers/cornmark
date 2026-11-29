@@ -159,23 +159,27 @@ def sync_course_metadata(item: JobItem, job: Job) -> None:
                         previous = getattr(existing, attr)
                         if previous != provider_value:
                             changed[attr] = previous
-                assignment, _created = Assignment.objects.update_or_create(
-                    course=course,
-                    external_assignment_id=provider_assignment.provider_assignment_id,
-                    defaults={
-                        "name": provider_assignment.name,
-                        "points_possible": provider_assignment.points_possible,
-                        "published": provider_assignment.published,
-                        "unlock_at": provider_assignment.unlock_at,
-                        "due_at": provider_assignment.due_at,
-                    },
-                )
-                if changed:
-                    record_assignment_changes(
-                        assignment=assignment,
-                        provider_assignment=provider_assignment,
-                        changed_fields=changed,
+                # Upsert and prompt recording commit together: if prompt
+                # recording failed after the row update, the next sync would
+                # see no diff and the change would never be surfaced.
+                with transaction.atomic():
+                    assignment, _created = Assignment.objects.update_or_create(
+                        course=course,
+                        external_assignment_id=provider_assignment.provider_assignment_id,
+                        defaults={
+                            "name": provider_assignment.name,
+                            "points_possible": provider_assignment.points_possible,
+                            "published": provider_assignment.published,
+                            "unlock_at": provider_assignment.unlock_at,
+                            "due_at": provider_assignment.due_at,
+                        },
                     )
+                    if changed:
+                        record_assignment_changes(
+                            assignment=assignment,
+                            provider_assignment=provider_assignment,
+                            changed_fields=changed,
+                        )
             except Exception as exc:  # per-record failure is data, not crash
                 errors.append(sanitize_error(exc))
         if result.next_page is None:
