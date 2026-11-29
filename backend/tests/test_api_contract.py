@@ -57,6 +57,15 @@ def test_validation_error_envelope_has_field_errors() -> None:
     assert body["request_id"] == "test-request-id"
 
 
+def test_validation_error_string_field_detail_normalized_to_list() -> None:
+    # Services raising ValidationError({"field": "msg"}) produce a bare
+    # ErrorDetail; the envelope contract requires string lists so clients
+    # can always join/iterate field_errors values.
+    exc = exceptions.ValidationError({"email": "Only allowed domains may register."})
+    body = _handle(exc)
+    assert body["field_errors"] == {"email": ["Only allowed domains may register."]}
+
+
 def test_validation_error_dict_detail_surfaces_message() -> None:
     # {"detail": "..."} is the non-field-error convention used when a
     # service failure has no form field to attach to.

@@ -164,9 +164,9 @@ def test_registration_rejects_email_outside_allowed_domain(csrf_client: Client) 
         response = _register(csrf_client, email="student@other.edu")
         assert response.status_code == 400
         assert response.json()["code"] == "validation_error"
-        assert response.json()["field_errors"]["email"] == (
+        assert response.json()["field_errors"]["email"] == [
             "Only email addresses at the allowed domain (@example.edu) may register."
-        )
+        ]
         assert not StudentRegistration.objects.exists()
 
 
@@ -186,9 +186,9 @@ def test_registration_allows_any_configured_domain(csrf_client: Client) -> None:
             assert response.status_code == 201
         response = _register(csrf_client, email="c@other.net")
         assert response.status_code == 400
-        assert response.json()["field_errors"]["email"] == (
+        assert response.json()["field_errors"]["email"] == [
             "Only email addresses at the allowed domains (@example.edu, @example.org) may register."
-        )
+        ]
 
 
 @pytest.mark.django_db

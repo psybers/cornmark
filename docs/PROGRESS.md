@@ -3114,3 +3114,10 @@ Phase 19 (student regrade requests, PLAN.md §6, ADRs 0071/0072) is complete: is
 - **Docs** — PLAN.md sync bullet and ADR 0075 surface description updated.
 - **Verification** — `pytest apps/courses/tests/test_courses_api.py` → 16 passed; `pnpm vitest run CoursesPage/HomePage/App` → 38 passed; `pnpm typecheck`/`lint` clean; `ruff check`/`format --check`/`mypy` clean; drift artifacts regenerated. Full `apps/courses` run: 95 passed + 1 teardown error caused by a concurrent session dropping the shared `test_cornmark` database mid-run (environmental, unrelated).
 - **Next task** — land per worktree workflow (PR/review/CI/merge), pull `main`, `docker compose up -d --build` (frontend assets + API change).
+
+### field_errors envelope normalization (branch `fix/field-errors-list`)
+
+- **Bug** — service-layer `ValidationError({"field": "msg"})` (e.g. the registration domain restriction) produced `field_errors` values as bare strings, violating the `string[]` contract. Frontend `errorDetail` helpers call `.join()` on the values, so the TypeError left the register page showing no error at all.
+- **Change** — `config.exceptions.exception_handler` now wraps non-list `field_errors` values in a list, so the envelope always matches the schema. Registration domain tests updated to assert list values; new `test_api_contract.py` case covers the normalization.
+- **Verification** — `pytest tests/test_api_contract.py apps/accounts/tests/test_registration_api.py apps/courses/tests/test_student_registrations.py` → 56 passed; `ruff check`/`ruff format`/`mypy` clean.
+- **Next task** — land per worktree workflow, pull `main`, `docker compose up -d --build` (backend image changed).

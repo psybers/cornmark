@@ -484,21 +484,21 @@ def test_publish_rejects_incomplete_and_mismatched(
     # Empty outline: no leaves at all.
     resp = client.post(url)
     assert resp.status_code == 400
-    assert "no leaf questions" in resp.json()["field_errors"]["detail"]
+    assert "no leaf questions" in resp.json()["field_errors"]["detail"][0]
 
     # A single 5-point leaf mismatches the 10-point LMS maximum.
     q5 = services.create_question(assignment=assignment, title="Q", points=Decimal("5"))
     _rubric_item(q5)
     resp = client.post(url)
     assert resp.status_code == 400
-    assert "does not match" in resp.json()["field_errors"]["detail"]
+    assert "does not match" in resp.json()["field_errors"]["detail"][0]
 
     # An unpointed leaf adds its own blocker alongside the mismatch.
     no_pts = services.create_question(assignment=assignment, title="NoPts")
     _rubric_item(no_pts)
     resp = client.post(url)
     assert resp.status_code == 400
-    detail = resp.json()["field_errors"]["detail"]
+    detail = resp.json()["field_errors"]["detail"][0]
     assert "no points" in detail
     assert "does not match" in detail
 

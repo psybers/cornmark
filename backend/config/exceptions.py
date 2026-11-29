@@ -119,7 +119,13 @@ def exception_handler(exc: Exception, context: dict[str, Any]) -> Response | Non
         "request_id": request_id,
     }
     if isinstance(exc, exceptions.ValidationError) and isinstance(exc.detail, dict):
-        body["field_errors"] = exc.detail
+        # The contract declares field_errors values as string lists, but
+        # DRF keeps a plain string as a bare ErrorDetail when a service
+        # raises ValidationError({"field": "msg"}) — normalize so API
+        # clients can always iterate/join the messages.
+        body["field_errors"] = {
+            key: value if isinstance(value, list) else [value] for key, value in exc.detail.items()
+        }
     payload = getattr(exc, "payload", None)
     if isinstance(payload, dict):
         body.update(payload)
